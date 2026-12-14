@@ -12,7 +12,10 @@ Imports System.Text.Json.Nodes
 '   access = {"descriptor": "<FMSSFTP1|2 code>", "root": "/<share name>"}
 '
 ' `root` is the member of item O (14.5): the worker serves several named roots under one SFTP server and one login, and the code
-' carries a host, a port and credentials but no root. A reader that finds none falls back to "/" + the record's `name` (ask 10).
+' carries a host, a port and credentials but no root. Per DEVICE-EXCHANGE item O, a reader that finds no `root` defaults to "/".
+'
+' Item HO: a producer with no address of its own (a phone on the mobile network) writes the code with an EMPTY host list. It is read and
+' written here, and only here, through the record form of the codec; the consumer goes to the server's tunnel at once.
 '
 ' An `access` holds a password: nothing here prints a member, and the library holds no user-facing string.
 
@@ -40,8 +43,9 @@ Friend NotInheritable Class ExchangeResourceAccess
 
     Public Const DescriptorMember As String = "descriptor"
     Public Const RootMember As String = "root"
+    Public Const DefaultRoot As String = "/"
 
-    ''' <summary>The root the consumer assumes when the record names none: "/" + the resource's name (ticket 170 rule 3).</summary>
+    ''' <summary>Named root path "/<share name>" built by a producer that serves named roots under one SFTP server.</summary>
     Public Shared Function FallbackRoot(name As String) As String
         Dim n As String = If(name, "").Trim().Replace("\"c, "/"c).Trim("/"c)
         Return "/" & n
@@ -63,7 +67,7 @@ Friend NotInheritable Class ExchangeResourceAccess
     Public Shared Function TryBuild(code As FmsSftpCode, root As String, ByRef accessJson As String) As Boolean
         accessJson = ""
         Dim text As String = Nothing
-        If code Is Nothing OrElse Not code.TryBuild(text) OrElse Not IsUsableRoot(root) Then Return False
+        If code Is Nothing OrElse Not code.TryBuildRecordAccess(text) OrElse Not IsUsableRoot(root) Then Return False
         Dim o As New JsonObject()
         o(DescriptorMember) = text
         o(RootMember) = root
@@ -72,7 +76,7 @@ Friend NotInheritable Class ExchangeResourceAccess
     End Function
 
     ''' <summary>Reads an `access` member. False for anything that is not an object with a descriptor this reader accepts whole; a
-    ''' root that is absent falls back to "/" + <paramref name="fallbackName"/>, one that is present and unusable is refused.</summary>
+    ''' root that is absent defaults to "/" (DEVICE-EXCHANGE item O), one that is present and unusable is refused.</summary>
     Public Shared Function TryRead(accessJson As String, fallbackName As String, ByRef info As ExchangeAccessInfo) As Boolean
         info = Nothing
         If String.IsNullOrEmpty(accessJson) Then Return False
@@ -83,7 +87,7 @@ Friend NotInheritable Class ExchangeResourceAccess
                 Dim d As JsonElement = Nothing
                 If Not r.TryGetProperty(DescriptorMember, d) OrElse d.ValueKind <> JsonValueKind.String Then Return False
                 Dim code As FmsSftpCode = Nothing
-                If Not FmsSftpCode.TryParse(d.GetString(), code) Then Return False
+                If Not FmsSftpCode.TryParseRecordAccess(d.GetString(), code) Then Return False
                 Dim root As String
                 Dim rootEl As JsonElement = Nothing
                 If r.TryGetProperty(RootMember, rootEl) AndAlso rootEl.ValueKind = JsonValueKind.String Then
@@ -92,8 +96,7 @@ Friend NotInheritable Class ExchangeResourceAccess
                 ElseIf r.TryGetProperty(RootMember, rootEl) Then
                     Return False
                 Else
-                    root = FallbackRoot(fallbackName)
-                    If Not IsUsableRoot(root) Then Return False
+                    root = DefaultRoot
                 End If
                 info = New ExchangeAccessInfo(code, root)
                 Return True
@@ -111,8 +114,8 @@ Friend NotInheritable Class ExchangeResourceAccess
         If Not TryRead(a, fallbackName, x) OrElse Not TryRead(b, fallbackName, y) Then Return String.Equals(a, b, StringComparison.Ordinal)
         Dim tx As String = Nothing
         Dim ty As String = Nothing
-        x.Code.TryBuild(tx)
-        y.Code.TryBuild(ty)
+        x.Code.TryBuildRecordAccess(tx)
+        y.Code.TryBuildRecordAccess(ty)
         Return String.Equals(tx, ty, StringComparison.Ordinal) AndAlso String.Equals(x.Root, y.Root, StringComparison.Ordinal)
     End Function
 
@@ -125,12 +128,13 @@ Friend NotInheritable Class ExchangeResourceRecordBuilder
     End Sub
 
     ''' <summary>The record as compact JSON, members in the order of the catalog's vectors: resourceId, deviceId, kind, name, updatedAt,
-    ''' access, shareId, publicPort. `presence` is the server's to stamp and is never sent. <paramref name="publicPortRequest"/> is
+    ''' optional presence (empty when the server stamps it), access, shareId, publicPort. <paramref name="publicPortRequest"/> is
     ''' the third-party port REQUEST (0 = any, N = that one, Nothing = none; ANYWHERE-ACCESS 5.5). Nothing is returned when the
     ''' record would break a rule of section 6 (an id out of its form, an empty name, a record above 16 KiB).</summary>
     Public Shared Function TryBuild(resourceId As String, deviceId As String, name As String, accessJson As String, shareId As String,
                                     publicPortRequest As Integer?, updatedAtUtc As DateTime, ByRef json As String, Optional pinProtected As Boolean = False,
-                                    Optional sealedAccessJson As String = "", Optional hostKeyFingerprint As String = "", Optional root As String = "") As Boolean
+                                    Optional sealedAccessJson As String = "", Optional hostKeyFingerprint As String = "", Optional root As String = "",
+                                    Optional presence As String = "") As Boolean
         json = ""
         If Not ExchangeIds.IsValidId(resourceId) OrElse Not ExchangeIds.IsValidId(deviceId) Then Return False
         If String.IsNullOrWhiteSpace(name) OrElse name.Length > 256 Then Return False
@@ -142,6 +146,7 @@ Friend NotInheritable Class ExchangeResourceRecordBuilder
         o("kind") = ExchangeWire.KindSftpShare
         o("name") = name
         o("updatedAt") = updatedAtUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
+        If Not String.IsNullOrEmpty(presence) Then o("presence") = presence
         If pinProtected Then o("protection") = New JsonObject From {{"scheme", JsonValue.Create("pin-v1")}}
         If Not String.IsNullOrEmpty(accessJson) Then
             Dim access As JsonNode = Nothing

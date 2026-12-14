@@ -104,6 +104,7 @@ Public Module FolderScan
         If Not include_Subfolders Then
             ' No catch: a failure here - at the first entry or half-way - is the ROOT's.
             For Each f As FileInfo In lister.ListFiles(root)
+                ct.ThrowIfCancellationRequested()
                 result.Add(f)
             Next
             Return result
@@ -119,6 +120,7 @@ Public Module FolderScan
                 If Not is_Root AndAlso lister.IsReparsePoint(directory) Then Continue While
                 ' Added one by one: a subfolder that fails half-way keeps the files already read.
                 For Each f As FileInfo In lister.ListFiles(directory)
+                    ct.ThrowIfCancellationRequested()
                     result.Add(f)
                 Next
                 For Each child As String In lister.ListSubdirectories(directory)

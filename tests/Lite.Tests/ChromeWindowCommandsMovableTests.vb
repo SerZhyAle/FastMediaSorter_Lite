@@ -68,6 +68,7 @@ Public Class ChromeWindowCommandsMovableTests
         handle = ChromeSurface.CreatePanelHandleItem("chrome_WindowControls")
         items = New List(Of ChromeItem) From {
             New ChromeItem("win_Grip", ChromeItemKind.Text) With {.IsMoveGrip = True},
+            New ChromeItem("win_Full_Screen", ChromeItemKind.Button) With {.GlyphId = "media.fullscreen"},
             New ChromeItem("win_Minimize", ChromeItemKind.Button) With {.GlyphId = "nav.minimize"},
             New ChromeItem("win_Maximize", ChromeItemKind.Button) With {.GlyphId = "nav.maximize"},
             New ChromeItem("win_Close", ChromeItemKind.Button) With {.GlyphId = "nav.close"}}
@@ -89,13 +90,15 @@ Public Class ChromeWindowCommandsMovableTests
                   Dim items As List(Of ChromeItem) = Nothing
                   Using surface As ChromeSurface = ControlsSurface(UiScale.Px(ChromeMetrics.WindowControlsLogicalWidth(), 1.0F), pin, handle, items)
                       Dim grip As ChromeItem = items(0)
-                      Dim minimize As ChromeItem = items(1)
-                      Dim maximize As ChromeItem = items(2)
-                      Dim close As ChromeItem = items(3)
+                      Dim fullScreen As ChromeItem = items(1)
+                      Dim minimize As ChromeItem = items(2)
+                      Dim maximize As ChromeItem = items(3)
+                      Dim close As ChromeItem = items(4)
                       Assert.Empty(surface.OverflowItems)
                       Assert.True(pin.Bounds.Right <= handle.Bounds.Left, "the handle follows the pin")
                       Assert.True(handle.Bounds.Right <= grip.Bounds.Left, "the handle stands clear of the drag grip")
-                      Assert.True(grip.Bounds.Right <= minimize.Bounds.Left, "the grip, then Minimize")
+                      Assert.True(grip.Bounds.Right <= fullScreen.Bounds.Left, "the grip, then Full screen")
+                      Assert.True(fullScreen.Bounds.Right <= minimize.Bounds.Left, "Full screen, then Minimize")
                       Assert.True(minimize.Bounds.Right <= maximize.Bounds.Left, "Minimize, then Maximize / Restore")
                       Assert.True(maximize.Bounds.Right <= close.Bounds.Left, "Maximize / Restore, then Close: Close rightmost")
                       ' The handle is not among the commands: it never sits between two of them, and the grip keeps the window drag.
@@ -144,12 +147,23 @@ Public Class ChromeWindowCommandsMovableTests
         Assert.Contains("AddHandler panel.Host.Surface.MoveGripPress, Sub(sender, args) ChromeBeginWindowDrag()", build)
         Assert.Contains("AddHandler panel.Host.Surface.MoveGripDoubleClick, Sub(sender, args) ChromeToggleMaximized()", build)
         Assert.DoesNotContain("PanelHandle", build.Replace("AddChromePanelHandle(panel)", ""))
-        ' The commands' list is the grip and the three commands in one physical order; the handle is not an item of it.
+        ' The commands' list is the grip and the four commands in one physical order; the handle is not an item of it.
         Dim grip As Integer = build.IndexOf("""win_Grip""", StringComparison.Ordinal)
+        Dim fullScreen As Integer = build.IndexOf("""win_Full_Screen""", StringComparison.Ordinal)
         Dim minimize As Integer = build.IndexOf("""win_Minimize""", StringComparison.Ordinal)
         Dim maximize As Integer = build.IndexOf("""win_Maximize""", StringComparison.Ordinal)
         Dim closeItem As Integer = build.IndexOf("""win_Close""", StringComparison.Ordinal)
-        Assert.True(grip >= 0 AndAlso grip < minimize AndAlso minimize < maximize AndAlso maximize < closeItem)
+        Assert.True(grip >= 0 AndAlso grip < fullScreen AndAlso fullScreen < minimize AndAlso minimize < maximize AndAlso maximize < closeItem)
+        Assert.Contains(".Action = AddressOf ToggleFullScreenMode", build)
+        ' Sync compares win_Full_Screen as well as win_Maximize, and keeps nav.maximize while fullscreen is active.
+        Dim sync As String = MemberBody(chrome, "Private Sub ChromeSyncWindowControlsItems(p As ChromePanel)")
+        Assert.Contains("""win_Full_Screen""", sync)
+        Assert.Contains("media.exit-fullscreen", sync)
+        Assert.Contains("ChromeMenuRules.HintFor(custom_Hotkeys, ""fullScreen"", """")", sync)
+        Assert.Contains("Dim showRestore As Boolean = maximized AndAlso Not fullscreen", sync)
+        ' The toolbar row no longer carries btn_Full_Screen (FMSWIN-0763).
+        Dim buildPanels As String = MemberBody(chrome, "Private Sub BuildChromePanels()")
+        Assert.DoesNotContain("btn_Full_Screen,", buildPanels)
         ' The helper is the rows' wiring, once: the handle item and all six events, the click opening the handle's menu.
         Dim helper As String = MemberBody(chrome, "Private Sub AddChromePanelHandle(panel As ChromePanel)")
         Assert.Contains("ChromeSurface.CreatePanelHandleItem(panel.Name)", helper)

@@ -13,12 +13,17 @@ Imports System.Threading
 ''' A plain class: no System.Windows.Forms and no System.Windows type.</summary>
 Friend NotInheritable Class AccountSignInFlow
 
+    Friend Const ModePassword As String = "password"
+    Friend Const ModeCode As String = "code"
+    Friend Const ModeInvitationWord As String = "invitation-word"
+
     Friend Enum Field
         None = 0
         ConnectionString = 1
         Server = 2
         Trust = 3
         Secret = 4
+        InvitationWord = 5
     End Enum
 
     ''' <summary>What a sign-in came to. A refusal names the row it belongs to; nothing secret is held here.</summary>
@@ -238,7 +243,7 @@ Friend NotInheritable Class AccountSignInFlow
         Dim target As String = If(server, "").Trim()
         Dim address As ExchangeServerAddress = Nothing
         If Not ExchangeServerAddress.TryParse(target, address) Then
-            Return Localization.T("Проверьте адрес (хост:порт), логин и пароль или код.")
+            Return Localization.T("Проверьте адрес сервера, логин и пароль или код.")
         End If
         Try
             Dim info As ExchangeCertificateInfo
@@ -285,24 +290,38 @@ Friend NotInheritable Class AccountSignInFlow
                                Localization.LtrValue(If(server, "").Trim()))
     End Function
 
-    ''' <summary>OnSignInClicked :548-650 in the order of 7.1 Save steps 1-5. mode is "password" or "code"; secret is converted only
-    ''' inside the request and wiped in Finally (the SecureString is disposed here: it is spent). A cancelled call throws
-    ''' OperationCanceledException.</summary>
+    ''' <summary>OnSignInClicked :548-650 in the order of 7.1 Save steps 1-5. mode is "password", "code", or "invitation-word";
+    ''' secrets are converted only inside the request and wiped in Finally (the SecureStrings are disposed here: they are spent).
+    ''' A cancelled call throws OperationCanceledException.</summary>
     Friend Async Function SignInAsync(server As String, login As String, mode As String, secret As SecureString,
                                       deviceName As String, publishNow As Boolean, autostart As Boolean,
-                                      leaveHeldFirst As Boolean, ct As CancellationToken) As Task(Of Outcome)
+                                      leaveHeldFirst As Boolean, ct As CancellationToken,
+                                      Optional invitationWord As SecureString = Nothing) As Task(Of Outcome)
         Dim plain As String = ""
+        Dim plainWord As String = ""
         Dim enroll As ExchangeEnrollRequest = Nothing
         Dim registerRequest As ExchangeRegisterRequest = Nothing
         Try
             Dim target As String = If(server, "").Trim()
             Dim name As String = If(login, "").Trim()
+            Dim hasStringInvitation As Boolean = _register
+            Dim useSharedWord As Boolean = String.Equals(mode, ModeInvitationWord, StringComparison.Ordinal) OrElse invitationWord IsNot Nothing
+            Dim isRegistering As Boolean = hasStringInvitation OrElse useSharedWord
+            If hasStringInvitation AndAlso useSharedWord Then
+                Return Outcome.Refused(Localization.T("Строка уже содержит приглашение: слово-приглашение не нужно."), Field.InvitationWord)
+            End If
+            If String.Equals(mode, ModeCode, StringComparison.Ordinal) AndAlso invitationWord IsNot Nothing Then
+                Return Outcome.Refused(Localization.T("Проверьте адрес сервера, логин и пароль или код."), Field.InvitationWord)
+            End If
             Dim address As ExchangeServerAddress = Nothing
             If Not ExchangeServerAddress.TryParse(target, address) Then
-                Return Outcome.Refused(Localization.T("Проверьте адрес (хост:порт), логин и пароль или код."), Field.Server)
+                Return Outcome.Refused(Localization.T("Проверьте адрес сервера, логин и пароль или код."), Field.Server)
             End If
             If name.Length = 0 OrElse secret Is Nothing OrElse secret.Length = 0 Then
-                Return Outcome.Refused(Localization.T("Проверьте адрес (хост:порт), логин и пароль или код."), Field.None)
+                Return Outcome.Refused(Localization.T("Проверьте адрес сервера, логин и пароль или код."), Field.None)
+            End If
+            If useSharedWord AndAlso (invitationWord Is Nothing OrElse invitationWord.Length = 0) Then
+                Return Outcome.Refused(Localization.T("Введите слово-приглашение."), Field.InvitationWord)
             End If
 
             ' 1. no probe yet: take it, and stop for the person's trust unless the platform or the string already vouched for it
@@ -312,27 +331,39 @@ Friend NotInheritable Class AccountSignInFlow
                 If failed IsNot Nothing Then Return Outcome.Refused(failed, Field.Server)
             End If
             If Not _trusted Then
-                Return Outcome.Refused(Localization.T("Сертификат сервера не принят. Проверьте его и подтвердите отпечаток."), Field.Trust, tookProbe)
+                Return Outcome.Refused(Localization.T("Сервер не подтверждён. Отметьте согласие на доверие серверу и повторите вход."), Field.Trust, tookProbe)
             End If
 
             ' the replace step: leaving the first server runs before anything of this account is sent
+            Dim heldBefore As ExchangeDeviceStatus = If(_agent IsNot Nothing, _agent.GetStatus(), _held)
+            Dim holdsEntryForTarget As Boolean = Not leaveHeldFirst AndAlso heldBefore IsNot Nothing AndAlso heldBefore.Configured AndAlso
+                                                 String.Equals(heldBefore.Server, target, StringComparison.OrdinalIgnoreCase)
             If leaveHeldFirst AndAlso _agent IsNot Nothing Then Await _agent.LeaveAccountAsync(ct)
 
             ' 2/3. the secret is taken only now, and lives in a string only as long as the request holds it
             plain = New NetworkCredential(String.Empty, secret).Password
+            If useSharedWord Then
+                plainWord = New NetworkCredential(String.Empty, invitationWord).Password
+                If plainWord.Length = 0 Then
+                    Return Outcome.Refused(Localization.T("Введите слово-приглашение."), Field.InvitationWord)
+                End If
+            End If
             Dim result As ExchangeEnrollResult
-            If _register Then
+            If isRegistering Then
                 registerRequest = New ExchangeRegisterRequest With {
                     .Server = target, .Login = name, .DeviceName = deviceName,
                     .PlatformValid = _probe.PlatformValid, .AcceptedFingerprint = _probe.Fingerprint,
-                    .InvitationCode = _invitationCode, .Password = plain}
+                    .InvitationCode = If(hasStringInvitation, _invitationCode, ""),
+                    .SharedPassword = If(useSharedWord, plainWord, ""),
+                    .Password = plain}
                 plain = ""
+                plainWord = ""
                 result = Await _agent.RegisterAsync(registerRequest, ct)
             Else
                 enroll = New ExchangeEnrollRequest With {
                     .Server = target, .Login = name, .DeviceName = deviceName,
                     .PlatformValid = _probe.PlatformValid, .AcceptedFingerprint = _probe.Fingerprint}
-                If String.Equals(mode, "code", StringComparison.Ordinal) Then enroll.PairingCode = plain Else enroll.Password = plain
+                If String.Equals(mode, ModeCode, StringComparison.Ordinal) Then enroll.PairingCode = plain Else enroll.Password = plain
                 plain = ""
                 result = Await _agent.EnrollAsync(enroll, ct)
             End If
@@ -356,29 +387,41 @@ Friend NotInheritable Class AccountSignInFlow
 
             ' 5. anything else: the string named a leaf and the server presented another - both fingerprints, nothing pinned, no
             ' password sent (rule 3)
+            Dim isNotNamed As Boolean = _pinnedFromString.Length > 0 AndAlso Not holdsEntryForTarget
             Dim pinNotice As String = ""
             If result.Outcome = ExchangeEnrollOutcome.PinMismatch AndAlso _pinnedFromString.Length > 0 Then
-                pinNotice = ExchangeJoinText.PinMismatch(_pinnedFromString, result.Fingerprint)
+                pinNotice = ExchangeJoinText.PinMismatch(_pinnedFromString, result.Fingerprint, isNotNamed)
             End If
             ' a certificate that changed between the check and the sign-in is a new first contact
             If result.Outcome = ExchangeEnrollOutcome.PinMismatch OrElse result.Outcome = ExchangeEnrollOutcome.Untrusted Then ForgetProbe()
             ' the row of the common message table the failure reads as (item CZ): the diagnosis walks it
-            Dim oneTimeCode As Boolean = Not _register AndAlso String.Equals(mode, "code", StringComparison.Ordinal)
-            _lastDiagnosisMessage = ExchangeDeviceText.EnrollRow(result, oneTimeCode)
-            If _lastDiagnosisMessage Is Nothing Then
-                _lastDiagnosisMessage = If(result.Outcome = ExchangeEnrollOutcome.Untrusted,
-                                           ConnectionDiagnosisMessages.CertificateChanged, ConnectionDiagnosisMessages.UnreachableServer)
+            Dim oneTimeCode As Boolean = Not isRegistering AndAlso String.Equals(mode, ModeCode, StringComparison.Ordinal)
+            If result.Outcome = ExchangeEnrollOutcome.PinMismatch AndAlso isNotNamed Then
+                _lastDiagnosisMessage = ConnectionDiagnosisMessages.CertificateNotNamed
+            Else
+                _lastDiagnosisMessage = ExchangeDeviceText.EnrollRow(result, oneTimeCode)
+                If _lastDiagnosisMessage Is Nothing Then
+                    _lastDiagnosisMessage = If(result.Outcome = ExchangeEnrollOutcome.Untrusted,
+                                               ConnectionDiagnosisMessages.CertificateChanged, ConnectionDiagnosisMessages.UnreachableServer)
+                End If
             End If
             _lastServer = target
-            Dim line As String = If(_register, ExchangeJoinText.RegisterFailure(result), ExchangeDeviceText.EnrollFailure(result, oneTimeCode))
+            Dim line As String = If(isRegistering, ExchangeJoinText.RegisterFailure(result), ExchangeDeviceText.EnrollFailure(result, oneTimeCode))
             If pinNotice.Length > 0 Then Return New Outcome(False, pinNotice, Field.ConnectionString, False, pinNotice, line)
-            Return New Outcome(False, line, Field.Secret, False, "", line)
+            Dim failureField As Field = If(useSharedWord AndAlso result.Outcome = ExchangeEnrollOutcome.Refused AndAlso result.Refusal = ExchangeRefusal.InvitationInvalid,
+                                           Field.InvitationWord, Field.Secret)
+            Return New Outcome(False, line, failureField, False, "", line)
         Finally
             plain = ""
+            plainWord = ""
             If enroll IsNot Nothing Then enroll.Wipe()
             If registerRequest IsNot Nothing Then registerRequest.Wipe()
             Try
                 If secret IsNot Nothing Then secret.Dispose()
+            Catch ex As ObjectDisposedException
+            End Try
+            Try
+                If invitationWord IsNot Nothing Then invitationWord.Dispose()
             Catch ex As ObjectDisposedException
             End Try
         End Try
@@ -405,7 +448,7 @@ Friend NotInheritable Class AccountSignInFlow
         Select Case failure
             Case ExchangeConnectFailure.TlsFailed
                 Return ConnectionDiagnosisMessages.TlsFailed
-            Case ExchangeConnectFailure.TimedOut
+            Case ExchangeConnectFailure.TimedOut, ExchangeConnectFailure.Unanswered
                 Return ConnectionDiagnosisMessages.Unanswered
             Case Else
                 Return ConnectionDiagnosisMessages.UnreachableServer

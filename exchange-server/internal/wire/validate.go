@@ -42,7 +42,7 @@ const (
 // envelope for a missing role: the role is information, not a gate. `ticket-inbox` (1.21 item GI: a device that
 // receives sealed ticket packets) is the exception: it is a gate for the receiver's frames and for the
 // existence of a receiver (`no-receiver`).
-var KnownRoles = []string{"resource-producer", "resource-consumer", "broadcaster", "receiver", "clipboard", "notes", RoleTicketInbox}
+var KnownRoles = []string{"resource-producer", "resource-consumer", "broadcaster", "receiver", "clipboard", "notes", RoleTicketInbox, RoleFileInbox}
 
 // validate on Head is the default: an envelope with no required member.
 func (h *Head) validate() error { return nil }
@@ -194,6 +194,10 @@ func checkVerifiers(v *[]ListenerVerifier) error {
 }
 
 func (e *BroadcastEnd) validate() error { return required("broadcastId", e.BroadcastID, maxTunnelID) }
+
+func (e *BroadcastKeyframeHint) validate() error {
+	return required("broadcastId", e.BroadcastID, maxTunnelID)
+}
 
 func (e *BroadcastStarted) validate() error {
 	return required("broadcastId", e.BroadcastID, maxTunnelID)

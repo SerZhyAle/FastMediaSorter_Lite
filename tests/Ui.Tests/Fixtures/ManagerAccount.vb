@@ -102,7 +102,7 @@ Friend NotInheritable Class ManagerAccount
         ctx.CreateClipboardModel = Function() BuildClipboardModel(normalized, clipAny)
 
         ' External control fixture (slice 13-I): in-memory switch, grants, pending list and sample log.
-        Dim ecPorts As ExternalControlPorts = BuildExternalControlPorts(normalized, configured)
+        Dim ecPorts As ExternalControlPorts = BuildExternalControlPorts(normalized, configured, hasDrive)
         ctx.ReadExternalControlPorts = Function() ecPorts
 
         ' Google Drive fixture (slice 13-J1): snapshot-backed model, no DriveChannelHost constructed.
@@ -235,7 +235,7 @@ Friend NotInheritable Class ManagerAccount
     Private Shared ReadOnly SampleVerbs As New Lazy(Of IReadOnlyList(Of RemoteControlVerbInfo))(
         Function() RemoteVerbCatalogue.Build(ShareManagerCommandTable.Build()).Verbs())
 
-    Private Shared Function BuildExternalControlPorts(normalized As String, configured As Boolean) As ExternalControlPorts
+    Private Shared Function BuildExternalControlPorts(normalized As String, configured As Boolean, hasDrive As Boolean) As ExternalControlPorts
         Dim switchPort As New InMemorySettingsPort()
         Dim listening As Boolean = Not String.Equals(normalized, "ec-off", StringComparison.Ordinal) AndAlso
                                    Not String.Equals(normalized, "off", StringComparison.Ordinal)
@@ -278,9 +278,9 @@ Friend NotInheritable Class ManagerAccount
 
         Dim entries As Func(Of IReadOnlyList(Of ExternalControlEntry)) =
             Function()
-                If Not configured Then Return Array.Empty(Of ExternalControlEntry)()
-                Return New ExternalControlEntry() {
-                    New ExternalControlEntry(ExchangeDeviceAgent.CommandEntryId, Server,
+                Dim list As New List(Of ExternalControlEntry)()
+                If configured Then
+                    list.Add(New ExternalControlEntry(ExchangeDeviceAgent.CommandEntryId, Server,
                         Function() controllers,
                         Function() settings,
                         Function(edit)
@@ -289,8 +289,27 @@ Friend NotInheritable Class ManagerAccount
                             Return True
                         End Function,
                         Function() needsSignIn,
-                        Function() liveStream)
-                }
+                        Function() liveStream,
+                        RemoteControlTransportKind.Server))
+                End If
+                If hasDrive Then
+                    Dim driveControllers As IReadOnlyList(Of ExternalControlController) = New ExternalControlController() {
+                        New ExternalControlController("dev-pixel-drive", "key-pixel-gd", "Pixel 8", True, "2026-12-12T10:00:00Z", "fms-android",
+                                                      RemoteControlTransportKind.Drive)
+                    }
+                    list.Add(New ExternalControlEntry(ExchangeDeviceAgent.DriveCommandEntryId, DriveChannelText.PageTitle(),
+                        Function() driveControllers,
+                        Function() settings,
+                        Function(edit)
+                            If edit Is Nothing Then Return False
+                            settings = edit.Invoke(settings)
+                            Return True
+                        End Function,
+                        Function() False,
+                        Function() True,
+                        RemoteControlTransportKind.Drive))
+                End If
+                Return list.AsReadOnly()
             End Function
 
         Dim logLines As IReadOnlyList(Of String) = If(

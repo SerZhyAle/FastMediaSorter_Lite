@@ -10,8 +10,8 @@ Imports System.Security.Cryptography
 Imports Xunit
 
 ''' <summary>
-''' LETTERBOX-BARS 0.2 and LETTERBOX-HALO 0.2, rung 1 of section 5 (ticket 183; the 0.2 vectors of the
-''' amendment of 2026-11-15 re-vendored by L0330 on 2026-11-17): every value of the
+''' LETTERBOX-BARS 0.4 and LETTERBOX-HALO 0.2, rung 1 of section 5 (ticket 183; the vectors of the
+''' amendment of 2026-12-13 re-vendored by FMSWIN-0792): every value of the
 ''' catalog's vectors (vendored under TestData\letterbox-vectors beside a PROVENANCE.txt whose digest
 ''' is checked first, the .fd-sec way) reproduced by the pure functions of <c>LetterboxFillMath</c> -
 ''' the one place the rules' numbers live. Exactly for integers and strings, to 1e-4 for reals, as the
@@ -103,7 +103,7 @@ Public Class LetterboxFillConformanceTests
 
     <Fact>
     Public Sub The_vectors_are_the_version_the_module_cites()
-        Assert.Equal("LETTERBOX-BARS " & LetterboxFillMath.ContractVersion & ", LETTERBOX-HALO " & LetterboxFillMath.ContractVersion,
+        Assert.Equal("LETTERBOX-BARS " & LetterboxFillMath.BarsContractVersion & ", LETTERBOX-HALO " & LetterboxFillMath.HaloContractVersion,
                      Convert.ToString(Vectors("contract")))
     End Sub
 
@@ -239,6 +239,32 @@ Public Class LetterboxFillConformanceTests
             Assert.Equal(Rgb(v("uniformColor")), LetterboxFillMath.TrimmedMeanColor(samples))
         Next
     End Sub
+
+    ''' <summary>Rule 4 (0.4, section 11): the two bands of a frame share one mode - perspective when
+    ''' either band's own mode is, uniform only when both are. The last row is a pair at spreads 30
+    ''' and 31, one step on either side of the threshold.</summary>
+    <Fact>
+    Public Sub Bars_frame_mode_is_shared_by_both_bands_rule_4()
+        Dim cases As List(Of Object) = Items(Section("bars")("frameModes"))
+        Assert.Equal(5, cases.Count)
+
+        For Each node As Object In cases
+            Dim v As Dictionary(Of String, Object) = ObjOf(node)
+            Dim name As String = Convert.ToString(v("name"))
+            Dim nearMode As LetterboxFillMath.LetterboxBandMode = LetterboxFillMath.ModeOf(RgbList(v("near")))
+            Dim farMode As LetterboxFillMath.LetterboxBandMode = LetterboxFillMath.ModeOf(RgbList(v("far")))
+
+            Assert.True(BandMode(v("nearMode")) = nearMode, name & ": near")
+            Assert.True(BandMode(v("farMode")) = farMode, name & ": far")
+            Assert.True(BandMode(v("frameMode")) = LetterboxFillMath.FrameModeOf(nearMode, farMode), name & ": frame")
+        Next
+    End Sub
+
+    Private Shared Function BandMode(node As Object) As LetterboxFillMath.LetterboxBandMode
+        Return If(Convert.ToString(node) = "uniform",
+                  LetterboxFillMath.LetterboxBandMode.Uniform,
+                  LetterboxFillMath.LetterboxBandMode.Perspective)
+    End Function
 
     ''' <summary>Rule 6: <c>round(n * 0.0006) + 1</c>, half to even - 7500 gives 5, 4167 gives 4.</summary>
     <Fact>
@@ -481,6 +507,16 @@ Public Class LetterboxFillConformanceTests
                        LetterboxFillMath.HaloDurationMs(HaloSpeedToSetting(HaloSpeedFromSetting(stored))),
                        "stored '" & stored & "'")
         Next
+    End Sub
+
+    ''' <summary>LETTERBOX-BARS 0.3 section 2 ("Animated images") and section 10: an animated
+    ''' image may get bars, and LETTERBOX-HALO does not apply to it.</summary>
+    <Fact>
+    Public Sub Halo_does_not_apply_to_animated_images_letterbox_bars_0_3()
+        Assert.False(LetterboxFillMath.HaloApplies(False, False))
+        Assert.False(LetterboxFillMath.HaloApplies(False, True))
+        Assert.True(LetterboxFillMath.HaloApplies(True, False))
+        Assert.False(LetterboxFillMath.HaloApplies(True, True))
     End Sub
 
     ''' <summary>The numbers live ONCE. The three files that paint the bars and the halo, and the

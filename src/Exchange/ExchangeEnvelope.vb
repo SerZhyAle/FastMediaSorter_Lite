@@ -276,6 +276,10 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         Return New ExchangeMemberSpec(name, ExchangeMemberKind.Number, False, omit)
     End Function
 
+    Private Shared Function F(name As String, Optional omit As ExchangeOmit = ExchangeOmit.Never) As ExchangeMemberSpec
+        Return New ExchangeMemberSpec(name, ExchangeMemberKind.Flag, False, omit)
+    End Function
+
     Private Shared Function L(name As String, Optional omit As ExchangeOmit = ExchangeOmit.Never) As ExchangeMemberSpec
         Return New ExchangeMemberSpec(name, ExchangeMemberKind.TextList, False, omit)
     End Function
@@ -305,10 +309,13 @@ Friend NotInheritable Class ExchangeEnvelopeTable
             T("platform", omit:=WhenEmpty), L("roles", WhenEmpty), L("capabilities", WhenEmpty),
             R("receiver", omit:=WhenEmpty), N("keepaliveSeconds", WhenEmpty), R("e2eKey", omit:=WhenEmpty))
         Row("enrolled", T("deviceToken", True), T("account"), T("accountKind", omit:=WhenEmpty), T("publicEndpoint"), N("keepaliveSeconds"),
-            L("features"), T("serverVersion"))
+            L("features"), T("serverVersion"), N("fileBytes", ExchangeOmit.WhenUnset), N("filesPerAccount", ExchangeOmit.WhenUnset),
+            N("fileBytesPerAccount", ExchangeOmit.WhenUnset))
         Row("hello", T("deviceId", True), T("deviceToken", True), T("productVersion", omit:=WhenEmpty),
             N("keepaliveSeconds", WhenEmpty))
-        Row("welcome", T("account"), T("accountKind", omit:=WhenEmpty), T("publicEndpoint"), N("keepaliveSeconds"), L("features"), T("serverVersion"))
+        Row("welcome", T("account"), T("accountKind", omit:=WhenEmpty), T("publicEndpoint"), N("keepaliveSeconds"), L("features"),
+            T("serverVersion"), N("fileBytes", ExchangeOmit.WhenUnset), N("filesPerAccount", ExchangeOmit.WhenUnset),
+            N("fileBytesPerAccount", ExchangeOmit.WhenUnset))
         ' `current` is the stored note of a `note-conflict` (DEVICE-EXCHANGE 1.13 item FJ); every other refusal omits it.
         Row("refused", T("reason", True), R("current", omit:=WhenEmpty))
         ' --- the control stream (7.3, 7.4) ---
@@ -324,10 +331,11 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         Row("published", T("resourceId", True), N("publicPort", ExchangeOmit.WhenUnset))
         Row("unpublish", T("resourceId", True))
         ' `verifiers` (item BF, item DV): left out when never set; `[]` when set and empty (the relay checks nobody).
-        Row("broadcast-start", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset))
+        Row("broadcast-start", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset), F("keyframeHint", ExchangeOmit.WhenUnset))
         Row("broadcast-started", T("broadcastId", True))
-        Row("broadcast-update", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset))
+        Row("broadcast-update", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset), F("keyframeHint", ExchangeOmit.WhenUnset))
         Row("broadcast-end", T("broadcastId", True))
+        Row("broadcast-keyframe-hint", T("broadcastId", True))
         Row("pairing-request")
         Row("pairing-code", T("code", True), T("expiresAt"))
         Row("revoke", T("deviceId", True))
@@ -343,7 +351,7 @@ Friend NotInheritable Class ExchangeEnvelopeTable
             T("broadcastId", omit:=WhenEmpty), T("scheme", omit:=WhenEmpty))
         Row("connected")
         Row("open", T("tunnelId", True), T("resourceId", omit:=WhenEmpty), T("shareId", omit:=WhenEmpty),
-            T("broadcastId", omit:=WhenEmpty), T("scheme", omit:=WhenEmpty))
+            T("grantId", omit:=WhenEmpty), T("broadcastId", omit:=WhenEmpty), T("scheme", omit:=WhenEmpty))
         Row("attach", T("tunnelId", True))
         ' --- the relay (7.6) ---
         Row("upload", T("broadcastId", True), T("contentType", True))
@@ -447,6 +455,23 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         Row("ticket-projects-get")
         Row("ticket-projects", R("box", True))
         Row("ticket-ok", T("packetId", omit:=WhenEmpty), T("storedAt"))
+        ' --- FMSWIN-0801 / DEVICE-EXCHANGE 1.36 items HT-HZ: targeted sealed file transfer ---
+        Row("file-put", T("transferId", True), T("targetDeviceId", True), N("size"), R("box", True))
+        Row("file-ready")
+        Row("file-stored", T("transferId", True), T("storedAt"))
+        Row("file-arrived", N("count"))
+        Row("file-status", T("transferId", True), T("stage", True), T("at"))
+        Row("file-list", N("since"))
+        Row("file-queue", RL("records"), New ExchangeMemberSpec("more", ExchangeMemberKind.Flag, False, ExchangeOmit.Never))
+        Row("file-outgoing", N("since"))
+        Row("file-outgoing-list", RL("records"), New ExchangeMemberSpec("more", ExchangeMemberKind.Flag, False, ExchangeOmit.Never))
+        Row("file-get", T("transferId", True))
+        Row("file-data", T("transferId", True), N("size"), R("box", True))
+        Row("file-ack", T("transferId", True))
+        Row("file-cancel", T("transferId", True))
+        Row("file-ok", T("transferId", True), T("storedAt"))
+        Row("file-state", L("transferIds"))
+        Row("file-states", RL("records"))
     End Sub
 
     ''' <summary>The members of a type in wire order, or Nothing for a type this wire does not define.</summary>

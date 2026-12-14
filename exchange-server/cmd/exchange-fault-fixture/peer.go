@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -269,6 +270,16 @@ func (p *PeerClient) requestSync(env wire.Envelope, timeout time.Duration) (wire
 	}
 }
 
+func newUUIDv4() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
 // SeedNotes seals each requested note for the peer plus all supplied recipients and sends notes_put.
 func (p *PeerClient) SeedNotes(recipients []Recipient, specs []SeedNoteSpec) ([]SeededNote, error) {
 	allRecipients := make([]Recipient, 0, 1+len(recipients))
@@ -286,7 +297,11 @@ func (p *PeerClient) SeedNotes(recipients []Recipient, specs []SeedNoteSpec) ([]
 	for i, sp := range specs {
 		noteID := strings.ToLower(strings.TrimSpace(sp.NoteID))
 		if noteID == "" {
-			noteID = fmt.Sprintf("f0000000-0000-4000-8000-%012x", time.Now().UnixNano()+int64(i))
+			var err error
+			noteID, err = newUUIDv4()
+			if err != nil {
+				return nil, err
+			}
 		}
 		title := sp.Title
 		if title == "" {

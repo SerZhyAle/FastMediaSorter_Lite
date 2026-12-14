@@ -160,11 +160,6 @@ Friend NotInheritable Class ExchangeAccountStore
         Return If(ExchangeIds.IsValidId(id), id, ExchangeIds.NewId())
     End Function
 
-    ''' <summary>True when this device already holds an id: <see cref="ProposeDeviceId"/> then answers with it, not with a fresh one.</summary>
-    Public Function HasDeviceId() As Boolean
-        Return ExchangeIds.IsValidId(_port.GetValue(DeviceIdName))
-    End Function
-
     ''' <summary>The device id of this Windows user, created once on first use (a Windows user is a device).</summary>
     Public Function EnsureDeviceId() As String
         Dim id As String = _port.GetValue(DeviceIdName)
@@ -195,8 +190,9 @@ Friend NotInheritable Class ExchangeAccountStore
         If declined Then _port.SetValue(LocalJoinDeclinedName, "1") Else _port.DeleteValue(LocalJoinDeclinedName)
     End Sub
 
-    ''' <summary>"Disconnect": the entry is forgotten. The device id stays - it identifies this Windows user, not the account, and a
-    ''' later enrollment with the same id rotates the token instead of adding a second device.</summary>
+    ''' <summary>"Disconnect": the entry is forgotten. The device id stays and is offered first to the next enrollment: coming back to the same
+    ''' account rotates the token instead of adding a second device. Another account of the same server refuses it (the server keeps it in the
+    ''' old one), and the agent then takes a new id (FMSWIN-0751).</summary>
     Public Sub Forget()
         For Each name As String In {DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName}
             _port.DeleteValue(name)
@@ -309,6 +305,11 @@ Friend Interface IExchangeTicketRoleFacts
     Function ReceivesTickets() As Boolean
 End Interface
 
+''' <summary>Optional seventh fact (DEVICE-EXCHANGE 1.36 item HT, FMSWIN-0801): declares `file-inbox` when implemented and True.</summary>
+Friend Interface IExchangeFileInboxRoleFacts
+    Function ReceivesFiles() As Boolean
+End Interface
+
 Friend NotInheritable Class ExchangeRoles
 
     Private Sub New()
@@ -324,6 +325,8 @@ Friend NotInheritable Class ExchangeRoles
         If facts.TakesPartInClipboard() Then roles.Add(ExchangeWire.RoleClipboard)
         Dim tickets As IExchangeTicketRoleFacts = TryCast(facts, IExchangeTicketRoleFacts)
         If tickets IsNot Nothing AndAlso tickets.ReceivesTickets() Then roles.Add(ExchangeWire.RoleTicketInbox)
+        Dim files As IExchangeFileInboxRoleFacts = TryCast(facts, IExchangeFileInboxRoleFacts)
+        If files IsNot Nothing AndAlso files.ReceivesFiles() Then roles.Add(ExchangeWire.RoleFileInbox)
         Return roles
     End Function
 

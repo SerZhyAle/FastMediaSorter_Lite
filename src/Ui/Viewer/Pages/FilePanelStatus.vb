@@ -73,6 +73,9 @@ Friend NotInheritable Class FilePanelStatus
         If model.IsManagerMode AndAlso model.Controller.ClipboardSummary.Length > 0 Then
             parts.Add(model.Controller.ClipboardSummary)
         End If
+        If model.IsManagerMode AndAlso model.PlaceFailureText.Length > 0 Then
+            parts.Add(model.PlaceFailureText)
+        End If
         Return String.Join(" - ", parts)
     End Function
 
@@ -82,14 +85,18 @@ Friend NotInheritable Class FilePanelStatus
         If panel.IsStopping Then Return Localization.T("Остановка.. текущий файл будет доделан")
         Dim progress As BatchProgressEventArgs = panel.Operation
         If progress Is Nothing Then Return ""
-        If panel.OperationIsArchive Then Return Localization.TF("Архив: записей {0}; байт {1}", progress.Index, progress.BytesDone)
-        Return Localization.TF("Файл {0} из {1}: {2}", progress.Index, progress.Total, progress.Name)
+        If panel.OperationIsArchive Then Return Localization.TF("Архив: записей {0}; размер: {1}", progress.Index, PanelText.FormatSize(progress.BytesDone))
+        Return PanelText.FormatBatchProgress(progress.Index, progress.Total, progress.Name, progress.BytesDone, progress.TotalBytes, progress.BytesPerSecond, progress.IsWaitingForConnection)
     End Function
 
     ''' <summary>Below zero while the end is unknown.</summary>
     Friend Shared Function FractionOf(panel As FilePanelController) As Double
         Dim progress As BatchProgressEventArgs = panel?.Operation
-        If progress Is Nothing OrElse panel.OperationIsArchive OrElse progress.Total <= 0 Then Return -1.0
+        If progress Is Nothing OrElse panel.OperationIsArchive Then Return -1.0
+        If progress.TotalBytes > 0 Then
+            Return Math.Max(0.0, Math.Min(1.0, progress.BytesDone / CDbl(progress.TotalBytes)))
+        End If
+        If progress.Total <= 0 Then Return -1.0
         Return Math.Max(0.0, Math.Min(1.0, progress.Index / CDbl(progress.Total)))
     End Function
 

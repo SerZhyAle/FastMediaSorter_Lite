@@ -98,7 +98,7 @@ if ($SelfTest) {
     $plantedXaml = '<Border Background="#FF0000" />'
     $cleanVb = @(
         'Private Sub PaintSomething()',
-        "    frame.SetResourceReference(Border.BackgroundProperty, ""Theme.PhotoSurround"")",
+        "    frame.SetResourceReference(Border.BackgroundProperty, ""Theme.SurfaceSunken"")",
         "    ' a comment naming Brushes.Black paints nothing",
         'End Sub'
     ) -join "`r`n"

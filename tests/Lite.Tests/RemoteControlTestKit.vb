@@ -20,13 +20,15 @@ Friend Module RemoteControlTestKit
     Friend Const ControllerKey As String = "key-1"
     Friend Const ControllerName As String = "Phone of the person"
 
-    ''' <summary>safe status and go (with two options), a reads-user-data verb, and a safe verb that always asks (rule 17).</summary>
+    ''' <summary>safe status and go (with two options), a reads-user-data verb, a safe verb that always asks (rule 17),
+    ''' and device exec (0.12 rule 27: runs-code with command and timeout).</summary>
     Friend Function Catalogue() As IRemoteControlVerbCatalogue
         Return New RemoteControlVerbCatalogue(New RemoteControlVerbInfo() {
             New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
             New RemoteControlVerbInfo("go", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, New String() {"target", "mode"}),
             New RemoteControlVerbInfo("conformance read", RemoteControlRisk.ReadsUserData, RemoteControlConfirm.Grant, Nothing),
-            New RemoteControlVerbInfo("conformance confirm", RemoteControlRisk.Safe, RemoteControlConfirm.Device, Nothing)})
+            New RemoteControlVerbInfo("conformance confirm", RemoteControlRisk.Safe, RemoteControlConfirm.Device, Nothing),
+            New RemoteControlVerbInfo("device exec", RemoteControlRisk.RunsCode, RemoteControlConfirm.Grant, New String() {"command", "timeout"})})
     End Function
 
     ''' <summary>The switch on and one controller ticked: safe with consent always, nothing else (rules 8 to 10).</summary>

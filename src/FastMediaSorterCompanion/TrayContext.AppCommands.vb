@@ -8,9 +8,10 @@ Imports FastMediaSorterCompanion.AppCommands
 ' cold start uses, run on the UI thread, and answered by writing the response line into the reply file the request names -
 ' only ever inside the user's own %TEMP% reply folder of this program.
 '
-' Every verb that opens or does something the frozen spellings already did goes through the ONE handler those spellings use
-' (OnPayloadReceived), so a verb and its old alias can never drift apart; what is new here is only the decision before it and
-' the answer after it.
+' Every verb that opens or does something the frozen spellings already did goes the way those spellings go (the same marker,
+' the same landing), so a verb and its old alias can never drift apart; what is new here is only the decision before it and
+' the answer after it. A verb that opens a window answers once the window is there: a command that started the manager must
+' not answer before the person can see what it asked for (APP-COMMANDS 0.4).
 Partial Friend NotInheritable Class TrayContext
 
     ''' <summary>The last sharing state the tray learnt (<see cref="RefreshTrayState"/>); what "status" reports as <c>sharing</c>.</summary>
@@ -54,6 +55,7 @@ Partial Friend NotInheritable Class TrayContext
         Catch ex As Exception
             AppFileLogger.LogException("App command: writing the reply", ex)
         End Try
+        If DeviceVerbRows.IsDeviceVerb(request.Command) Then DeviceVerbs.AfterAnswer()
         ' The answer is on disk before the manager goes: the sender is waiting for it.
         If String.Equals(request.Command, "quit", StringComparison.Ordinal) AndAlso response.ExitCode = CommandExit.Done Then
             StopLiveThenExit()
@@ -98,7 +100,7 @@ Partial Friend NotInheritable Class TrayContext
                     ApplyLanding(landing)
                     Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
                 End If
-                OnPayloadReceived(CompanionCommand.Parse(Program.ShowWindowCommand))
+                Await LandMarkerAsync(Program.ShowWindowCommand)
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "start"
@@ -107,17 +109,37 @@ Partial Friend NotInheritable Class TrayContext
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Ready(Application.ProductVersion))
 
             Case "quit"
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Closed())
+                Dim stopSharing As Boolean = parsed.Flag("stop-sharing")
+                Dim runningBefore As Boolean = Await IsWorkerServingNowAsync()
+                Dim sharingStopped As Boolean = False
+                Dim foldersOpen As Boolean = runningBefore
+                If stopSharing AndAlso runningBefore Then
+                    sharingStopped = Await StopSharingForExitAsync()
+                    foldersOpen = Not sharingStopped
+                End If
+                Dim quitData As New JsonObject()
+                quitData.Add("foldersOpen", foldersOpen)
+                quitData.Add("sharingStopped", sharingStopped)
+                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Closed(foldersOpen), quitData)
 
             Case "share add"
                 Return OfferFolder(request, target)
 
+            Case "share remove"
+                Return Await ShareManagerObserve.ShareRemoveResponseAsync(request.RequestId, If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty))
+
+            Case "broadcast list"
+                Return Await ShareManagerObserve.BroadcastListResponseAsync(request.RequestId)
+
+            Case "broadcast stop"
+                Return Await ShareManagerObserve.BroadcastStopResponseAsync(request.RequestId, If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty))
+
             Case "resource add"
-                OnPayloadReceived(CompanionCommand.Parse(If(parsed.Flag("camera"), Program.AddResourceCameraCommand, Program.AddResourceCommand)))
+                Await LandMarkerAsync(If(parsed.Flag("camera"), Program.AddResourceCameraCommand, Program.AddResourceCommand))
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "schedule open"
-                OnPayloadReceived(CompanionCommand.Parse(CompanionCommand.ScheduleCommandPrefix & target))
+                Await LandMarkerAsync(CompanionCommand.ScheduleCommandPrefix & target)
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "broadcast open"
@@ -156,14 +178,86 @@ Partial Friend NotInheritable Class TrayContext
             Case "exchange status"
                 Return ShareManagerObserve.ExchangeStatusResponse(request.RequestId, _proposals.OutstandingCount)
 
+            Case ShareManagerAccountCli.SignInVerb, ShareManagerAccountCli.SignOutVerb
+                ' FMSWIN-0746: the agent is the one the sign-in window uses, created at the first sign-in. Another program
+                ' changed the account, so the person is told.
+                Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
+                Dim answer As CommandResponse = Await If(String.Equals(parsed.Spec.Name, ShareManagerAccountCli.SignInVerb, StringComparison.Ordinal),
+                    ShareManagerAccountCli.SignInAsync(agent, parsed, request.WorkingDir, request.RequestId),
+                    ShareManagerAccountCli.SignOutAsync(agent, parsed, request.RequestId))
+                Dim accountNotice As String = ShareManagerAccountCli.NoticeOf(answer, agent?.GetStatus())
+                If accountNotice.Length > 0 AndAlso Not _disposed Then ShowTrayNotice(accountNotice)
+                If ShareManagerAccountCli.ShouldRefreshShell(answer) AndAlso Not _disposed Then RefreshOpenShellAfterAccountChange()
+                Return answer
+
+            Case ShareManagerAccountCli.DevicesVerb, ShareManagerAccountCli.DeviceRemoveVerb,
+                 ShareManagerAccountCli.PasswordChangeVerb, ShareManagerAccountCli.AccountDeleteVerb,
+                 ShareManagerAccountCli.PairingCodeVerb
+                ' FMSWIN-0753: read or act on the running agent without creating one when none is configured.
+                Dim offered As Boolean = ExchangeFeatures.IsEnabled()
+                Dim currentAgent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+                Dim configuredOnDisk As Boolean = offered AndAlso ExchangeAccountStore.CreateDefault().IsConfigured()
+                Dim accountAnswer As CommandResponse
+                Select Case parsed.Spec.Name
+                    Case ShareManagerAccountCli.DevicesVerb
+                        accountAnswer = ShareManagerAccountCli.Devices(currentAgent, request.RequestId, offered, configuredOnDisk)
+                    Case ShareManagerAccountCli.DeviceRemoveVerb
+                        accountAnswer = Await ShareManagerAccountCli.DeviceRemoveAsync(currentAgent, parsed, request.RequestId, offered, configuredOnDisk)
+                    Case ShareManagerAccountCli.PasswordChangeVerb
+                        accountAnswer = Await ShareManagerAccountCli.PasswordChangeAsync(currentAgent, parsed, request.WorkingDir, request.RequestId, offered, configuredOnDisk)
+                    Case ShareManagerAccountCli.AccountDeleteVerb
+                        accountAnswer = Await ShareManagerAccountCli.AccountDeleteAsync(currentAgent, parsed, request.WorkingDir, request.RequestId, offered, configuredOnDisk)
+                    Case Else
+                        accountAnswer = Await ShareManagerAccountCli.PairingCodeAsync(currentAgent, parsed, request.WorkingDir, request.RequestId, offered, configuredOnDisk)
+                End Select
+                Dim accountNotice As String = ShareManagerAccountCli.NoticeOf(accountAnswer, currentAgent?.GetStatus())
+                If accountNotice.Length > 0 AndAlso Not _disposed Then ShowTrayNotice(accountNotice)
+                If ShareManagerAccountCli.ShouldRefreshShell(accountAnswer) AndAlso Not _disposed Then RefreshOpenShellAfterAccountChange()
+                Return accountAnswer
+
+            Case ShareManagerFileCli.SendVerb, ShareManagerFileCli.QueueVerb, ShareManagerFileCli.CancelVerb
+                Return Await ShareManagerFileCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
+                                                              ExchangeDeviceHost.Current, Threading.CancellationToken.None)
+
+            Case ShareManagerSetupCli.AllowVerb, ShareManagerSetupCli.ListenVerb, ShareManagerSetupCli.GrantVerb,
+                 ShareManagerSetupCli.RevokeVerb, ShareManagerSetupCli.TicketReceiveVerb, ShareManagerSetupCli.StatusVerb
+                ' FMSWIN-0747 / FMSWIN-0754: the agent is only read, never created, except when Google Drive is signed in without an agent yet.
+                If ExchangeDeviceHost.Current Is Nothing AndAlso DriveChannelHosts.IsSignedInNow() Then
+                    ExchangeDeviceHost.DriveSignInChanged()
+                End If
+                Dim setupAnswer As CommandResponse = Await ShareManagerSetupCli.RunAsync(parsed, request.RequestId, ExchangeDeviceHost.Current,
+                                                                                        ExchangeCommandSwitches.ShareManager,
+                                                                                        ExchangeTicketReceive.Settings, request.WorkingDir)
+                If ShareManagerSetupCli.Changed(setupAnswer) Then
+                    Try
+                        Dim personLog As New ExchangeCommandLogFile(ExchangeCredentialStore.CreateDefault().FolderPath)
+                        personLog.Append(ShareManagerSetupCli.PersonLogLine(parsed, request.CallerPid, Environment.MachineName, DateTimeOffset.Now))
+                    Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                        ' The change stands and the program's own log has its line; only the person's list misses it.
+                        AppFileLogger.LogException("App command: the person's log", ex)
+                    End Try
+                    If Not _disposed Then ShowTrayNotice(setupAnswer.Message)
+                End If
+                Return setupAnswer
+
             Case Else
                 ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19): a `device *` verb runs through the shared runner; the local
                 ' command line names the program itself as the asker of a power title.
                 If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
-                    Return Await DeviceVerbs.RunAsync(parsed, ProductNames.ShareManager, Threading.CancellationToken.None)
+                    Return Await DeviceVerbs.RunAsync(parsed, request.RequestId, ProductNames.ShareManager, Threading.CancellationToken.None)
                 End If
                 Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, ShareManagerCommandText.ForReason(CommandReasons.UnknownVerb))
         End Select
+    End Function
+
+    Private Sub RefreshOpenShellAfterAccountChange()
+        Dim ignoredRefresh As Task = ManagerSnapshotService.Instance.RefreshLocalAsync(Threading.CancellationToken.None)
+        KitHost.Current.ReportPartsChanged()
+    End Sub
+
+    ''' <summary>The landing of a shipped window marker, awaited.</summary>
+    Private Function LandMarkerAsync(marker As String) As Task
+        Return LandNowAsync(ShareLanding.FromCompanionCommand(CompanionCommand.Parse(marker), LandingSource.Marker))
     End Function
 
     ''' <summary><c>share add</c>: the folder only ever becomes a PROPOSAL the person answers in the manager (queue of 32, the
@@ -173,6 +267,9 @@ Partial Friend NotInheritable Class TrayContext
         Dim command As CompanionCommand = CompanionCommand.Parse(folder)
         If command.Kind <> CompanionCommandKind.ShareFolder Then
             Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("folder"))
+        End If
+        If ProtectedFolders.ForThisMachine().Covers(command.Folder) Then
+            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.ProtectedFolder())
         End If
         Dim verdict As ProposalVerdict = _proposals.Offer(command.Folder, AddressOf IsAlreadyShared)
         AppFileLogger.WriteLine("Companion: folder proposal " & verdict.ToString())

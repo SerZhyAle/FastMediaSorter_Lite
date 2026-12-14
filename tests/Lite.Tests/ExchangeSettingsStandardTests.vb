@@ -2,6 +2,7 @@
 Option Strict On
 
 Imports System.Collections.Generic
+Imports System.Globalization
 Imports System.Linq
 Imports System.Text
 Imports System.Text.Json
@@ -29,7 +30,8 @@ Public Class ExchangeSettingsStandardTests
         "RecipientsOverlayWidth", "InterfaceScalePercent", "InterfaceScaleRelativePercent", "FolderZoomHistory",
         "VideoPositionHistory", "DocumentPageHistory", "DecodeCacheMaxMb", "RemoteCacheMaxMb", "ArchiveCacheMaxMb",
         "OcrDiskCacheMaxMb", "RecentFilesLimit", "RecentFoldersLimit", "SecureRememberMinutes", "SecureShowTrueName",
-        "AnimatedViaVideoFfmpegAsked", "AllowNewWindows", "AutoAcceptLiveCast", "FileManagerPlaceSorts"}
+        "AnimatedViaVideoFfmpegAsked", "AllowNewWindows", "AutoAcceptLiveCast", "FileManagerPlaceSorts", "PreloadVideoDriver",
+        "BackgroundPreload", "BackgroundPreloadBufferSize"}
 
     Private Shared Function KeysOf(payload As String) As List(Of String)
         Dim keys As New List(Of String)
@@ -468,6 +470,48 @@ Public Class ExchangeSettingsStandardTests
             Assert.Equal(ExchangeSettingsReadOutcome.SealedFailed,
                          ExchangeSettingsStandard.OpenSealedClearPayload(tamperedPayload, "dev-web-b", keyB, trustB, Array.Empty(Of ExchangeSealedDevice)(), "fms_web", unused))
         End Using
+    End Sub
+
+    ''' <summary>FMSWIN-0810: saved/read messages format wire UTC timestamps into local culture time (no Z time),
+    ''' use plain "настройки для моих других устройств" wording instead of СТАНДАРТ, and explain that language and colour theme stay local.</summary>
+    <Fact>
+    Public Sub Standard_messages_format_local_time_without_raw_Z_and_use_plain_words()
+        Dim prevLang As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "ru"
+            Dim ruCulture As CultureInfo = CultureInfo.GetCultureInfo("ru-RU")
+            Dim utcPlus2 As TimeZoneInfo = TimeZoneInfo.CreateCustomTimeZone("TestPlus2", TimeSpan.FromHours(2), "UTC+2", "UTC+2")
+
+            Dim saved As String = ExchangeEntryText.StandardSaved(1, "2026-12-12T21:36:46Z", ruCulture, utcPlus2)
+            Assert.DoesNotContain("2026-12-12T21:36:46Z", saved, StringComparison.Ordinal)
+            Assert.DoesNotContain("Z", saved, StringComparison.Ordinal)
+            Assert.DoesNotContain("СТАНДАРТ", saved, StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("12.12.2026 23:36", saved, StringComparison.Ordinal)
+            Assert.Contains("настройки для моих других устройств", saved, StringComparison.OrdinalIgnoreCase)
+
+            Dim readMsg As String = ExchangeEntryText.StandardRead("2026-12-12T21:36:46Z", 15, ruCulture, utcPlus2)
+            Assert.DoesNotContain("2026-12-12T21:36:46Z", readMsg, StringComparison.Ordinal)
+            Assert.DoesNotContain("Z", readMsg, StringComparison.Ordinal)
+            Assert.DoesNotContain("СТАНДАРТ", readMsg, StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("12.12.2026 23:36", readMsg, StringComparison.Ordinal)
+            Assert.Contains("настройки для моих других устройств", readMsg, StringComparison.OrdinalIgnoreCase)
+
+            Assert.DoesNotContain("СТАНДАРТ", ExchangeEntryText.SaveStandardButton(), StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain("СТАНДАРТ", ExchangeEntryText.ReadStandardButton(), StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("настройки для моих других устройств", ExchangeEntryText.SaveStandardButton(), StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("настройки для моих других устройств", ExchangeEntryText.ReadStandardButton(), StringComparison.OrdinalIgnoreCase)
+
+            Dim saveExpl As String = ExchangeEntryText.SaveStandardExplanation()
+            Dim readExpl As String = ExchangeEntryText.ReadStandardExplanation()
+            Assert.Contains("Язык интерфейса", saveExpl, StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("цветовая тема", saveExpl, StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("Язык интерфейса", readExpl, StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("цветовая тема", readExpl, StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain("СТАНДАРТ", saveExpl, StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain("СТАНДАРТ", readExpl, StringComparison.OrdinalIgnoreCase)
+        Finally
+            Localization.CurrentCode = prevLang
+        End Try
     End Sub
 
 End Class

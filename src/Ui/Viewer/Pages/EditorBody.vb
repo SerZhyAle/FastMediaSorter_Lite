@@ -62,13 +62,13 @@ Friend NotInheritable Class EditorBody
         Grid.SetRow(commandBar, 0)
         Children.Add(commandBar)
 
-        ' Row 1: neutral dark photo surround from Theme.PhotoSurround hosting the fitted canvas element.
+        ' Row 1: neutral dark photo surround from Fms.Editor.PhotoSurround hosting the fitted canvas element.
         _canvas = New EditorCanvasElement(_model)
         Dim canvasHost As New Border With {
             .ClipToBounds = True,
             .Child = _canvas
         }
-        canvasHost.SetResourceReference(Border.BackgroundProperty, ThemeResources.Key("PhotoSurround"))
+        canvasHost.SetResourceReference(Border.BackgroundProperty, FmsEditorPalette.Key("PhotoSurround"))
         Grid.SetRow(canvasHost, 1)
         Children.Add(canvasHost)
 

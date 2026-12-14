@@ -13,7 +13,7 @@
         {
           "id": "external-control",
           "title": "External control",
-          "text": "The group «External control» on the «Exchange account» page of «Manager settings» holds the switch «Listen to commands from my other devices» and the button «Open External control». The switch is off by default; while it is off, no command from another device is accepted. Turning it on opens the «External control» window at its list of devices. The window has five parts: «This device» shows whether this computer listens, «Waiting for your answer» holds requests waiting for your answer, «Who can control this device» lists the devices of your exchange account with the kinds of commands each may run, «Commands this program accepts» lists the commands other devices can send to this program, and «Recent requests» shows the last 20 lines of the log; «Open the full log» shows the whole log. A request that needs your answer appears in a small window in the lower right corner; «Decline» is the default answer, and a request left unanswered is declined after 60 seconds. The window also lets this computer control your other devices. «Devices you can control» lists the devices of your account that accept commands, each with the transport that reaches it - the exchange server, or via GD when both devices are signed in to Google Drive; pick one to open its «Commands»: choose a command, fill its fields and press «Send». A command that changes the other device first asks «Send this command?»; while the answer is awaited the line under the command says so, and a command sent via GD names the wait of the other device's polling. «Sent commands» records what you sent, newest first. On this computer a command that controls power or the screen (lock, sleep, restart, shut down) runs only after a 15-second countdown; «Cancel», or any action of yours at this computer, stops it and the command is refused."
+          "text": "The group «External control» on the «Exchange account» page of «Manager settings» holds the switch «Listen to commands from my other devices» and the button «Open External control». The switch is off by default; while it is off, no command from another device is accepted. Turning it on opens «External control» on the «Who controls this one» view at «Who can control this device»; otherwise the window remembers its last view and opens on «Control others» by default. «Waiting for your answer» appears above both views while any request waits; a request needing your answer also opens a small prompt in the lower right corner («Decline» is default, unanswered expires after 60 seconds). «Who controls this one» holds «This device», «Who can control this device» (access levels No access, Ask, Always grouped by risk, device picker with «All devices» first, bulk actions and one-step «Undo»), «Commands this program accepts» and «Recent requests» (last 20 log lines; «Open the full log» for all lines). In «Control others», «Devices you can control» picks a reachable device first (via the exchange server or via GD) and automatically checks its status and volume; unreachable devices stay listed at the bottom and cannot be picked. «Commands» groups actions by intent («Sound», «Screen», «Power», «Find and notify», the target program's actions, «Broadcasts», «Shared folders», «Schedule», «Terminal») with volume and brightness sliders, inline fields behind «..» with optional fields under «More», and direct list row buttons for stops, removals or runs; denied commands sit closed in «Not allowed on that device», and «Sent commands» stays collapsed below. A command that changes another device first asks «Send this command?». On this computer, a power or screen command (lock, sleep, restart, shut down) runs after a 15-second countdown; «Cancel» or your activity stops it."
         },
         {
           "id": "exchange-account",
@@ -73,7 +73,7 @@
         {
           "id": "external-control",
           "title": "Внешнее управление",
-          "text": "Группа «Внешнее управление» на странице «Учётная запись обмена» окна «Настройки менеджера» содержит переключатель «Принимать команды с моих других устройств» и кнопку «Открыть внешнее управление». По умолчанию переключатель выключен; пока он выключен, команды с других устройств не принимаются. Когда вы его включаете, окно «Внешнее управление» открывается на списке устройств. В окне пять частей: «Это устройство» показывает, принимает ли этот компьютер команды, «Ждёт вашего ответа» - запросы, которые ждут вашего ответа, «Кто может управлять этим устройством» - устройства вашей учётной записи обмена и виды команд, которые каждое из них может выполнять, «Команды, которые принимает эта программа» - команды, которые другие устройства могут отправлять этой программе, а «Последние запросы» - последние 20 строк журнала; кнопка «Открыть весь журнал» показывает весь журнал. Запрос, который требует вашего ответа, появляется в небольшом окне в правом нижнем углу; ответ по умолчанию - «Отклонить», а запрос без ответа отклоняется через 60 секунд. Окно управляет и другими вашими устройствами. «Устройства, которыми можно управлять» перечисляет устройства вашего аккаунта, которые принимают команды, с путём доставки до каждого - сервер обмена или «через GD», когда оба устройства вошли в Google Drive; выберите устройство, и откроются его «Команды»: выберите команду, заполните её поля и нажмите «Отправить». Команда, которая меняет другое устройство, сначала спрашивает «Отправить эту команду?»; пока идёт ответ, строка под командой говорит об этом, а команда через GD называет срок ожидания опроса другого устройства. «Отправленные команды» запоминают, что вы отправляли, новые сверху. На этом компьютере команда, которая управляет питанием или экраном (блокировка, сон, перезагрузка, выключение), выполняется только после 15-секундного отсчёта; «Отмена» или любое ваше действие за этим компьютером останавливает её, и команда отклоняется."
+          "text": "Группа «Внешнее управление» на странице «Учётная запись обмена» окна «Настройки менеджера» содержит переключатель «Принимать команды с моих других устройств» и кнопку «Открыть внешнее управление». По умолчанию переключатель выключен; пока он выключен, команды с других устройств не принимаются. Включение переключателя открывает окно «Внешнее управление» на виде «Кто управляет этим» и разделе «Кто может управлять этим устройством»; иначе окно помнит последний открытый вид, а в первый раз открывает «Управлять другими». Раздел «Ждёт вашего ответа» показывается над обоими видами, пока есть ожидающие запросы; запрос также появляется в небольшом окне в правом нижнем углу (по умолчанию «Отклонить», через 60 секунд запрос без ответа отклоняется). Вид «Кто управляет этим» содержит «Это устройство», «Кто может управлять этим устройством» (уровни «нет доступа», «спрашивать», «всегда» по группам риска, выбор устройства с «Все устройства» первым, общие действия и «Отменить»), «Команды, которые принимает эта программа» и «Последние запросы» (20 строк и «Открыть весь журнал»). В виде «Управлять другими» выпадающий список «Устройства, которыми можно управлять» ставит доступные устройства первыми (через сервер обмена или через GD) и сразу запрашивает их состояние и громкость; недоступные остаются ниже и не выбираются. Раздел «Команды» группирует действия по смыслу («Звук», «Экран», «Питание», «Найти и сообщить», команды программы, «Трансляции», «Общие папки», «Расписание», «Терминал») с ползунками громкости и яркости, полями по «..» с дополнительными полями за кнопкой «Ещё» и кнопками прямо в строках списков; запрещённые команды свёрнуты в «Не разрешено на том устройстве», а «Отправленные команды» по умолчанию свёрнуты. Команда, меняющая другое устройство, сначала спрашивает «Отправить эту команду?». На этом компьютере команды питания и экрана (блокировка, сон, перезагрузка, выключение) ждут 15 секунд и отменяются кнопкой «Отмена» или любым вашим действием."
         },
         {
           "id": "exchange-account",
@@ -133,7 +133,7 @@
         {
           "id": "external-control",
           "title": "Зовнішнє керування",
-          "text": "Група «Зовнішнє керування» на сторінці «Обліковий запис обміну» вікна «Налаштування менеджера» містить перемикач «Приймати команди з моїх інших пристроїв» і кнопку «Відкрити зовнішнє керування». Типово перемикач вимкнено; поки він вимкнений, команди з інших пристроїв не приймаються. Коли ви його вмикаєте, вікно «Зовнішнє керування» відкривається на списку пристроїв. У вікні п'ять частин: «Цей пристрій» показує, чи приймає цей комп'ютер команди, «Чекає на вашу відповідь» - запити, які чекають на вашу відповідь, «Хто може керувати цим пристроєм» - пристрої вашого облікового запису обміну та види команд, які кожен із них може виконувати, «Команди, які приймає ця програма» - команди, які інші пристрої можуть надсилати цій програмі, а «Останні запити» - останні 20 рядків журналу; кнопка «Відкрити весь журнал» показує весь журнал. Запит, що потребує вашої відповіді, з'являється в невеликому вікні в правому нижньому куті; відповідь за замовчуванням - «Відхилити», а запит без відповіді відхиляється через 60 секунд. Вікно керує й іншими вашими пристроями. «Пристрої, якими можна керувати» перелічує пристрої вашого акаунта, які приймають команди, зі шляхом доставки до кожного - сервер обміну або «через GD», коли обидва пристрої ввійшли в Google Drive; виберіть пристрій, і відкриються його «Команди»: виберіть команду, заповніть її поля та натисніть «Надіслати». Команда, що змінює інший пристрій, спершу питає «Надіслати цю команду?»; поки йде відповідь, рядок під командою каже про це, а команда через GD називає строк очікування опитування іншого пристрою. «Надіслані команди» запам'ятовують, що ви надсилали, нові зверху. На цьому комп'ютері команда, що керує живленням або екраном (блокування, сон, перезавантаження, вимкнення), виконується лише після 15-секундного відліку; «Скасувати» або будь-яка ваша дія за цим комп'ютером зупиняє її, і команду відхилено."
+          "text": "Група «Зовнішнє керування» на сторінці «Обліковий запис обміну» вікна «Налаштування менеджера» містить перемикач «Приймати команди з моїх інших пристроїв» і кнопку «Відкрити зовнішнє керування». Типово перемикач вимкнено; поки він вимкнений, команди з інших пристроїв не приймаються. Увімкнення перемикача відкриває «Зовнішнє керування» на поданні «Хто керує цим» і розділі «Хто може керувати цим пристроєм»; інакше вікно пам'ятає останнє подання, а вперше відкриває «Керувати іншими». Розділ «Чекає на вашу відповідь» стоїть над обома поданнями, доки є запити; запит також з'являється у правому нижньому куті (типово «Відхилити», без відповіді відхиляється через 60 секунд). Подання «Хто керує цим» містить «Цей пристрій», «Хто може керувати цим пристроєм» (рівні «немає доступу», «питати», «завжди» за групами ризику, вибір пристрою з «Усі пристрої» першим, швидкі дії та «Скасувати дію»), «Команди, які приймає ця програма» та «Останні запити» (20 рядків і «Відкрити весь журнал»). У поданні «Керувати іншими» список «Пристрої, якими можна керувати» ставить доступні пристрої першими (сервер обміну або через GD) й одразу запитує стан і гучність; недосяжні лишаються внизу й не вибираються. «Команди» групують дії за змістом («Звук», «Екран», «Живлення», «Знайти й сповістити», команди програми, «Трансляції», «Спільні теки», «Розклад», «Термінал») із повзунками гучності й яскравості, полями за «..» та необов'язковими полями за «Ще» й кнопками у рядках списків; заборонені команди згорнуто в «Не дозволено на тому пристрої», а «Надіслані команди» спершу згорнуті. Команда, що змінює інший пристрій, спершу питає «Надіслати цю команду?». На цьому комп'ютері команди живлення й екрана чекають 15 секунд і зупиняються кнопкою «Скасувати» або вашою дією."
         },
         {
           "id": "exchange-account",
@@ -193,7 +193,7 @@
         {
           "id": "external-control",
           "title": "Externe Steuerung",
-          "text": "Die Gruppe «Externe Steuerung» auf der Seite «Austauschkonto» von «Managereinstellungen» enthält den Schalter «Befehle von meinen anderen Geräten empfangen» und die Schaltfläche «Externe Steuerung öffnen». Der Schalter ist standardmäßig aus; solange er aus ist, wird kein Befehl von einem anderen Gerät angenommen. Beim Einschalten öffnet sich das Fenster «Externe Steuerung» bei der Liste der Geräte. Das Fenster hat fünf Teile: «Dieses Gerät» zeigt, ob dieser Computer Befehle annimmt, «Wartet auf Ihre Antwort» enthält Anfragen, die auf Ihre Antwort warten, «Wer dieses Gerät steuern darf» listet die Geräte Ihres Austauschkontos mit den Arten von Befehlen, die jedes ausführen darf, «Befehle, die dieses Programm annimmt» listet die Befehle, die andere Geräte an dieses Programm senden können, und «Letzte Anfragen» zeigt die letzten 20 Zeilen des Protokolls; «Vollständiges Protokoll öffnen» zeigt das ganze Protokoll. Eine Anfrage, die Ihre Antwort braucht, erscheint in einem kleinen Fenster in der unteren rechten Ecke; «Ablehnen» ist die Standardantwort, und eine unbeantwortete Anfrage wird nach 60 Sekunden abgelehnt. Das Fenster steuert auch Ihre anderen Geräte. «Geräte, die Sie steuern können» listet die Geräte Ihres Kontos, die Befehle annehmen, mit dem Weg zu jedem Gerät - der Austauschserver oder über GD, wenn beide Geräte bei Google Drive angemeldet sind; wählen Sie eines, und seine «Befehle» öffnen sich: wählen Sie einen Befehl, füllen Sie seine Felder aus und drücken Sie «Senden». Ein Befehl, der das andere Gerät verändert, fragt zuerst «Diesen Befehl senden?»; während die Antwort erwartet wird, sagt die Zeile unter dem Befehl es, und ein über GD gesendeter Befehl nennt die Wartezeit des Abfragens des anderen Geräts. «Gesendete Befehle» halten fest, was Sie gesendet haben, das neueste zuerst. Auf diesem Computer läuft ein Befehl, der Energie oder Bildschirm steuert (Sperren, Ruhezustand, Neustart, Herunterfahren), erst nach einem 15-sekündigen Countdown; «Abbrechen» oder jede Ihrer Handlungen an diesem Computer stoppt ihn, und der Befehl wird abgelehnt."
+          "text": "Die Gruppe «Externe Steuerung» auf der Seite «Austauschkonto» von «Managereinstellungen» enthält den Schalter «Befehle von meinen anderen Geräten empfangen» und die Schaltfläche «Externe Steuerung öffnen». Standardmäßig ist der Schalter aus; solange er aus ist, wird kein Befehl angenommen. Beim Einschalten öffnet sich «Externe Steuerung» in der Ansicht «Wer dieses steuert» bei «Wer dieses Gerät steuern darf»; sonst merkt sich das Fenster die letzte Ansicht und beginnt mit «Andere steuern». «Wartet auf Ihre Antwort» steht über beiden Ansichten, solange Anfragen warten; eine Anfrage erscheint zudem unten rechts («Ablehnen» ist Standard, nach 60 Sekunden ohne Antwort abgelehnt). «Wer dieses steuert» zeigt «Dieses Gerät», «Wer dieses Gerät steuern darf» (Kein Zugriff, Fragen, Immer nach Risiko, Geräteauswahl mit «Alle Geräte» zuerst, Sammelaktionen und «Rückgängig»), «Befehle, die dieses Programm annimmt» und «Letzte Anfragen» (20 Zeilen und «Vollständiges Protokoll öffnen»). In «Andere steuern» listet «Geräte, die Sie steuern können» erreichbare Geräte zuerst (Austauschserver oder über GD) und liest automatisch Status und Lautstärke; nicht erreichbare stehen unten und sind nicht wählbar. «Befehle» gliedert nach Zweck («Ton», «Bildschirm», «Energie», «Suchen und melden», Programmbefehle, «Übertragungen», «Freigegebene Ordner», «Zeitplan», «Terminal») mit Reglern für Lautstärke und Helligkeit, Feldern hinter «..» samt «Mehr» sowie Zeilenknöpfen direkt in Listen; nicht erlaubte Befehle liegen eingeklappt unter «Auf diesem Gerät nicht erlaubt», «Gesendete Befehle» bleibt eingeklappt. Ändernde Befehle fragen «Diesen Befehl senden?». Energie- und Bildschirmbefehle auf diesem PC warten 15 Sekunden."
         },
         {
           "id": "exchange-account",
@@ -253,7 +253,7 @@
         {
           "id": "external-control",
           "title": "Controllo esterno",
-          "text": "Il gruppo «Controllo esterno» nella pagina «Account di scambio» di «Impostazioni del gestore» contiene l’interruttore «Ricevi comandi dagli altri miei dispositivi» e il pulsante «Apri il controllo esterno». L’interruttore è disattivato per impostazione predefinita; finché è disattivato, nessun comando da un altro dispositivo viene accettato. Attivandolo si apre la finestra «Controllo esterno» sull’elenco dei dispositivi. La finestra ha cinque parti: «Questo dispositivo» mostra se questo computer è in ascolto, «In attesa della tua risposta» contiene le richieste in attesa della tua risposta, «Chi può controllare questo dispositivo» elenca i dispositivi del tuo account di scambio con i tipi di comandi che ciascuno può eseguire, «Comandi che questo programma accetta» elenca i comandi che gli altri dispositivi possono inviare a questo programma e «Richieste recenti» mostra le ultime 20 righe del registro; «Apri il registro completo» mostra il registro completo. Una richiesta che richiede la tua risposta compare in una piccola finestra nell’angolo in basso a destra; «Rifiuta» è la risposta predefinita e una richiesta senza risposta viene rifiutata dopo 60 secondi. La finestra controlla anche gli altri tuoi dispositivi. «Dispositivi che puoi controllare» elenca i dispositivi del tuo account che accettano comandi, con il trasporto che raggiunge ciascuno - il server di scambio, oppure via GD quando entrambi i dispositivi hanno effettuato l'accesso a Google Drive; scegline uno per aprire i suoi «Comandi»: scegli un comando, compila i suoi campi e premi «Invia». Un comando che modifica l'altro dispositivo chiede prima «Inviare questo comando?»; mentre si attende la risposta la riga sotto il comando lo dice, e un comando inviato via GD indica l'attesa dell'interrogazione dell'altro dispositivo. «Comandi inviati» registra ciò che hai inviato, il più recente prima. Su questo computer un comando che controlla l'alimentazione o lo schermo (blocco, sospensione, riavvio, spegnimento) viene eseguito solo dopo un conto alla rovescia di 15 secondi; «Annulla», o qualsiasi tua azione su questo computer, lo ferma e il comando viene rifiutato."
+          "text": "Il gruppo «Controllo esterno» nella pagina «Account di scambio» di «Impostazioni del gestore» contiene l'interruttore «Ricevi comandi dagli altri miei dispositivi» e il pulsante «Apri il controllo esterno». L'interruttore è disattivato per impostazione predefinita; finché è disattivato non accetta comandi. Attivandolo si apre «Controllo esterno» nella vista «Chi controlla questo» su «Chi può controllare questo dispositivo»; altrimenti ricorda l'ultima vista e apre «Controlla altri» alla prima apertura. «In attesa della tua risposta» compare sopra entrambe le viste finché ci sono richieste; la richiesta appare anche in basso a destra («Rifiuta» predefinito, scade dopo 60 secondi). «Chi controlla questo» include «Questo dispositivo», «Chi può controllare questo dispositivo» (Nessun accesso, Chiedi, Sempre per rischio, selettore con «Tutti i dispositivi», azioni rapide e «Annulla»), «Comandi che questo programma accetta» e «Richieste recenti» (ultime 20 righe e «Apri il registro completo»). In «Controlla altri», «Dispositivi che puoi controllare» elenca per primi i dispositivi raggiungibili (server o via GD) leggendo stato e volume; quelli non raggiungibili restano in fondo e non si selezionano. «Comandi» ordina per scopo («Audio», «Schermo», «Alimentazione», «Trova e notifica», azioni del programma, «Trasmissioni», «Cartelle condivise», «Pianificazione», «Terminale») con cursori di volume e luminosità, campi sotto «..» con «Altro» e pulsanti diretti sulle righe delle liste; i comandi negati restano chiusi in «Non consentito su quel dispositivo» e «Comandi inviati» parte chiuso. I comandi che modificano l'altro dispositivo chiedono «Inviare questo comando?»; su questo PC energia e schermo attendono 15 secondi."
         },
         {
           "id": "exchange-account",
@@ -313,7 +313,7 @@
         {
           "id": "external-control",
           "title": "Control externo",
-          "text": "El grupo «Control externo» de la página «Cuenta de intercambio» de «Ajustes del gestor» contiene el interruptor «Recibir comandos de mis otros dispositivos» y el botón «Abrir el control externo». El interruptor está desactivado de forma predeterminada; mientras lo esté, no se acepta ningún comando de otro dispositivo. Al activarlo se abre la ventana «Control externo» en la lista de dispositivos. La ventana tiene cinco partes: «Este dispositivo» muestra si este equipo escucha, «Esperando tu respuesta» contiene las solicitudes que esperan tu respuesta, «Quién puede controlar este dispositivo» enumera los dispositivos de tu cuenta de intercambio con los tipos de comandos que cada uno puede ejecutar, «Comandos que acepta este programa» enumera los comandos que otros dispositivos pueden enviar a este programa y «Solicitudes recientes» muestra las últimas 20 líneas del registro; «Abrir el registro completo» muestra el registro completo. Una solicitud que necesita tu respuesta aparece en una ventana pequeña en la esquina inferior derecha; «Rechazar» es la respuesta predeterminada, y una solicitud sin respuesta se rechaza a los 60 segundos. La ventana también controla tus otros dispositivos. «Dispositivos que puedes controlar» enumera los dispositivos de tu cuenta que aceptan comandos, con el transporte que llega a cada uno - el servidor de intercambio, o por GD cuando ambos dispositivos han iniciado sesión en Google Drive; elige uno para abrir sus «Comandos»: elige un comando, rellena sus campos y pulsa «Enviar». Un comando que cambia el otro dispositivo pregunta primero «¿Enviar este comando?»; mientras se espera la respuesta, la línea bajo el comando lo dice, y un comando enviado por GD indica la espera del sondeo del otro dispositivo. «Comandos enviados» registra lo que enviaste, el más reciente primero. En este equipo, un comando que controla la alimentación o la pantalla (bloquear, suspender, reiniciar, apagar) se ejecuta solo tras una cuenta atrás de 15 segundos; «Cancelar», o cualquier acción tuya en este equipo, lo detiene y el comando se rechaza."
+          "text": "El grupo «Control externo» de la página «Cuenta de intercambio» de «Ajustes del gestor» contiene el interruptor «Recibir comandos de mis otros dispositivos» y el botón «Abrir el control externo». El interruptor está desactivado por defecto; mientras lo esté, no se aceptan comandos. Al activarlo se abre «Control externo» en la vista «Quién controla este» sobre «Quién puede controlar este dispositivo»; en otros casos recuerda la última vista y abre «Controlar otros» por defecto. «Esperando tu respuesta» aparece encima de ambas vistas mientras haya solicitudes; también se muestra abajo a la derecha («Rechazar» por defecto, se rechaza tras 60 segundos). «Quién controla este» contiene «Este dispositivo», «Quién puede controlar este dispositivo» (Sin acceso, Preguntar, Siempre por riesgo, selector con «Todos los dispositivos», acciones rápidas y «Deshacer»), «Comandos que acepta este programa» y «Solicitudes recientes» (20 líneas y «Abrir el registro completo»). En «Controlar otros», «Dispositivos que puedes controlar» pone primero los dispositivos accesibles (servidor o por GD) y consulta su estado y volumen; los inaccesibles quedan abajo sin poder elegirse. «Comandos» agrupa por función («Sonido», «Pantalla», «Energía», «Buscar y notificar», acciones del programa, «Transmisiones», «Carpetas compartidas», «Programación», «Terminal») con controles deslizantes de volumen y brillo, campos tras «..» con «Más» y botones directos en las filas de listas; los comandos denegados quedan cerrados en «No permitido en ese dispositivo» y «Comandos enviados» queda contraído. Los comandos que modifican el destino preguntan «¿Enviar este comando?»; en este equipo los de energía y pantalla esperan 15 segundos."
         },
         {
           "id": "exchange-account",
@@ -373,7 +373,7 @@
         {
           "id": "external-control",
           "title": "Contrôle externe",
-          "text": "Le groupe «Contrôle externe» de la page «Compte d'échange» de «Paramètres du gestionnaire» contient l’interrupteur «Recevoir les commandes de mes autres appareils» et le bouton «Ouvrir le contrôle externe». L’interrupteur est désactivé par défaut ; tant qu’il l’est, aucune commande d’un autre appareil n’est acceptée. L’activer ouvre la fenêtre «Contrôle externe» sur la liste des appareils. La fenêtre comporte cinq parties : «Cet appareil» indique si cet ordinateur écoute, «En attente de votre réponse» contient les demandes qui attendent votre réponse, «Qui peut contrôler cet appareil» liste les appareils de votre compte d’échange avec les types de commandes que chacun peut exécuter, «Commandes que ce programme accepte» liste les commandes que les autres appareils peuvent envoyer à ce programme et «Demandes récentes» affiche les 20 dernières lignes du journal ; «Ouvrir le journal complet» affiche le journal complet. Une demande qui attend votre réponse apparaît dans une petite fenêtre dans le coin inférieur droit ; «Refuser» est la réponse par défaut, et une demande restée sans réponse est refusée après 60 secondes. La fenêtre contrôle aussi vos autres appareils. «Appareils que vous pouvez contrôler» liste les appareils de votre compte qui acceptent des commandes, avec le transport qui atteint chacun - le serveur d’échange, ou via GD lorsque les deux appareils sont connectés à Google Drive ; choisissez-en un pour ouvrir ses «Commandes» : choisissez une commande, remplissez ses champs et appuyez sur «Envoyer». Une commande qui modifie l’autre appareil demande d’abord «Envoyer cette commande ?» ; pendant que la réponse est attendue, la ligne sous la commande le dit, et une commande envoyée via GD nomme l’attente de l’interrogation de l’autre appareil. «Commandes envoyées» enregistre ce que vous avez envoyé, la plus récente d’abord. Sur cet ordinateur, une commande qui contrôle l’alimentation ou l’écran (verrouiller, mettre en veille, redémarrer, éteindre) ne s’exécute qu’après un compte à rebours de 15 secondes ; «Annuler», ou n’importe laquelle de vos actions sur cet ordinateur, l’arrête et la commande est refusée."
+          "text": "Le groupe «Contrôle externe» de la page «Compte d'échange» de «Paramètres du gestionnaire» contient l'interrupteur «Recevoir les commandes de mes autres appareils» et le bouton «Ouvrir le contrôle externe». L'interrupteur est coupé par défaut ; tant qu'il l'est, aucune commande n'est acceptée. L'activer ouvre «Contrôle externe» sur la vue «Qui contrôle celui-ci» à «Qui peut contrôler cet appareil» ; sinon la fenêtre retient la dernière vue et ouvre par défaut «Contrôler d'autres». «En attente de votre réponse» s'affiche au-dessus des deux vues tant qu'une demande attend ; une fenêtre apparaît aussi en bas à droite («Refuser» par défaut, refusé après 60 secondes sans réponse). «Qui contrôle celui-ci» réunit «Cet appareil», «Qui peut contrôler cet appareil» (Aucun accès, Demander, Toujours par risque, sélecteur avec «Tous les appareils» en tête, actions globales et «Annuler l'action»), «Commandes que ce programme accepte» et «Demandes récentes» (20 lignes et «Ouvrir le journal complet»). Dans «Contrôler d'autres», «Appareils que vous pouvez contrôler» met en tête les appareils joignables (serveur ou via GD) avec état et volume automatiques ; les injoignables restent en bas et ne se sélectionnent pas. «Commandes» regroupe par usage («Son», «Écran», «Alimentation», «Trouver et notifier», commandes du programme, «Diffusions», «Dossiers partagés», «Planification», «Terminal») avec curseurs de volume et luminosité, champs sous «..» avec «Plus» et boutons directs sur les lignes ; les refusées restent repliées sous «Non autorisé sur cet appareil» et «Commandes envoyées» reste replié. Les commandes modifiant la cible demandent «Envoyer cette commande ?» ; ici l'alimentation et l'écran attendent 15 secondes."
         },
         {
           "id": "exchange-account",
@@ -433,7 +433,7 @@
         {
           "id": "external-control",
           "title": "Controle externo",
-          "text": "O grupo «Controle externo» na página «Conta de troca» de «Configurações do gerenciador» contém a chave «Receber comandos dos meus outros dispositivos» e o botão «Abrir o controle externo». A chave vem desativada por padrão; enquanto estiver desativada, nenhum comando de outro dispositivo é aceito. Ao ativá-la, a janela «Controle externo» abre na lista de dispositivos. A janela tem cinco partes: «Este dispositivo» mostra se este computador está escutando, «Aguardando sua resposta» contém as solicitações que aguardam sua resposta, «Quem pode controlar este dispositivo» lista os dispositivos da sua conta de troca com os tipos de comandos que cada um pode executar, «Comandos que este programa aceita» lista os comandos que outros dispositivos podem enviar a este programa e «Solicitações recentes» mostra as últimas 20 linhas do registro; «Abrir o registro completo» mostra o registro completo. Uma solicitação que precisa da sua resposta aparece em uma janela pequena no canto inferior direito; «Recusar» é a resposta padrão, e uma solicitação sem resposta é recusada após 60 segundos. A janela também controla seus outros dispositivos. «Dispositivos que você pode controlar» lista os dispositivos da sua conta que aceitam comandos, com o transporte que alcança cada um - o servidor de troca, ou via GD quando ambos os dispositivos estão conectados ao Google Drive; escolha um para abrir seus «Comandos»: escolha um comando, preencha seus campos e pressione «Enviar». Um comando que altera o outro dispositivo pergunta antes «Enviar este comando?»; enquanto a resposta é aguardada, a linha sob o comando diz isso, e um comando enviado via GD informa a espera da consulta do outro dispositivo. «Comandos enviados» registra o que você enviou, o mais recente primeiro. Neste computador, um comando que controla a energia ou a tela (bloquear, suspender, reiniciar, desligar) só é executado após uma contagem regressiva de 15 segundos; «Cancelar», ou qualquer ação sua neste computador, o interrompe e o comando é recusado."
+          "text": "O grupo «Controle externo» na página «Conta de troca» de «Configurações do gerenciador» traz a chave «Receber comandos dos meus outros dispositivos» e o botão «Abrir o controle externo». A chave vem desativada por padrão; enquanto desligada, nenhum comando é aceito. Ao ativá-la, «Controle externo» abre na visão «Quem controla este» em «Quem pode controlar este dispositivo»; caso contrário lembra a última visão e abre em «Controlar outros» por padrão. «Aguardando sua resposta» aparece acima das duas visões enquanto há pedidos; o pedido também surge no canto inferior direito («Recusar» padrão, recusado após 60 segundos sem resposta). «Quem controla este» mostra «Este dispositivo», «Quem pode controlar este dispositivo» (Sem acesso, Perguntar, Sempre por risco, seletor com «Todos os dispositivos», ações em bloco e «Desfazer»), «Comandos que este programa aceita» e «Solicitações recentes» (20 linhas e «Abrir o registro completo»). Em «Controlar outros», «Dispositivos que você pode controlar» coloca os alcançáveis primeiro (servidor ou via GD) e consulta estado e volume automaticamente; os inalcançáveis ficam no fim e não podem ser escolhidos. «Comandos» agrupa por intenção («Som», «Tela», «Energia», «Encontrar e notificar», ações do programa, «Transmissões», «Pastas compartilhadas», «Agendamento», «Terminal») com controles deslizantes de volume e brilho, campos em «..» com «Mais» e botões diretos nas linhas das listas; comandos bloqueados ficam recolhidos em «Não permitido nesse dispositivo» e «Comandos enviados» inicia fechado. Comandos que alteram o outro dispositivo perguntam «Enviar este comando?»; neste PC energia e tela aguardam 15 segundos."
         },
         {
           "id": "exchange-account",
@@ -493,7 +493,7 @@
         {
           "id": "external-control",
           "title": "التحكم الخارجي",
-          "text": "تحتوي المجموعة «التحكم الخارجي» في صفحة «حساب التبادل» من «إعدادات المدير» على المفتاح «استقبال الأوامر من أجهزتي الأخرى» وعلى الزر «فتح التحكم الخارجي». المفتاح معطّل افتراضيًا؛ وما دام معطّلًا لا يُقبل أي أمر من جهاز آخر. عند تشغيله تُفتح نافذة «التحكم الخارجي» على قائمة الأجهزة. تتكوّن النافذة من خمسة أجزاء: «هذا الجهاز» يبيّن ما إذا كان هذا الكمبيوتر يستقبل الأوامر، و«بانتظار ردّك» يضم الطلبات التي تنتظر ردّك، و«من يمكنه التحكم في هذا الجهاز» يعرض أجهزة حساب التبادل الخاص بك مع أنواع الأوامر التي يجوز لكل جهاز تنفيذها، و«الأوامر التي يقبلها هذا البرنامج» يعرض الأوامر التي يمكن للأجهزة الأخرى إرسالها إلى هذا البرنامج، و«الطلبات الأخيرة» يعرض آخر 20 سطرًا من السجل؛ و«فتح السجل الكامل» يعرض السجل كاملًا. يظهر الطلب الذي يحتاج إلى ردّك في نافذة صغيرة في الزاوية السفلية اليمنى؛ والرد الافتراضي هو «رفض»، ويُرفض أي طلب لم يُجب عنه بعد 60 ثانية. تتحكم النافذة أيضًا في أجهزتك الأخرى. «الأجهزة التي يمكنك التحكم فيها» تعرض أجهزة حسابك التي تقبل الأوامر مع طريق الوصول إلى كل منها - خادم التبادل، أو عبر GD عندما يكون الجهازان مسجّلين في Google Drive؛ اختر جهازًا لتفتح «الأوامر» الخاصة به: اختر أمرًا واملأ حقوله واضغط «إرسال». الأمر الذي يغيّر الجهاز الآخر يسأل أولًا «إرسال هذا الأمر؟»؛ وبينما يُنتظر الردّ يقوله السطر تحت الأمر، والأمر المُرسل عبر GD يذكر مدة انتظار استعلام الجهاز الآخر. «الأوامر المُرسلة» تسجّل ما أرسلته، الأحدث أولًا. على هذا الكمبيوتر، الأمر الذي يتحكم في الطاقة أو الشاشة (قفل، سكون، إعادة تشغيل، إيقاف التشغيل) لا يُنفَّذ إلا بعد عدّ تنازلي مدته 15 ثانية؛ «إلغاء» أو أي فعلك أمام هذا الكمبيوتر يوقفه ويُرفض الأمر."
+          "text": "تحتوي المجموعة «التحكم الخارجي» في صفحة «حساب التبادل» من «إعدادات المدير» على المفتاح «استقبال الأوامر من أجهزتي الأخرى» وعلى الزر «فتح التحكم الخارجي». المفتاح معطّل افتراضيًا؛ وما دام معطّلًا لا يُقبل أي أمر. عند تشغيله تُفتح نافذة «التحكم الخارجي» على العرض «من يتحكم في هذا» عند «من يمكنه التحكم في هذا الجهاز»؛ وبخلاف ذلك تتذكّر النافذة آخر عرض وتفتح «التحكم في الآخرين» أول مرة. يظهر «بانتظار ردّك» فوق العرضين ما دام هناك طلب منتظر، كما يظهر إشعار بالزاوية السفلية اليمنى («رفض» افتراضيًا، ويُرفض بعد 60 ثانية دون رد). يضم «من يتحكم في هذا» أقسام «هذا الجهاز» و«من يمكنه التحكم في هذا الجهاز» (بلا وصول، اسأل، دائماً حسب الخطورة، ومنتقي بدءاً بـ«كل الأجهزة» وإجراءات جماعية و«تراجع») و«الأوامر التي يقبلها هذا البرنامج» و«الطلبات الأخيرة» (20 سطرًا و«فتح السجل الكامل»). في «التحكم في الآخرين»، يعرض منتقي «الأجهزة التي يمكنك التحكم فيها» الأجهزة المتاحة أولًا (عبر الخادم أو عبر GD) ويجلب حالتها ومستوى الصوت تلقائيًا؛ وتبقى غير القابلة للوصول في الأسفل دون إمكانية اختيارها. وتنظّم «الأوامر» حسب الغرض («الصوت»، «الشاشة»، «الطاقة»، «البحث والإشعار»، أوامر البرنامج، «البث»، «المجلدات المشتركة»، «الجدول»، «الطرفية») مع منزلقات الصوت والسطوع، وحقول تحت «..» مع خيار «المزيد»، وأزرار مباشرة في صفوف القوائم؛ بينما تُطوى الأوامر الممنوعة تحت «غير مسموح على ذلك الجهاز» وتبقى «الأوامر المُرسلة» مطوية. تسأل الأوامر المغيّرة «إرسال هذا الأمر؟»، وتنتظر أوامر الطاقة والشاشة هنا 15 ثانية قبل التنفيذ."
         },
         {
           "id": "exchange-account",
@@ -553,7 +553,7 @@
         {
           "id": "external-control",
           "title": "बाहरी नियंत्रण",
-          "text": "«प्रबंधक सेटिंग» के «एक्सचेंज खाता» पेज पर «बाहरी नियंत्रण» समूह में स्विच «मेरे अन्य डिवाइसों से कमांड स्वीकार करें» और बटन «बाहरी नियंत्रण खोलें» हैं। स्विच डिफ़ॉल्ट रूप से बंद रहता है; जब तक वह बंद है, किसी दूसरे डिवाइस से कोई कमांड स्वीकार नहीं की जाती। उसे चालू करने पर «बाहरी नियंत्रण» विंडो डिवाइसों की सूची पर खुलती है। विंडो के पाँच भाग हैं: «यह डिवाइस» दिखाता है कि यह कंप्यूटर कमांड प्राप्त कर रहा है या नहीं, «आपके जवाब की प्रतीक्षा में» में वे अनुरोध हैं जो आपके जवाब की प्रतीक्षा में हैं, «कौन इस डिवाइस को नियंत्रित कर सकता है» में आपके एक्सचेंज खाते के डिवाइस और हर डिवाइस जिन तरह की कमांड चला सकता है, वे दिखते हैं, «वे कमांड जो यह प्रोग्राम स्वीकार करता है» में वे कमांड हैं जो दूसरे डिवाइस इस प्रोग्राम को भेज सकते हैं, और «हाल के अनुरोध» लॉग की आखिरी 20 पंक्तियाँ दिखाता है; «पूरा लॉग खोलें» पूरा लॉग दिखाता है। जिस अनुरोध पर आपका जवाब चाहिए, वह नीचे दाएँ कोने में एक छोटी विंडो में दिखता है; डिफ़ॉल्ट जवाब «अस्वीकार करें» है, और बिना जवाब वाला अनुरोध 60 सेकंड बाद अस्वीकार कर दिया जाता है। विंडो आपके अन्य डिवाइसों को भी नियंत्रित करती है। «डिवाइस जिन्हें आप नियंत्रित कर सकते हैं» आपके खाते के उन डिवाइसों की सूची देता है जो कमांड स्वीकार करते हैं, हर एक तक पहुँचने के रास्ते के साथ - एक्सचेंज सर्वर, या GD के माध्यम से जब दोनों डिवाइस Google Drive में साइन इन हों; किसी एक को चुनें, तो उसके «कमांड» खुलते हैं: कमांड चुनें, उसके फ़िल्ड भरें और «भेजें» दबाएँ। दूसरे डिवाइस को बदलने वाली कमांड पहले «यह कमांड भेजें?» पूछती है; जवाब की प्रतीक्षा में कमांड के नीचे की पंक्ति यह बताती है, और GD से भेजी गई कमांड दूसरे डिवाइस के पोलिंग की प्रतीक्षा बताती है। «भेजी गई कमांड» आपने जो भेजा वह दर्ज करती है, सबसे नई सबसे ऊपर। इस कंप्यूटर पर बिजली या स्क्रीन को नियंत्रित करने वाली कमांड (लॉक, स्लीप, रीस्टार्ट, शट डाउन) केवल 15 सेकंड की उल्टी गिनती के बाद चलती है; «रद्द करें» या इस कंप्यूटर पर आपकी कोई भी क्रिया उसे रोक देती है और कमांड अस्वीकार कर दी जाती है।"
+          "text": "«प्रबंधक सेटिंग» के «एक्सचेंज खाता» पेज पर «बाहरी नियंत्रण» समूह में स्विच «मेरे अन्य डिवाइसों से कमांड स्वीकार करें» और बटन «बाहरी नियंत्रण खोलें» हैं। स्विच डिफ़ॉल्ट रूप से बंद है; बंद रहते हुए कोई कमांड स्वीकार नहीं होती। इसे चालू करने पर «बाहरी नियंत्रण» «इसे कौन नियंत्रित करता है» दृश्य में «कौन इस डिवाइस को नियंत्रित कर सकता है» पर खुलता है; अन्यथा विंडो अंतिम दृश्य याद रखती है और पहली बार «दूसरों को नियंत्रित करें» खोलती है। प्रतीक्षारत अनुरोध होने पर «आपके जवाब की प्रतीक्षा में» दोनों दृश्यों के ऊपर दिखता है और नीचे दाएँ छोटे प्रॉम्प्ट में भी आता है (डिफ़ॉल्ट «अस्वीकार करें», 60 सेकंड बाद अस्वीकार)। «इसे कौन नियंत्रित करता है» में «यह डिवाइस», «कौन इस डिवाइस को नियंत्रित कर सकता है» (कोई पहुँच नहीं, पूछें, हमेशा; «सभी डिवाइस» के साथ चयनकर्ता और «पूर्ववत करें»), «वे कमांड जो यह प्रोग्राम स्वीकार करता है» और «हाल के अनुरोध» (20 पंक्तियाँ और «पूरा लॉग खोलें») शामिल हैं। «दूसरों को नियंत्रित करें» में «डिवाइस जिन्हें आप नियंत्रित कर सकते हैं» पहुँच योग्य डिवाइस पहले रखता है और स्थिति व आवाज़ अपने आप जाँचता है; अप्राप्य डिवाइस नीचे रहते हैं और चुने नहीं जा सकते। «कमांड» उद्देश्य के अनुसार समूह बनाता है («ध्वनि», «स्क्रीन», «पावर», «खोजें और सूचित करें», प्रोग्राम की कार्रवाइयाँ, «प्रसारण», «साझा फ़ोल्डर», «अनुसूची», «टर्मिनल») जिनमें आवाज़ और चमक के स्लाइडर, «..» में फ़ील्ड और «अधिक» तथा सूची पंक्तियों में सीधे बटन होते हैं; अस्वीकृत कमांड «उस डिवाइस पर अनुमति नहीं» में बंद रहते हैं और «भेजी गई कमांड» पहले बंद रहती है। बदलाव करने वाली कमांड पहले «यह कमांड भेजें?» पूछती है; यहाँ पावर और स्क्रीन कमांड 15 सेकंड प्रतीक्षा करती हैं।"
         },
         {
           "id": "exchange-account",
@@ -613,7 +613,7 @@
         {
           "id": "external-control",
           "title": "বাহ্যিক নিয়ন্ত্রণ",
-          "text": "«ম্যানেজার সেটিংস»-এর «এক্সচেঞ্জ অ্যাকাউন্ট» পৃষ্ঠার «বাহ্যিক নিয়ন্ত্রণ» গ্রুপে সুইচ «আমার অন্য ডিভাইস থেকে কমান্ড গ্রহণ করুন» এবং বোতাম «বাহ্যিক নিয়ন্ত্রণ খুলুন» আছে। সুইচটি ডিফল্টভাবে বন্ধ থাকে; বন্ধ থাকা পর্যন্ত অন্য ডিভাইস থেকে কোনো কমান্ড গ্রহণ করা হয় না। এটি চালু করলে «বাহ্যিক নিয়ন্ত্রণ» উইন্ডো ডিভাইসের তালিকায় খোলে। উইন্ডোর পাঁচটি অংশ: «এই ডিভাইস» দেখায় এই কম্পিউটার কমান্ড গ্রহণ করছে কি না, «আপনার উত্তরের অপেক্ষায়»-এ আছে আপনার উত্তরের অপেক্ষায় থাকা অনুরোধ, «কে এই ডিভাইস নিয়ন্ত্রণ করতে পারে» আপনার এক্সচেঞ্জ অ্যাকাউন্টের ডিভাইস এবং প্রতিটি ডিভাইস যে ধরনের কমান্ড চালাতে পারে তা তালিকাভুক্ত করে, «যে কমান্ডগুলো এই প্রোগ্রাম গ্রহণ করে» তালিকাভুক্ত করে অন্য ডিভাইস এই প্রোগ্রামে যেসব কমান্ড পাঠাতে পারে, আর «সাম্প্রতিক অনুরোধ» লগের শেষ 20টি লাইন দেখায়; «সম্পূর্ণ লগ খুলুন» পুরো লগ দেখায়। যে অনুরোধে আপনার উত্তর দরকার তা নিচের ডান কোণে একটি ছোট উইন্ডোতে দেখা যায়; ডিফল্ট উত্তর «প্রত্যাখ্যান করুন», আর উত্তর না দিলে অনুরোধটি 60 সেকেন্ড পরে প্রত্যাখ্যাত হয়। উইন্ডোটি আপনার অন্য ডিভাইসগুলোও নিয়ন্ত্রণ করে। «যেসব ডিভাইস আপনি নিয়ন্ত্রণ করতে পারেন» আপনার অ্যাকাউন্টের সেইসব ডিভাইস তালিকাভুক্ত করে যারা কমান্ড গ্রহণ করে, প্রতিটির কাছে পৌঁছানোর পথসহ - এক্সচেঞ্জ সার্ভার, বা GD-এর মাধ্যমে যখন দুটি ডিভাইসই Google Drive-এ সাইন ইন থাকে; একটি বেছে নিন, তবে তার «কমান্ড» খোলে: একটি কমান্ড বেছে নিন, এর ফিল্ডগুলো পূরণ করুন এবং «পাঠান» চাপুন। অন্য ডিভাইস বদলানো কমান্ড আগে জিজ্ঞেস করে «এই কমান্ড পাঠাবেন?»; উত্তরের অপেক্ষার সময় কমান্ডের নিচের লাইনটি তা বলে, আর GD-এর মাধ্যমে পাঠানো কমান্ড অন্য ডিভাইসের পোলিংয়ের অপেক্ষা জানায়। «পাঠানো কমান্ড» আপনি যা পাঠিয়েছেন তা রাখে, নতুনগুলো উপরে। এই কম্পিউটারে বিদ্যুৎ বা পর্দা নিয়ন্ত্রণ করা কমান্ড (লক, স্লিপ, রিস্টার্ট, শাট ডাউন) কেবল 15 সেকেন্ডের উল্টো গোনার পরে চলে; «বাতিল করুন» বা এই কম্পিউটারে আপনার যেকোনো কাজ তা থামিয়ে দেয় এবং কমান্ড প্রত্যাখ্যাত হয়।"
+          "text": "«ম্যানেজার সেটিংস»-এর «এক্সচেঞ্জ অ্যাকাউন্ট» পৃষ্ঠার «বাহ্যিক নিয়ন্ত্রণ» গ্রুপে সুইচ «আমার অন্য ডিভাইস থেকে কমান্ড গ্রহণ করুন» এবং বোতাম «বাহ্যিক নিয়ন্ত্রণ খুলুন» আছে। সুইচটি ডিফল্টভাবে বন্ধ থাকে; বন্ধ থাকলে কোনো কমান্ড গ্রহণ করা হয় না। এটি চালু করলে «বাহ্যিক নিয়ন্ত্রণ» «এটি কে নিয়ন্ত্রণ করে» দৃশ্যে «কে এই ডিভাইস নিয়ন্ত্রণ করতে পারে» অংশে খোলে; অন্যথায় শেষ দেখা দৃশ্য মনে রাখে এবং প্রথমবার «অন্যদের নিয়ন্ত্রণ করুন» খোলে। কোনো অনুরোধ অপেক্ষায় থাকলে «আপনার উত্তরের অপেক্ষায়» দুই দৃশ্যের উপরেই দেখায় এবং নিচের ডান কোণেও আসে (ডিফল্ট «প্রত্যাখ্যান করুন», 60 সেকেন্ড পর বাতিল)। «এটি কে নিয়ন্ত্রণ করে» অংশে থাকে «এই ডিভাইস», «কে এই ডিভাইস নিয়ন্ত্রণ করতে পারে» (অ্যাক্সেস নেই, জিজ্ঞাসা করুন, সবসময়, «সব ডিভাইস» নির্বাচক ও «পূর্বাবস্থায় ফেরান»), «যে কমান্ডগুলো এই প্রোগ্রাম গ্রহণ করে» এবং «সাম্প্রতিক অনুরোধ» (20 লাইন ও «সম্পূর্ণ লগ খুলুন»)। «অন্যদের নিয়ন্ত্রণ করুন» দৃশ্যে «যেসব ডিভাইস আপনি নিয়ন্ত্রণ করতে পারেন» পৌঁছানো যায় এমন ডিভাইস প্রথমে রাখে এবং স্বয়ংক্রিয়ভাবে অবস্থা ও ভলিউম দেখে; পৌঁছানো না গেলে নিচে থাকে ও নির্বাচন করা যায় না। «কমান্ড» উদ্দেশ্য অনুযায়ী ভাগ করা («শব্দ», «স্ক্রিন», «পাওয়ার», «খুঁজুন ও জানান», প্রোগ্রামের কাজ, «সম্প্রচার», «শেয়ার করা ফোল্ডার», «সময়সূচি», «টার্মিনাল»), সাথে ভলিউম ও উজ্জ্বলতার স্লাইডার, «..» এর ভেতরে ফিল্ড ও «আরও» এবং তালিকার সারিতে সরাসরি বোতাম; নিষিদ্ধ কমান্ড «সেই ডিভাইসে অনুমোদিত নয়» গ্রুপে বন্ধ থাকে এবং «পাঠানো কমান্ড» শুরুতে সংকুচিত থাকে। পরিবর্তনকারী কমান্ড আগে «এই কমান্ড পাঠাবেন?» জিজ্ঞাসা করে; এখানে পাওয়ার ও স্ক্রিন কমান্ড 15 সেকেন্ড অপেক্ষা করে।"
         },
         {
           "id": "exchange-account",
@@ -673,7 +673,7 @@
         {
           "id": "external-control",
           "title": "بیرونی کنٹرول",
-          "text": "«مینیجر کی ترتیبات» کے صفحہ «ایکسچینج اکاؤنٹ» پر گروپ «بیرونی کنٹرول» میں سوئچ «میرے دوسرے آلات سے کمانڈز وصول کریں» اور بٹن «بیرونی کنٹرول کھولیں» ہیں۔ سوئچ بطورِ ڈیفالٹ بند رہتا ہے؛ جب تک وہ بند ہے، کسی دوسرے آلے سے کوئی کمانڈ قبول نہیں کی جاتی۔ اسے آن کرنے پر «بیرونی کنٹرول» ونڈو آلات کی فہرست پر کھلتی ہے۔ ونڈو کے پانچ حصے ہیں: «یہ آلہ» دکھاتا ہے کہ یہ کمپیوٹر کمانڈز وصول کر رہا ہے یا نہیں، «آپ کے جواب کا انتظار» میں وہ درخواستیں ہیں جو آپ کے جواب کی منتظر ہیں، «کون اس آلے کو کنٹرول کر سکتا ہے» آپ کے ایکسچینج اکاؤنٹ کے آلات اور ہر آلہ جن اقسام کی کمانڈز چلا سکتا ہے انہیں فہرست کرتا ہے، «وہ کمانڈز جو یہ پروگرام قبول کرتا ہے» ان کمانڈز کی فہرست دیتا ہے جو دوسرے آلات اس پروگرام کو بھیج سکتے ہیں، اور «حالیہ درخواستیں» لاگ کی آخری 20 لائنیں دکھاتا ہے؛ «مکمل لاگ کھولیں» پورا لاگ دکھاتا ہے۔ جس درخواست پر آپ کا جواب درکار ہو وہ نیچے دائیں کونے میں ایک چھوٹی ونڈو میں نظر آتی ہے؛ ڈیفالٹ جواب «مسترد کریں» ہے، اور بے جواب درخواست 60 سیکنڈ بعد مسترد کر دی جاتی ہے۔ ونڈو آپ کے دوسرے آلات کو بھی کنٹرول کرتی ہے۔ «وہ آلات جنہیں آپ کنٹرول کر سکتے ہیں» آپ کے اکاؤنٹ کے ان آلات کی فہرست دیتا ہے جو کمانڈز قبول کرتے ہیں، ہر ایک تک پہنچنے کے راستے کے ساتھ - ایکسچینج سرور، یا GD کے ذریعے جب دونوں آلات Google Drive میں سائن اِن ہوں؛ کوئی ایک چنیں تو اس کی «کمانڈز» کھلتی ہیں: ایک کمانڈ چنیں، اس کے خانے بھریں اور «بھیجیں» دبائیں۔ دوسرے آلے کو بدلنے والی کمانڈ پہلے «یہ کمانڈ بھیجیں؟» پوچھتی ہے؛ جواب کے انتظار میں کمانڈ کے نیچے کی لائن یہ بتاتی ہے، اور GD کے ذریعے بھیجی گئی کمانڈ دوسرے آلے کی پولنگ کے انتظار کا وقت بتاتی ہے۔ «بھیجی گئی کمانڈز» آپ نے جو بھیجا وہ محفوظ رکھتی ہیں، نئی سب سے اوپر۔ اس کمپیوٹر پر بجلی یا اسکرین کو کنٹرول کرنے والی کمانڈ (لاک، سلیپ، ری اسٹارٹ، شٹ ڈاؤن) صرف 15 سیکنڈ کی الٹی گنتی کے بعد چلتی ہے؛ «منسوخ کریں» یا اس کمپیوٹر پر آپ کی کوئی بھی حرکت اسے روک دیتی ہے اور کمانڈ مسترد کر دی جاتی ہے۔"
+          "text": "«مینیجر کی ترتیبات» کے صفحہ «ایکسچینج اکاؤنٹ» پر گروپ «بیرونی کنٹرول» میں سوئچ «میرے دوسرے آلات سے کمانڈز وصول کریں» اور بٹن «بیرونی کنٹرول کھولیں» ہیں۔ سوئچ بطورِ ڈیفالٹ بند رہتا ہے؛ بند رہنے تک کوئی کمانڈ قبول نہیں ہوتی۔ اسے آن کرنے پر «بیرونی کنٹرول» منظر «اسے کون کنٹرول کرتا ہے» میں «کون اس آلے کو کنٹرول کر سکتا ہے» پر کھلتا ہے؛ ورنہ آخری منظر یاد رہتا ہے اور پہلی بار «دوسروں کو کنٹرول کریں» کھلتا ہے۔ درخواست باقی ہونے پر «آپ کے جواب کا انتظار» دونوں مناظِر کے اوپر نظر آتا ہے اور نیچے دائیں کونے میں بھی آتا ہے («مسترد کریں» ڈیفالٹ، 60 سیکنڈ بعد مسترد)۔ «اسے کون کنٹرول کرتا ہے» میں «یہ آلہ»، «کون اس آلے کو کنٹرول کر سکتا ہے» (کوئی رسائی نہیں، پوچھیں، ہمیشہ، «تمام آلات» اور «واپس کریں»)، «وہ کمانڈز جو یہ پروگرام قبول کرتا ہے» اور «حالیہ درخواستیں» (20 سطریں اور «مکمل لاگ کھولیں») شامل ہیں۔ «دوسروں کو کنٹرول کریں» میں «وہ آلات جنہیں آپ کنٹرول کر سکتے ہیں» قابلِ رسائی آلات پہلے رکھتا ہے اور حالت و آواز خود جانچتا ہے؛ ناقابلِ رسائی آلات نیچے رہتے ہیں اور منتخب نہیں ہوتے۔ «کمانڈز» مقصد کے لحاظ سے مرتب ہیں («آواز»، «اسکرین»، «پاور»، «تلاش کریں اور مطلع کریں»، پروگرام کی کمانڈز، «نشریات»، «شیئر کردہ فولڈرز»، «شیڈول»، «ٹرمینل») جہاں آواز اور چمک کے سلائیڈر، «..» کے پیچھے خانے اور «مزید» نیز فہرست کی قطاروں میں براہِ راست بٹن ملتے ہیں؛ ممنوعہ کمانڈز «اُس آلے پر اجازت نہیں» میں بند رہتی ہیں اور «بھیجی گئی کمانڈز» شروع میں بند رہتی ہیں۔ تبدیلی کرنے والی کمانڈ پہلے «یہ کمانڈ بھیجیں؟» پوچھتی ہے؛ یہاں پاور اور اسکرین کمانڈ 15 سیکنڈ بعد چلتی ہے."
         },
         {
           "id": "exchange-account",
@@ -733,7 +733,7 @@
         {
           "id": "external-control",
           "title": "外部控制",
-          "text": "「管理器设置」的「交换账户」页面上的「外部控制」组包含开关「接收来自我其他设备的命令」和按钮「打开外部控制」。该开关默认关闭；关闭期间，不接受来自其他设备的任何命令。打开开关后，「外部控制」窗口会在设备列表处打开。窗口分为五个部分：「此设备」显示这台电脑是否在接收命令，「等待您的回应」列出等待您回应的请求，「谁可以控制此设备」列出您交换账户中的设备以及每台设备可以运行的命令类型，「此程序接受的命令」列出其他设备可以发送给本程序的命令，「最近的请求」显示日志的最后 20 行；「打开完整日志」显示完整日志。需要您回应的请求会出现在右下角的小窗口中；默认回应是「拒绝」，未回应的请求会在 60 秒后被拒绝。 窗口也可以控制您的其他设备。「您可以控制的设备」列出您账户中接受命令的设备，并注明到达每台设备的途径 - 交换服务器，或两台设备都登录 Google Drive 时通过 GD；选择一台，即可打开它的「命令」：选择一条命令，填写其字段并按下「发送」。会改变另一台设备的命令会先询问「发送此命令？」；等待回应时命令下方的行会说明这一点，通过 GD 发送的命令会注明另一台设备轮询的等待时间。「已发送的命令」记录您发送过的命令，最新在最上面。在这台电脑上，控制电源或屏幕的命令（锁定、睡眠、重启、关机）只在 15 秒倒计时之后才执行；「取消」或您在这台电脑上的任何操作都会停止它，该命令被拒绝。"
+          "text": "「管理器设置」的「交换账户」页面上的「外部控制」组包含开关「接收来自我其他设备的命令」和按钮「打开外部控制」。该开关默认关闭；关闭期间不接受其他设备的任何命令。打开该开关会在「谁控制此设备」视图的「谁可以控制此设备」处打开「外部控制」；否则窗口会记住上次视图，并在首次打开时显示「控制其他设备」。只要有等待处理的请求，「等待您的回应」会显示在两个视图上方，并同时在右下角弹出小窗口（默认「拒绝」，60 秒未回应自动拒绝）。「谁控制此设备」包含「此设备」、「谁可以控制此设备」（无权限、询问、始终按风险分组，以「全部设备」开头的设备选择器和一步「撤销」）、「此程序接受的命令」和「最近的请求」（最后 20 行与「打开完整日志」）。在「控制其他设备」中，「您可以控制的设备」将可到达的设备排在前面（通过交换服务器或 GD）并自动检查状态和音量；无法到达的设备列在末尾且不可选中。「命令」按用途分组（「声音」、「屏幕」、「电源」、「查找并通知」、目标程序动作、「广播」、「共享文件夹」、「计划」、「终端」），提供音量与亮度滑块、点击「..」展开的字段与「更多」，以及列表行内的直接按钮；被拒绝的命令收拢在「该设备上不允许」中，「已发送的命令」默认折叠。会改变另一台设备的命令会先询问「发送此命令？」。在此电脑上，电源和屏幕命令（锁定、睡眠、重启、关机）会在 15 秒倒计时后执行，「取消」或您的操作可停止。"
         },
         {
           "id": "exchange-account",
@@ -1580,7 +1580,7 @@
         {
           "id": "autostart",
           "title": "Inicialização automática",
-          "text": "A coluna «Inicialização automática» mostra Sim ou Não para cada disco, sem ser preciso selecioná-lo. Um travessão (-) significa que o serviço de compartilhamento não suporta a inicialização automática; nesse caso «Inicialização automática..» fica desativado. «Inicialização automática..» alterna a configuração após uma confirmação: ao ativá-la, o disco abre junto com o servidor e a senha de um disco criptografado é salva no armazenamento protegido do Windows neste PC; ao desativá-la, essa chave salva é apagada. A configuração é independente do Estado, por isso um disco fechado ou com erro pode ter a inicialização automática ativada. As linhas do FileDO na lista da janela principal também a mostram."
+          "text": "A coluna «Inicialização automática» mostra Sim ou Não para cada disco, sem precisar selecioná-lo. Um travessão (-) significa que o serviço de compartilhamento não suporta a inicialização automática; nesse caso «Inicialização automática..» fica desativado. «Inicialização automática..» alterna a configuração após uma confirmação: ao ativá-la, o disco abre junto com o servidor e a senha de um disco criptografado é salva no armazenamento protegido do Windows neste PC; ao desativá-la, essa chave salva é apagada. A configuração é independente do Estado, por isso um disco fechado ou com erro pode ter a inicialização automática ativada. As linhas do FileDO na lista da janela principal também a mostram."
         },
         {
           "id": "guide-and-close",
@@ -3777,7 +3777,7 @@
         {
           "id": "one-server",
           "title": "خادم واحد في كل مرة",
-          "text": "ينتمي الجهاز إلى خادم واحد. وعند تسجيل الدخول إلى خادم آخر يُسأل هل تغادر الخادم الحالي، ويتوقف النشر على الخادم القديم. وبعد فشل الاتصال يفتح الزر Why doesn't it connect?.. اختبار الاتصال."
+          "text": "ينتمي الجهاز إلى خادم واحد. وعند تسجيل الدخول إلى خادم آخر يُسأل هل تغادر الخادم الحالي، ويتوقف النشر على الخادم القديم. وبعد فشل الاتصال يفتح الزر «لماذا لا يتصل؟..» اختبار الاتصال."
         }
       ]
     },
@@ -3814,7 +3814,7 @@
         {
           "id": "one-server",
           "title": "एक समय में एक सर्वर",
-          "text": "एक डिवाइस एक ही सर्वर का होता है। दूसरे सर्वर में साइन इन करने पर पूछा जाता है कि मौजूदा सर्वर छोड़ना है या नहीं, और पुराने सर्वर पर प्रकाशन रुक जाता है। संपर्क विफल होने के बाद Why doesn't it connect?.. बटन कनेक्शन परीक्षण खोलता है।"
+          "text": "एक डिवाइस एक ही सर्वर का होता है। दूसरे सर्वर में साइन इन करने पर पूछा जाता है कि मौजूदा सर्वर छोड़ना है या नहीं, और पुराने सर्वर पर प्रकाशन रुक जाता है। संपर्क विफल होने के बाद «कनेक्ट क्यों नहीं हो रहा?..» बटन कनेक्शन परीक्षण खोलता है।"
         }
       ]
     },
@@ -3851,7 +3851,7 @@
         {
           "id": "one-server",
           "title": "একবারে একটি সার্ভার",
-          "text": "একটি ডিভাইস একটি সার্ভারেরই হয়। অন্য সার্ভারে সাইন ইন করতে গেলে জিজ্ঞাসা করা হয় বর্তমান সার্ভার ছাড়বেন কি না, এবং পুরনো সার্ভারে প্রকাশ বন্ধ হয়ে যায়। যোগাযোগ ব্যর্থ হলে Why doesn't it connect?.. বোতামটি সংযোগ পরীক্ষা খোলে।"
+          "text": "একটি ডিভাইস একটি সার্ভারেরই হয়। অন্য সার্ভারে সাইন ইন করতে গেলে জিজ্ঞাসা করা হয় বর্তমান সার্ভার ছাড়বেন কি না, এবং পুরনো সার্ভারে প্রকাশ বন্ধ হয়ে যায়। যোগাযোগ ব্যর্থ হলে «কেন সংযোগ হচ্ছে না?..» বোতামটি সংযোগ পরীক্ষা খোলে।"
         }
       ]
     },
@@ -3888,7 +3888,7 @@
         {
           "id": "one-server",
           "title": "ایک وقت میں ایک سرور",
-          "text": "ایک آلہ ایک ہی سرور کا ہوتا ہے۔ دوسرے سرور میں سائن اِن کرنے پر پوچھا جاتا ہے کہ موجودہ سرور چھوڑنا ہے یا نہیں، اور پرانے سرور پر اشاعت رک جاتی ہے۔ رابطہ ناکام ہونے کے بعد Why doesn't it connect?.. بٹن کنکشن ٹیسٹ کھولتا ہے۔"
+          "text": "ایک آلہ ایک ہی سرور کا ہوتا ہے۔ دوسرے سرور میں سائن اِن کرنے پر پوچھا جاتا ہے کہ موجودہ سرور چھوڑنا ہے یا نہیں، اور پرانے سرور پر اشاعت رک جاتی ہے۔ رابطہ ناکام ہونے کے بعد «کنیکٹ کیوں نہیں ہو رہا؟..» بٹن کنکشن ٹیسٹ کھولتا ہے۔"
         }
       ]
     },
@@ -5864,7 +5864,7 @@
     },
     "pt": {
       "title": "Convite criado",
-      "purpose": "Esta janela mostra um convite novo uma só vez, logo a seguir a «Criar» na janela «Criar convite». Contém o código de uso único e, quando o programa do servidor de troca consegue criá-la, uma string de conexão que já inclui o código.",
+      "purpose": "Esta janela mostra um convite novo uma só vez, logo após «Criar» na janela «Criar convite». Contém o código de uso único e, quando o programa do servidor de troca consegue criá-la, uma string de conexão que já inclui o código.",
       "order": "1. Verifique a linha «Tipo de convite: ..». 2. Pressione «Copiar código», ou «Copiar string» para a string com o convite, ou «Mostrar o código QR». 3. Entregue o resultado à pessoa por um canal de confiança. 4. Pressione «Fechar». O mesmo código não volta a ser mostrado.",
       "sections": [
         {
@@ -17652,7 +17652,7 @@
         {
           "id": "save",
           "title": "Save",
-          "text": "Save (Ctrl+S) writes over the original and is enabled only after a change; before that its tooltip says Nothing to save: the image has not been changed. For a JPEG you are asked once per session: The JPEG will be re-compressed - that cannot be undone. The capture date and the rest of the EXIF data are kept. The file is written under a temporary name and swapped in; if saving fails the window stays open with the reason."
+          "text": "Save (Ctrl+S) writes over the original and is enabled only after a change; before that its tooltip says Nothing to save: the image has not been changed. For a JPEG you are asked every time, until you tick Don't ask again until the program closes or turn the question off in the settings: The JPEG will be re-compressed - that cannot be undone. The capture date and the rest of the EXIF data are kept. The file is written under a temporary name and swapped in; if saving fails the window stays open with the reason."
         },
         {
           "id": "save-as",
@@ -17719,7 +17719,7 @@
         {
           "id": "save",
           "title": "«Сохранить»",
-          "text": "«Сохранить» (Ctrl+S) записывает поверх оригинала и включается только после правки; до неё подсказка кнопки: «Нечего сохранять: изображение не изменено». Для JPEG один раз за сеанс спросят: «JPEG будет пересжат - это необратимо. Дата съёмки и остальные EXIF-данные сохранятся. Продолжить?» Файл пишется под временным именем и подменяет оригинал; если сохранить не удалось, окно остаётся открытым с причиной."
+          "text": "«Сохранить» (Ctrl+S) записывает поверх оригинала и включается только после правки; до неё подсказка кнопки: «Нечего сохранять: изображение не изменено». Для JPEG спросят каждый раз, пока вы не отметите «Не спрашивать до закрытия программы» или не отключите вопрос в настройках: «JPEG будет пересжат - это необратимо. Дата съёмки и остальные EXIF-данные сохранятся. Продолжить?» Файл пишется под временным именем и подменяет оригинал; если сохранить не удалось, окно остаётся открытым с причиной."
         },
         {
           "id": "save-as",
@@ -17786,7 +17786,7 @@
         {
           "id": "save",
           "title": "«Зберегти»",
-          "text": "«Зберегти» (Ctrl+S) записує поверх оригіналу й вмикається лише після правки; до неї підказка кнопки: «Нічого зберігати: зображення не змінено». Для JPEG один раз за сеанс запитають: «JPEG буде перестиснуто - це незворотно. Дата зйомки та решта EXIF-даних збережуться. Продовжити?» Файл пишеться під тимчасовим ім’ям і підміняє оригінал; якщо зберегти не вдалося, вікно лишається відкритим із причиною."
+          "text": "«Зберегти» (Ctrl+S) записує поверх оригіналу й вмикається лише після правки; до неї підказка кнопки: «Нічого зберігати: зображення не змінено». Для JPEG запитуватимуть щоразу, доки ви не позначите «Не питати до закриття програми» або не вимкнете запитання в налаштуваннях: «JPEG буде перестиснуто - це незворотно. Дата зйомки та решта EXIF-даних збережуться. Продовжити?» Файл пишеться під тимчасовим ім’ям і підміняє оригінал; якщо зберегти не вдалося, вікно лишається відкритим із причиною."
         },
         {
           "id": "save-as",
@@ -17853,7 +17853,7 @@
         {
           "id": "save",
           "title": "Speichern",
-          "text": "Speichern (Ctrl+S) überschreibt das Original und ist erst nach einer Änderung aktiv; davor lautet sein Tooltip Nichts zu speichern: Das Bild wurde nicht geändert. Bei einem JPEG werden Sie einmal pro Sitzung gefragt: Das JPEG wird neu komprimiert - das lässt sich nicht rückgängig machen. Das Aufnahmedatum und die übrigen EXIF-Daten bleiben erhalten. Die Datei wird unter einem temporären Namen geschrieben und ausgetauscht; schlägt das Speichern fehl, bleibt das Fenster mit dem Grund offen."
+          "text": "Speichern (Ctrl+S) überschreibt das Original und ist erst nach einer Änderung aktiv; davor lautet sein Tooltip Nichts zu speichern: Das Bild wurde nicht geändert. Bei einem JPEG werden Sie jedes Mal gefragt, bis Sie Bis zum Schließen des Programms nicht mehr fragen ankreuzen oder die Frage in den Einstellungen abschalten: Das JPEG wird neu komprimiert - das lässt sich nicht rückgängig machen. Das Aufnahmedatum und die übrigen EXIF-Daten bleiben erhalten. Die Datei wird unter einem temporären Namen geschrieben und ausgetauscht; schlägt das Speichern fehl, bleibt das Fenster mit dem Grund offen."
         },
         {
           "id": "save-as",
@@ -17920,7 +17920,7 @@
         {
           "id": "save",
           "title": "Salva",
-          "text": "Salva (Ctrl+S) scrive sopra l'originale ed è attivo solo dopo una modifica; prima, il suo suggerimento dice Niente da salvare: l'immagine non è stata modificata. Per un JPEG ti viene chiesto una volta per sessione: Il JPEG verrà ricompresso - l'operazione è irreversibile. La data di scatto e gli altri dati EXIF vengono mantenuti. Il file viene scritto con un nome temporaneo e scambiato; se il salvataggio fallisce, la finestra resta aperta con il motivo."
+          "text": "Salva (Ctrl+S) scrive sopra l'originale ed è attivo solo dopo una modifica; prima, il suo suggerimento dice Niente da salvare: l'immagine non è stata modificata. Per un JPEG ti viene chiesto ogni volta, finché non spunti Non chiedere più fino alla chiusura del programma o disattivi la domanda nelle impostazioni: Il JPEG verrà ricompresso - l'operazione è irreversibile. La data di scatto e gli altri dati EXIF vengono mantenuti. Il file viene scritto con un nome temporaneo e scambiato; se il salvataggio fallisce, la finestra resta aperta con il motivo."
         },
         {
           "id": "save-as",
@@ -17987,7 +17987,7 @@
         {
           "id": "save",
           "title": "Guardar",
-          "text": "Guardar (Ctrl+S) escribe sobre el original y solo se activa tras un cambio; antes, su indicación dice Nada que guardar: la imagen no se ha modificado. Para un JPEG se le pregunta una vez por sesión: El JPEG se volverá a comprimir - es irreversible. La fecha de captura y el resto de los datos EXIF se conservan. El archivo se escribe con un nombre temporal y se intercambia; si falla el guardado, la ventana sigue abierta con el motivo."
+          "text": "Guardar (Ctrl+S) escribe sobre el original y solo se activa tras un cambio; antes, su indicación dice Nada que guardar: la imagen no se ha modificado. Para un JPEG se le pregunta cada vez, hasta que marque No volver a preguntar hasta cerrar el programa o desactive la pregunta en los ajustes: El JPEG se volverá a comprimir - es irreversible. La fecha de captura y el resto de los datos EXIF se conservan. El archivo se escribe con un nombre temporal y se intercambia; si falla el guardado, la ventana sigue abierta con el motivo."
         },
         {
           "id": "save-as",
@@ -18054,7 +18054,7 @@
         {
           "id": "save",
           "title": "Enregistrer",
-          "text": "Enregistrer (Ctrl+S) écrit par-dessus l'original et n'est actif qu'après une modification ; avant cela, son info-bulle indique Rien à enregistrer : l'image n'a pas été modifiée. Pour un JPEG, on vous le demande une fois par session : Le JPEG sera recompressé - c'est irréversible. La date de prise de vue et les autres données EXIF sont conservées. Le fichier est écrit sous un nom temporaire puis substitué ; si l'enregistrement échoue, la fenêtre reste ouverte avec la raison."
+          "text": "Enregistrer (Ctrl+S) écrit par-dessus l'original et n'est actif qu'après une modification ; avant cela, son info-bulle indique Rien à enregistrer : l'image n'a pas été modifiée. Pour un JPEG, on vous le demande à chaque fois, jusqu'à ce que vous cochiez Ne plus demander jusqu'à la fermeture du programme ou désactiviez la question dans les paramètres : Le JPEG sera recompressé - c'est irréversible. La date de prise de vue et les autres données EXIF sont conservées. Le fichier est écrit sous un nom temporaire puis substitué ; si l'enregistrement échoue, la fenêtre reste ouverte avec la raison."
         },
         {
           "id": "save-as",
@@ -18121,7 +18121,7 @@
         {
           "id": "save",
           "title": "Salvar",
-          "text": "Salvar (Ctrl+S) grava sobre o original e só fica ativo depois de uma alteração; antes disso, a dica dele diz Nada para salvar: a imagem não foi alterada. Para um JPEG, a pergunta é feita uma vez por sessão: O JPEG será recomprimido - isso é irreversível. A data da foto e os demais dados EXIF são mantidos. O arquivo é gravado com um nome temporário e trocado; se o salvamento falhar, a janela continua aberta com o motivo."
+          "text": "Salvar (Ctrl+S) grava sobre o original e só fica ativo depois de uma alteração; antes disso, a dica dele diz Nada para salvar: a imagem não foi alterada. Para um JPEG, a pergunta é feita todas as vezes, até você marcar Não perguntar de novo até fechar o programa ou desativar a pergunta nas configurações: O JPEG será recomprimido - isso é irreversível. A data da foto e os demais dados EXIF são mantidos. O arquivo é gravado com um nome temporário e trocado; se o salvamento falhar, a janela continua aberta com o motivo."
         },
         {
           "id": "save-as",
@@ -18188,7 +18188,7 @@
         {
           "id": "save",
           "title": "الحفظ",
-          "text": "يكتب حفظ (Ctrl+S) فوق الأصل ولا يُفعَّل إلا بعد حدوث تغيير؛ وقبل ذلك تقول تلميحته لا شيء للحفظ: لم يتم تغيير الصورة. وبالنسبة إلى JPEG يُطرح عليك سؤال مرة واحدة لكل جلسة: ستتم إعادة ضغط ملف JPEG - وهذا إجراء لا رجعة فيه. ويُحتفظ بتاريخ التصوير وبقية بيانات EXIF. يُكتب الملف باسم مؤقت ثم يُستبدل؛ وإذا فشل الحفظ تبقى النافذة مفتوحة مع ذكر السبب."
+          "text": "يكتب حفظ (Ctrl+S) فوق الأصل ولا يُفعَّل إلا بعد حدوث تغيير؛ وقبل ذلك تقول تلميحته لا شيء للحفظ: لم يتم تغيير الصورة. وبالنسبة إلى JPEG يُطرح عليك سؤال في كل مرة، إلى أن تحدد «لا تسأل مرة أخرى حتى إغلاق البرنامج» أو توقف السؤال في الإعدادات: ستتم إعادة ضغط ملف JPEG - وهذا إجراء لا رجعة فيه. ويُحتفظ بتاريخ التصوير وبقية بيانات EXIF. يُكتب الملف باسم مؤقت ثم يُستبدل؛ وإذا فشل الحفظ تبقى النافذة مفتوحة مع ذكر السبب."
         },
         {
           "id": "save-as",
@@ -18255,7 +18255,7 @@
         {
           "id": "save",
           "title": "सहेजना",
-          "text": "सहेजें (Ctrl+S) मूल फ़ाइल पर लिखता है और केवल बदलाव के बाद सक्षम होता है; उससे पहले उसका टूलटिप कहता है सहेजने के लिए कुछ नहीं: छवि बदली नहीं गई है। JPEG के लिए हर सत्र में एक बार पूछा जाता है: JPEG दोबारा संपीड़ित होगा - यह वापस नहीं किया जा सकता। खींचने की तिथि और बाकी EXIF डेटा बना रहता है। फ़ाइल अस्थायी नाम से लिखी जाती है और फिर बदली जाती है; सहेजना विफल हो तो विंडो कारण के साथ खुली रहती है।"
+          "text": "सहेजें (Ctrl+S) मूल फ़ाइल पर लिखता है और केवल बदलाव के बाद सक्षम होता है; उससे पहले उसका टूलटिप कहता है सहेजने के लिए कुछ नहीं: छवि बदली नहीं गई है। JPEG के लिए हर बार पूछा जाता है, जब तक आप «प्रोग्राम बंद होने तक दोबारा न पूछें» न चुनें या सेटिंग में यह सवाल बंद न करें: JPEG दोबारा संपीड़ित होगा - यह वापस नहीं किया जा सकता। खींचने की तिथि और बाकी EXIF डेटा बना रहता है। फ़ाइल अस्थायी नाम से लिखी जाती है और फिर बदली जाती है; सहेजना विफल हो तो विंडो कारण के साथ खुली रहती है।"
         },
         {
           "id": "save-as",
@@ -18322,7 +18322,7 @@
         {
           "id": "save",
           "title": "সংরক্ষণ",
-          "text": "সংরক্ষণ (Ctrl+S) মূল ফাইলের ওপর লেখে এবং শুধু পরিবর্তনের পরেই সক্রিয় হয়; তার আগে এর টুলটিপ বলে সংরক্ষণের কিছু নেই: ছবিটি পরিবর্তন করা হয়নি। JPEG-এর জন্য প্রতি সেশনে একবার জিজ্ঞাসা করা হয়: JPEG আবার সংকুচিত হবে - এটি ফেরানো যায় না। ছবি তোলার তারিখ ও বাকি EXIF তথ্য থেকে যায়। ফাইলটি একটি অস্থায়ী নামে লেখা হয় এবং বদলে বসানো হয়; সংরক্ষণ ব্যর্থ হলে কারণসহ উইন্ডো খোলা থাকে।"
+          "text": "সংরক্ষণ (Ctrl+S) মূল ফাইলের ওপর লেখে এবং শুধু পরিবর্তনের পরেই সক্রিয় হয়; তার আগে এর টুলটিপ বলে সংরক্ষণের কিছু নেই: ছবিটি পরিবর্তন করা হয়নি। JPEG-এর জন্য প্রতিবার জিজ্ঞাসা করা হয়, যতক্ষণ না আপনি «প্রোগ্রাম বন্ধ না হওয়া পর্যন্ত আর জিজ্ঞাসা করবেন না» টিক দেন বা সেটিংসে প্রশ্নটি বন্ধ করেন: JPEG আবার সংকুচিত হবে - এটি ফেরানো যায় না। ছবি তোলার তারিখ ও বাকি EXIF তথ্য থেকে যায়। ফাইলটি একটি অস্থায়ী নামে লেখা হয় এবং বদলে বসানো হয়; সংরক্ষণ ব্যর্থ হলে কারণসহ উইন্ডো খোলা থাকে।"
         },
         {
           "id": "save-as",
@@ -18389,7 +18389,7 @@
         {
           "id": "save",
           "title": "محفوظ کرنا",
-          "text": "محفوظ کریں (Ctrl+S) اصل فائل پر لکھتا ہے اور صرف تبدیلی کے بعد فعال ہوتا ہے؛ اس سے پہلے اس کا ٹول ٹپ کہتا ہے محفوظ کرنے کو کچھ نہیں: تصویر تبدیل نہیں ہوئی۔ JPEG کے لیے ہر سیشن میں ایک بار پوچھا جاتا ہے: JPEG دوبارہ کمپریس ہو گا - یہ واپس نہیں کیا جا سکتا۔ تصویر کی تاریخ اور باقی EXIF ڈیٹا محفوظ رہتا ہے۔ فائل ایک عارضی نام سے لکھی جاتی ہے اور پھر بدل دی جاتی ہے؛ اگر محفوظ کرنا ناکام ہو تو ونڈو وجہ کے ساتھ کھلی رہتی ہے۔"
+          "text": "محفوظ کریں (Ctrl+S) اصل فائل پر لکھتا ہے اور صرف تبدیلی کے بعد فعال ہوتا ہے؛ اس سے پہلے اس کا ٹول ٹپ کہتا ہے محفوظ کرنے کو کچھ نہیں: تصویر تبدیل نہیں ہوئی۔ JPEG کے لیے ہر بار پوچھا جاتا ہے، جب تک آپ «پروگرام بند ہونے تک دوبارہ نہ پوچھیں» پر نشان نہ لگائیں یا ترتیبات میں سوال بند نہ کریں: JPEG دوبارہ کمپریس ہو گا - یہ واپس نہیں کیا جا سکتا۔ تصویر کی تاریخ اور باقی EXIF ڈیٹا محفوظ رہتا ہے۔ فائل ایک عارضی نام سے لکھی جاتی ہے اور پھر بدل دی جاتی ہے؛ اگر محفوظ کرنا ناکام ہو تو ونڈو وجہ کے ساتھ کھلی رہتی ہے۔"
         },
         {
           "id": "save-as",
@@ -18456,7 +18456,7 @@
         {
           "id": "save",
           "title": "保存",
-          "text": "「保存」（Ctrl+S）覆盖原文件，只有在有更改之后才可用；在此之前它的提示文字是「没有可保存的内容：图像未被修改」。对于 JPEG，每个会话会询问一次：「JPEG 将被重新压缩 - 此操作不可撤销。」拍摄日期和其余 EXIF 数据会保留。文件先以临时名称写入再替换；如果保存失败，窗口保持打开并给出原因。"
+          "text": "「保存」（Ctrl+S）覆盖原文件，只有在有更改之后才可用；在此之前它的提示文字是「没有可保存的内容：图像未被修改」。对于 JPEG，每次都会询问，直到您勾选「在程序关闭前不再询问」或在设置中关闭该询问：「JPEG 将被重新压缩 - 此操作不可撤销。」拍摄日期和其余 EXIF 数据会保留。文件先以临时名称写入再替换；如果保存失败，窗口保持打开并给出原因。"
         },
         {
           "id": "save-as",
@@ -18505,7 +18505,7 @@
         {
           "id": "sorting",
           "title": "Moving, copying and deleting",
-          "text": "A digit 1..9 or 0 moves the current file to the folder bound to that key; Shift plus a top-row digit (not the NumPad) copies it. The folders are bound on the 'Destinations' page of Settings. U brings the last moved file back. Del sends a file to the Recycle Bin (option 'Delete to the Recycle Bin' on the 'Files' page), Shift+Del deletes it for good; network and flash drives have no Recycle Bin, and the program says so beforehand. F3 opens the 'Image panel'."
+          "text": "A digit 1..9 or 0 moves the current file to the folder bound to that key; Shift plus a top-row digit (not the NumPad) copies it. The folders are bound on the 'Destinations' page of Settings. U brings the last moved file back. Del sends a file to the Recycle Bin (option 'Delete to the Recycle Bin' on the 'Files' page), Shift+Del deletes it for good; network and flash drives have no Recycle Bin, and the program says so beforehand. F3 opens the 'Image panel'. In the 64-bit viewer, save your place in a local folder from its menu with 'Save sorting checkpoint'. To resume, choose it under 'Sorting checkpoints'."
         },
         {
           "id": "slideshow",
@@ -18557,7 +18557,7 @@
         {
           "id": "sorting",
           "title": "Перенос, копирование и удаление",
-          "text": "Цифра 1..9 или 0 переносит текущий файл в папку, привязанную к этой клавише; Shift и цифра верхнего ряда (не NumPad) копируют его. Папки привязываются на странице «Получатели» настроек. U возвращает последний перенесённый файл. Del отправляет файл в Корзину (параметр «Удалять в Корзину» на странице «Файлы»), Shift+Del удаляет окончательно; на сетевых дисках и флешках Корзины нет, и программа предупреждает об этом заранее. F3 открывает «Панель изображений»."
+          "text": "Цифра 1..9 или 0 переносит текущий файл в папку, привязанную к этой клавише; Shift и цифра верхнего ряда (не NumPad) копируют его. Папки привязываются на странице «Получатели» настроек. U возвращает последний перенесённый файл. Del отправляет файл в Корзину (параметр «Удалять в Корзину» на странице «Файлы»), Shift+Del удаляет окончательно; на сетевых дисках и флешках Корзины нет, и программа предупреждает об этом заранее. F3 открывает «Панель изображений». В 64-битном просмотрщике выберите «Сохранить точку сортировки» в меню локальной папки. Чтобы продолжить, выберите папку в меню «Точки сортировки»."
         },
         {
           "id": "slideshow",
@@ -18609,7 +18609,7 @@
         {
           "id": "sorting",
           "title": "Перенесення, копіювання й видалення",
-          "text": "Цифра 1..9 або 0 переносить поточний файл до теки, прив'язаної до цієї клавіші; Shift і цифра верхнього ряду (не NumPad) копіюють його. Теки прив'язують на сторінці «Отримувачі» налаштувань. U повертає останній перенесений файл. Del надсилає файл до Кошика (параметр «Видаляти до Кошика» на сторінці «Файли»), Shift+Del видаляє остаточно; на мережевих дисках і флешках Кошика немає, і програма попереджає про це заздалегідь. F3 відкриває «Панель зображень»."
+          "text": "Цифра 1..9 або 0 переносить поточний файл до теки, прив'язаної до цієї клавіші; Shift і цифра верхнього ряду (не NumPad) копіюють його. Теки прив'язують на сторінці «Отримувачі» налаштувань. U повертає останній перенесений файл. Del надсилає файл до Кошика (параметр «Видаляти до Кошика» на сторінці «Файли»), Shift+Del видаляє остаточно; на мережевих дисках і флешках Кошика немає, і програма попереджає про це заздалегідь. F3 відкриває «Панель зображень». У 64-бітному переглядачі виберіть «Зберегти точку сортування» в меню локальної теки. Щоб продовжити, виберіть теку в меню «Точки сортування»."
         },
         {
           "id": "slideshow",
@@ -18661,7 +18661,7 @@
         {
           "id": "sorting",
           "title": "Verschieben, Kopieren und Löschen",
-          "text": "Eine Ziffer 1..9 oder 0 verschiebt die aktuelle Datei in den Ordner, der dieser Taste zugeordnet ist; Shift plus eine Ziffer der oberen Reihe (nicht des NumPad) kopiert sie. Die Ordner werden auf der Seite «Ziele» der Einstellungen zugeordnet. U holt die zuletzt verschobene Datei zurück. Del schickt eine Datei in den Papierkorb (Option «In den Papierkorb löschen» auf der Seite «Dateien»), Shift+Del löscht sie endgültig; Netzlaufwerke und USB-Sticks haben keinen Papierkorb, und das Programm weist vorher darauf hin. F3 öffnet die «Bildleiste»."
+          "text": "Eine Ziffer 1..9 oder 0 verschiebt die aktuelle Datei in den Ordner, der dieser Taste zugeordnet ist; Shift plus eine Ziffer der oberen Reihe (nicht des NumPad) kopiert sie. Die Ordner werden auf der Seite «Ziele» der Einstellungen zugeordnet. U holt die zuletzt verschobene Datei zurück. Del schickt eine Datei in den Papierkorb (Option «In den Papierkorb löschen» auf der Seite «Dateien»), Shift+Del löscht sie endgültig; Netzlaufwerke und USB-Sticks haben keinen Papierkorb, und das Programm weist vorher darauf hin. F3 öffnet die «Bildleiste». Wählen Sie in der 64-Bit-Ansicht im Menü des lokalen Ordners «Sortierpunkt speichern». Zum Fortsetzen wählen Sie den Ordner unter «Sortierpunkte»."
         },
         {
           "id": "slideshow",
@@ -18713,7 +18713,7 @@
         {
           "id": "sorting",
           "title": "Spostare, copiare ed eliminare",
-          "text": "Una cifra da 1..9 o 0 sposta il file corrente nella cartella associata a quel tasto; Shift più una cifra della riga superiore (non del NumPad) lo copia. Le cartelle si associano nella pagina «Destinazioni» delle Impostazioni. U riporta indietro l'ultimo file spostato. Del invia un file al Cestino (opzione «Elimina nel Cestino» nella pagina «File»), Shift+Del lo elimina definitivamente; le unità di rete e le chiavette USB non hanno il Cestino, e il programma lo segnala in anticipo. F3 apre il «Pannello immagini»."
+          "text": "Una cifra da 1..9 o 0 sposta il file corrente nella cartella associata a quel tasto; Shift più una cifra della riga superiore (non del NumPad) lo copia. Le cartelle si associano nella pagina «Destinazioni» delle Impostazioni. U riporta indietro l'ultimo file spostato. Del invia un file al Cestino (opzione «Elimina nel Cestino» nella pagina «File»), Shift+Del lo elimina definitivamente; le unità di rete e le chiavette USB non hanno il Cestino, e il programma lo segnala in anticipo. F3 apre il «Pannello immagini». Nel visualizzatore a 64 bit, scegli «Salva punto di ordinamento» nel menu della cartella locale. Riprendi da «Punti di ordinamento»."
         },
         {
           "id": "slideshow",
@@ -18765,7 +18765,7 @@
         {
           "id": "sorting",
           "title": "Mover, copiar y eliminar",
-          "text": "Un dígito del 1..9 o el 0 mueve el archivo actual a la carpeta asignada a esa tecla; Shift más un dígito de la fila superior (no del NumPad) lo copia. Las carpetas se asignan en la página «Destinos» de la Configuración. U recupera el último archivo movido. Del envía un archivo a la Papelera (opción «Eliminar a la Papelera» de la página «Archivos»), Shift+Del lo elimina definitivamente; las unidades de red y las memorias USB no tienen Papelera, y el programa lo avisa de antemano. F3 abre el «Panel de imágenes»."
+          "text": "Un dígito del 1..9 o el 0 mueve el archivo actual a la carpeta asignada a esa tecla; Shift más un dígito de la fila superior (no del NumPad) lo copia. Las carpetas se asignan en la página «Destinos» de la Configuración. U recupera el último archivo movido. Del envía un archivo a la Papelera (opción «Eliminar a la Papelera» de la página «Archivos»), Shift+Del lo elimina definitivamente; las unidades de red y las memorias USB no tienen Papelera, y el programa lo avisa de antemano. F3 abre el «Panel de imágenes». En el visor de 64 bits, elige «Guardar punto de clasificación» en el menú de la carpeta local. Continúa desde «Puntos de clasificación»."
         },
         {
           "id": "slideshow",
@@ -18817,7 +18817,7 @@
         {
           "id": "sorting",
           "title": "Déplacer, copier et supprimer",
-          "text": "Un chiffre de 1..9 ou 0 déplace le fichier courant vers le dossier associé à cette touche ; Shift plus un chiffre de la rangée du haut (pas du NumPad) le copie. Les dossiers s'associent dans la page «Destinations» des Paramètres. U ramène le dernier fichier déplacé. Del envoie un fichier dans la Corbeille (option «Supprimer vers la Corbeille» de la page «Fichiers»), Shift+Del le supprime définitivement ; les lecteurs réseau et les clés USB n'ont pas de Corbeille, et le programme le signale à l'avance. F3 ouvre le «Panneau d'images»."
+          "text": "Un chiffre de 1..9 ou 0 déplace le fichier courant vers le dossier associé à cette touche ; Shift plus un chiffre de la rangée du haut (pas du NumPad) le copie. Les dossiers s'associent dans la page «Destinations» des Paramètres. U ramène le dernier fichier déplacé. Del envoie un fichier dans la Corbeille (option «Supprimer vers la Corbeille» de la page «Fichiers»), Shift+Del le supprime définitivement ; les lecteurs réseau et les clés USB n'ont pas de Corbeille, et le programme le signale à l'avance. F3 ouvre le «Panneau d'images». Dans la visionneuse 64 bits, choisissez « Enregistrer le point de tri » dans le menu du dossier local. Reprenez dans « Points de tri »."
         },
         {
           "id": "slideshow",
@@ -18869,7 +18869,7 @@
         {
           "id": "sorting",
           "title": "Mover, copiar e excluir",
-          "text": "Um dígito de 1..9 ou 0 move o arquivo atual para a pasta associada a essa tecla; Shift mais um dígito da fileira superior (não do NumPad) o copia. As pastas são associadas na página «Destinos» das Configurações. U traz de volta o último arquivo movido. Del envia um arquivo para a Lixeira (opção «Excluir para a Lixeira» na página «Arquivos»), Shift+Del o exclui definitivamente; unidades de rede e pen drives não têm Lixeira, e o programa avisa isso antes. F3 abre o «Painel de imagens»."
+          "text": "Um dígito de 1..9 ou 0 move o arquivo atual para a pasta associada a essa tecla; Shift mais um dígito da fileira superior (não do NumPad) o copia. As pastas são associadas na página «Destinos» das Configurações. U traz de volta o último arquivo movido. Del envia um arquivo para a Lixeira (opção «Excluir para a Lixeira» na página «Arquivos»), Shift+Del o exclui definitivamente; unidades de rede e pen drives não têm Lixeira, e o programa avisa isso antes. F3 abre o «Painel de imagens». No visualizador de 64 bits, use «Salvar ponto de triagem» no menu da pasta local. Retome em «Pontos de triagem»."
         },
         {
           "id": "slideshow",
@@ -18921,7 +18921,7 @@
         {
           "id": "sorting",
           "title": "النقل والنسخ والحذف",
-          "text": "ينقل الرقم 1..9 أو 0 الملف الحالي إلى المجلد المرتبط بذلك المفتاح؛ وينسخه Shift مع رقم من الصف العلوي (وليس من لوحة الأرقام NumPad). تُربط المجلدات في صفحة الوجهات من الإعدادات. يعيد U آخر ملف جرى نقله. يرسل Del الملف إلى سلة المحذوفات (الخيار الحذف إلى سلة المحذوفات في صفحة الملفات)، ويحذفه Shift+Del نهائيًا؛ وليست للأقراص الشبكية وأقراص الفلاش سلة محذوفات، ويخبرك البرنامج بذلك مسبقًا. يفتح F3 لوحة الصور."
+          "text": "ينقل الرقم 1..9 أو 0 الملف الحالي إلى المجلد المرتبط بذلك المفتاح؛ وينسخه Shift مع رقم من الصف العلوي (وليس من لوحة الأرقام NumPad). تُربط المجلدات في صفحة الوجهات من الإعدادات. يعيد U آخر ملف جرى نقله. يرسل Del الملف إلى سلة المحذوفات (الخيار الحذف إلى سلة المحذوفات في صفحة الملفات)، ويحذفه Shift+Del نهائيًا؛ وليست للأقراص الشبكية وأقراص الفلاش سلة محذوفات، ويخبرك البرنامج بذلك مسبقًا. يفتح F3 لوحة الصور. في العارض 64 بت، اختر «حفظ نقطة الفرز» في قائمة المجلد المحلي. تابع من «نقاط الفرز»."
         },
         {
           "id": "slideshow",
@@ -18973,7 +18973,7 @@
         {
           "id": "sorting",
           "title": "ले जाना, कॉपी करना और हटाना",
-          "text": "अंक 1..9 या 0 मौजूदा फ़ाइल को उस कुंजी से जुड़े फ़ोल्डर में ले जाता है; ऊपरी पंक्ति के अंक के साथ Shift (NumPad के साथ नहीं) उसे कॉपी करता है। फ़ोल्डर सेटिंग्स के गंतव्य पृष्ठ पर जोड़े जाते हैं। U आख़िरी ले जाई गई फ़ाइल को वापस लाता है। Del फ़ाइल को रीसायकल बिन में भेजता है (फ़ाइलें पृष्ठ पर रीसायकल बिन में हटाएँ विकल्प), Shift+Del उसे हमेशा के लिए हटा देता है; नेटवर्क और फ़्लैश ड्राइव में रीसायकल बिन नहीं होता, और प्रोग्राम यह पहले से बता देता है। F3 छवि पैनल खोलता है।"
+          "text": "अंक 1..9 या 0 मौजूदा फ़ाइल को उस कुंजी से जुड़े फ़ोल्डर में ले जाता है; ऊपरी पंक्ति के अंक के साथ Shift (NumPad के साथ नहीं) उसे कॉपी करता है। फ़ोल्डर सेटिंग्स के गंतव्य पृष्ठ पर जोड़े जाते हैं। U आख़िरी ले जाई गई फ़ाइल को वापस लाता है। Del फ़ाइल को रीसायकल बिन में भेजता है (फ़ाइलें पृष्ठ पर रीसायकल बिन में हटाएँ विकल्प), Shift+Del उसे हमेशा के लिए हटा देता है; नेटवर्क और फ़्लैश ड्राइव में रीसायकल बिन नहीं होता, और प्रोग्राम यह पहले से बता देता है। F3 छवि पैनल खोलता है। 64-बिट व्यूअर में स्थानीय फ़ोल्डर के मेनू से «छँटाई बिंदु सहेजें» चुनें। «छँटाई बिंदु» से जारी रखें।"
         },
         {
           "id": "slideshow",
@@ -19025,7 +19025,7 @@
         {
           "id": "sorting",
           "title": "সরানো, কপি করা ও মোছা",
-          "text": "1..9 বা 0 সংখ্যাটি বর্তমান ফাইলকে সেই কীয়ের সঙ্গে যুক্ত ফোল্ডারে সরায়; ওপরের সারির সংখ্যার সঙ্গে Shift (NumPad নয়) সেটিকে কপি করে। ফোল্ডারগুলো সেটিংসের গন্তব্য পৃষ্ঠায় যুক্ত করা হয়। U সবশেষ সরানো ফাইলটি ফিরিয়ে আনে। Del ফাইলটিকে রিসাইকেল বিনে পাঠায় (ফাইল পৃষ্ঠার রিসাইকেল বিনে মুছুন বিকল্প), Shift+Del সেটিকে চিরতরে মুছে দেয়; নেটওয়ার্ক ও ফ্ল্যাশ ড্রাইভে রিসাইকেল বিন নেই, আর প্রোগ্রাম আগেই সেটা জানিয়ে দেয়। F3 ছবি প্যানেল খোলে।"
+          "text": "1..9 বা 0 সংখ্যাটি বর্তমান ফাইলকে সেই কীয়ের সঙ্গে যুক্ত ফোল্ডারে সরায়; ওপরের সারির সংখ্যার সঙ্গে Shift (NumPad নয়) সেটিকে কপি করে। ফোল্ডারগুলো সেটিংসের গন্তব্য পৃষ্ঠায় যুক্ত করা হয়। U সবশেষ সরানো ফাইলটি ফিরিয়ে আনে। Del ফাইলটিকে রিসাইকেল বিনে পাঠায় (ফাইল পৃষ্ঠার রিসাইকেল বিনে মুছুন বিকল্প), Shift+Del সেটিকে চিরতরে মুছে দেয়; নেটওয়ার্ক ও ফ্ল্যাশ ড্রাইভে রিসাইকেল বিন নেই, আর প্রোগ্রাম আগেই সেটা জানিয়ে দেয়। F3 ছবি প্যানেল খোলে। ৬৪-বিট ভিউয়ারে স্থানীয় ফোল্ডারের মেনু থেকে «বাছাইয়ের বিন্দু সংরক্ষণ করুন» বেছে নিন। «বাছাইয়ের বিন্দু» থেকে আবার শুরু করুন।"
         },
         {
           "id": "slideshow",
@@ -19077,7 +19077,7 @@
         {
           "id": "sorting",
           "title": "منتقل کرنا، کاپی کرنا اور حذف کرنا",
-          "text": "ہندسہ 1..9 یا 0 موجودہ فائل کو اس کلید سے جڑے فولڈر میں منتقل کرتا ہے؛ اوپر کی قطار کے ہندسے کے ساتھ Shift (NumPad کے ساتھ نہیں) اسے کاپی کرتا ہے۔ فولڈر ترتیبات کے صفحہ منزلیں پر جوڑے جاتے ہیں۔ U آخری منتقل کی گئی فائل کو واپس لاتا ہے۔ Del فائل کو ری سائیکل بن میں بھیجتا ہے (صفحہ فائلیں پر ری سائیکل بن میں حذف کریں کا اختیار)، Shift+Del اسے مستقل طور پر حذف کر دیتا ہے؛ نیٹ ورک اور فلیش ڈرائیوز میں ری سائیکل بن نہیں ہوتا، اور پروگرام پہلے ہی بتا دیتا ہے۔ F3 تصویری پینل کھولتا ہے۔"
+          "text": "ہندسہ 1..9 یا 0 موجودہ فائل کو اس کلید سے جڑے فولڈر میں منتقل کرتا ہے؛ اوپر کی قطار کے ہندسے کے ساتھ Shift (NumPad کے ساتھ نہیں) اسے کاپی کرتا ہے۔ فولڈر ترتیبات کے صفحہ منزلیں پر جوڑے جاتے ہیں۔ U آخری منتقل کی گئی فائل کو واپس لاتا ہے۔ Del فائل کو ری سائیکل بن میں بھیجتا ہے (صفحہ فائلیں پر ری سائیکل بن میں حذف کریں کا اختیار)، Shift+Del اسے مستقل طور پر حذف کر دیتا ہے؛ نیٹ ورک اور فلیش ڈرائیوز میں ری سائیکل بن نہیں ہوتا، اور پروگرام پہلے ہی بتا دیتا ہے۔ F3 تصویری پینل کھولتا ہے۔ 64 بٹ ویور میں مقامی فولڈر کے مینو سے «چھانٹی کا مقام محفوظ کریں» منتخب کریں۔ «چھانٹی کے مقامات» سے جاری رکھیں۔"
         },
         {
           "id": "slideshow",
@@ -19129,7 +19129,7 @@
         {
           "id": "sorting",
           "title": "移动、复制和删除",
-          "text": "数字键 1..9 或 0 会把当前文件移到绑定在该键上的文件夹；Shift 加上排数字键（不是 NumPad）则复制该文件。文件夹在设置的「目标」页中绑定。U 键把最近移动的文件移回来。Del 会把文件送入回收站（「文件」页中的「删除到回收站」选项），Shift+Del 则永久删除；网络驱动器和U盘没有回收站，程序会事先提示。F3 打开「图片面板」。"
+          "text": "数字键 1..9 或 0 会把当前文件移到绑定在该键上的文件夹；Shift 加上排数字键（不是 NumPad）则复制该文件。文件夹在设置的「目标」页中绑定。U 键把最近移动的文件移回来。Del 会把文件送入回收站（「文件」页中的「删除到回收站」选项），Shift+Del 则永久删除；网络驱动器和U盘没有回收站，程序会事先提示。F3 打开「图片面板」。 在 64 位查看器的本地文件夹菜单中选择「保存整理进度」。要继续整理，请打开「整理进度」。"
         },
         {
           "id": "slideshow",
@@ -19791,7 +19791,7 @@
         {
           "id": "video",
           "title": "Video",
-          "text": "Whether video files take part in browsing, autoplay, the action at the end of a clip, remembering the position and 'Shared sound: audio and video'. Further groups hold the preferred audio and subtitle languages and the playback control: what a single click does, the delay of the controls, controls while paused and three seek steps."
+          "text": "Whether video files take part in browsing, autoplay, faster loading with the graphics card, the action at the end of a clip, remembering the position and 'Shared sound: audio and video'. Further groups hold the preferred audio and subtitle languages and the playback control: what a single click does, the delay of the controls, controls while paused and three seek steps."
         },
         {
           "id": "audio",
@@ -19801,7 +19801,7 @@
         {
           "id": "files",
           "title": "Files",
-          "text": "File handling: advance after copy, what happens on a name collision and after a copy or move, the status line on file operations, creating a missing destination folder, 'Delete to the Recycle Bin' and the delete confirmation. File types covers subfolders, extensions, documents, the text preview size and other files. Further groups set the recent files and folders, the archive limits and the secure .fd-sec files. Keys and associations has the 'Keyboard shortcuts' button, which opens the hotkeys window, and the file associations for images and video. Other programs: the setting «Allow commands from other programs» is off until you turn it on, and no command changes it. While it is off, another program can ask only for what touches none of your data: the version, the list of commands, whether the program runs, its window, opening a file or folder, moving between files and the slideshow. While it is on, a program can also read what you are looking at (the current file, a picture of the window), write files or the local clipboard (a stream catalog, the code a phone hands over, the newest clipboard from the exchange server) and, through the Share Manager, send the clipboard to the exchange server or propose a folder to share. You still confirm what a program hands over or proposes. Scripts can also list, create, update, remove and run scheduled operations and read their history via the Share Manager command line."
+          "text": "File handling: advance after copy, what happens on a name collision and after a copy or move, the status line on file operations, creating a missing destination folder, 'Delete to the Recycle Bin' and the delete confirmation. File types covers subfolders, extensions, documents, the text preview size and other files. Further groups set the recent files and folders, the archive limits and the secure .fd-sec files. Keys and associations has the 'Keyboard shortcuts' button, which opens the hotkeys window, and the file associations for images and video. Other programs: the setting «Allow commands from other programs» is off until you turn it on, here or with Share Manager's command 'setup allow-commands on --yes' on this computer; no other device can change it. While it is off, another program can ask only for what touches none of your data: the version, the list of commands, whether the program runs, its window, opening a file or folder, moving between files and the slideshow. While it is on, a program can also read what you are looking at (the current file, a picture of the window), write files or the local clipboard (a stream catalog, the code a phone hands over, the newest clipboard from the exchange server) and, through the Share Manager, send the clipboard to the exchange server or propose a folder to share. You still confirm what a program hands over or proposes. Scripts can also list, create, update, remove and run scheduled operations and read their history via the Share Manager command line."
         },
         {
           "id": "filemanager",
@@ -19811,7 +19811,7 @@
         {
           "id": "external-control",
           "title": "External control",
-          "text": "The group «External control» on the «Server and resources» page holds the switch «Listen to commands from my other devices» and the button «Open External control». The switch is off by default; while it is off, no command from another device is accepted. Turning it on opens the «External control» window at its list of devices. The window has five parts: «This device» shows whether this computer listens, «Waiting for your answer» holds requests waiting for your answer, «Who can control this device» lists the devices of your exchange account with the kinds of commands each may run, «Commands this program accepts» lists the commands other devices can send to this program, and «Recent requests» shows the last 20 lines of the log; «Open the full log» shows the whole log. A request that needs your answer appears in a small window in the lower right corner; «Decline» is the default answer, and a request left unanswered is declined after 60 seconds. The window also lets this computer control your other devices. «Devices you can control» lists the devices of your account that accept commands, each with the transport that reaches it; pick one to open its «Commands»: choose a command, fill its fields and press «Send». A command that changes the other device first asks «Send this command?». «Sent commands» records what you sent, newest first. This program reaches its devices through the exchange server alone. On this computer a command that controls power or the screen (lock, sleep, restart, shut down) runs only after a 15-second countdown; «Cancel», or any action of yours at this computer, stops it and the command is refused."
+          "text": "The group «External control» on the «Server and resources» page holds the switch «Listen to commands from my other devices» and the button «Open External control». The switch is off by default; while it is off, no command from another device is accepted. Turning it on opens «External control» on the «Who controls this one» view at «Who can control this device»; otherwise the window remembers its last view and opens on «Control others» by default. «Waiting for your answer» appears above both views while any request waits; a request needing your answer also opens a small prompt in the lower right corner («Decline» is default, unanswered expires after 60 seconds). «Who controls this one» holds «This device», «Who can control this device» (access levels No access, Ask, Always grouped by risk, device picker with «All devices» first, bulk actions and one-step «Undo»), «Commands this program accepts» and «Recent requests» (last 20 log lines; «Open the full log» for all lines). In «Control others», «Devices you can control» picks a reachable device first (via the exchange server or via GD) and automatically checks its status and volume; unreachable devices stay listed at the bottom and cannot be picked. «Commands» groups actions by intent («Sound», «Screen», «Power», «Find and notify», the target program's actions, «Broadcasts», «Shared folders», «Schedule», «Terminal») with volume and brightness sliders, inline fields behind «..» with optional fields under «More», and direct list row buttons for stops, removals or runs; denied commands sit closed in «Not allowed on that device», and «Sent commands» stays collapsed below. A command that changes another device first asks «Send this command?». On this computer, a power or screen command (lock, sleep, restart, shut down) runs after a 15-second countdown; «Cancel» or your activity stops it."
         },
         {
           "id": "server",
@@ -19868,7 +19868,7 @@
         {
           "id": "video",
           "title": "Видео",
-          "text": "Участвуют ли видеофайлы в просмотре, автовоспроизведение, действие в конце ролика, запоминание позиции и «Общий звук: аудио и видео». Дальше идут группы с предпочтительными языками звука и субтитров и управлением воспроизведением: что делает одиночный щелчок, задержка элементов управления, элементы управления на паузе и три шага перемотки."
+          "text": "Участвуют ли видеофайлы в просмотре, автовоспроизведение, ускорение загрузки за счёт видеокарты, действие в конце ролика, запоминание позиции и «Общий звук: аудио и видео». Дальше идут группы с предпочтительными языками звука и субтитров и управлением воспроизведением: что делает одиночный щелчок, задержка элементов управления, элементы управления на паузе и три шага перемотки."
         },
         {
           "id": "audio",
@@ -19878,7 +19878,7 @@
         {
           "id": "files",
           "title": "Файлы",
-          "text": "Работа с файлами: переход к следующему после копирования, что делать при совпадении имён и после копирования или переноса, строка состояния при файловых операциях, создание отсутствующей папки назначения, «Удалять в Корзину» и подтверждение удаления. Группа Типы файлов охватывает вложенные папки, расширения, документы, размер предпросмотра текста и прочие файлы. Остальные группы задают недавние файлы и папки, пределы для архивов и защищённые файлы .fd-sec. В группе Клавиши и ассоциации есть кнопка «Сочетания клавиш», которая открывает окно горячих клавиш, и ассоциации файлов для изображений и видео. Другие программы: настройка «Разрешить команды от других программ» выключена, пока вы её не включите, и ни одна команда её не меняет. Пока она выключена, другая программа может просить только то, что не касается ваших данных: версию, список команд, работает ли программа, её окно, открытие файла или папки, переход между файлами и показ слайдов. Пока она включена, программа может также читать то, что вы смотрите (текущий файл, снимок окна), записывать файлы или локальный буфер обмена (каталог потоков, код, который передаёт телефон, самый новый буфер обмена с сервера обмена) и через Share Manager отправлять буфер обмена на сервер обмена или предлагать папку для общего доступа. Переданное или предложенное программой вы по-прежнему подтверждаете сами. Скрипты также могут читать список, создавать, обновлять, удалять и запускать операции по расписанию и читать их журнал из командной строки Share Manager."
+          "text": "Работа с файлами: переход к следующему после копирования, что делать при совпадении имён и после копирования или переноса, строка состояния при файловых операциях, создание отсутствующей папки назначения, «Удалять в Корзину» и подтверждение удаления. Группа Типы файлов охватывает вложенные папки, расширения, документы, размер предпросмотра текста и прочие файлы. Остальные группы задают недавние файлы и папки, пределы для архивов и защищённые файлы .fd-sec. В группе Клавиши и ассоциации есть кнопка «Сочетания клавиш», которая открывает окно горячих клавиш, и ассоциации файлов для изображений и видео. Другие программы: настройка «Разрешить команды от других программ» выключена, пока вы её не включите - здесь или командой Share Manager 'setup allow-commands on --yes' на этом компьютере; другое устройство изменить её не может. Пока она выключена, другая программа может просить только то, что не касается ваших данных: версию, список команд, работает ли программа, её окно, открытие файла или папки, переход между файлами и показ слайдов. Пока она включена, программа может также читать то, что вы смотрите (текущий файл, снимок окна), записывать файлы или локальный буфер обмена (каталог потоков, код, который передаёт телефон, самый новый буфер обмена с сервера обмена) и через Share Manager отправлять буфер обмена на сервер обмена или предлагать папку для общего доступа. Переданное или предложенное программой вы по-прежнему подтверждаете сами. Скрипты также могут читать список, создавать, обновлять, удалять и запускать операции по расписанию и читать их журнал из командной строки Share Manager."
         },
         {
           "id": "filemanager",
@@ -19888,7 +19888,7 @@
         {
           "id": "external-control",
           "title": "Внешнее управление",
-          "text": "Группа «Внешнее управление» на странице «Сервер и ресурсы» содержит переключатель «Принимать команды с моих других устройств» и кнопку «Открыть внешнее управление». По умолчанию переключатель выключен; пока он выключен, команды с других устройств не принимаются. Когда вы его включаете, окно «Внешнее управление» открывается на списке устройств. В окне пять частей: «Это устройство» показывает, принимает ли этот компьютер команды, «Ждёт вашего ответа» - запросы, которые ждут вашего ответа, «Кто может управлять этим устройством» - устройства вашей учётной записи обмена и виды команд, которые каждое из них может выполнять, «Команды, которые принимает эта программа» - команды, которые другие устройства могут отправлять этой программе, а «Последние запросы» - последние 20 строк журнала; кнопка «Открыть весь журнал» показывает весь журнал. Запрос, который требует вашего ответа, появляется в небольшом окне в правом нижнем углу; ответ по умолчанию - «Отклонить», а запрос без ответа отклоняется через 60 секунд. Окно управляет и другими вашими устройствами. «Устройства, которыми можно управлять» перечисляет устройства вашего аккаунта, которые принимают команды, с путём доставки до каждого; выберите устройство, и откроются его «Команды»: выберите команду, заполните её поля и нажмите «Отправить». Команда, которая меняет другое устройство, сначала спрашивает «Отправить эту команду?». «Отправленные команды» запоминают, что вы отправляли, новые сверху. Эта программа доставляет команды только через сервер обмена. На этом компьютере команда, которая управляет питанием или экраном (блокировка, сон, перезагрузка, выключение), выполняется только после 15-секундного отсчёта; «Отмена» или любое ваше действие за этим компьютером останавливает её, и команда отклоняется."
+          "text": "Группа «Внешнее управление» на странице «Сервер и ресурсы» содержит переключатель «Принимать команды с моих других устройств» и кнопку «Открыть внешнее управление». По умолчанию переключатель выключен; пока он выключен, команды с других устройств не принимаются. Включение переключателя открывает окно «Внешнее управление» на виде «Кто управляет этим» и разделе «Кто может управлять этим устройством»; иначе окно помнит последний открытый вид, а в первый раз открывает «Управлять другими». Раздел «Ждёт вашего ответа» показывается над обоими видами, пока есть ожидающие запросы; запрос также появляется в небольшом окне в правом нижнем углу (по умолчанию «Отклонить», через 60 секунд запрос без ответа отклоняется). Вид «Кто управляет этим» содержит «Это устройство», «Кто может управлять этим устройством» (уровни «нет доступа», «спрашивать», «всегда» по группам риска, выбор устройства с «Все устройства» первым, общие действия и «Отменить»), «Команды, которые принимает эта программа» и «Последние запросы» (20 строк и «Открыть весь журнал»). В виде «Управлять другими» выпадающий список «Устройства, которыми можно управлять» ставит доступные устройства первыми (через сервер обмена или через GD) и сразу запрашивает их состояние и громкость; недоступные остаются ниже и не выбираются. Раздел «Команды» группирует действия по смыслу («Звук», «Экран», «Питание», «Найти и сообщить», команды программы, «Трансляции», «Общие папки», «Расписание», «Терминал») с ползунками громкости и яркости, полями по «..» с дополнительными полями за кнопкой «Ещё» и кнопками прямо в строках списков; запрещённые команды свёрнуты в «Не разрешено на том устройстве», а «Отправленные команды» по умолчанию свёрнуты. Команда, меняющая другое устройство, сначала спрашивает «Отправить эту команду?». На этом компьютере команды питания и экрана (блокировка, сон, перезагрузка, выключение) ждут 15 секунд и отменяются кнопкой «Отмена» или любым вашим действием."
         },
         {
           "id": "server",
@@ -19945,7 +19945,7 @@
         {
           "id": "video",
           "title": "Відео",
-          "text": "Чи беруть відеофайли участь у перегляді, автовідтворення, дія наприкінці ролика, запам'ятовування позиції та «Спільний звук: аудіо та відео». Далі йдуть групи з бажаними мовами звуку й субтитрів та керуванням відтворенням: що робить одинарний клац, затримка елементів керування, елементи керування на паузі й три кроки перемотування."
+          "text": "Чи беруть відеофайли участь у перегляді, автовідтворення, прискорення завантаження за рахунок відеокарти, дія наприкінці ролика, запам'ятовування позиції та «Спільний звук: аудіо та відео». Далі йдуть групи з бажаними мовами звуку й субтитрів та керуванням відтворенням: що робить одинарний клац, затримка елементів керування, елементи керування на паузі й три кроки перемотування."
         },
         {
           "id": "audio",
@@ -19955,7 +19955,7 @@
         {
           "id": "files",
           "title": "Файли",
-          "text": "Робота з файлами: перехід до наступного після копіювання, що робити за збігу імен і після копіювання чи перенесення, рядок стану під час файлових операцій, створення відсутньої папки призначення, «Видаляти до Кошика» і підтвердження видалення. Група Типи файлів охоплює вкладені папки, розширення, документи, розмір попереднього перегляду тексту та інші файли. Решта груп задають нещодавні файли й папки, обмеження для архівів і захищені файли .fd-sec. У групі Клавіші та асоціації є кнопка «Сполучення клавіш», яка відкриває вікно гарячих клавіш, і асоціації файлів для зображень та відео. Інші програми: налаштування «Дозволити команди від інших програм» вимкнене, доки ви його не ввімкнете, і жодна команда його не змінює. Поки воно вимкнене, інша програма може просити лише те, що не торкається ваших даних: версію, список команд, чи працює програма, її вікно, відкриття файлу або теки, перехід між файлами та показ слайдів. Поки воно ввімкнене, програма може також читати те, що ви переглядаєте (поточний файл, знімок вікна), записувати файли або локальний буфер обміну (каталог потоків, код, який передає телефон, найновіший буфер обміну із сервера обміну) і через Share Manager надсилати буфер обміну на сервер обміну або пропонувати теку для спільного доступу. Те, що програма передає або пропонує, ви все одно підтверджуєте самі. Скрипти також можуть переглядати список, створювати, оновлювати, видаляти й запускати операції за розкладом та читати їхній журнал із командного рядка Share Manager."
+          "text": "Робота з файлами: перехід до наступного після копіювання, що робити за збігу імен і після копіювання чи перенесення, рядок стану під час файлових операцій, створення відсутньої папки призначення, «Видаляти до Кошика» і підтвердження видалення. Група Типи файлів охоплює вкладені папки, розширення, документи, розмір попереднього перегляду тексту та інші файли. Решта груп задають нещодавні файли й папки, обмеження для архівів і захищені файли .fd-sec. У групі Клавіші та асоціації є кнопка «Сполучення клавіш», яка відкриває вікно гарячих клавіш, і асоціації файлів для зображень та відео. Інші програми: налаштування «Дозволити команди від інших програм» вимкнене, доки ви його не ввімкнете - тут або командою Share Manager 'setup allow-commands on --yes' на цьому комп'ютері; інший пристрій змінити його не може. Поки воно вимкнене, інша програма може просити лише те, що не торкається ваших даних: версію, список команд, чи працює програма, її вікно, відкриття файлу або теки, перехід між файлами та показ слайдів. Поки воно ввімкнене, програма може також читати те, що ви переглядаєте (поточний файл, знімок вікна), записувати файли або локальний буфер обміну (каталог потоків, код, який передає телефон, найновіший буфер обміну із сервера обміну) і через Share Manager надсилати буфер обміну на сервер обміну або пропонувати теку для спільного доступу. Те, що програма передає або пропонує, ви все одно підтверджуєте самі. Скрипти також можуть переглядати список, створювати, оновлювати, видаляти й запускати операції за розкладом та читати їхній журнал із командного рядка Share Manager."
         },
         {
           "id": "filemanager",
@@ -19965,7 +19965,7 @@
         {
           "id": "external-control",
           "title": "Зовнішнє керування",
-          "text": "Група «Зовнішнє керування» на сторінці «Сервер і ресурси» містить перемикач «Приймати команди з моїх інших пристроїв» і кнопку «Відкрити зовнішнє керування». Типово перемикач вимкнено; поки він вимкнений, команди з інших пристроїв не приймаються. Коли ви його вмикаєте, вікно «Зовнішнє керування» відкривається на списку пристроїв. У вікні п'ять частин: «Цей пристрій» показує, чи приймає цей комп'ютер команди, «Чекає на вашу відповідь» - запити, які чекають на вашу відповідь, «Хто може керувати цим пристроєм» - пристрої вашого облікового запису обміну та види команд, які кожен із них може виконувати, «Команди, які приймає ця програма» - команди, які інші пристрої можуть надсилати цій програмі, а «Останні запити» - останні 20 рядків журналу; кнопка «Відкрити весь журнал» показує весь журнал. Запит, що потребує вашої відповіді, з'являється в невеликому вікні в правому нижньому куті; відповідь за замовчуванням - «Відхилити», а запит без відповіді відхиляється через 60 секунд. Вікно керує й іншими вашими пристроями. «Пристрої, якими можна керувати» перелічує пристрої вашого акаунта, які приймають команди, зі шляхом доставки до кожного; виберіть пристрій, і відкриються його «Команди»: виберіть команду, заповніть її поля та натисніть «Надіслати». Команда, що змінює інший пристрій, спершу питає «Надіслати цю команду?». «Надіслані команди» запам'ятовують, що ви надсилали, нові зверху. Ця програма доставляє команди лише через сервер обміну. На цьому комп'ютері команда, що керує живленням або екраном (блокування, сон, перезавантаження, вимкнення), виконується лише після 15-секундного відліку; «Скасувати» або будь-яка ваша дія за цим комп'ютером зупиняє її, і команду відхилено."
+          "text": "Група «Зовнішнє керування» на сторінці «Сервер і ресурси» містить перемикач «Приймати команди з моїх інших пристроїв» і кнопку «Відкрити зовнішнє керування». Типово перемикач вимкнено; поки він вимкнений, команди з інших пристроїв не приймаються. Увімкнення перемикача відкриває «Зовнішнє керування» на поданні «Хто керує цим» і розділі «Хто може керувати цим пристроєм»; інакше вікно пам'ятає останнє подання, а вперше відкриває «Керувати іншими». Розділ «Чекає на вашу відповідь» стоїть над обома поданнями, доки є запити; запит також з'являється у правому нижньому куті (типово «Відхилити», без відповіді відхиляється через 60 секунд). Подання «Хто керує цим» містить «Цей пристрій», «Хто може керувати цим пристроєм» (рівні «немає доступу», «питати», «завжди» за групами ризику, вибір пристрою з «Усі пристрої» першим, швидкі дії та «Скасувати дію»), «Команди, які приймає ця програма» та «Останні запити» (20 рядків і «Відкрити весь журнал»). У поданні «Керувати іншими» список «Пристрої, якими можна керувати» ставить доступні пристрої першими (сервер обміну або через GD) й одразу запитує стан і гучність; недосяжні лишаються внизу й не вибираються. «Команди» групують дії за змістом («Звук», «Екран», «Живлення», «Знайти й сповістити», команди програми, «Трансляції», «Спільні теки», «Розклад», «Термінал») із повзунками гучності й яскравості, полями за «..» та необов'язковими полями за «Ще» й кнопками у рядках списків; заборонені команди згорнуто в «Не дозволено на тому пристрої», а «Надіслані команди» спершу згорнуті. Команда, що змінює інший пристрій, спершу питає «Надіслати цю команду?». На цьому комп'ютері команди живлення й екрана чекають 15 секунд і зупиняються кнопкою «Скасувати» або вашою дією."
         },
         {
           "id": "server",
@@ -20022,7 +20022,7 @@
         {
           "id": "video",
           "title": "Video",
-          "text": "Ob Videodateien am Durchblättern teilnehmen, automatische Wiedergabe, die Aktion am Ende eines Clips, das Merken der Position und «Gemeinsamer Ton: Audio und Video». Weitere Gruppen enthalten die bevorzugten Sprachen für Audio und Untertitel sowie die Wiedergabesteuerung: was ein einzelner Klick bewirkt, die Verzögerung der Steuerelemente, Steuerelemente bei Pause und drei Sprungschritte."
+          "text": "Ob Videodateien am Durchblättern teilnehmen, automatische Wiedergabe, schnelleres Laden mit der Grafikkarte, die Aktion am Ende eines Clips, das Merken der Position und «Gemeinsamer Ton: Audio und Video». Weitere Gruppen enthalten die bevorzugten Sprachen für Audio und Untertitel sowie die Wiedergabesteuerung: was ein einzelner Klick bewirkt, die Verzögerung der Steuerelemente, Steuerelemente bei Pause und drei Sprungschritte."
         },
         {
           "id": "audio",
@@ -20042,7 +20042,7 @@
         {
           "id": "external-control",
           "title": "Externe Steuerung",
-          "text": "Die Gruppe «Externe Steuerung» auf der Seite «Server und Ressourcen» enthält den Schalter «Befehle von meinen anderen Geräten empfangen» und die Schaltfläche «Externe Steuerung öffnen». Der Schalter ist standardmäßig aus; solange er aus ist, wird kein Befehl von einem anderen Gerät angenommen. Beim Einschalten öffnet sich das Fenster «Externe Steuerung» bei der Liste der Geräte. Das Fenster hat fünf Teile: «Dieses Gerät» zeigt, ob dieser Computer Befehle annimmt, «Wartet auf Ihre Antwort» enthält Anfragen, die auf Ihre Antwort warten, «Wer dieses Gerät steuern darf» listet die Geräte Ihres Austauschkontos mit den Arten von Befehlen, die jedes ausführen darf, «Befehle, die dieses Programm annimmt» listet die Befehle, die andere Geräte an dieses Programm senden können, und «Letzte Anfragen» zeigt die letzten 20 Zeilen des Protokolls; «Vollständiges Protokoll öffnen» zeigt das ganze Protokoll. Eine Anfrage, die Ihre Antwort braucht, erscheint in einem kleinen Fenster in der unteren rechten Ecke; «Ablehnen» ist die Standardantwort, und eine unbeantwortete Anfrage wird nach 60 Sekunden abgelehnt. Das Fenster steuert auch Ihre anderen Geräte. «Geräte, die Sie steuern können» listet die Geräte Ihres Kontos, die Befehle annehmen, mit dem Weg zu jedem Gerät; wählen Sie eines, und seine «Befehle» öffnen sich: wählen Sie einen Befehl, füllen Sie seine Felder aus und drücken Sie «Senden». Ein Befehl, der das andere Gerät verändert, fragt zuerst «Diesen Befehl senden?». «Gesendete Befehle» halten fest, was Sie gesendet haben, das neueste zuerst. Dieses Programm erreicht seine Geräte nur über den Austauschserver. Auf diesem Computer läuft ein Befehl, der Energie oder Bildschirm steuert (Sperren, Ruhezustand, Neustart, Herunterfahren), erst nach einem 15-sekündigen Countdown; «Abbrechen» oder jede Ihrer Handlungen an diesem Computer stoppt ihn, und der Befehl wird abgelehnt."
+          "text": "Die Gruppe «Externe Steuerung» auf der Seite «Server und Ressourcen» enthält den Schalter «Befehle von meinen anderen Geräten empfangen» und die Schaltfläche «Externe Steuerung öffnen». Standardmäßig ist der Schalter aus; solange er aus ist, wird kein Befehl angenommen. Beim Einschalten öffnet sich «Externe Steuerung» in der Ansicht «Wer dieses steuert» bei «Wer dieses Gerät steuern darf»; sonst merkt sich das Fenster die letzte Ansicht und beginnt mit «Andere steuern». «Wartet auf Ihre Antwort» steht über beiden Ansichten, solange Anfragen warten; eine Anfrage erscheint zudem unten rechts («Ablehnen» ist Standard, nach 60 Sekunden ohne Antwort abgelehnt). «Wer dieses steuert» zeigt «Dieses Gerät», «Wer dieses Gerät steuern darf» (Kein Zugriff, Fragen, Immer nach Risiko, Geräteauswahl mit «Alle Geräte» zuerst, Sammelaktionen und «Rückgängig»), «Befehle, die dieses Programm annimmt» und «Letzte Anfragen» (20 Zeilen und «Vollständiges Protokoll öffnen»). In «Andere steuern» listet «Geräte, die Sie steuern können» erreichbare Geräte zuerst (Austauschserver oder über GD) und liest automatisch Status und Lautstärke; nicht erreichbare stehen unten und sind nicht wählbar. «Befehle» gliedert nach Zweck («Ton», «Bildschirm», «Energie», «Suchen und melden», Programmbefehle, «Übertragungen», «Freigegebene Ordner», «Zeitplan», «Terminal») mit Reglern für Lautstärke und Helligkeit, Feldern hinter «..» samt «Mehr» sowie Zeilenknöpfen direkt in Listen; nicht erlaubte Befehle liegen eingeklappt unter «Auf diesem Gerät nicht erlaubt», «Gesendete Befehle» bleibt eingeklappt. Ändernde Befehle fragen «Diesen Befehl senden?». Energie- und Bildschirmbefehle auf diesem PC warten 15 Sekunden."
         },
         {
           "id": "server",
@@ -20099,7 +20099,7 @@
         {
           "id": "video",
           "title": "Video",
-          "text": "Se i file video partecipano allo scorrimento, la riproduzione automatica, l'azione alla fine di un clip, il ricordo della posizione e «Audio condiviso: audio e video». Altri gruppi contengono le lingue preferite per audio e sottotitoli e il controllo della riproduzione: cosa fa un clic singolo, il ritardo dei controlli, i controlli in pausa e tre passi di salto."
+          "text": "Se i file video partecipano allo scorrimento, la riproduzione automatica, il caricamento più rapido con la scheda video, l'azione alla fine di un clip, il ricordo della posizione e «Audio condiviso: audio e video». Altri gruppi contengono le lingue preferite per audio e sottotitoli e il controllo della riproduzione: cosa fa un clic singolo, il ritardo dei controlli, i controlli in pausa e tre passi di salto."
         },
         {
           "id": "audio",
@@ -20119,7 +20119,7 @@
         {
           "id": "external-control",
           "title": "Controllo esterno",
-          "text": "Il gruppo «Controllo esterno» nella pagina «Server e risorse» contiene l’interruttore «Ricevi comandi dagli altri miei dispositivi» e il pulsante «Apri il controllo esterno». L’interruttore è disattivato per impostazione predefinita; finché è disattivato, nessun comando da un altro dispositivo viene accettato. Attivandolo si apre la finestra «Controllo esterno» sull’elenco dei dispositivi. La finestra ha cinque parti: «Questo dispositivo» mostra se questo computer è in ascolto, «In attesa della tua risposta» contiene le richieste in attesa della tua risposta, «Chi può controllare questo dispositivo» elenca i dispositivi del tuo account di scambio con i tipi di comandi che ciascuno può eseguire, «Comandi che questo programma accetta» elenca i comandi che gli altri dispositivi possono inviare a questo programma e «Richieste recenti» mostra le ultime 20 righe del registro; «Apri il registro completo» mostra il registro completo. Una richiesta che richiede la tua risposta compare in una piccola finestra nell’angolo in basso a destra; «Rifiuta» è la risposta predefinita e una richiesta senza risposta viene rifiutata dopo 60 secondi. La finestra controlla anche gli altri tuoi dispositivi. «Dispositivi che puoi controllare» elenca i dispositivi del tuo account che accettano comandi, con il trasporto che raggiunge ciascuno; scegline uno per aprire i suoi «Comandi»: scegli un comando, compila i suoi campi e premi «Invia». Un comando che modifica l'altro dispositivo chiede prima «Inviare questo comando?». «Comandi inviati» registra ciò che hai inviato, il più recente prima. Questo programma raggiunge i suoi dispositivi solo attraverso il server di scambio. Su questo computer un comando che controlla l'alimentazione o lo schermo (blocco, sospensione, riavvio, spegnimento) viene eseguito solo dopo un conto alla rovescia di 15 secondi; «Annulla», o qualsiasi tua azione su questo computer, lo ferma e il comando viene rifiutato."
+          "text": "Il gruppo «Controllo esterno» nella pagina «Server e risorse» contiene l'interruttore «Ricevi comandi dagli altri miei dispositivi» e il pulsante «Apri il controllo esterno». L'interruttore è disattivato per impostazione predefinita; finché è disattivato non accetta comandi. Attivandolo si apre «Controllo esterno» nella vista «Chi controlla questo» su «Chi può controllare questo dispositivo»; altrimenti ricorda l'ultima vista e apre «Controlla altri» alla prima apertura. «In attesa della tua risposta» compare sopra entrambe le viste finché ci sono richieste; la richiesta appare anche in basso a destra («Rifiuta» predefinito, scade dopo 60 secondi). «Chi controlla questo» include «Questo dispositivo», «Chi può controllare questo dispositivo» (Nessun accesso, Chiedi, Sempre per rischio, selettore con «Tutti i dispositivi», azioni rapide e «Annulla»), «Comandi che questo programma accetta» e «Richieste recenti» (ultime 20 righe e «Apri il registro completo»). In «Controlla altri», «Dispositivi che puoi controllare» elenca per primi i dispositivi raggiungibili (server o via GD) leggendo stato e volume; quelli non raggiungibili restano in fondo e non si selezionano. «Comandi» ordina per scopo («Audio», «Schermo», «Alimentazione», «Trova e notifica», azioni del programma, «Trasmissioni», «Cartelle condivise», «Pianificazione», «Terminale») con cursori di volume e luminosità, campi sotto «..» con «Altro» e pulsanti diretti sulle righe delle liste; i comandi negati restano chiusi in «Non consentito su quel dispositivo» e «Comandi inviati» parte chiuso. I comandi che modificano l'altro dispositivo chiedono «Inviare questo comando?»; su questo PC energia e schermo attendono 15 secondi."
         },
         {
           "id": "server",
@@ -20176,7 +20176,7 @@
         {
           "id": "video",
           "title": "Vídeo",
-          "text": "Si los archivos de vídeo participan en la navegación, la reproducción automática, la acción al final de un clip, recordar la posición y «Sonido compartido: audio y vídeo». Otros grupos contienen los idiomas preferidos de audio y subtítulos y el control de la reproducción: qué hace un solo clic, el retardo de los controles, los controles en pausa y tres pasos de salto."
+          "text": "Si los archivos de vídeo participan en la navegación, la reproducción automática, la carga más rápida con la tarjeta gráfica, la acción al final de un clip, recordar la posición y «Sonido compartido: audio y vídeo». Otros grupos contienen los idiomas preferidos de audio y subtítulos y el control de la reproducción: qué hace un solo clic, el retardo de los controles, los controles en pausa y tres pasos de salto."
         },
         {
           "id": "audio",
@@ -20196,7 +20196,7 @@
         {
           "id": "external-control",
           "title": "Control externo",
-          "text": "El grupo «Control externo» de la página «Servidor y recursos» contiene el interruptor «Recibir comandos de mis otros dispositivos» y el botón «Abrir el control externo». El interruptor está desactivado de forma predeterminada; mientras lo esté, no se acepta ningún comando de otro dispositivo. Al activarlo se abre la ventana «Control externo» en la lista de dispositivos. La ventana tiene cinco partes: «Este dispositivo» muestra si este equipo escucha, «Esperando tu respuesta» contiene las solicitudes que esperan tu respuesta, «Quién puede controlar este dispositivo» enumera los dispositivos de tu cuenta de intercambio con los tipos de comandos que cada uno puede ejecutar, «Comandos que acepta este programa» enumera los comandos que otros dispositivos pueden enviar a este programa y «Solicitudes recientes» muestra las últimas 20 líneas del registro; «Abrir el registro completo» muestra el registro completo. Una solicitud que necesita tu respuesta aparece en una ventana pequeña en la esquina inferior derecha; «Rechazar» es la respuesta predeterminada, y una solicitud sin respuesta se rechaza a los 60 segundos. La ventana también controla tus otros dispositivos. «Dispositivos que puedes controlar» enumera los dispositivos de tu cuenta que aceptan comandos, con el transporte que llega a cada uno; elige uno para abrir sus «Comandos»: elige un comando, rellena sus campos y pulsa «Enviar». Un comando que cambia el otro dispositivo pregunta primero «¿Enviar este comando?». «Comandos enviados» registra lo que enviaste, el más reciente primero. Este programa llega a sus dispositivos solo a través del servidor de intercambio. En este equipo, un comando que controla la alimentación o la pantalla (bloquear, suspender, reiniciar, apagar) se ejecuta solo tras una cuenta atrás de 15 segundos; «Cancelar», o cualquier acción tuya en este equipo, lo detiene y el comando se rechaza."
+          "text": "El grupo «Control externo» de la página «Servidor y recursos» contiene el interruptor «Recibir comandos de mis otros dispositivos» y el botón «Abrir el control externo». El interruptor está desactivado por defecto; mientras lo esté, no se aceptan comandos. Al activarlo se abre «Control externo» en la vista «Quién controla este» sobre «Quién puede controlar este dispositivo»; en otros casos recuerda la última vista y abre «Controlar otros» por defecto. «Esperando tu respuesta» aparece encima de ambas vistas mientras haya solicitudes; también se muestra abajo a la derecha («Rechazar» por defecto, se rechaza tras 60 segundos). «Quién controla este» contiene «Este dispositivo», «Quién puede controlar este dispositivo» (Sin acceso, Preguntar, Siempre por riesgo, selector con «Todos los dispositivos», acciones rápidas y «Deshacer»), «Comandos que acepta este programa» y «Solicitudes recientes» (20 líneas y «Abrir el registro completo»). En «Controlar otros», «Dispositivos que puedes controlar» pone primero los dispositivos accesibles (servidor o por GD) y consulta su estado y volumen; los inaccesibles quedan abajo sin poder elegirse. «Comandos» agrupa por función («Sonido», «Pantalla», «Energía», «Buscar y notificar», acciones del programa, «Transmisiones», «Carpetas compartidas», «Programación», «Terminal») con controles deslizantes de volumen y brillo, campos tras «..» con «Más» y botones directos en las filas de listas; los comandos denegados quedan cerrados en «No permitido en ese dispositivo» y «Comandos enviados» queda contraído. Los comandos que modifican el destino preguntan «¿Enviar este comando?»; en este equipo los de energía y pantalla esperan 15 segundos."
         },
         {
           "id": "server",
@@ -20253,7 +20253,7 @@
         {
           "id": "video",
           "title": "Vidéo",
-          "text": "Si les fichiers vidéo participent à la navigation, la lecture automatique, l'action à la fin d'un clip, la mémorisation de la position et «Son partagé : audio et vidéo». D'autres groupes contiennent les langues préférées pour l'audio et les sous-titres et la commande de lecture : ce que fait un clic simple, le délai des commandes, les commandes en pause et trois pas de saut."
+          "text": "Si les fichiers vidéo participent à la navigation, la lecture automatique, le chargement plus rapide avec la carte graphique, l'action à la fin d'un clip, la mémorisation de la position et «Son partagé : audio et vidéo». D'autres groupes contiennent les langues préférées pour l'audio et les sous-titres et la commande de lecture : ce que fait un clic simple, le délai des commandes, les commandes en pause et trois pas de saut."
         },
         {
           "id": "audio",
@@ -20273,7 +20273,7 @@
         {
           "id": "external-control",
           "title": "Contrôle externe",
-          "text": "Le groupe «Contrôle externe» de la page «Serveur et ressources» contient l’interrupteur «Recevoir les commandes de mes autres appareils» et le bouton «Ouvrir le contrôle externe». L’interrupteur est désactivé par défaut ; tant qu’il l’est, aucune commande d’un autre appareil n’est acceptée. L’activer ouvre la fenêtre «Contrôle externe» sur la liste des appareils. La fenêtre comporte cinq parties : «Cet appareil» indique si cet ordinateur écoute, «En attente de votre réponse» contient les demandes qui attendent votre réponse, «Qui peut contrôler cet appareil» liste les appareils de votre compte d’échange avec les types de commandes que chacun peut exécuter, «Commandes que ce programme accepte» liste les commandes que les autres appareils peuvent envoyer à ce programme et «Demandes récentes» affiche les 20 dernières lignes du journal ; «Ouvrir le journal complet» affiche le journal complet. Une demande qui attend votre réponse apparaît dans une petite fenêtre dans le coin inférieur droit ; «Refuser» est la réponse par défaut, et une demande restée sans réponse est refusée après 60 secondes. La fenêtre contrôle aussi vos autres appareils. «Appareils que vous pouvez contrôler» liste les appareils de votre compte qui acceptent des commandes, avec le transport qui atteint chacun ; choisissez-en un pour ouvrir ses «Commandes» : choisissez une commande, remplissez ses champs et appuyez sur «Envoyer». Une commande qui modifie l’autre appareil demande d’abord «Envoyer cette commande ?». «Commandes envoyées» enregistre ce que vous avez envoyé, la plus récente d’abord. Ce programme atteint ses appareils uniquement par le serveur d’échange. Sur cet ordinateur, une commande qui contrôle l’alimentation ou l’écran (verrouiller, mettre en veille, redémarrer, éteindre) ne s’exécute qu’après un compte à rebours de 15 secondes ; «Annuler», ou n’importe laquelle de vos actions sur cet ordinateur, l’arrête et la commande est refusée."
+          "text": "Le groupe «Contrôle externe» de la page «Serveur et ressources» contient l'interrupteur «Recevoir les commandes de mes autres appareils» et le bouton «Ouvrir le contrôle externe». L'interrupteur est coupé par défaut ; tant qu'il l'est, aucune commande n'est acceptée. L'activer ouvre «Contrôle externe» sur la vue «Qui contrôle celui-ci» à «Qui peut contrôler cet appareil» ; sinon la fenêtre retient la dernière vue et ouvre par défaut «Contrôler d'autres». «En attente de votre réponse» s'affiche au-dessus des deux vues tant qu'une demande attend ; une fenêtre apparaît aussi en bas à droite («Refuser» par défaut, refusé après 60 secondes sans réponse). «Qui contrôle celui-ci» réunit «Cet appareil», «Qui peut contrôler cet appareil» (Aucun accès, Demander, Toujours par risque, sélecteur avec «Tous les appareils» en tête, actions globales et «Annuler l'action»), «Commandes que ce programme accepte» et «Demandes récentes» (20 lignes et «Ouvrir le journal complet»). Dans «Contrôler d'autres», «Appareils que vous pouvez contrôler» met en tête les appareils joignables (serveur ou via GD) avec état et volume automatiques ; les injoignables restent en bas et ne se sélectionnent pas. «Commandes» regroupe par usage («Son», «Écran», «Alimentation», «Trouver et notifier», commandes du programme, «Diffusions», «Dossiers partagés», «Planification», «Terminal») avec curseurs de volume et luminosité, champs sous «..» avec «Plus» et boutons directs sur les lignes ; les refusées restent repliées sous «Non autorisé sur cet appareil» et «Commandes envoyées» reste replié. Les commandes modifiant la cible demandent «Envoyer cette commande ?» ; ici l'alimentation et l'écran attendent 15 secondes."
         },
         {
           "id": "server",
@@ -20330,7 +20330,7 @@
         {
           "id": "video",
           "title": "Vídeo",
-          "text": "Se os arquivos de vídeo participam da navegação, a reprodução automática, a ação ao fim de um clipe, lembrar a posição e «Som compartilhado: áudio e vídeo». Outros grupos contêm os idiomas preferidos de áudio e legenda e o controle de reprodução: o que um clique simples faz, o atraso dos controles, os controles em pausa e três passos de salto."
+          "text": "Se os arquivos de vídeo participam da navegação, a reprodução automática, o carregamento mais rápido com a placa de vídeo, a ação ao fim de um clipe, lembrar a posição e «Som compartilhado: áudio e vídeo». Outros grupos contêm os idiomas preferidos de áudio e legenda e o controle de reprodução: o que um clique simples faz, o atraso dos controles, os controles em pausa e três passos de salto."
         },
         {
           "id": "audio",
@@ -20350,7 +20350,7 @@
         {
           "id": "external-control",
           "title": "Controle externo",
-          "text": "O grupo «Controle externo» na página «Servidor e recursos» contém a chave «Receber comandos dos meus outros dispositivos» e o botão «Abrir o controle externo». A chave vem desativada por padrão; enquanto estiver desativada, nenhum comando de outro dispositivo é aceito. Ao ativá-la, a janela «Controle externo» abre na lista de dispositivos. A janela tem cinco partes: «Este dispositivo» mostra se este computador está escutando, «Aguardando sua resposta» contém as solicitações que aguardam sua resposta, «Quem pode controlar este dispositivo» lista os dispositivos da sua conta de troca com os tipos de comandos que cada um pode executar, «Comandos que este programa aceita» lista os comandos que outros dispositivos podem enviar a este programa e «Solicitações recentes» mostra as últimas 20 linhas do registro; «Abrir o registro completo» mostra o registro completo. Uma solicitação que precisa da sua resposta aparece em uma janela pequena no canto inferior direito; «Recusar» é a resposta padrão, e uma solicitação sem resposta é recusada após 60 segundos. A janela também controla seus outros dispositivos. «Dispositivos que você pode controlar» lista os dispositivos da sua conta que aceitam comandos, com o transporte que alcança cada um; escolha um para abrir seus «Comandos»: escolha um comando, preencha seus campos e pressione «Enviar». Um comando que altera o outro dispositivo pergunta antes «Enviar este comando?». «Comandos enviados» registra o que você enviou, o mais recente primeiro. Este programa alcança seus dispositivos apenas pelo servidor de troca. Neste computador, um comando que controla a energia ou a tela (bloquear, suspender, reiniciar, desligar) só é executado após uma contagem regressiva de 15 segundos; «Cancelar», ou qualquer ação sua neste computador, o interrompe e o comando é recusado."
+          "text": "O grupo «Controle externo» na página «Servidor e recursos» traz a chave «Receber comandos dos meus outros dispositivos» e o botão «Abrir o controle externo». A chave vem desativada por padrão; enquanto desligada, nenhum comando é aceito. Ao ativá-la, «Controle externo» abre na visão «Quem controla este» em «Quem pode controlar este dispositivo»; caso contrário lembra a última visão e abre em «Controlar outros» por padrão. «Aguardando sua resposta» aparece acima das duas visões enquanto há pedidos; o pedido também surge no canto inferior direito («Recusar» padrão, recusado após 60 segundos sem resposta). «Quem controla este» mostra «Este dispositivo», «Quem pode controlar este dispositivo» (Sem acesso, Perguntar, Sempre por risco, seletor com «Todos os dispositivos», ações em bloco e «Desfazer»), «Comandos que este programa aceita» e «Solicitações recentes» (20 linhas e «Abrir o registro completo»). Em «Controlar outros», «Dispositivos que você pode controlar» coloca os alcançáveis primeiro (servidor ou via GD) e consulta estado e volume automaticamente; os inalcançáveis ficam no fim e não podem ser escolhidos. «Comandos» agrupa por intenção («Som», «Tela», «Energia», «Encontrar e notificar», ações do programa, «Transmissões», «Pastas compartilhadas», «Agendamento», «Terminal») com controles deslizantes de volume e brilho, campos em «..» com «Mais» e botões diretos nas linhas das listas; comandos bloqueados ficam recolhidos em «Não permitido nesse dispositivo» e «Comandos enviados» inicia fechado. Comandos que alteram o outro dispositivo perguntam «Enviar este comando?»; neste PC energia e tela aguardam 15 segundos."
         },
         {
           "id": "server",
@@ -20407,7 +20407,7 @@
         {
           "id": "video",
           "title": "الفيديو",
-          "text": "هل تشارك ملفات الفيديو في التصفح، والتشغيل التلقائي، والإجراء عند نهاية المقطع، وتذكّر الموضع، وصوت مشترك: الصوت والفيديو. بعد ذلك مجموعات لغات الصوت والترجمة النصية المفضلة والتحكم في التشغيل: ما تفعله نقرة واحدة، وتأخير ظهور عناصر التحكم، وعناصر التحكم أثناء الإيقاف المؤقت، وثلاث خطوات للتقديم والترجيع."
+          "text": "هل تشارك ملفات الفيديو في التصفح، والتشغيل التلقائي، وتسريع التحميل باستخدام بطاقة الرسومات، والإجراء عند نهاية المقطع، وتذكّر الموضع، وصوت مشترك: الصوت والفيديو. بعد ذلك مجموعات لغات الصوت والترجمة النصية المفضلة والتحكم في التشغيل: ما تفعله نقرة واحدة، وتأخير ظهور عناصر التحكم، وعناصر التحكم أثناء الإيقاف المؤقت، وثلاث خطوات للتقديم والترجيع."
         },
         {
           "id": "audio",
@@ -20427,7 +20427,7 @@
         {
           "id": "external-control",
           "title": "التحكم الخارجي",
-          "text": "تحتوي المجموعة «التحكم الخارجي» في صفحة «الخادم والموارد» على المفتاح «استقبال الأوامر من أجهزتي الأخرى» وعلى الزر «فتح التحكم الخارجي». المفتاح معطّل افتراضيًا؛ وما دام معطّلًا لا يُقبل أي أمر من جهاز آخر. عند تشغيله تُفتح نافذة «التحكم الخارجي» على قائمة الأجهزة. تتكوّن النافذة من خمسة أجزاء: «هذا الجهاز» يبيّن ما إذا كان هذا الكمبيوتر يستقبل الأوامر، و«بانتظار ردّك» يضم الطلبات التي تنتظر ردّك، و«من يمكنه التحكم في هذا الجهاز» يعرض أجهزة حساب التبادل الخاص بك مع أنواع الأوامر التي يجوز لكل جهاز تنفيذها، و«الأوامر التي يقبلها هذا البرنامج» يعرض الأوامر التي يمكن للأجهزة الأخرى إرسالها إلى هذا البرنامج، و«الطلبات الأخيرة» يعرض آخر 20 سطرًا من السجل؛ و«فتح السجل الكامل» يعرض السجل كاملًا. يظهر الطلب الذي يحتاج إلى ردّك في نافذة صغيرة في الزاوية السفلية اليمنى؛ والرد الافتراضي هو «رفض»، ويُرفض أي طلب لم يُجب عنه بعد 60 ثانية. تتحكم النافذة أيضًا في أجهزتك الأخرى. «الأجهزة التي يمكنك التحكم فيها» تعرض أجهزة حسابك التي تقبل الأوامر مع طريق الوصول إلى كل منها؛ اختر جهازًا لتفتح «الأوامر» الخاصة به: اختر أمرًا واملأ حقوله واضغط «إرسال». الأمر الذي يغيّر الجهاز الآخر يسأل أولًا «إرسال هذا الأمر؟». «الأوامر المُرسلة» تسجّل ما أرسلته، الأحدث أولًا. يصل هذا البرنامج إلى أجهزته عبر خادم التبادل وحده. على هذا الكمبيوتر، الأمر الذي يتحكم في الطاقة أو الشاشة (قفل، سكون، إعادة تشغيل، إيقاف التشغيل) لا يُنفَّذ إلا بعد عدّ تنازلي مدته 15 ثانية؛ «إلغاء» أو أي فعلك أمام هذا الكمبيوتر يوقفه ويُرفض الأمر."
+          "text": "تحتوي المجموعة «التحكم الخارجي» في صفحة «الخادم والموارد» على المفتاح «استقبال الأوامر من أجهزتي الأخرى» وعلى الزر «فتح التحكم الخارجي». المفتاح معطّل افتراضيًا؛ وما دام معطّلًا لا يُقبل أي أمر. عند تشغيله تُفتح نافذة «التحكم الخارجي» على العرض «من يتحكم في هذا» عند «من يمكنه التحكم في هذا الجهاز»؛ وبخلاف ذلك تتذكّر النافذة آخر عرض وتفتح «التحكم في الآخرين» أول مرة. يظهر «بانتظار ردّك» فوق العرضين ما دام هناك طلب منتظر، كما يظهر إشعار بالزاوية السفلية اليمنى («رفض» افتراضيًا، ويُرفض بعد 60 ثانية دون رد). يضم «من يتحكم في هذا» أقسام «هذا الجهاز» و«من يمكنه التحكم في هذا الجهاز» (بلا وصول، اسأل، دائماً حسب الخطورة، ومنتقي بدءاً بـ«كل الأجهزة» وإجراءات جماعية و«تراجع») و«الأوامر التي يقبلها هذا البرنامج» و«الطلبات الأخيرة» (20 سطرًا و«فتح السجل الكامل»). في «التحكم في الآخرين»، يعرض منتقي «الأجهزة التي يمكنك التحكم فيها» الأجهزة المتاحة أولًا (عبر الخادم أو عبر GD) ويجلب حالتها ومستوى الصوت تلقائيًا؛ وتبقى غير القابلة للوصول في الأسفل دون إمكانية اختيارها. وتنظّم «الأوامر» حسب الغرض («الصوت»، «الشاشة»، «الطاقة»، «البحث والإشعار»، أوامر البرنامج، «البث»، «المجلدات المشتركة»، «الجدول»، «الطرفية») مع منزلقات الصوت والسطوع، وحقول تحت «..» مع خيار «المزيد»، وأزرار مباشرة في صفوف القوائم؛ بينما تُطوى الأوامر الممنوعة تحت «غير مسموح على ذلك الجهاز» وتبقى «الأوامر المُرسلة» مطوية. تسأل الأوامر المغيّرة «إرسال هذا الأمر؟»، وتنتظر أوامر الطاقة والشاشة هنا 15 ثانية قبل التنفيذ."
         },
         {
           "id": "server",
@@ -20484,7 +20484,7 @@
         {
           "id": "video",
           "title": "वीडियो",
-          "text": "वीडियो फ़ाइलें ब्राउज़िंग में शामिल हों या नहीं, ऑटोप्ले, क्लिप के अंत पर होने वाली क्रिया, स्थिति याद रखना और साझा ध्वनि: ऑडियो और वीडियो। आगे के समूहों में पसंदीदा ऑडियो और उपशीर्षक भाषाएँ और प्लेबैक नियंत्रण हैं: एक क्लिक क्या करता है, नियंत्रणों की देरी, रोकने पर नियंत्रण और सीक के तीन चरण।"
+          "text": "वीडियो फ़ाइलें ब्राउज़िंग में शामिल हों या नहीं, ऑटोप्ले, ग्राफ़िक्स कार्ड से तेज़ लोडिंग, क्लिप के अंत पर होने वाली क्रिया, स्थिति याद रखना और साझा ध्वनि: ऑडियो और वीडियो। आगे के समूहों में पसंदीदा ऑडियो और उपशीर्षक भाषाएँ और प्लेबैक नियंत्रण हैं: एक क्लिक क्या करता है, नियंत्रणों की देरी, रोकने पर नियंत्रण और सीक के तीन चरण।"
         },
         {
           "id": "audio",
@@ -20504,7 +20504,7 @@
         {
           "id": "external-control",
           "title": "बाहरी नियंत्रण",
-          "text": "«सर्वर और संसाधन» पेज पर «बाहरी नियंत्रण» समूह में स्विच «मेरे अन्य डिवाइसों से कमांड स्वीकार करें» और बटन «बाहरी नियंत्रण खोलें» हैं। स्विच डिफ़ॉल्ट रूप से बंद रहता है; जब तक वह बंद है, किसी दूसरे डिवाइस से कोई कमांड स्वीकार नहीं की जाती। उसे चालू करने पर «बाहरी नियंत्रण» विंडो डिवाइसों की सूची पर खुलती है। विंडो के पाँच भाग हैं: «यह डिवाइस» दिखाता है कि यह कंप्यूटर कमांड प्राप्त कर रहा है या नहीं, «आपके जवाब की प्रतीक्षा में» में वे अनुरोध हैं जो आपके जवाब की प्रतीक्षा में हैं, «कौन इस डिवाइस को नियंत्रित कर सकता है» में आपके एक्सचेंज खाते के डिवाइस और हर डिवाइस जिन तरह की कमांड चला सकता है, वे दिखते हैं, «वे कमांड जो यह प्रोग्राम स्वीकार करता है» में वे कमांड हैं जो दूसरे डिवाइस इस प्रोग्राम को भेज सकते हैं, और «हाल के अनुरोध» लॉग की आखिरी 20 पंक्तियाँ दिखाता है; «पूरा लॉग खोलें» पूरा लॉग दिखाता है। जिस अनुरोध पर आपका जवाब चाहिए, वह नीचे दाएँ कोने में एक छोटी विंडो में दिखता है; डिफ़ॉल्ट जवाब «अस्वीकार करें» है, और बिना जवाब वाला अनुरोध 60 सेकंड बाद अस्वीकार कर दिया जाता है। विंडो आपके अन्य डिवाइसों को भी नियंत्रित करती है। «डिवाइस जिन्हें आप नियंत्रित कर सकते हैं» आपके खाते के उन डिवाइसों की सूची देता है जो कमांड स्वीकार करते हैं, हर एक तक पहुँचने के रास्ते के साथ; किसी एक को चुनें, तो उसके «कमांड» खुलते हैं: कमांड चुनें, उसके फ़िल्ड भरें और «भेजें» दबाएँ। दूसरे डिवाइस को बदलने वाली कमांड पहले «यह कमांड भेजें?» पूछती है। «भेजी गई कमांड» आपने जो भेजा वह दर्ज करती है, सबसे नई सबसे ऊपर। यह प्रोग्राम अपने डिवाइसों तक केवल एक्सचेंज सर्वर से पहुँचता है। इस कंप्यूटर पर बिजली या स्क्रीन को नियंत्रित करने वाली कमांड (लॉक, स्लीप, रीस्टार्ट, शट डाउन) केवल 15 सेकंड की उल्टी गिनती के बाद चलती है; «रद्द करें» या इस कंप्यूटर पर आपकी कोई भी क्रिया उसे रोक देती है और कमांड अस्वीकार कर दी जाती है।"
+          "text": "«सर्वर और संसाधन» पेज पर «बाहरी नियंत्रण» समूह में स्विच «मेरे अन्य डिवाइसों से कमांड स्वीकार करें» और बटन «बाहरी नियंत्रण खोलें» हैं। स्विच डिफ़ॉल्ट रूप से बंद है; बंद रहते हुए कोई कमांड स्वीकार नहीं होती। इसे चालू करने पर «बाहरी नियंत्रण» «इसे कौन नियंत्रित करता है» दृश्य में «कौन इस डिवाइस को नियंत्रित कर सकता है» पर खुलता है; अन्यथा विंडो अंतिम दृश्य याद रखती है और पहली बार «दूसरों को नियंत्रित करें» खोलती है। प्रतीक्षारत अनुरोध होने पर «आपके जवाब की प्रतीक्षा में» दोनों दृश्यों के ऊपर दिखता है और नीचे दाएँ छोटे प्रॉम्प्ट में भी आता है (डिफ़ॉल्ट «अस्वीकार करें», 60 सेकंड बाद अस्वीकार)। «इसे कौन नियंत्रित करता है» में «यह डिवाइस», «कौन इस डिवाइस को नियंत्रित कर सकता है» (कोई पहुँच नहीं, पूछें, हमेशा; «सभी डिवाइस» के साथ चयनकर्ता और «पूर्ववत करें»), «वे कमांड जो यह प्रोग्राम स्वीकार करता है» और «हाल के अनुरोध» (20 पंक्तियाँ और «पूरा लॉग खोलें») शामिल हैं। «दूसरों को नियंत्रित करें» में «डिवाइस जिन्हें आप नियंत्रित कर सकते हैं» पहुँच योग्य डिवाइस पहले रखता है और स्थिति व आवाज़ अपने आप जाँचता है; अप्राप्य डिवाइस नीचे रहते हैं और चुने नहीं जा सकते। «कमांड» उद्देश्य के अनुसार समूह बनाता है («ध्वनि», «स्क्रीन», «पावर», «खोजें और सूचित करें», प्रोग्राम की कार्रवाइयाँ, «प्रसारण», «साझा फ़ोल्डर», «अनुसूची», «टर्मिनल») जिनमें आवाज़ और चमक के स्लाइडर, «..» में फ़ील्ड और «अधिक» तथा सूची पंक्तियों में सीधे बटन होते हैं; अस्वीकृत कमांड «उस डिवाइस पर अनुमति नहीं» में बंद रहते हैं और «भेजी गई कमांड» पहले बंद रहती है। बदलाव करने वाली कमांड पहले «यह कमांड भेजें?» पूछती है; यहाँ पावर और स्क्रीन कमांड 15 सेकंड प्रतीक्षा करती हैं।"
         },
         {
           "id": "server",
@@ -20561,7 +20561,7 @@
         {
           "id": "video",
           "title": "ভিডিও",
-          "text": "ভিডিও ফাইল ব্রাউজিংয়ে অংশ নেবে কি না, স্বয়ংক্রিয় প্লে, ক্লিপের শেষে কী হবে, অবস্থান মনে রাখা এবং একই শব্দ: অডিও ও ভিডিও। পরের গ্রুপগুলোতে পছন্দের অডিও ও সাবটাইটেল ভাষা এবং প্লেব্যাক নিয়ন্ত্রণ আছে: একটি ক্লিকে কী হবে, নিয়ন্ত্রণ দেখানোর বিলম্ব, বিরতিতে নিয়ন্ত্রণ এবং সিকের তিনটি ধাপ।"
+          "text": "ভিডিও ফাইল ব্রাউজিংয়ে অংশ নেবে কি না, স্বয়ংক্রিয় প্লে, গ্রাফিক্স কার্ড দিয়ে দ্রুত লোড, ক্লিপের শেষে কী হবে, অবস্থান মনে রাখা এবং একই শব্দ: অডিও ও ভিডিও। পরের গ্রুপগুলোতে পছন্দের অডিও ও সাবটাইটেল ভাষা এবং প্লেব্যাক নিয়ন্ত্রণ আছে: একটি ক্লিকে কী হবে, নিয়ন্ত্রণ দেখানোর বিলম্ব, বিরতিতে নিয়ন্ত্রণ এবং সিকের তিনটি ধাপ।"
         },
         {
           "id": "audio",
@@ -20581,7 +20581,7 @@
         {
           "id": "external-control",
           "title": "বাহ্যিক নিয়ন্ত্রণ",
-          "text": "«সার্ভার ও রিসোর্স» পৃষ্ঠার «বাহ্যিক নিয়ন্ত্রণ» গ্রুপে সুইচ «আমার অন্য ডিভাইস থেকে কমান্ড গ্রহণ করুন» এবং বোতাম «বাহ্যিক নিয়ন্ত্রণ খুলুন» আছে। সুইচটি ডিফল্টভাবে বন্ধ থাকে; বন্ধ থাকা পর্যন্ত অন্য ডিভাইস থেকে কোনো কমান্ড গ্রহণ করা হয় না। এটি চালু করলে «বাহ্যিক নিয়ন্ত্রণ» উইন্ডো ডিভাইসের তালিকায় খোলে। উইন্ডোর পাঁচটি অংশ: «এই ডিভাইস» দেখায় এই কম্পিউটার কমান্ড গ্রহণ করছে কি না, «আপনার উত্তরের অপেক্ষায়»-এ আছে আপনার উত্তরের অপেক্ষায় থাকা অনুরোধ, «কে এই ডিভাইস নিয়ন্ত্রণ করতে পারে» আপনার এক্সচেঞ্জ অ্যাকাউন্টের ডিভাইস এবং প্রতিটি ডিভাইস যে ধরনের কমান্ড চালাতে পারে তা তালিকাভুক্ত করে, «যে কমান্ডগুলো এই প্রোগ্রাম গ্রহণ করে» তালিকাভুক্ত করে অন্য ডিভাইস এই প্রোগ্রামে যেসব কমান্ড পাঠাতে পারে, আর «সাম্প্রতিক অনুরোধ» লগের শেষ 20টি লাইন দেখায়; «সম্পূর্ণ লগ খুলুন» পুরো লগ দেখায়। যে অনুরোধে আপনার উত্তর দরকার তা নিচের ডান কোণে একটি ছোট উইন্ডোতে দেখা যায়; ডিফল্ট উত্তর «প্রত্যাখ্যান করুন», আর উত্তর না দিলে অনুরোধটি 60 সেকেন্ড পরে প্রত্যাখ্যাত হয়। উইন্ডোটি আপনার অন্য ডিভাইসগুলোও নিয়ন্ত্রণ করে। «যেসব ডিভাইস আপনি নিয়ন্ত্রণ করতে পারেন» আপনার অ্যাকাউন্টের সেইসব ডিভাইস তালিকাভুক্ত করে যারা কমান্ড গ্রহণ করে, প্রতিটির কাছে পৌঁছানোর পথসহ; একটি বেছে নিন, তবে তার «কমান্ড» খোলে: একটি কমান্ড বেছে নিন, এর ফিল্ডগুলো পূরণ করুন এবং «পাঠান» চাপুন। অন্য ডিভাইস বদলানো কমান্ড আগে জিজ্ঞেস করে «এই কমান্ড পাঠাবেন?»। «পাঠানো কমান্ড» আপনি যা পাঠিয়েছেন তা রাখে, নতুনগুলো উপরে। এই প্রোগ্রাম তার ডিভাইসে কেবল এক্সচেঞ্জ সার্ভারের মাধ্যমে পৌঁছায়। এই কম্পিউটারে বিদ্যুৎ বা পর্দা নিয়ন্ত্রণ করা কমান্ড (লক, স্লিপ, রিস্টার্ট, শাট ডাউন) কেবল 15 সেকেন্ডের উল্টো গোনার পরে চলে; «বাতিল করুন» বা এই কম্পিউটারে আপনার যেকোনো কাজ তা থামিয়ে দেয় এবং কমান্ড প্রত্যাখ্যাত হয়।"
+          "text": "«সার্ভার এবং রিসোর্স» পৃষ্ঠার «বাহ্যিক নিয়ন্ত্রণ» গ্রুপে সুইচ «আমার অন্য ডিভাইস থেকে কমান্ড গ্রহণ করুন» এবং বোতাম «বাহ্যিক নিয়ন্ত্রণ খুলুন» আছে। সুইচটি ডিফল্টভাবে বন্ধ থাকে; বন্ধ থাকলে কোনো কমান্ড গ্রহণ করা হয় না। এটি চালু করলে «বাহ্যিক নিয়ন্ত্রণ» «এটি কে নিয়ন্ত্রণ করে» দৃশ্যে «কে এই ডিভাইস নিয়ন্ত্রণ করতে পারে» অংশে খোলে; অন্যথায় শেষ দেখা দৃশ্য মনে রাখে এবং প্রথমবার «অন্যদের নিয়ন্ত্রণ করুন» খোলে। কোনো অনুরোধ অপেক্ষায় থাকলে «আপনার উত্তরের অপেক্ষায়» দুই দৃশ্যের উপরেই দেখায় এবং নিচের ডান কোণেও আসে (ডিফল্ট «প্রত্যাখ্যান করুন», 60 সেকেন্ড পর বাতিল)। «এটি কে নিয়ন্ত্রণ করে» অংশে থাকে «এই ডিভাইস», «কে এই ডিভাইস নিয়ন্ত্রণ করতে পারে» (অ্যাক্সেস নেই, জিজ্ঞাসা করুন, সবসময়, «সব ডিভাইস» নির্বাচক ও «পূর্বাবস্থায় ফেরান»), «যে কমান্ডগুলো এই প্রোগ্রাম গ্রহণ করে» এবং «সাম্প্রতিক অনুরোধ» (20 লাইন ও «সম্পূর্ণ লগ খুলুন»)। «অন্যদের নিয়ন্ত্রণ করুন» দৃশ্যে «যেসব ডিভাইস আপনি নিয়ন্ত্রণ করতে পারেন» পৌঁছানো যায় এমন ডিভাইস প্রথমে রাখে এবং স্বয়ংক্রিয়ভাবে অবস্থা ও ভলিউম দেখে; পৌঁছানো না গেলে নিচে থাকে ও নির্বাচন করা যায় না। «কমান্ড» উদ্দেশ্য অনুযায়ী ভাগ করা («শব্দ», «স্ক্রিন», «পাওয়ার», «খুঁজুন ও জানান», প্রোগ্রামের কাজ, «সম্প্রচার», «শেয়ার করা ফোল্ডার», «সময়সূচি», «টার্মিনাল»), সাথে ভলিউম ও উজ্জ্বলতার স্লাইডার, «..» এর ভেতরে ফিল্ড ও «আরও» এবং তালিকার সারিতে সরাসরি বোতাম; নিষিদ্ধ কমান্ড «সেই ডিভাইসে অনুমোদিত নয়» গ্রুপে বন্ধ থাকে এবং «পাঠানো কমান্ড» শুরুতে সংকুচিত থাকে। পরিবর্তনকারী কমান্ড আগে «এই কমান্ড পাঠাবেন?» জিজ্ঞাসা করে; এখানে পাওয়ার ও স্ক্রিন কমান্ড 15 সেকেন্ড অপেক্ষা করে।"
         },
         {
           "id": "server",
@@ -20638,7 +20638,7 @@
         {
           "id": "video",
           "title": "ویڈیو",
-          "text": "ویڈیو فائلیں براؤزنگ میں شامل ہوں یا نہیں، خودکار پلے، کلپ کے اختتام پر عمل، مقام یاد رکھنا اور مشترک آواز: آڈیو اور ویڈیو۔ آگے کے گروپس میں پسندیدہ آڈیو اور سب ٹائٹل زبانیں اور پلے بیک کنٹرول ہیں: ایک کلک کیا کرتا ہے، کنٹرولز کی تاخیر، توقف پر کنٹرولز اور سیک کے تین مرحلے۔"
+          "text": "ویڈیو فائلیں براؤزنگ میں شامل ہوں یا نہیں، خودکار پلے، گرافکس کارڈ سے تیز لوڈنگ، کلپ کے اختتام پر عمل، مقام یاد رکھنا اور مشترک آواز: آڈیو اور ویڈیو۔ آگے کے گروپس میں پسندیدہ آڈیو اور سب ٹائٹل زبانیں اور پلے بیک کنٹرول ہیں: ایک کلک کیا کرتا ہے، کنٹرولز کی تاخیر، توقف پر کنٹرولز اور سیک کے تین مرحلے۔"
         },
         {
           "id": "audio",
@@ -20658,7 +20658,7 @@
         {
           "id": "external-control",
           "title": "بیرونی کنٹرول",
-          "text": "صفحہ «سرور اور وسائل» پر گروپ «بیرونی کنٹرول» میں سوئچ «میرے دوسرے آلات سے کمانڈز وصول کریں» اور بٹن «بیرونی کنٹرول کھولیں» ہیں۔ سوئچ بطورِ ڈیفالٹ بند رہتا ہے؛ جب تک وہ بند ہے، کسی دوسرے آلے سے کوئی کمانڈ قبول نہیں کی جاتی۔ اسے آن کرنے پر «بیرونی کنٹرول» ونڈو آلات کی فہرست پر کھلتی ہے۔ ونڈو کے پانچ حصے ہیں: «یہ آلہ» دکھاتا ہے کہ یہ کمپیوٹر کمانڈز وصول کر رہا ہے یا نہیں، «آپ کے جواب کا انتظار» میں وہ درخواستیں ہیں جو آپ کے جواب کی منتظر ہیں، «کون اس آلے کو کنٹرول کر سکتا ہے» آپ کے ایکسچینج اکاؤنٹ کے آلات اور ہر آلہ جن اقسام کی کمانڈز چلا سکتا ہے انہیں فہرست کرتا ہے، «وہ کمانڈز جو یہ پروگرام قبول کرتا ہے» ان کمانڈز کی فہرست دیتا ہے جو دوسرے آلات اس پروگرام کو بھیج سکتے ہیں، اور «حالیہ درخواستیں» لاگ کی آخری 20 لائنیں دکھاتا ہے؛ «مکمل لاگ کھولیں» پورا لاگ دکھاتا ہے۔ جس درخواست پر آپ کا جواب درکار ہو وہ نیچے دائیں کونے میں ایک چھوٹی ونڈو میں نظر آتی ہے؛ ڈیفالٹ جواب «مسترد کریں» ہے، اور بے جواب درخواست 60 سیکنڈ بعد مسترد کر دی جاتی ہے۔ ونڈو آپ کے دوسرے آلات کو بھی کنٹرول کرتی ہے۔ «وہ آلات جنہیں آپ کنٹرول کر سکتے ہیں» آپ کے اکاؤنٹ کے ان آلات کی فہرست دیتا ہے جو کمانڈز قبول کرتے ہیں، ہر ایک تک پہنچنے کے راستے کے ساتھ؛ کوئی ایک چنیں تو اس کی «کمانڈز» کھلتی ہیں: ایک کمانڈ چنیں، اس کے خانے بھریں اور «بھیجیں» دبائیں۔ دوسرے آلے کو بدلنے والی کمانڈ پہلے «یہ کمانڈ بھیجیں؟» پوچھتی ہے۔ «بھیجی گئی کمانڈز» آپ نے جو بھیجا وہ محفوظ رکھتی ہیں، نئی سب سے اوپر۔ یہ پروگرام اپنے آلات تک صرف ایکسچینج سرور کے ذریعے پہنچتا ہے۔ اس کمپیوٹر پر بجلی یا اسکرین کو کنٹرول کرنے والی کمانڈ (لاک، سلیپ، ری اسٹارٹ، شٹ ڈاؤن) صرف 15 سیکنڈ کی الٹی گنتی کے بعد چلتی ہے؛ «منسوخ کریں» یا اس کمپیوٹر پر آپ کی کوئی بھی حرکت اسے روک دیتی ہے اور کمانڈ مسترد کر دی جاتی ہے۔"
+          "text": "«سرور اور وسائل» صفحہ پر گروپ «بیرونی کنٹرول» میں سوئچ «میرے دوسرے آلات سے کمانڈز وصول کریں» اور بٹن «بیرونی کنٹرول کھولیں» ہیں۔ سوئچ بطورِ ڈیفالٹ بند رہتا ہے؛ بند رہنے تک کوئی کمانڈ قبول نہیں ہوتی۔ اسے آن کرنے پر «بیرونی کنٹرول» منظر «اسے کون کنٹرول کرتا ہے» میں «کون اس آلے کو کنٹرول کر سکتا ہے» پر کھلتا ہے؛ ورنہ آخری منظر یاد رہتا ہے اور پہلی بار «دوسروں کو کنٹرول کریں» کھلتا ہے۔ درخواست باقی ہونے پر «آپ کے جواب کا انتظار» دونوں مناظِر کے اوپر نظر آتا ہے اور نیچے دائیں کونے میں بھی آتا ہے («مسترد کریں» ڈیفالٹ، 60 سیکنڈ بعد مسترد)۔ «اسے کون کنٹرول کرتا ہے» میں «یہ آلہ»، «کون اس آلے کو کنٹرول کر سکتا ہے» (کوئی رسائی نہیں، پوچھیں، ہمیشہ، «تمام آلات» اور «واپس کریں»)، «وہ کمانڈز جو یہ پروگرام قبول کرتا ہے» اور «حالیہ درخواستیں» (20 سطریں اور «مکمل لاگ کھولیں») شامل ہیں۔ «دوسروں کو کنٹرول کریں» میں «وہ آلات جنہیں آپ کنٹرول کر سکتے ہیں» قابلِ رسائی آلات پہلے رکھتا ہے اور حالت و آواز خود جانچتا ہے؛ ناقابلِ رسائی آلات نیچے رہتے ہیں اور منتخب نہیں ہوتے۔ «کمانڈز» مقصد کے لحاظ سے مرتب ہیں («آواز»، «اسکرین»، «پاور»، «تلاش کریں اور مطلع کریں»، پروگرام کی کمانڈز، «نشریات»، «شیئر کردہ فولڈرز»، «شیڈول»، «ٹرمینل») جہاں آواز اور چمک کے سلائیڈر، «..» کے پیچھے خانے اور «مزید» نیز فہرست کی قطاروں میں براہِ راست بٹن ملتے ہیں؛ ممنوعہ کمانڈز «اُس آلے پر اجازت نہیں» میں بند رہتی ہیں اور «بھیجی گئی کمانڈز» شروع میں بند رہتی ہیں۔ تبدیلی کرنے والی کمانڈ پہلے «یہ کمانڈ بھیجیں؟» پوچھتی ہے؛ یہاں پاور اور اسکرین کمانڈ 15 سیکنڈ بعد چلتی ہے."
         },
         {
           "id": "server",
@@ -20715,7 +20715,7 @@
         {
           "id": "video",
           "title": "视频",
-          "text": "视频文件是否参与浏览、自动播放、片段结束时的操作、记住播放位置，以及「共用声音：音频和视频」。后面的分组包含首选的音频和字幕语言以及播放控制：单击的作用、控件的延迟、暂停时的控件和三种快进快退步长。"
+          "text": "视频文件是否参与浏览、自动播放、利用显卡加快加载、片段结束时的操作、记住播放位置，以及「共用声音：音频和视频」。后面的分组包含首选的音频和字幕语言以及播放控制：单击的作用、控件的延迟、暂停时的控件和三种快进快退步长。"
         },
         {
           "id": "audio",
@@ -20735,7 +20735,7 @@
         {
           "id": "external-control",
           "title": "外部控制",
-          "text": "「服务器和资源」页面上的「外部控制」组包含开关「接收来自我其他设备的命令」和按钮「打开外部控制」。该开关默认关闭；关闭期间，不接受来自其他设备的任何命令。打开开关后，「外部控制」窗口会在设备列表处打开。窗口分为五个部分：「此设备」显示这台电脑是否在接收命令，「等待您的回应」列出等待您回应的请求，「谁可以控制此设备」列出您交换账户中的设备以及每台设备可以运行的命令类型，「此程序接受的命令」列出其他设备可以发送给本程序的命令，「最近的请求」显示日志的最后 20 行；「打开完整日志」显示完整日志。需要您回应的请求会出现在右下角的小窗口中；默认回应是「拒绝」，未回应的请求会在 60 秒后被拒绝。 窗口也可以控制您的其他设备。「您可以控制的设备」列出您账户中接受命令的设备，并注明到达每台设备的途径；选择一台，即可打开它的「命令」：选择一条命令，填写其字段并按下「发送」。会改变另一台设备的命令会先询问「发送此命令？」。「已发送的命令」记录您发送过的命令，最新在最上面。本程序仅通过交换服务器到达它的设备。在这台电脑上，控制电源或屏幕的命令（锁定、睡眠、重启、关机）只在 15 秒倒计时之后才执行；「取消」或您在这台电脑上的任何操作都会停止它，该命令被拒绝。"
+          "text": "「服务器和资源」页面上的「外部控制」组包含开关「接收来自我其他设备的命令」和按钮「打开外部控制」。该开关默认关闭；关闭期间不接受其他设备的任何命令。打开该开关会在「谁控制此设备」视图的「谁可以控制此设备」处打开「外部控制」；否则窗口会记住上次视图，并在首次打开时显示「控制其他设备」。只要有等待处理的请求，「等待您的回应」会显示在两个视图上方，并同时在右下角弹出小窗口（默认「拒绝」，60 秒未回应自动拒绝）。「谁控制此设备」包含「此设备」、「谁可以控制此设备」（无权限、询问、始终按风险分组，以「全部设备」开头的设备选择器和一步「撤销」）、「此程序接受的命令」和「最近的请求」（最后 20 行与「打开完整日志」）。在「控制其他设备」中，「您可以控制的设备」将可到达的设备排在前面（通过交换服务器或 GD）并自动检查状态和音量；无法到达的设备列在末尾且不可选中。「命令」按用途分组（「声音」、「屏幕」、「电源」、「查找并通知」、目标程序动作、「广播」、「共享文件夹」、「计划」、「终端」），提供音量与亮度滑块、点击「..」展开的字段与「更多」，以及列表行内的直接按钮；被拒绝的命令收拢在「该设备上不允许」中，「已发送的命令」默认折叠。会改变另一台设备的命令会先询问「发送此命令？」。在此电脑上，电源和屏幕命令（锁定、睡眠、重启、关机）会在 15 秒倒计时后执行，「取消」或您的操作可停止。"
         },
         {
           "id": "server",
@@ -21102,8 +21102,8 @@
         },
         {
           "id": "share-manager-rows",
-          "title": "Linhas do Share Manager e Meus dispositivos",
-          "text": "Uma pasta que o Share Manager compartilha a partir deste computador é gerenciada lá: a sua dica diz «Esta pasta compartilhada é gerenciada no Share Manager», Editar e Excluir na sua linha abrem o Share Manager em vez de mudar algo aqui, e Exportar fica desativado. Quando o cliente de troca está disponível, uma seção «Meus dispositivos» abaixo da lista mostra as pastas dos seus outros dispositivos em um servidor de troca. Depois de entrar no Google Drive no Share Manager, a seção também tem um grupo «pelo Google Drive» com as pastas que os seus outros dispositivos publicam lá, mesmo sem servidor de troca. Essa pasta abre somente para leitura e um nível de cada vez, as respostas chegam com até dois minutos de atraso, ela não pode ser alterada nem exportada, e uma pasta protegida por PIN não abre assim. Uma pasta conectada a partir de um servidor também abre pelo Google Drive quando o servidor não está acessível."
+          "title": "Linhas do Share Manager e Os meus dispositivos",
+          "text": "Uma pasta que o Share Manager compartilha a partir deste computador é gerenciada lá: a sua dica diz «Esta pasta compartilhada é gerenciada no Share Manager», Editar e Excluir na sua linha abrem o Share Manager em vez de mudar algo aqui, e Exportar fica desativado. Quando o cliente de troca está disponível, uma seção «Os meus dispositivos» abaixo da lista mostra as pastas dos seus outros dispositivos em um servidor de troca. Depois de entrar no Google Drive no Share Manager, a seção também tem um grupo «pelo Google Drive» com as pastas que os seus outros dispositivos publicam lá, mesmo sem servidor de troca. Essa pasta abre somente para leitura e um nível de cada vez, as respostas chegam com até dois minutos de atraso, ela não pode ser alterada nem exportada, e uma pasta protegida por PIN não abre assim. Uma pasta conectada a partir de um servidor também abre pelo Google Drive quando o servidor não está acessível."
         }
       ]
     },
@@ -21182,7 +21182,7 @@
         {
           "id": "more-menu",
           "title": "الزر المزيد",
-          "text": "يضم الزر ذو النقاط ما يلي: تصدير.. (يتطلب موردًا محددًا)؛ استيراد من ملف.. (ملف .fmscfg أو .json أو .txt، أو صورة رمز QR؛ ويمكن أيضًا إسقاط ملف على القائمة)؛ استيراد من الحافظة؛ مسح بالكاميرا.. (يظهر فقط عند تثبيت Share Manager والعثور على كاميرا)؛ إظهار الرمز للهاتف..؛ وللصف المحدد الأمر Why doesn't it connect?.. الذي يفتح تشخيص الاتصال."
+          "text": "يضم الزر ذو النقاط ما يلي: تصدير.. (يتطلب موردًا محددًا)؛ استيراد من ملف.. (ملف .fmscfg أو .json أو .txt، أو صورة رمز QR؛ ويمكن أيضًا إسقاط ملف على القائمة)؛ استيراد من الحافظة؛ مسح بالكاميرا.. (يظهر فقط عند تثبيت Share Manager والعثور على كاميرا)؛ إظهار الرمز للهاتف..؛ وللصف المحدد الأمر «لماذا لا يتصل؟..» الذي يفتح تشخيص الاتصال."
         },
         {
           "id": "share-manager-rows",
@@ -21224,7 +21224,7 @@
         {
           "id": "more-menu",
           "title": "और बटन",
-          "text": "बिंदुओं वाले बटन में ये हैं: निर्यात.. (चुना हुआ संसाधन ज़रूरी); फ़ाइल से आयात.. (.fmscfg, .json या .txt फ़ाइल, या QR कोड की तस्वीर; फ़ाइल को सूची पर छोड़ा भी जा सकता है); क्लिपबोर्ड से आयात; कैमरे से स्कैन करें.. (केवल तब जब Share Manager स्थापित हो और कैमरा मिले); फ़ोन के लिए कोड दिखाएं..; और चुनी हुई पंक्ति के लिए Why doesn't it connect?.., जो कनेक्शन निदान खोलता है।"
+          "text": "बिंदुओं वाले बटन में ये हैं: निर्यात.. (चुना हुआ संसाधन ज़रूरी); फ़ाइल से आयात.. (.fmscfg, .json या .txt फ़ाइल, या QR कोड की तस्वीर; फ़ाइल को सूची पर छोड़ा भी जा सकता है); क्लिपबोर्ड से आयात; कैमरे से स्कैन करें.. (केवल तब जब Share Manager स्थापित हो और कैमरा मिले); फ़ोन के लिए कोड दिखाएं..; और चुनी हुई पंक्ति के लिए «कनेक्ट क्यों नहीं हो रहा?..», जो कनेक्शन निदान खोलता है।"
         },
         {
           "id": "share-manager-rows",
@@ -21266,7 +21266,7 @@
         {
           "id": "more-menu",
           "title": "আরও বোতাম",
-          "text": "বিন্দুওয়ালা বোতামে আছে: এক্সপোর্ট.. (নির্বাচিত রিসোর্স দরকার); ফাইল থেকে আমদানি.. (.fmscfg, .json বা .txt ফাইল, অথবা QR কোডের ছবি; ফাইল তালিকার ওপর ফেলেও দেওয়া যায়); ক্লিপবোর্ড থেকে আমদানি; ক্যামেরা দিয়ে স্ক্যান করুন.. (শুধু যখন Share Manager ইনস্টল করা ও ক্যামেরা পাওয়া যায়); ফোনের জন্য কোড দেখান..; এবং নির্বাচিত সারির জন্য Why doesn't it connect?.., যা সংযোগ নির্ণয় খোলে।"
+          "text": "বিন্দুওয়ালা বোতামে আছে: এক্সপোর্ট.. (নির্বাচিত রিসোর্স দরকার); ফাইল থেকে আমদানি.. (.fmscfg, .json বা .txt ফাইল, অথবা QR কোডের ছবি; ফাইল তালিকার ওপর ফেলেও দেওয়া যায়); ক্লিপবোর্ড থেকে আমদানি; ক্যামেরা দিয়ে স্ক্যান করুন.. (শুধু যখন Share Manager ইনস্টল করা ও ক্যামেরা পাওয়া যায়); ফোনের জন্য কোড দেখান..; এবং নির্বাচিত সারির জন্য «কেন সংযোগ হচ্ছে না?..», যা সংযোগ নির্ণয় খোলে।"
         },
         {
           "id": "share-manager-rows",
@@ -21308,7 +21308,7 @@
         {
           "id": "more-menu",
           "title": "مزید بٹن",
-          "text": "نقطوں والے بٹن میں یہ ہیں: ایکسپورٹ.. (منتخب وسیلہ درکار)؛ فائل سے درآمد.. (.fmscfg، .json یا .txt فائل، یا QR کوڈ کی تصویر؛ فائل کو فہرست پر چھوڑ کر بھی درآمد کی جا سکتی ہے)؛ کلپ بورڈ سے درآمد؛ کیمرے سے اسکین کریں.. (صرف جب Share Manager انسٹال ہو اور کیمرا دستیاب ہو)؛ فون کے لیے کوڈ دکھائیں..؛ اور منتخب قطار کے لیے Why doesn't it connect?.. ، جو کنکشن کی تشخیص کھولتا ہے۔"
+          "text": "نقطوں والے بٹن میں یہ ہیں: ایکسپورٹ.. (منتخب وسیلہ درکار)؛ فائل سے درآمد.. (.fmscfg، .json یا .txt فائل، یا QR کوڈ کی تصویر؛ فائل کو فہرست پر چھوڑ کر بھی درآمد کی جا سکتی ہے)؛ کلپ بورڈ سے درآمد؛ کیمرے سے اسکین کریں.. (صرف جب Share Manager انسٹال ہو اور کیمرا دستیاب ہو)؛ فون کے لیے کوڈ دکھائیں..؛ اور منتخب قطار کے لیے «کنیکٹ کیوں نہیں ہو رہا؟..»، جو کنکشن کی تشخیص کھولتا ہے۔"
         },
         {
           "id": "share-manager-rows",
@@ -23152,7 +23152,7 @@
     },
     "pt": {
       "title": "Adicionar a partir de um servidor de troca",
-      "purpose": "Conecta este computador a uma conta em um servidor de troca, para que as pastas de todos os dispositivos dessa conta apareçam na lista de recursos. A janela se abre no botão «Adicionar a partir de um servidor de troca..» da seção «Meus dispositivos» da lista de recursos, e quando você solta uma string ou um arquivo de conexão sobre o programa ou digita uma na caixa de pasta.",
+      "purpose": "Conecta este computador a uma conta em um servidor de troca, para que as pastas de todos os dispositivos dessa conta apareçam na lista de recursos. A janela se abre no botão «Adicionar a partir de um servidor de troca..» da seção «Os meus dispositivos» da lista de recursos, e quando você solta uma string ou um arquivo de conexão sobre o programa ou digita uma na caixa de pasta.",
       "order": "1. Cole a string de conexão do operador do servidor, digite o endereço como host:porta ou pressione «Abrir arquivo..». 2. Confira a linha «A senha será enviada para: ..»: esse endereço é o único lugar para onde vai a senha. 3. Informe o login e a senha. 4. Pressione «Conectar». 5. Se o programa perguntar pelo certificado do servidor, compare a impressão digital com a que o operador indicou.",
       "sections": [
         {
@@ -23500,7 +23500,7 @@
     },
     "pt": {
       "title": "Mudar a senha",
-      "purpose": "Muda a senha da sua conta em um servidor de troca. A janela se abre no botão «Mudar a senha..» de uma entrada de servidor na seção «Meus dispositivos» da lista de recursos; o botão aparece enquanto esse servidor está online. O título nomeia a conta.",
+      "purpose": "Muda a senha da sua conta em um servidor de troca. A janela se abre no botão «Mudar a senha..» de uma entrada de servidor na seção «Os meus dispositivos» da lista de recursos; o botão aparece enquanto esse servidor está online. O título nomeia a conta.",
       "order": "1. Digite a senha antiga. 2. Digite a senha nova duas vezes. 3. Pressione «Mudar a senha..»; «Cancelar» fecha a janela e não envia nada.",
       "sections": [
         {
@@ -23858,7 +23858,7 @@
     },
     "pt": {
       "title": "Diagnóstico de conexão",
-      "purpose": "Explica por que um servidor ou um dispositivo não pode ser alcançado e oferece o que tentar, um passo de cada vez. Não altera nenhuma configuração do computador nem do Windows. A janela se abre em «Por que não conecta?..» no menu «Mais» da lista de recursos (para uma linha selecionada), a partir de uma entrada de servidor em «Meus dispositivos» que está entrando de novo, mostra um certificado alterado ou não consegue conectar, e sozinho quando a abertura de um recurso falha.",
+      "purpose": "Explica por que um servidor ou um dispositivo não pode ser alcançado e oferece o que tentar, um passo de cada vez. Não altera nenhuma configuração do computador nem do Windows. A janela se abre em «Por que não conecta?..» no menu «Mais» da lista de recursos (para uma linha selecionada), a partir de uma entrada de servidor em «Os meus dispositivos» que está entrando de novo, mostra um certificado alterado ou não consegue conectar, e sozinho quando a abertura de um recurso falha.",
       "order": "1. Leia «O que aconteceu:». 2. Tente o que diz «O que tentar:». 3. Se essa não for a causa, pressione «Próximo passo». 4. Pressione «Detalhes» se alguém pedir os códigos e «Copiar» para entregá-los. 5. Feche a janela.",
       "sections": [
         {
@@ -23921,29 +23921,29 @@
       ]
     },
     "ar": {
-      "title": "Connection Diagnosis",
-      "purpose": "يشرح لماذا يتعذّر الوصول إلى خادم أو جهاز، ويقترح ما يمكن تجربته، خطوة بعد خطوة. لا يغيّر أي إعداد في الكمبيوتر أو في Windows. يُفتح من الأمر Why doesn't it connect?.. في قائمة المزيد في قائمة الموارد (لصف محدد)، ومن إدخال خادم في أجهزتي يعيد تسجيل الدخول أو يعرض شهادة تغيّرت أو يتعذّر عليه الاتصال، ومن تلقاء نفسه عندما يفشل فتح مورد.",
-      "order": "1. اقرأ What happened. 2. جرّب ما تقوله What to try. 3. إذا لم يكن هذا هو السبب فاضغط Next step. 4. اضغط Details إذا طلب أحدهم الرموز، وCopy لتسليمها. 5. أغلق النافذة.",
+      "title": "تشخيص الاتصال",
+      "purpose": "يشرح لماذا يتعذّر الوصول إلى خادم أو جهاز، ويقترح ما يمكن تجربته، خطوة بعد خطوة. لا يغيّر أي إعداد في الكمبيوتر أو في Windows. يُفتح من الأمر «لماذا لا يتصل؟..» في قائمة المزيد في قائمة الموارد (لصف محدد)، ومن إدخال خادم في أجهزتي يعيد تسجيل الدخول أو يعرض شهادة تغيّرت أو يتعذّر عليه الاتصال، ومن تلقاء نفسه عندما يفشل فتح مورد.",
+      "order": "1. اقرأ «ما الذي حدث:». 2. جرّب ما تقوله «ما الذي يجب تجربته:». 3. إذا لم يكن هذا هو السبب فاضغط «الخطوة التالية». 4. اضغط «التفاصيل» إذا طلب أحدهم الرموز، و«نسخ» لتسليمها. 5. أغلق النافذة.",
       "sections": [
         {
           "id": "what-happened",
-          "title": "What happened",
-          "text": "جملة واحدة عن الفشل، مثل Cannot reach the server. أو The login or the password is wrong. أو This server does not look like the one you connected to before. وهي تتبع نوع الفشل الذي فتح النافذة."
+          "title": "ما الذي حدث",
+          "text": "جملة واحدة عن الفشل، مثل «تعذر الوصول إلى الخادم.» أو «اسم الدخول أو كلمة المرور غير صحيح.» أو «لا يبدو هذا الخادم مطابقًا للخادم الذي اتصلت به من قبل.» وهي تتبع نوع الفشل الذي فتح النافذة."
         },
         {
           "id": "what-to-try",
-          "title": "What to try",
+          "title": "ما الذي يجب تجربته",
           "text": "تبدأ النافذة من أول خطوة فشلت في الفحص، أو من الخطوة الأولى إذا لم تفشل أي خطوة. الخطوات المعتادة: إيقاظ الجهاز الذي يشغّل الخادم؛ التأكد من أن الجهازين على الشبكة نفسها؛ مغادرة شبكة Wi-Fi الخاصة بالضيوف؛ إيقاف VPN لحظة؛ ضبط شبكة Windows على خاصة؛ فحص الخادم من شبكة أخرى؛ ضبط التاريخ والوقت الصحيحين؛ تأكيد بصمة جديدة؛ إعادة كتابة اسم المستخدم وكلمة المرور. وتقول الخطوة الأخيرة إن مشغّل الخادم وحده يستطيع الإصلاح."
         },
         {
           "id": "next-step",
-          "title": "Next step and Windows Settings",
-          "text": "يتنقل Next step بين الخطوات ويختفي عند الأخيرة. وللخطوتين اللتين تستطيع إعدادات Windows إصلاحهما، ملف تعريف الشبكة والساعة، يفتح الزر Open Windows Settings صفحة Windows المناسبة؛ والبرنامج نفسه لا يغيّر شيئًا."
+          "title": "الخطوة التالية وإعدادات Windows",
+          "text": "يتنقل الزر «الخطوة التالية» بين الخطوات ويختفي عند الأخيرة. وللخطوتين اللتين تستطيع إعدادات Windows إصلاحهما، ملف تعريف الشبكة والساعة، يفتح الزر «فتح إعدادات Windows» صفحة Windows المناسبة؛ والبرنامج نفسه لا يغيّر شيئًا."
         },
         {
           "id": "details-copy",
-          "title": "Details and Copy",
-          "text": "يعرض Details أو يخفي مربعًا للقراءة فقط فيه رموز التشخيص: نوع الفشل والهدف والمسار والخطوة الفاشلة والخطوات التي قُطعت. لا يحتوي أبدًا على عنوان أو اسم مستخدم أو كلمة مرور أو بصمة. يضع Copy ذلك السطر في الحافظة وتقول النافذة: Diagnosis codes copied to clipboard."
+          "title": "التفاصيل والنسخ",
+          "text": "يعرض الزر «التفاصيل» أو يخفي مربعًا للقراءة فقط فيه رموز التشخيص: نوع الفشل والهدف والمسار والخطوة الفاشلة والخطوات التي قُطعت. لا يحتوي أبدًا على عنوان أو اسم مستخدم أو كلمة مرور أو بصمة. يضع الزر «نسخ» ذلك السطر في الحافظة وتقول النافذة: «تم نسخ رموز التشخيص إلى الحافظة.»"
         },
         {
           "id": "how-it-checks",
@@ -23953,29 +23953,29 @@
       ]
     },
     "hi": {
-      "title": "Connection Diagnosis",
-      "purpose": "समझाता है कि किसी सर्वर या डिवाइस तक क्यों नहीं पहुँचा जा सकता, और एक-एक कदम करके सुझाता है कि क्या आज़माएँ। यह कंप्यूटर या Windows की कोई सेटिंग नहीं बदलता। यह संसाधन सूची के और मेनू में (चुनी हुई पंक्ति के लिए) Why doesn't it connect?.. से खुलता है, मेरे डिवाइस की उस सर्वर प्रविष्टि से जो फिर से साइन-इन कर रही है, बदला हुआ प्रमाणपत्र दिखा रही है या कनेक्ट नहीं हो पा रही, और संसाधन खोलना विफल होने पर अपने आप।",
-      "order": "1. What happened पढ़ें। 2. What to try में जो लिखा है वह आज़माएँ। 3. यदि कारण यह नहीं है, तो Next step दबाएँ। 4. यदि किसी को कोड चाहिए तो Details दबाएँ, और उन्हें सौंपने के लिए Copy। 5. विंडो बंद करें।",
+      "title": "कनेक्शन निदान",
+      "purpose": "समझाता है कि किसी सर्वर या डिवाइस तक क्यों नहीं पहुँचा जा सकता, और एक-एक कदम करके सुझाता है कि क्या आज़माएँ। यह कंप्यूटर या Windows की कोई सेटिंग नहीं बदलता। यह संसाधन सूची के और मेनू में (चुनी हुई पंक्ति के लिए) «कनेक्ट क्यों नहीं हो रहा?..» से खुलता है, मेरे डिवाइस की उस सर्वर प्रविष्टि से जो फिर से साइन-इन कर रही है, बदला हुआ प्रमाणपत्र दिखा रही है या कनेक्ट नहीं हो पा रही, और संसाधन खोलना विफल होने पर अपने आप।",
+      "order": "1. «क्या हुआ:» पढ़ें। 2. «क्या आज़माएँ:» में जो लिखा है वह आज़माएँ। 3. यदि कारण यह नहीं है, तो «अगला चरण» दबाएँ। 4. यदि किसी को कोड चाहिए तो «विवरण» दबाएँ, और उन्हें सौंपने के लिए «कॉपी करें»। 5. विंडो बंद करें।",
       "sections": [
         {
           "id": "what-happened",
-          "title": "What happened",
-          "text": "विफलता के बारे में एक वाक्य, जैसे Cannot reach the server. या The login or the password is wrong. या This server does not look like the one you connected to before. यह उस विफलता के प्रकार पर निर्भर है जिसने विंडो खोली।"
+          "title": "क्या हुआ",
+          "text": "विफलता के बारे में एक वाक्य, जैसे «सर्वर तक पहुँच नहीं हो पा रही।» या «लॉगिन या पासवर्ड गलत है।» या «यह सर्वर वैसा नहीं लगता जिससे आप पहले जुड़े थे।» यह उस विफलता के प्रकार पर निर्भर है जिसने विंडो खोली।"
         },
         {
           "id": "what-to-try",
-          "title": "What to try",
+          "title": "क्या आज़माएँ",
           "text": "विंडो उस पहले कदम से शुरू होती है जो जाँच में विफल हुआ, या पहले कदम से यदि कोई विफल नहीं हुआ। सामान्य कदम: जिस डिवाइस पर सर्वर चलता है उसे जगाना; जाँचना कि दोनों डिवाइस एक ही नेटवर्क पर हैं; गेस्ट Wi-Fi छोड़ना; VPN को कुछ देर के लिए बंद करना; Windows नेटवर्क को निजी पर सेट करना; सर्वर को किसी दूसरे नेटवर्क से जाँचना; सही तारीख और समय सेट करना; नए फ़िंगरप्रिंट की पुष्टि करना; लॉगिन और पासवर्ड दोबारा टाइप करना। आख़िरी कदम बताता है कि इसे केवल सर्वर का संचालक ठीक कर सकता है।"
         },
         {
           "id": "next-step",
-          "title": "Next step and Windows Settings",
-          "text": "Next step कदमों में आगे बढ़ता है और आख़िरी कदम पर गायब हो जाता है। उन दो कदमों के लिए जिन्हें Windows की सेटिंग ठीक कर सकती है, नेटवर्क प्रोफ़ाइल और घड़ी, Open Windows Settings बटन Windows का संबंधित पृष्ठ खोलता है; प्रोग्राम खुद कुछ नहीं बदलता।"
+          "title": "अगला चरण और Windows सेटिंग्स",
+          "text": "«अगला चरण» कदमों में आगे बढ़ता है और आख़िरी कदम पर गायब हो जाता है। उन दो कदमों के लिए जिन्हें Windows की सेटिंग ठीक कर सकती है, नेटवर्क प्रोफ़ाइल और घड़ी, «Windows सेटिंग्स खोलें» बटन Windows का संबंधित पृष्ठ खोलता है; प्रोग्राम खुद कुछ नहीं बदलता।"
         },
         {
           "id": "details-copy",
-          "title": "Details and Copy",
-          "text": "Details निदान कोड वाला केवल-पढ़ने का बॉक्स दिखाता या छिपाता है: विफलता का प्रकार, लक्ष्य, मार्ग, विफल कदम और तय किए गए कदम। इसमें कभी कोई पता, लॉगिन, पासवर्ड या फ़िंगरप्रिंट नहीं होता। Copy वह पंक्ति क्लिपबोर्ड पर रखता है और विंडो कहती है: Diagnosis codes copied to clipboard."
+          "title": "विवरण और कॉपी करें",
+          "text": "«विवरण» निदान कोड वाला केवल-पढ़ने का बॉक्स दिखाता या छिपाता है: विफलता का प्रकार, लक्ष्य, मार्ग, विफल कदम और तय किए गए कदम। इसमें कभी कोई पता, लॉगिन, पासवर्ड या फ़िंगरप्रिंट नहीं होता। «कॉपी करें» वह पंक्ति क्लिपबोर्ड पर रखता है और विंडो कहती है: «निदान कोड क्लिपबोर्ड पर कॉपी हो गए।»"
         },
         {
           "id": "how-it-checks",
@@ -23985,29 +23985,29 @@
       ]
     },
     "bn": {
-      "title": "Connection Diagnosis",
-      "purpose": "ব্যাখ্যা করে কেন একটি সার্ভার বা ডিভাইসে পৌঁছানো যাচ্ছে না এবং ধাপে ধাপে কী চেষ্টা করা যায় তা বলে। এটি কম্পিউটারের বা Windows-এর কোনো সেটিং বদলায় না। এটি রিসোর্স তালিকার আরও মেনুর (নির্বাচিত সারির জন্য) Why doesn't it connect?.. থেকে খোলে, আমার ডিভাইসের এমন সার্ভার এন্ট্রি থেকে যা আবার সাইন-ইন করছে, বদলে যাওয়া সার্টিফিকেট দেখাচ্ছে বা সংযুক্ত হতে পারছে না, এবং রিসোর্স খোলা ব্যর্থ হলে নিজে থেকেই।",
-      "order": "1. What happened পড়ুন। 2. What to try-এ যা বলা আছে তা চেষ্টা করুন। 3. কারণ তা না হলে Next step চাপুন। 4. কেউ কোড চাইলে Details চাপুন, আর সেগুলো দিতে Copy। 5. উইন্ডো বন্ধ করুন।",
+      "title": "সংযোগ নির্ণয়",
+      "purpose": "ব্যাখ্যা করে কেন একটি সার্ভার বা ডিভাইসে পৌঁছানো যাচ্ছে না এবং ধাপে ধাপে কী চেষ্টা করা যায় তা বলে। এটি কম্পিউটারের বা Windows-এর কোনো সেটিং বদলায় না। এটি রিসোর্স তালিকার আরও মেনুর (নির্বাচিত সারির জন্য) «কেন সংযোগ হচ্ছে না?..» থেকে খোলে, আমার ডিভাইসের এমন সার্ভার এন্ট্রি থেকে যা আবার সাইন-ইন করছে, বদলে যাওয়া সার্টিফিকেট দেখাচ্ছে বা সংযুক্ত হতে পারছে না, এবং রিসোর্স খোলা ব্যর্থ হলে নিজে থেকেই।",
+      "order": "1. «কী ঘটেছে:» পড়ুন। 2. «কী চেষ্টা করবেন:» অংশে যা বলা আছে তা চেষ্টা করুন। 3. কারণ তা না হলে «পরবর্তী ধাপ» চাপুন। 4. কেউ কোড চাইলে «বিস্তারিত» চাপুন, আর সেগুলো দিতে «কপি করুন»। 5. উইন্ডো বন্ধ করুন।",
       "sections": [
         {
           "id": "what-happened",
-          "title": "What happened",
-          "text": "ব্যর্থতা নিয়ে একটি বাক্য, যেমন Cannot reach the server. বা The login or the password is wrong. বা This server does not look like the one you connected to before. এটি সেই ব্যর্থতার ধরন অনুসরণ করে যা উইন্ডোটি খুলেছে।"
+          "title": "কী ঘটেছে",
+          "text": "ব্যর্থতা নিয়ে একটি বাক্য, যেমন «সার্ভারে পৌঁছানো যাচ্ছে না।» বা «লগইন বা পাসওয়ার্ড ভুল।» বা «এই সার্ভারটি আগে যার সঙ্গে সংযুক্ত হয়েছিলেন তার মতো মনে হচ্ছে না।» এটি সেই ব্যর্থতার ধরন অনুসরণ করে যা উইন্ডোটি খুলেছে।"
         },
         {
           "id": "what-to-try",
-          "title": "What to try",
+          "title": "কী চেষ্টা করবেন",
           "text": "উইন্ডো শুরু হয় পরীক্ষায় যে প্রথম ধাপ ব্যর্থ হয়েছে সেখান থেকে, আর কোনোটি ব্যর্থ না হলে প্রথম ধাপ থেকে। সাধারণ ধাপ: যে ডিভাইসে সার্ভার চলে সেটিকে জাগানো; দুটি ডিভাইসই একই নেটওয়ার্কে আছে কি না দেখা; গেস্ট Wi-Fi ছাড়া; VPN কিছুক্ষণের জন্য বন্ধ করা; Windows নেটওয়ার্ককে ব্যক্তিগত করা; অন্য নেটওয়ার্ক থেকে সার্ভার পরীক্ষা করা; সঠিক তারিখ ও সময় ঠিক করা; নতুন ফিঙ্গারপ্রিন্ট নিশ্চিত করা; লগইন ও পাসওয়ার্ড আবার টাইপ করা। শেষ ধাপ বলে যে এটি শুধু সার্ভারের অপারেটরই ঠিক করতে পারেন।"
         },
         {
           "id": "next-step",
-          "title": "Next step and Windows Settings",
-          "text": "Next step ধাপগুলোর মধ্যে এগিয়ে যায় এবং শেষ ধাপে অদৃশ্য হয়। যে দুটি ধাপ Windows সেটিংসে ঠিক করা যায়, নেটওয়ার্ক প্রোফাইল ও ঘড়ি, তাদের জন্য Open Windows Settings বোতাম Windows-এর সংশ্লিষ্ট পাতা খোলে; প্রোগ্রাম নিজে কিছু বদলায় না।"
+          "title": "পরবর্তী ধাপ এবং Windows সেটিংস",
+          "text": "«পরবর্তী ধাপ» ধাপগুলোর মধ্যে এগিয়ে যায় এবং শেষ ধাপে অদৃশ্য হয়। যে দুটি ধাপ Windows সেটিংসে ঠিক করা যায়, নেটওয়ার্ক প্রোফাইল ও ঘড়ি, তাদের জন্য «Windows সেটিংস খুলুন» বোতাম Windows-এর সংশ্লিষ্ট পাতা খোলে; প্রোগ্রাম নিজে কিছু বদলায় না।"
         },
         {
           "id": "details-copy",
-          "title": "Details and Copy",
-          "text": "Details নির্ণয় কোডসহ একটি শুধু-পড়ার বাক্স দেখায় বা লুকায়: ব্যর্থতার ধরন, লক্ষ্য, পথ, ব্যর্থ ধাপ এবং পার হওয়া ধাপগুলো। এতে কখনও ঠিকানা, লগইন, পাসওয়ার্ড বা ফিঙ্গারপ্রিন্ট থাকে না। Copy সেই লাইনটি ক্লিপবোর্ডে রাখে এবং উইন্ডো বলে: Diagnosis codes copied to clipboard."
+          "title": "বিস্তারিত এবং কপি করুন",
+          "text": "«বিস্তারিত» নির্ণয় কোডসহ একটি শুধু-পড়ার বাক্স দেখায় বা লুকায়: ব্যর্থতার ধরন, লক্ষ্য, পথ, ব্যর্থ ধাপ এবং পার হওয়া ধাপগুলো। এতে কখনও ঠিকানা, লগইন, পাসওয়ার্ড বা ফিঙ্গারপ্রিন্ট থাকে না। «কপি করুন» সেই লাইনটি ক্লিপবোর্ডে রাখে এবং উইন্ডো বলে: «নির্ণয় কোড ক্লিপবোর্ডে কপি হয়েছে।»"
         },
         {
           "id": "how-it-checks",
@@ -24017,29 +24017,29 @@
       ]
     },
     "ur": {
-      "title": "Connection Diagnosis",
-      "purpose": "بتاتی ہے کہ کسی سرور یا آلے تک رسائی کیوں نہیں ہو رہی اور قدم بہ قدم کیا آزمایا جا سکتا ہے۔ یہ کمپیوٹر یا Windows کی کوئی سیٹنگ نہیں بدلتی۔ یہ وسائل کی فہرست کے مزید مینو (منتخب قطار کے لیے) Why doesn't it connect?.. سے کھلتی ہے، میرے آلات کے اس سرور اندراج سے جو دوبارہ سائن اِن کر رہا ہو، بدلا ہوا سرٹیفکیٹ دکھا رہا ہو یا جڑ نہ پا رہا ہو، اور وسیلہ کھولنا ناکام ہو تو خود بخود۔",
-      "order": "1. What happened پڑھیں۔ 2. What to try میں جو لکھا ہے اسے آزمائیں۔ 3. اگر وجہ وہ نہ ہو تو Next step دبائیں۔ 4. اگر کوئی کوڈ مانگے تو Details دبائیں، اور انہیں دینے کے لیے Copy۔ 5. ونڈو بند کریں۔",
+      "title": "کنکشن تشخیص",
+      "purpose": "بتاتی ہے کہ کسی سرور یا آلے تک رسائی کیوں نہیں ہو رہی اور قدم بہ قدم کیا آزمایا جا سکتا ہے۔ یہ کمپیوٹر یا Windows کی کوئی سیٹنگ نہیں بدلتی۔ یہ وسائل کی فہرست کے مزید مینو (منتخب قطار کے لیے) «کنیکٹ کیوں نہیں ہو رہا؟..» سے کھلتی ہے، میرے آلات کے اس سرور اندراج سے جو دوبارہ سائن اِن کر رہا ہو، بدلا ہوا سرٹیفکیٹ دکھا رہا ہو یا جڑ نہ پا رہا ہو، اور وسیلہ کھولنا ناکام ہو تو خود بخود۔",
+      "order": "1. «کیا ہوا:» پڑھیں۔ 2. «کیا آزمائیں:» میں جو لکھا ہے اسے آزمائیں۔ 3. اگر وجہ وہ نہ ہو تو «اگلا قدم» دبائیں۔ 4. اگر کوئی کوڈ مانگے تو «تفصیلات» دبائیں، اور انہیں دینے کے لیے «کاپی کریں»۔ 5. ونڈو بند کریں۔",
       "sections": [
         {
           "id": "what-happened",
-          "title": "What happened",
-          "text": "ناکامی کے بارے میں ایک جملہ، مثلاً Cannot reach the server. یا The login or the password is wrong. یا This server does not look like the one you connected to before. یہ اس ناکامی کی قسم کے مطابق ہوتا ہے جس نے ونڈو کھولی۔"
+          "title": "کیا ہوا",
+          "text": "ناکامی کے بارے میں ایک جملہ، مثلاً «سرور تک رسائی نہیں ہو سکی۔» یا «لاگ اِن یا پاس ورڈ غلط ہے۔» یا «یہ سرور اس سرور جیسا نہیں لگتا جس سے آپ پہلے جڑے تھے۔» یہ اس ناکامی کی قسم کے مطابق ہوتا ہے جس نے ونڈو کھولی۔"
         },
         {
           "id": "what-to-try",
-          "title": "What to try",
-          "text": "ونڈو اس مرحلے سے شروع ہوتی ہے جہاں جانچ میں پہلا قدم ناکام ہوا، اور اگر کوئی ناکام نہ ہو تو پہلے قدم سے۔ عام قدم: جس آلے پر سرور چل رہا ہے اسے جگانا؛ دیکھنا کہ دونوں آلات ایک ہی نیٹ ورک پر ہیں؛ مہمان Wi-Fi کے بغیر؛ VPN کو کچھ دیر کے لیے بند کرنا؛ Windows نیٹ ورک کو نجی بنانا؛ سرور کو دوسرے نیٹ ورک سے آزمانا؛ درست تاریخ اور وقت طے کرنا؛ نیا فنگر پرنٹ تسلیم کرنا؛ لاگ ان اور پاس ورڈ دوبارہ ٹائپ کرنا۔ آخری قدم کہتا ہے کہ اسے صرف سرور کا آپریٹر ہی ٹھیک کر سکتا ہے۔"
+          "title": "کیا آزمائیں",
+          "text": "ونڈو اس مرحلے سے شروع ہوتی ہے جہاں جانچ میں پہلا قدم ناکام ہوا، اور اگر کوئی ناکام نہ ہو تو پہلے قدم سے۔ عام قدم: جس آلے پر سرور چل رہا ہے اسے جگانا؛ دیکھنا کہ دونوں آلات ایک ہی نیٹ ورک پر ہیں؛ مہمان Wi-Fi چھوڑنا؛ VPN کو کچھ دیر کے لیے بند کرنا؛ Windows نیٹ ورک کو نجی بنانا؛ سرور کو دوسرے نیٹ ورک سے آزمانا؛ درست تاریخ اور وقت طے کرنا؛ نیا فنگر پرنٹ تسلیم کرنا؛ لاگ ان اور پاس ورڈ دوبارہ ٹائپ کرنا۔ آخری قدم کہتا ہے کہ اسے صرف سرور کا آپریٹر ہی ٹھیک کر سکتا ہے۔"
         },
         {
           "id": "next-step",
-          "title": "Next step and Windows Settings",
-          "text": "Next step قدموں کے درمیان آگے بڑھتا ہے اور آخری قدم پر غائب ہو جاتا ہے۔ جو دو قدم Windows کی سیٹنگز میں ٹھیک کیے جا سکتے ہیں، نیٹ ورک پروفائل اور گھڑی، ان کے لیے Open Windows Settings بٹن Windows کا متعلقہ صفحہ کھولتا ہے؛ پروگرام خود کچھ نہیں بدلتا۔"
+          "title": "اگلا قدم اور Windows ترتیبات",
+          "text": "«اگلا قدم» قدموں کے درمیان آگے بڑھتا ہے اور آخری قدم پر غائب ہو جاتا ہے۔ جو دو قدم Windows کی سیٹنگز میں ٹھیک کیے جا سکتے ہیں، نیٹ ورک پروفائل اور گھڑی، ان کے لیے «Windows ترتیبات کھولیں» بٹن Windows کا متعلقہ صفحہ کھولتا ہے؛ پروگرام خود کچھ نہیں بدلتا۔"
         },
         {
           "id": "details-copy",
-          "title": "Details and Copy",
-          "text": "Details تشخیصی کوڈ کے ساتھ ایک صرف پڑھنے والا خانہ دکھاتا یا چھپاتا ہے: ناکامی کی قسم، ہدف، راستہ، ناکام قدم اور گزرے ہوئے قدم۔ اس میں کبھی پتہ، لاگ ان، پاس ورڈ یا فنگر پرنٹ نہیں ہوتا۔ Copy وہ لائن کلپ بورڈ پر رکھتا ہے اور ونڈو کہتی ہے: Diagnosis codes copied to clipboard."
+          "title": "تفصیلات اور کاپی کریں",
+          "text": "«تفصیلات» تشخیصی کوڈ کے ساتھ ایک صرف پڑھنے والا خانہ دکھاتا یا چھپاتا ہے: ناکامی کی قسم، ہدف، راستہ، ناکام قدم اور گزرے ہوئے قدم۔ اس میں کبھی پتہ، لاگ ان، پاس ورڈ یا فنگر پرنٹ نہیں ہوتا۔ «کاپی کریں» وہ لائن کلپ بورڈ پر رکھتا ہے اور ونڈو کہتی ہے: «تشخیصی کوڈ کلپ بورڈ پر کاپی ہو گئے۔»"
         },
         {
           "id": "how-it-checks",
@@ -24365,7 +24365,7 @@
         {
           "id": "states",
           "title": "অবস্থা ও বাদ পড়ার কারণ",
-          "text": "অবস্থা: প্রস্তুত; ত্রুটি; উপেক্ষিত; শুরু হয়নি। বাদ পড়া ফাইল কারণ বলে: ইতিমধ্যে এই ফোল্ডারে আছে; ফাইলটি আর ডিস্কে নেই; আর্কাইভের ভেতরের ফাইল পরিবর্তন করা হয় না; নির্বাচিত ফাইলের মধ্যে একই নাম ইতিমধ্যে বিদ্যমান; রিসোর্সটি केवल পাঠযোগ্য; এটি একই ফাইল; বা গন্তব্য ফোল্ডারে নামটি ইতিমধ্যে ব্যবহৃত। যে ফাইল শুরু হয়নি সে বলে: চালু হয়নি: কাজ বাধাগ্রস্ত হয়েছে।"
+          "text": "অবস্থা: প্রস্তুত; ত্রুটি; উপেক্ষিত; শুরু হয়নি। বাদ পড়া ফাইল কারণ বলে: ইতিমধ্যে এই ফোল্ডারে আছে; ফাইলটি আর ডিস্কে নেই; আর্কাইভের ভেতরের ফাইল পরিবর্তন করা হয় না; নির্বাচিত ফাইলের মধ্যে একই নাম ইতিমধ্যে বিদ্যমান; রিসোর্সটি কেবল পাঠযোগ্য; এটি একই ফাইল; বা গন্তব্য ফোল্ডারে নামটি ইতিমধ্যে ব্যবহৃত। যে ফাইল শুরু হয়নি সে বলে: চালু হয়নি: কাজ বাধাগ্রস্ত হয়েছে।"
         },
         {
           "id": "copy-show",

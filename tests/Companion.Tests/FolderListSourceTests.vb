@@ -78,4 +78,24 @@ Public Class FolderListSourceTests
         Assert.False(FolderRow.SameAs(a, b))
     End Sub
 
+    <Fact>
+    Public Sub A_served_root_uses_the_saved_label_when_set_and_falls_back_to_worker_name()
+        Dim stored As New Dictionary(Of String, ShareRootParams)(StringComparer.OrdinalIgnoreCase) From {
+            {"D:\LAB Evening", New ShareRootParams With {.Label = "  LAB Pictures  "}},
+            {"D:\Plain", New ShareRootParams With {.Label = "   "}}
+        }
+        Dim rows As List(Of FolderRow) = FolderListSource.Merge(
+            New List(Of ShareFolder) From {Root("D:\LAB Evening", name:="LAB Evening"), Root("D:\Plain", name:="Plain")},
+            Nothing, Nothing, Nothing,
+            Function(host)
+                Dim p As ShareRootParams = Nothing
+                Return If(stored.TryGetValue(host, p), p, New ShareRootParams())
+            End Function)
+        Assert.Equal(2, rows.Count)
+        Assert.Equal("LAB Pictures", rows(0).Name)
+        Assert.True(rows(0).Served)
+        Assert.Equal("Plain", rows(1).Name)
+        Assert.True(rows(1).Served)
+    End Sub
+
 End Class

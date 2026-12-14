@@ -76,9 +76,21 @@ Partial Public Class Main_Form
         Dim generation As Integer = media_Generation
         Dim location As String = GetModernPreferences().DocumentConverterLocation
         Dim probe As DocHtmlConverterProbe
+        Dim caps As DocHtmlCapabilities = Nothing
+        Dim inputCheck As DocHtmlInputCheckResult = Nothing
         Try
             SayProgress(Localization.T("Проверяю doc-html-translate.."))
-            probe = Await Task.Run(Function() DocHtmlConverterLocator.Probe(location)).ConfigureAwait(True)
+            probe = Await Task.Run(Function()
+                                       Dim p = DocHtmlConverterLocator.Probe(location)
+                                       If p.State = DocHtmlConverterState.Ready Then
+                                           caps = DocHtmlConverterClient.GetCapabilities(p.ExePath, p.VersionText)
+                                           If caps.HasDoctor Then DocHtmlConverterClient.GetDoctor(p.ExePath, p.VersionText, caps)
+                                           If snapshot Is Nothing AndAlso caps.HasInputCheck Then
+                                               inputCheck = DocHtmlConverterClient.RunInputCheck(p.ExePath, path, caps)
+                                           End If
+                                       End If
+                                       Return p
+                                   End Function).ConfigureAwait(True)
         Catch ex As Exception
             AppFileLogger.LogException("doc-html-translate readiness", ex)
             probe = New DocHtmlConverterProbe With {.State = DocHtmlConverterState.NotRunnable, .ExePath = location}
@@ -100,6 +112,12 @@ Partial Public Class Main_Form
             Return
         End If
 
+        If inputCheck IsNot Nothing AndAlso inputCheck.IsBlocking Then
+            Notify(DocHtmlConverterClient.DescribeBlockingIssues(inputCheck, IO.Path.GetFileName(path)), NotifyLevel.Warning)
+            Return
+        End If
+
+        caps = If(caps, New DocHtmlCapabilities())
         Dim preferences = GetModernPreferences()
         Dim mode As String
         Dim shownName = If(snapshot IsNot Nothing, snapshot.DisplayName, IO.Path.GetFileName(path))
@@ -115,15 +133,17 @@ Partial Public Class Main_Form
             Case Else : Return
         End Select
         preferences.DocumentProcessingMode = mode
-        If mode = DocHtmlJobArguments.ModePaid AndAlso Not ApprovePaidDocumentRun(probe.ExePath, shownName, scopeNote, snapshot IsNot Nothing) Then Return
-        StartDocumentConversion(probe.ExePath, path, mode, again, snapshot)
+        If mode = DocHtmlJobArguments.ModePaid AndAlso Not ApprovePaidDocumentRun(probe.ExePath, shownName, scopeNote, snapshot IsNot Nothing,
+                                                                                   If(snapshot Is Nothing, path, ""), caps.HasUiOpen) Then Return
+        StartDocumentConversion(probe.ExePath, path, mode, again, snapshot, caps)
     End Sub
 
     ''' <summary>Step 5.1, section 5: a paid run starts only with a positive finite cap and the user's answer for this very
     ''' run. Without a cap nothing paid starts from the viewer: a document goes to the converter's own window, whose
     ''' question about the cost the user answers there (OCR-INVOCATION 1.2 item G); an editor snapshot has no file that
     ''' window could open, so it asks for the cap instead.</summary>
-    Private Function ApprovePaidDocumentRun(exe As String, shownName As String, scopeNote As String, isSnapshot As Boolean) As Boolean
+    Private Function ApprovePaidDocumentRun(exe As String, shownName As String, scopeNote As String, isSnapshot As Boolean,
+                                            Optional documentPath As String = "", Optional supportsOpenVerb As Boolean = False) As Boolean
         Dim cap = GetModernPreferences().DocumentPaidCostLimit
         If DocHtmlJobArguments.IsAcceptableCostLimit(cap) Then
             Return AskDialogs.Choose(Me, AskSpecs.DocumentPaidApproval(shownName, cap, scopeNote)) = AskSpecs.DocumentPaidSend
@@ -132,21 +152,28 @@ Partial Public Class Main_Form
             Notify(Localization.T("Для перевода текста редактора через Google задайте предел расходов в настройках: Документы > doc-html-translate."), NotifyLevel.Warning)
             Return False
         End If
-        If AskDialogs.Choose(Me, AskSpecs.DocumentPaidNoLimit(shownName)) = AskSpecs.DocumentPaidOpenWindow Then OpenDocumentConverterWindow(exe)
+        If AskDialogs.Choose(Me, AskSpecs.DocumentPaidNoLimit(shownName)) = AskSpecs.DocumentPaidOpenWindow Then
+            OpenDocumentConverterWindow(exe, documentPath, supportsOpenVerb)
+        End If
         Return False
     End Function
 
-    ''' <summary>The converter's window, <c>doc-html-ui.exe</c> beside the verified command-line program - a handoff, never
-    ''' embedded and never given the document on its command line (its documented interface has none).</summary>
-    Private Sub OpenDocumentConverterWindow(exe As String)
+    ''' <summary>The converter's window, <c>doc-html-ui.exe</c> beside the verified command-line program - a handoff,
+    ''' passing <c>open --in &lt;path&gt;</c> when the manifest advertises <c>open</c>.</summary>
+    Private Sub OpenDocumentConverterWindow(exe As String, Optional documentPath As String = "", Optional supportsOpenVerb As Boolean = False)
         Dim folder = IO.Path.GetDirectoryName(exe)
         Dim window = If(String.IsNullOrEmpty(folder), "", IO.Path.Combine(folder, "doc-html-ui.exe"))
         If window.Length = 0 OrElse Not File.Exists(window) Then
             Notify(Localization.TF("Окно doc-html-translate не найдено рядом с программой: {0}", If(folder, "")), NotifyLevel.Warning)
             Return
         End If
+        Dim args = DocHtmlJobArguments.BuildUiOpenArguments(documentPath, supportsOpenVerb)
         Try
-            Using started = Process.Start(New ProcessStartInfo(window) With {.UseShellExecute = False, .WorkingDirectory = folder})
+            Dim psi As New ProcessStartInfo(window) With {.UseShellExecute = False, .WorkingDirectory = folder}
+            For Each item In args
+                psi.ArgumentList.Add(item)
+            Next
+            Using started = Process.Start(psi)
             End Using
             AppFileLogger.LogMessage("doc-html-translate window opened for a paid translation")
         Catch ex As Exception When TypeOf ex Is ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
@@ -203,6 +230,7 @@ Partial Public Class Main_Form
         Friend FileName As String = ""
         Friend Mode As String = ""
         Friend JobRoot As String = ""
+        Friend ResultJsonPath As String = ""
         Friend Generation As Integer
         Friend TimeoutMinutes As Integer
         Friend Process As Process
@@ -248,7 +276,8 @@ Partial Public Class Main_Form
     ''' streams redirected and drained (rule 4: a console run that fails waits for Enter otherwise), and a timeout
     ''' distinct from a cancel. Only the job id, mode and outcome reach the log.</summary>
     Private Async Sub StartDocumentConversion(exe As String, path As String, mode As String, again As Boolean,
-                                              Optional snapshot As DocumentSnapshotRequest = Nothing)
+                                              Optional snapshot As DocumentSnapshotRequest = Nothing,
+                                              Optional caps As DocHtmlCapabilities = Nothing)
         If document_Job IsNot Nothing Then Return
         Dim preferences = GetModernPreferences()
         Dim root As String = DocumentConvertCacheRoot()
@@ -279,7 +308,12 @@ Partial Public Class Main_Form
                                    request.SourceWriteUtcTicks = source.LastWriteTimeUtc.Ticks
                                End If
                                If reuse Then
-                                   reused = DocHtmlJobCache.FindReusable(root, request)
+                                   If caps IsNot Nothing AndAlso caps.HasOutputStatus Then
+                                       reused = FindReusableViaOutputStatus(exe, path, root, mode, options, caps)
+                                   End If
+                                   If Not reused.HasValue Then
+                                       reused = DocHtmlJobCache.FindReusable(root, request)
+                                   End If
                                    If reused.HasValue Then Return
                                End If
                                Directory.CreateDirectory(root)
@@ -305,7 +339,7 @@ Partial Public Class Main_Form
             job.Timer.Dispose()
             AppFileLogger.LogMessage(String.Format(CultureInfo.InvariantCulture, "doc-html-translate document job mode={0} reused", mode))
             Notify(Localization.TF("«{0}»: документ не менялся - открыта страница, сделанная раньше.", job.FileName), NotifyLevel.Info)
-            PresentDocumentPage(job, reused.Value.Result.EntryPath, reused.Value.JobRoot, announceReady:=False)
+            PresentDocumentPage(job, reused.Value.Result, reused.Value.JobRoot, announceReady:=False)
             Return
         End If
 
@@ -357,7 +391,13 @@ Partial Public Class Main_Form
             Return
         End If
 
-        Dim args = DocHtmlJobArguments.Build(job.SourcePath, job.JobRoot, mode, False, noOpen:=True, options:=options)
+        Dim args As IReadOnlyList(Of String)
+        If caps IsNot Nothing AndAlso caps.HasConvert Then
+            job.ResultJsonPath = IO.Path.Combine(job.JobRoot, ".fms-convert-result.json")
+            args = DocHtmlJobArguments.BuildConvertVerb(job.SourcePath, job.JobRoot, mode, False, job.ResultJsonPath, noOpen:=True, options:=options)
+        Else
+            args = DocHtmlJobArguments.Build(job.SourcePath, job.JobRoot, mode, False, noOpen:=True, options:=options)
+        End If
         If args Is Nothing Then
             AbandonDocumentJob(job)
             Notify(Localization.TF("Не удалось открыть файл: {0}", job.FileName), NotifyLevel.Warning)
@@ -407,7 +447,18 @@ Partial Public Class Main_Form
         End Try
         job.Timer.Cancel()
         Dim result = DocHtmlResultReader.Read(job.JobRoot, job.SourcePath)
-        Dim outcome = DocHtmlResultReader.Outcome(result, code, job.Cancelled, job.TimedOut)
+        Dim convertResult As DocHtmlConvertResult = Nothing
+        If job.ResultJsonPath.Length > 0 Then
+            Try
+                Dim info As New FileInfo(job.ResultJsonPath)
+                If info.Exists AndAlso info.Length <= DocHtmlConverterClient.MaxResultFileBytes Then
+                    convertResult = DocHtmlConverterClient.ParseConvertResult(File.ReadAllText(job.ResultJsonPath))
+                End If
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                       TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException
+            End Try
+        End If
+        Dim outcome = DocHtmlConverterClient.MapConvertResultOutcome(convertResult, result, code, job.Cancelled, job.TimedOut)
         ' The snapshot was this job's input only: the page in the job folder no longer needs it (Step 5.1).
         If job.SnapshotFolder.Length > 0 AndAlso Not DocHtmlSnapshot.TryDelete(job.SnapshotFolder) Then
             AppFileLogger.LogMessage("doc-html-translate document job " & job.Id & " snapshot left for the next sweep")
@@ -473,7 +524,7 @@ Partial Public Class Main_Form
                 Notify(Localization.TF("doc-html-translate завершилась с ошибкой (код {0}).", code), NotifyLevel.Warning)
         End Select
         If Not DocHtmlResultReader.HasPage(outcome) Then Return
-        PresentDocumentPage(job, result.EntryPath, job.JobRoot, announceReady:=True)
+        PresentDocumentPage(job, result, job.JobRoot, announceReady:=True)
     End Sub
 
     ''' <summary>A verified page opens only while its document is still on screen and the user wants it opened
@@ -481,7 +532,10 @@ Partial Public Class Main_Form
     ''' browser. A page shown in either place is leased in its folder's ticket, so no automatic cleanup removes it, across
     ''' restarts too (section 6); with DocumentKeepCompletedResults every finished page is. Otherwise the page is announced
     ''' with its place.</summary>
-    Private Sub PresentDocumentPage(job As DocumentConvertJob, entryPath As String, jobRoot As String, announceReady As Boolean)
+    Private Sub PresentDocumentPage(job As DocumentConvertJob, result As DocHtmlResult, jobRoot As String, announceReady As Boolean)
+        Dim entryPath = result.EntryPath
+        Dim pagePath = If(String.IsNullOrEmpty(result.PagePath), entryPath, result.PagePath)
+        Dim resultFolder = If(String.IsNullOrEmpty(result.OutputDirectory), IO.Path.GetDirectoryName(entryPath), result.OutputDirectory)
         Dim preferences = GetModernPreferences()
         Dim current = job.Generation = media_Generation AndAlso Not IsDisposed
         Dim opened As Boolean
@@ -489,7 +543,8 @@ Partial Public Class Main_Form
             ' A snapshot's page goes to the browser: over the editor it would release the text the user is still editing.
             If job.SnapshotFolder.Length = 0 AndAlso ResultOpensInViewer(preferences) Then
                 ShowDocumentResultInViewer(New DocumentResultView With {.SourcePath = job.OriginPath, .FileName = job.FileName,
-                                                                        .JobRoot = jobRoot, .EntryPath = entryPath})
+                                                                        .JobRoot = jobRoot, .EntryPath = entryPath,
+                                                                        .PagePath = pagePath, .ResultFolder = resultFolder})
                 opened = True
             Else
                 Try
@@ -502,7 +557,7 @@ Partial Public Class Main_Form
                 End If
             End If
         End If
-        If opened OrElse preferences.DocumentKeepCompletedResults Then LeaseDocumentResult(jobRoot)
+        If Not String.IsNullOrEmpty(jobRoot) AndAlso (opened OrElse preferences.DocumentKeepCompletedResults) Then LeaseDocumentResult(jobRoot)
         If Not opened AndAlso (announceReady OrElse current) Then
             ' A warning before this already named the outcome; a page that did not open is still announced with its place.
             Notify(Localization.TF("«{0}»: страница готова: {1}", job.FileName, entryPath), NotifyLevel.Info)
@@ -521,23 +576,34 @@ Partial Public Class Main_Form
         Friend SourcePath As String = ""
         Friend FileName As String = ""
         Friend JobRoot As String = ""
+        ''' <summary>The converter's root <c>index.html</c>, used when opening in the system browser.</summary>
         Friend EntryPath As String = ""
-
+        ''' <summary>The resolved page shown in the script-free viewer (may be inside a subfolder such as <c>OEBPS/</c>).</summary>
+        Friend PagePath As String = ""
         ''' <summary>The converter's own folder inside the job folder: the page and everything it links to.</summary>
-        Friend ReadOnly Property ResultFolder As String
-            Get
-                Return IO.Path.GetDirectoryName(EntryPath)
-            End Get
-        End Property
+        Friend ResultFolder As String = ""
+        ''' <summary>True when opened on demand via <c>page open --in &lt;folder&gt;</c> (external user folder).</summary>
+        Friend IsExternal As Boolean
+        ''' <summary>The file on screen before an external <c>page open</c>, so Back restores it.</summary>
+        Friend PreviousFilePath As String = ""
     End Class
 
     ''' <summary>Set while the HTML view shows a converter result; cleared by <c>ReleaseHtmlView</c>.</summary>
     Private document_Result_View As DocumentResultView
 
+    Private Function CanReturnFromExternalPage() As Boolean
+        Return document_Result_View IsNot Nothing AndAlso document_Result_View.IsExternal AndAlso Not String.IsNullOrEmpty(document_Result_View.PreviousFilePath)
+    End Function
+
     ''' <summary>Journey step 7: the page over the document, the way an online page stands over the folder's file - every
     ''' file verb refuses while it is on screen (is_Stream_On_Screen) and the next navigation leaves it. Only the result's
     ''' own folder is the page's root, so nothing outside it loads. A page the host cannot open returns to the document.</summary>
     Private Async Sub ShowDocumentResultInViewer(view As DocumentResultView)
+        Await ShowDocumentResultInViewerCoreAsync(view, interactiveOnEmpty:=True)
+    End Sub
+
+    Private Async Function ShowDocumentResultInViewerCoreAsync(view As DocumentResultView,
+                                                               interactiveOnEmpty As Boolean) As Task(Of (Shown As Boolean, Outcome As HtmlOutcome))
         If is_Vlc_Playing Then RememberCurrentVideoPosition()
         media_Generation += 1
         StopAnimationVideo()
@@ -555,27 +621,61 @@ Partial Public Class Main_Form
         is_Stream_On_Screen = True
         Dim generation = media_Generation
         Dim local As LocalHtmlDocumentSource = Nothing
-        Dim status = LocalHtmlDocumentSource.Open(view.EntryPath, view.ResultFolder, False,
+        Dim pageToOpen = If(String.IsNullOrEmpty(view.PagePath), view.EntryPath, view.PagePath)
+        Dim rootFolder = If(String.IsNullOrEmpty(view.ResultFolder), IO.Path.GetDirectoryName(view.EntryPath), view.ResultFolder)
+        Dim status = LocalHtmlDocumentSource.Open(pageToOpen, rootFolder, False,
                                                   CLng(GetModernPreferences().HtmlSnapshotCacheMb) * 1024L * 1024L, local)
         If status <> HtmlOutcome.Ok Then
-            Notify(HtmlViewerText.Outcome(status), NotifyLevel.Warning)
+            If interactiveOnEmpty Then Notify(HtmlViewerText.Outcome(status), NotifyLevel.Warning)
             ReturnToDocumentOriginal(view)
-            Return
+            Return (False, status)
         End If
-        html_View_File = view.EntryPath
-        html_View_Identity = HtmlViewIdentity(view.EntryPath)
+        html_View_File = pageToOpen
+        html_View_Identity = HtmlViewIdentity(pageToOpen)
         html_View_Online = Nothing
         document_Result_View = view
         AppFileLogger.LogMessage("doc-html-translate document page shown in the viewer")
-        Await OpenHtmlHostAsync(local, Nothing, False, generation, "")
-        If generation = media_Generation AndAlso Not IsDisposed AndAlso Not IsHtmlViewShown() Then ReturnToDocumentOriginal(view)
-    End Sub
+        Dim outcome = Await OpenHtmlHostAsync(local, Nothing, False, generation, "", suppressFailureUi:=Not interactiveOnEmpty)
+        If generation <> media_Generation OrElse IsDisposed Then Return (False, HtmlOutcome.Cancelled)
+        If outcome <> HtmlOutcome.Ok OrElse Not IsHtmlViewShown() Then
+            ReturnToDocumentOriginal(view)
+            Return (False, If(outcome <> HtmlOutcome.Ok, outcome, HtmlOutcome.Cancelled))
+        End If
+        If Not html_View_Host.HasVisibleContent Then
+            ReturnToDocumentOriginal(view)
+            If interactiveOnEmpty AndAlso AskDialogs.Choose(Me, AskSpecs.DocumentResultEmptyPage(view.FileName)) = AskSpecs.DocumentResultOpenBrowser Then
+                Try
+                    HtmlBrowserLauncher.OpenLocalFile(view.EntryPath)
+                Catch ex As Exception When TypeOf ex Is ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+                    AppFileLogger.LogMessage("doc-html-translate document page browser: " & ex.GetType().Name)
+                End Try
+            End If
+            Return (False, HtmlOutcome.InvalidMarkup)
+        End If
+        Return (True, HtmlOutcome.Ok)
+    End Function
 
     ''' <summary>Open original: the document again, through the ordinary display path, so its reader restores its own place,
     ''' zoom and unsaved text. A document the user has left meanwhile is opened by its path.</summary>
     Private Sub ReturnToDocumentOriginal(view As DocumentResultView)
         If view Is Nothing Then Return
         ReleaseHtmlView()
+        If view.IsExternal Then
+            If Not String.IsNullOrEmpty(view.PreviousFilePath) Then
+                If DocHtmlResultReader.SamePath(Current_File_Name, view.PreviousFilePath) AndAlso File.Exists(view.PreviousFilePath) Then
+                    ReadShowMediaFile(Mode_SetFile)
+                ElseIf File.Exists(view.PreviousFilePath) Then
+                    ProcessArgument(view.PreviousFilePath)
+                Else
+                    is_Stream_On_Screen = False
+                    ShowContentPlaceholder("")
+                End If
+            Else
+                is_Stream_On_Screen = False
+                ShowContentPlaceholder("")
+            End If
+            Return
+        End If
         If DocHtmlResultReader.SamePath(Current_File_Name, view.SourcePath) AndAlso File.Exists(view.SourcePath) Then
             ReadShowMediaFile(Mode_SetFile)
         Else
@@ -588,6 +688,17 @@ Partial Public Class Main_Form
         Dim entries As New List(Of ChromeMenuItem)()
         Dim view = document_Result_View
         If view Is Nothing Then Return entries
+        If view.IsExternal Then
+            If Not String.IsNullOrEmpty(view.PreviousFilePath) Then
+                entries.Add(New ChromeMenuItem("doc_result_original") With {.Caption = Localization.T("Назад"), .GlyphId = "nav.back",
+                                                                            .Action = Sub() ReturnToDocumentOriginal(view)})
+            End If
+            entries.Add(New ChromeMenuItem("doc_result_browser") With {.Caption = Localization.T("Открыть в браузере"), .GlyphId = "nav.open-external",
+                                                                       .Action = AddressOf OpenHtmlViewInBrowser})
+            entries.Add(New ChromeMenuItem("doc_result_folder") With {.Caption = Localization.T("Показать папку результата"), .GlyphId = "content.folder",
+                                                                      .Action = Sub() ShowDocumentResultFolder(view)})
+            Return entries
+        End If
         entries.Add(New ChromeMenuItem("doc_result_original") With {.Caption = Localization.T("Открыть исходный документ"), .GlyphId = "nav.back",
                                                                     .Action = Sub() ReturnToDocumentOriginal(view)})
         entries.Add(New ChromeMenuItem("doc_result_browser") With {.Caption = Localization.T("Открыть в браузере"), .GlyphId = "nav.open-external",
@@ -656,12 +767,30 @@ Partial Public Class Main_Form
         Return cleared
     End Function
 
+    Private Shared Function FindReusableViaOutputStatus(exe As String, path As String, cacheRoot As String,
+                                                        mode As String, options As DocHtmlJobOptions,
+                                                        caps As DocHtmlCapabilities) As (JobRoot As String, Result As DocHtmlResult)?
+        For Each folder In DocHtmlJobCache.JobFolders(cacheRoot)
+            Dim earlier = DocHtmlJobCache.ReadTicket(folder.FullName)
+            If earlier Is Nothing OrElse Not DocHtmlResultReader.SamePath(earlier.SourcePath, path) Then Continue For
+            Dim status = DocHtmlConverterClient.RunOutputStatus(exe, path, folder.FullName, mode, options, caps)
+            If status IsNot Nothing AndAlso status.IsReusable Then
+                Dim verified = DocHtmlResultReader.ReadOutputDirectory(status.OutputDir, path)
+                If verified.State = DocHtmlResultState.Completed Then Return (folder.FullName, verified)
+            End If
+        Next
+        Dim defaultStatus = DocHtmlConverterClient.RunOutputStatus(exe, path, "", mode, options, caps)
+        If defaultStatus IsNot Nothing AndAlso defaultStatus.IsReusable Then
+            Dim verified = DocHtmlResultReader.ReadOutputDirectory(defaultStatus.OutputDir, path)
+            If verified.State = DocHtmlResultState.Completed Then Return ("", verified)
+        End If
+        Return Nothing
+    End Function
+
     ''' <summary>Opens the conversion/translation parameter dialog for a document launched from Explorer.</summary>
     Friend Sub OpenExplorerDocumentConversion(filePath As String)
         If String.IsNullOrWhiteSpace(filePath) Then Return
-        Dim ext As String = IO.Path.GetExtension(filePath)
-        If String.Equals(ext, FdSecFormat.Extension, StringComparison.OrdinalIgnoreCase) OrElse
-           ArchiveEntryFilter.IsArchivePath(filePath) Then
+        If Not DocHtmlFormats.IsConvertibleDocumentPath(filePath) Then
             Notify(Localization.T("Этот тип файла нельзя передать в doc-html-translate."), NotifyLevel.Warning)
             Return
         End If

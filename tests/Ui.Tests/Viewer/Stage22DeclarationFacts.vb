@@ -222,6 +222,58 @@ Public NotInheritable Class Stage22DeclarationFacts
         Assert.Equal(ExchangeEntryText.NoGroupChosen(), verdict.Issues(0).Message)
     End Sub
 
+    ''' <summary>FMSWIN-0810: a backend that never answers reports the no-answer sentence within the timeout limit and keeps the dialog open.</summary>
+    <Fact>
+    Public Async Function Standard_keeps_dialog_open_with_no_answer_sentence_when_backend_never_answers() As Task
+        For Each isSave As Boolean In {False, True}
+            Dim accepted As New StrongBox(Of IReadOnlyList(Of String))()
+            Dim neverAnswers As Func(Of IReadOnlyList(Of String), CancellationToken, Task(Of String)) =
+                Function(chosen, ct) New TaskCompletionSource(Of String)().Task
+            Dim dlg = ExchangeAccountDialogs.Standard(save:=isSave, serverName:="Home Exchange", accepted:=accepted,
+                                                      sealedMode:=False, execute:=neverAnswers, timeoutMs:=60)
+            Dim draft As New DraftValues()
+            For Each groupId As String In ExchangeSettingsStandard.Groups
+                draft.SetValue("group." & groupId, True)
+            Next
+            Dim watch = Diagnostics.Stopwatch.StartNew()
+            Dim result = Await dlg.Save.Invoke(draft, CancellationToken.None)
+            watch.Stop()
+
+            Assert.True(watch.ElapsedMilliseconds < 2000, "Timed out too slowly: " & watch.ElapsedMilliseconds.ToString() & " ms")
+            Assert.False(result.IsApplied)
+            Assert.Single(result.Issues)
+            Dim expected As String = If(isSave, ExchangeEntryText.SaveStandardNoAnswer(), ExchangeEntryText.ReadStandardNoAnswer())
+            Assert.Equal(expected, result.Issues(0).Message)
+            Assert.Null(accepted.Value)
+        Next
+    End Function
+
+    ''' <summary>FMSWIN-0810: a backend refusal keeps the dialog open with that sentence; success closes and records chosen groups.</summary>
+    <Fact>
+    Public Async Function Standard_keeps_dialog_open_on_backend_refusal_and_closes_on_success() As Task
+        Dim accepted As New StrongBox(Of IReadOnlyList(Of String))()
+        Dim refusedDlg = ExchangeAccountDialogs.Standard(save:=False, serverName:="Home Exchange", accepted:=accepted,
+                                                         sealedMode:=False,
+                                                         execute:=Function(chosen, ct) Task.FromResult(ExchangeEntryText.ReadStandardNoAnswer()),
+                                                         timeoutMs:=500)
+        Dim draft As New DraftValues()
+        For Each groupId As String In ExchangeSettingsStandard.Groups
+            draft.SetValue("group." & groupId, True)
+        Next
+        Dim refused = Await refusedDlg.Save.Invoke(draft, CancellationToken.None)
+        Assert.False(refused.IsApplied)
+        Assert.Equal(ExchangeEntryText.ReadStandardNoAnswer(), refused.Issues(0).Message)
+        Assert.Null(accepted.Value)
+
+        Dim okDlg = ExchangeAccountDialogs.Standard(save:=False, serverName:="Home Exchange", accepted:=accepted,
+                                                    sealedMode:=False,
+                                                    execute:=Function(chosen, ct) Task.FromResult(Of String)(Nothing),
+                                                    timeoutMs:=500)
+        Dim ok = Await okDlg.Save.Invoke(draft, CancellationToken.None)
+        Assert.True(ok.IsApplied)
+        Assert.Equal(ExchangeSettingsStandard.Groups, accepted.Value)
+    End Function
+
     <Fact>
     Public Sub Connect_save_caption_follows_the_mode()
         Dim accepted As New StrongBox(Of ExchangeEntry)()
@@ -241,6 +293,52 @@ Public NotInheritable Class Stage22DeclarationFacts
         emptyDlg.Draft.SetValue("input", "exchange.example.org:443")
         Assert.True(destRow.VisibleWhen.Invoke())
     End Sub
+
+    <Fact>
+    Public Async Function Connect_shared_word_toggles_registration_and_requires_word() As Task
+        Dim accepted As New StrongBox(Of ExchangeEntry)()
+        Dim dlg = ExchangeAccountDialogs.Connect("exchange.example.org:443", Nothing, accepted)
+        Dim serverGroup = dlg.Groups.Single(Function(g) g.Id = "server")
+        Dim accountGroup = dlg.Groups.Single(Function(g) g.Id = "account")
+        Dim introRow = DirectCast(serverGroup.Rows.Single(Function(r) r.Id = "intro"), InfoSetting)
+        Dim toggleRow = DirectCast(accountGroup.Rows.Single(Function(r) r.Id = "use-invitation-word"), BoolSetting)
+        Dim wordRow = DirectCast(accountGroup.Rows.Single(Function(r) r.Id = "invitation-word"), SecretSetting)
+        Dim password2Row = DirectCast(accountGroup.Rows.Single(Function(r) r.Id = "password2"), SecretSetting)
+        Dim policyRow = DirectCast(accountGroup.Rows.Single(Function(r) r.Id = "policy"), InfoSetting)
+
+        Assert.True(toggleRow.VisibleWhen.Invoke())
+        Assert.False(wordRow.VisibleWhen.Invoke())
+        Assert.False(password2Row.VisibleWhen.Invoke())
+        Assert.False(policyRow.VisibleWhen.Invoke())
+        Assert.Equal(ExchangeEntryText.ConnectIntro(), introRow.Value.Invoke())
+
+        dlg.Draft.SetValue("use-invitation-word", True)
+        Assert.True(wordRow.VisibleWhen.Invoke())
+        Assert.True(password2Row.VisibleWhen.Invoke())
+        Assert.True(policyRow.VisibleWhen.Invoke())
+        Assert.Equal(ExchangeEntryText.RegisterWithWordIntro(), introRow.Value.Invoke())
+        Assert.Equal(ExchangeEntryText.RegisterButton(), dlg.SaveCaptionFor.Invoke(dlg.Draft))
+
+        dlg.Draft.SetValue("login", "carol")
+        Dim pwd As New System.Security.SecureString()
+        For Each ch As Char In "Brand-New-Secret-7"
+            pwd.AppendChar(ch)
+        Next
+        Dim pwd2 As New System.Security.SecureString()
+        For Each ch As Char In "Brand-New-Secret-7"
+            pwd2.AppendChar(ch)
+        Next
+        dlg.Draft.SetSecret("password", pwd)
+        dlg.Draft.SetSecret("password2", pwd2)
+        Dim refused = Await dlg.Save.Invoke(dlg.Draft, CancellationToken.None)
+        Assert.False(refused.IsApplied)
+        Assert.Equal("invitation-word", refused.Issues(0).RowId)
+        Assert.Equal(ExchangeEntryText.InvitationWordNeeded(), refused.Issues(0).Message)
+
+        dlg.Draft.SetValue("input", "FMSEXCH1:x=exchange.example.org:443&n=Home&i=AAAAAAAAAAAAAAAAAAAAAA")
+        Assert.False(toggleRow.VisibleWhen.Invoke())
+        Assert.False(wordRow.VisibleWhen.Invoke())
+    End Function
 
     <Fact>
     Public Async Function Consent_has_two_commands_and_no_timeout() As Task

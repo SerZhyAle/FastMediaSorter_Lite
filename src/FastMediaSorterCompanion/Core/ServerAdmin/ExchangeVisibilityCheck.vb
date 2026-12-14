@@ -3,6 +3,9 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.Net
+Imports System.Net.Http
+Imports System.Net.Sockets
 Imports System.Threading
 Imports System.Threading.Tasks
 
@@ -63,5 +66,64 @@ Friend NotInheritable Class ExchangeVisibilityCheck
     Friend Shared Function DiagnosisContext(endpoint As String) As ConnectionDiagnosisContext
         Dim parts = ExchangeEndpointRules.SplitHostPort(endpoint, 443)
         Return New ConnectionDiagnosisContext(parts.Host, parts.Port, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.UnreachableServer)
+    End Function
+
+    Private Shared ReadOnly OutsideLookupClient As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(4)}
+    Private Shared ReadOnly OutsideLookupEndpoints As String() = {
+        "https://api.ipify.org",
+        "https://icanhazip.com"
+    }
+
+    ''' <summary>Looks up this PC's public internet address on explicit user request only (same plain-text echo
+    ''' endpoints as the Share worker). Returns "" when offline, timed out or behind a non-public address.</summary>
+    Friend Shared Async Function LookupOutsideHostAsync(ct As CancellationToken,
+                                                        Optional fetcher As Func(Of String, CancellationToken, Task(Of String)) = Nothing) As Task(Of String)
+        Dim fetch As Func(Of String, CancellationToken, Task(Of String)) = If(fetcher, AddressOf FetchPlainTextAsync)
+        For Each url As String In OutsideLookupEndpoints
+            ct.ThrowIfCancellationRequested()
+            Try
+                Dim body As String = Await fetch(url, ct).ConfigureAwait(False)
+                Dim parsed As String = ParsePublicIp(body)
+                If parsed.Length > 0 Then Return parsed
+            Catch ex As OperationCanceledException
+                If ct.IsCancellationRequested Then Throw
+            Catch
+                ' Try the next echo endpoint.
+            End Try
+        Next
+        Return ""
+    End Function
+
+    Private Shared Async Function FetchPlainTextAsync(url As String, ct As CancellationToken) As Task(Of String)
+        Using resp As HttpResponseMessage = Await OutsideLookupClient.GetAsync(url, ct).ConfigureAwait(False)
+            If Not resp.IsSuccessStatusCode Then Return ""
+            Return Await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(False)
+        End Using
+    End Function
+
+    ''' <summary>Accepts a single public IPv4/IPv6 literal and rejects loopback, unspecified, private, link-local and CGNAT ranges.</summary>
+    Friend Shared Function ParsePublicIp(rawText As String) As String
+        Dim trimmed As String = If(rawText, "").Trim()
+        If trimmed.Length = 0 OrElse trimmed.Length > 64 Then Return ""
+        Dim ip As IPAddress = Nothing
+        If Not IPAddress.TryParse(trimmed, ip) Then Return ""
+        If IPAddress.IsLoopback(ip) OrElse ip.Equals(IPAddress.Any) OrElse ip.Equals(IPAddress.IPv6Any) Then Return ""
+        If ip.AddressFamily = AddressFamily.InterNetwork Then
+            Dim b As Byte() = ip.GetAddressBytes()
+            If b(0) = 10 Then Return ""
+            If b(0) = 127 Then Return ""
+            If b(0) = 0 Then Return ""
+            If b(0) = 169 AndAlso b(1) = 254 Then Return ""
+            If b(0) = 172 AndAlso b(1) >= 16 AndAlso b(1) <= 31 Then Return ""
+            If b(0) = 192 AndAlso b(1) = 168 Then Return ""
+            If b(0) = 100 AndAlso b(1) >= 64 AndAlso b(1) <= 127 Then Return ""
+        ElseIf ip.AddressFamily = AddressFamily.InterNetworkV6 Then
+            If ip.IsIPv6LinkLocal OrElse ip.IsIPv6SiteLocal OrElse ip.IsIPv6Multicast Then Return ""
+            Dim b As Byte() = ip.GetAddressBytes()
+            If (b(0) And &HFE) = &HFC Then Return "" ' fc00::/7 unique local
+        Else
+            Return ""
+        End If
+        Return ip.ToString()
     End Function
 End Class

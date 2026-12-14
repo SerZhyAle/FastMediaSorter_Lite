@@ -389,13 +389,12 @@ Public Class ExchangeDeviceKeyTests
     End Function
 
     <Fact>
-    Public Async Function An_id_collision_on_an_id_this_device_already_holds_is_shown_and_the_id_stays() As Task
+    Public Async Function An_id_collision_on_the_id_of_a_configured_account_is_shown_and_the_id_stays() As Task
         Using acc As New ExchangeStubAccount()
             Using rig As ExchangeDeviceAgentTests.Rig = NewRig(New TrackingKeyStore())
                 Using agent As ExchangeDeviceAgent = rig.NewAgent()
                     Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)).Outcome)
                     Dim id As String = agent.GetStatus().DeviceId
-                    Await agent.DisconnectAsync()
                     Dim before As Integer = acc.EnrollDeviceIdsSeen().Count
                     acc.RefuseNextEnroll("id-collision")
                     Dim result As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)
@@ -403,6 +402,46 @@ Public Class ExchangeDeviceKeyTests
                     Assert.Equal(ExchangeRefusal.IdCollision, result.Refusal)
                     Assert.Equal(before + 1, acc.EnrollDeviceIdsSeen().Count)                  ' one attempt, not two
                     Assert.Equal(id, acc.EnrollDeviceIdsSeen().Last())
+                    Assert.Equal(id, agent.GetStatus().DeviceId)
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function The_id_of_an_account_that_was_left_is_offered_first_and_gives_way_to_a_new_one_when_the_server_holds_it_elsewhere() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim keys As New TrackingKeyStore()
+            Using rig As ExchangeDeviceAgentTests.Rig = NewRig(keys)
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)).Outcome)
+                    Dim first As String = agent.GetStatus().DeviceId
+
+                    ' back to the same account: the same device
+                    Await agent.DisconnectAsync()
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)).Outcome)
+                    Assert.Equal(first, agent.GetStatus().DeviceId)
+
+                    ' another account of the same server: the server holds the id in the old one
+                    Await agent.DisconnectAsync()
+                    Dim before As Integer = acc.EnrollDeviceIdsSeen().Count
+                    acc.RefuseNextEnroll("id-collision")
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)).Outcome)
+                    Dim seen As List(Of String) = acc.EnrollDeviceIdsSeen()
+                    Assert.Equal(before + 2, seen.Count)
+                    Assert.Equal(first, seen(before))
+                    Dim second As String = agent.GetStatus().DeviceId
+                    Assert.Equal(seen(before + 1), second)
+                    Assert.NotEqual(first, second)
+                    Assert.Equal(second, rig.Port.GetValue(ExchangeAccountStore.DeviceIdName))
+                    AssertKeyMember(acc.EnrollE2eKeysSeen().Last(), keys.KemOf(second))
+                    Assert.NotEqual(keys.KemOf(first), keys.KemOf(second))
+
+                    ' the same for a registration
+                    Await agent.DisconnectAsync()
+                    acc.RefuseNextRegister("id-collision")
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.RegisterAsync(RegisterRequest(acc), CancellationToken.None)).Outcome)
+                    Assert.NotEqual(second, agent.GetStatus().DeviceId)
                 End Using
             End Using
         End Using

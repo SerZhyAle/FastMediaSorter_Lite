@@ -209,7 +209,7 @@ Friend NotInheritable Class LiveOnAirState
     Private Sub SyncFromStateLocked(state As LiveProducerState)
         If state IsNot Nothing AndAlso state.Running Then
             _isOnAir = True
-            _sourceName = If(state.SourceName, "")
+            _sourceName = state.DisplayTitle()
             _startedAtUtc = state.StartedAtUtc
             _listeners = Math.Max(0, state.Listeners)
         Else

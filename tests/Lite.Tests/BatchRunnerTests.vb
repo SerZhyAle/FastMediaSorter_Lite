@@ -325,5 +325,67 @@ Public Class BatchRunnerTests
         Next
     End Sub
 
+    <Fact>
+    Public Sub ReportCurrentBytes_emits_clamped_bytes_and_speed_for_active_op_only()
+        Dim q As New FakeQueue()
+        Dim runner As New BatchRunner(AddressOf q.Enqueue)
+        Dim seen As New List(Of BatchProgressEventArgs)()
+        AddHandler runner.Progress, Sub(s, e) seen.Add(e)
+
+        Dim opsList As New List(Of BatchOp) From {
+            New BatchOp With {.Kind = FileOpKind.Copy, .Source = "D:\in\a.bin", .Destination = "E:\out\a.bin", .SizeBytes = 1000L},
+            New BatchOp With {.Kind = FileOpKind.Copy, .Source = "D:\in\b.bin", .Destination = "E:\out\b.bin", .SizeBytes = 2000L}
+        }
+        Assert.True(runner.Start(BatchRunKind.Copy, opsList, Nothing, 0))
+        Assert.Single(seen)
+
+        runner.ReportCurrentBytes(opsList(1), 500L, 100.0)
+        Assert.Single(seen)
+
+        runner.ReportCurrentBytes(opsList(0), 2500L, 1234.5)
+        Assert.Equal(2, seen.Count)
+        Assert.Equal(1000L, seen(1).BytesDone)
+        Assert.Equal(3000L, seen(1).TotalBytes)
+        Assert.Equal(1234.5, seen(1).BytesPerSecond, 3)
+
+        runner.OpCompleted(opsList(0), Nothing)
+        runner.ReportCurrentBytes(opsList(0), 100L, 50.0)
+        Dim afterStartCount As Integer = seen.Count
+        runner.ReportCurrentBytes(opsList(1), 500L, 2048.0)
+        Assert.Equal(afterStartCount + 1, seen.Count)
+        Assert.Equal(1500L, seen(seen.Count - 1).BytesDone)
+        Assert.Equal(2048.0, seen(seen.Count - 1).BytesPerSecond, 3)
+    End Sub
+
+    <Fact>
+    Public Sub TransferProgressMeter_throttles_scales_by_phase_divisor_and_computes_speed()
+        Dim nowMs As Long = 1000L
+        Dim emitted As New List(Of Tuple(Of Long, Double))()
+        Dim meter As New TransferProgressMeter(1000L, 3, 200L,
+            Sub(done, speed) emitted.Add(Tuple.Create(done, speed)),
+            Function() nowMs)
+
+        meter.Report(300L)
+        Assert.Single(emitted)
+        Assert.Equal(100L, emitted(0).Item1)
+        Assert.Equal(0.0, emitted(0).Item2)
+
+        nowMs = 1100L
+        meter.Report(900L)
+        Assert.Single(emitted)
+
+        nowMs = 1250L
+        meter.Report(1500L)
+        Assert.Equal(2, emitted.Count)
+        Assert.Equal(500L, emitted(1).Item1)
+        Assert.Equal(6000.0, emitted(1).Item2, 3)
+
+        nowMs = 1300L
+        meter.Report(3000L)
+        Assert.Equal(3, emitted.Count)
+        Assert.Equal(1000L, emitted(2).Item1)
+        Assert.Equal(10000.0, emitted(2).Item2, 3)
+    End Sub
+
 End Class
 #End If

@@ -43,6 +43,7 @@ Public Class LiveProducerControllerTests
         ''' <summary>The address the controller binds and publishes. A fictional one for the refusal
         ''' tests; LiveTestMachine.LanAddress() for the ones that really bind.</summary>
         Public Property Address As String = "192.168.1.50"
+        Public Property NowMs As Long = 0L
 
         Public Function Ports() As LiveProducerPorts
             Dim harness As FakeHarness = Me
@@ -69,7 +70,7 @@ Public Class LiveProducerControllerTests
                                          harness.VideoKindSeen = kind
                                          Return harness.VideoSource
                                      End Function,
-                .ClockMs = Function() 0L,
+                .ClockMs = Function() harness.NowMs,
                 .NewToken = Function() "aabbccdd"
             }
         End Function
@@ -266,6 +267,40 @@ Public Class LiveProducerControllerTests
         Assert.Equal(LiveStartRefusal.EncoderUnavailable, result.Refusal)
         Assert.False(controller.State.Running)
         Assert.True(harness.Encoder.Stopped, "the source was opened first and must be released again")
+    End Sub
+
+    <Fact>
+    Public Sub An_encoder_that_ends_on_its_own_stops_the_broadcast_and_reports_it()
+        ' FMSWIN-0828: the page kept saying on air while the encoder was dead and every listener
+        ' received nothing. The broadcast must stop through the ordinary stop, the exchange record
+        ' must be withdrawn and the SourceEnded reason must reach the page and the tray.
+        Dim harness As New FakeHarness With {.Address = ""}
+        Dim ports As LiveProducerPorts = harness.Ports()
+        ports.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
+        Dim stoppedIds As New List(Of String)()
+        ports.BroadcastStopped = Sub(id) stoppedIds.Add(id)
+        Dim controller As New LiveBroadcastController(ports)
+        Assert.True(controller.Start(New LiveStartRequest With {
+            .Kind = LiveProducerSourceKind.Microphone, .Mode = "AUDIO_ONLY",
+            .Title = "t", .Password = "pw", .BroadcastId = "fixed-id"}).Ok)
+        Dim id As String = controller.State.BroadcastId
+        Assert.True(controller.State.Running)
+
+        Dim ended As New List(Of String)()
+        AddHandler controller.SourceEnded, Sub(reason) ended.Add(reason)
+        harness.Encoder.RaiseEnded("encoder-ended")
+
+        ' The stop is queued to the pool (the encoder's stop joins its reader thread).
+        Dim deadline As Long = Environment.TickCount64 + 5000
+        While controller.State.Running AndAlso Environment.TickCount64 < deadline
+            System.Threading.Thread.Sleep(10)
+        End While
+        Assert.False(controller.State.Running, "the broadcast must leave the on-air state")
+        Assert.Equal(id, Assert.Single(stoppedIds))
+        Assert.Equal("encoder-ended", Assert.Single(ended))
+        Assert.True(harness.Encoder.Stopped)
+        Assert.True(harness.Source.Stopped, "the capture device must be released")
+        Assert.Equal("", controller.State.DescriptorJson) ' no descriptor of a dead broadcast stays published
     End Sub
 
     <Fact>
@@ -721,6 +756,146 @@ Public Class LiveProducerControllerTests
         Assert.False(controller.State.Running)
         Assert.True(harness.VideoSource.Stopped)
         Assert.True(harness.Encoder.Stopped)
+    End Sub
+
+    <Fact>
+    Public Sub Late_video_listener_on_loopback_tunnel_target_requests_an_immediate_keyframe()
+        ' Exchange-only video binds 127.0.0.1 for the tunnel bridge (ExchangeDeviceAgent.HandleBroadcastOpenAsync):
+        ' connecting to the tokenized video path must trigger ILiveEncoder.RequestKeyframe() immediately.
+        Dim harness As New FakeHarness() With {.Address = ""}
+        Dim ports As LiveProducerPorts = harness.Ports()
+        ports.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
+        Dim controller As New LiveBroadcastController(ports)
+        Try
+            Assert.True(controller.Start(New LiveStartRequest With {.Kind = LiveProducerSourceKind.Screen, .Mode = "VIDEO_ONLY"}).Ok)
+            Assert.Equal(0, harness.Encoder.KeyframeRequests)
+
+            Using client As New TcpClient()
+                client.Connect(IPAddress.Loopback, harness.Port)
+                Using stream As NetworkStream = client.GetStream()
+                    Dim req As Byte() = Encoding.ASCII.GetBytes("GET /aabbccdd/live.ts HTTP/1.1" & ControlChars.CrLf & "Host: 127.0.0.1" & ControlChars.CrLf & ControlChars.CrLf)
+                    stream.Write(req, 0, req.Length)
+                    stream.ReadTimeout = 3000
+                    Dim buf(511) As Byte
+                    Dim read As Integer = stream.Read(buf, 0, buf.Length)
+                    Assert.True(read > 0)
+                    Assert.StartsWith("HTTP/1.1 200 OK", Encoding.ASCII.GetString(buf, 0, read))
+                End Using
+            End Using
+
+            Assert.Equal(1, harness.Encoder.KeyframeRequests)
+        Finally
+            controller.Stop()
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Late_video_listener_on_LAN_requests_an_immediate_keyframe()
+        Dim machine As String = LiveTestMachine.LanAddress()
+        If machine.Length = 0 Then Return ' NOT RUN: this machine has no LAN address to bind
+        Dim harness As New FakeHarness() With {.Address = machine, .AllowVideo = True}
+        Dim controller As New LiveBroadcastController(harness.Ports())
+        Try
+            Assert.True(controller.Start(New LiveStartRequest With {.Kind = LiveProducerSourceKind.Screen, .Mode = "VIDEO_AUDIO"}).Ok)
+            Assert.Equal(0, harness.Encoder.KeyframeRequests)
+
+            Using client As New TcpClient()
+                client.Connect(IPAddress.Parse(machine), harness.Port)
+                Using stream As NetworkStream = client.GetStream()
+                    Dim req As Byte() = Encoding.ASCII.GetBytes("GET /aabbccdd/live.ts HTTP/1.1" & ControlChars.CrLf & "Host: " & machine & ControlChars.CrLf & ControlChars.CrLf)
+                    stream.Write(req, 0, req.Length)
+                    stream.ReadTimeout = 3000
+                    Dim buf(511) As Byte
+                    Dim read As Integer = stream.Read(buf, 0, buf.Length)
+                    Assert.True(read > 0)
+                    Assert.StartsWith("HTTP/1.1 200 OK", Encoding.ASCII.GetString(buf, 0, read))
+                End Using
+            End Using
+
+            Assert.Equal(1, harness.Encoder.KeyframeRequests)
+        Finally
+            controller.Stop()
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Relay_keyframe_hint_shares_cooldown_across_attaches_and_checks_active_video_id()
+        Dim harness As New FakeHarness() With {.Address = "", .NowMs = 1000L}
+        Dim ports As LiveProducerPorts = harness.Ports()
+        ports.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
+        Dim controller As New LiveBroadcastController(ports)
+        Try
+            Assert.True(controller.Start(New LiveStartRequest With {
+                .BroadcastId = "BCAST-VIDEO-1",
+                .Kind = LiveProducerSourceKind.Screen,
+                .Mode = "VIDEO_ONLY"
+            }).Ok)
+            Assert.Equal(0, harness.Encoder.KeyframeRequests)
+
+            ' Wrong or empty broadcastId never requests a keyframe.
+            controller.RequestVideoKeyframeFor("")
+            controller.RequestVideoKeyframeFor("OTHER-BCAST")
+            Assert.Equal(0, harness.Encoder.KeyframeRequests)
+
+            ' First relay hint triggers immediately; second within 250 ms cooldown is dropped.
+            controller.RequestVideoKeyframeFor("BCAST-VIDEO-1")
+            Assert.Equal(1, harness.Encoder.KeyframeRequests)
+            harness.NowMs += 200L
+            controller.RequestVideoKeyframeFor("BCAST-VIDEO-1")
+            Assert.Equal(1, harness.Encoder.KeyframeRequests)
+
+            ' Shared cooldown also blocks a tunnel attach inside 250 ms, then allows after 250 ms passes.
+            harness.NowMs += 50L
+            Using client As New TcpClient()
+                client.Connect(IPAddress.Loopback, harness.Port)
+                Using stream As NetworkStream = client.GetStream()
+                    Dim req As Byte() = Encoding.ASCII.GetBytes("GET /aabbccdd/live.ts HTTP/1.1" & ControlChars.CrLf & "Host: 127.0.0.1" & ControlChars.CrLf & ControlChars.CrLf)
+                    stream.Write(req, 0, req.Length)
+                    stream.ReadTimeout = 3000
+                    Dim buf(511) As Byte
+                    Assert.True(stream.Read(buf, 0, buf.Length) > 0)
+                End Using
+            End Using
+            Assert.Equal(2, harness.Encoder.KeyframeRequests)
+
+            ' Relay hint immediately after tunnel attach shares the same 250 ms cooldown.
+            harness.NowMs += 100L
+            controller.RequestVideoKeyframeFor("BCAST-VIDEO-1")
+            Assert.Equal(2, harness.Encoder.KeyframeRequests)
+
+            harness.NowMs += 150L
+            controller.RequestVideoKeyframeFor("BCAST-VIDEO-1")
+            Assert.Equal(3, harness.Encoder.KeyframeRequests)
+        Finally
+            controller.Stop()
+        End Try
+
+        ' Audio-only broadcast never triggers encoder keyframe requests on relay hint.
+        Dim audioHarness As New FakeHarness() With {.Address = "", .NowMs = 5000L}
+        Dim audioController As New LiveBroadcastController(audioHarness.Ports())
+        Try
+            Assert.True(audioController.Start(New LiveStartRequest With {
+                .BroadcastId = "BCAST-AUDIO-1",
+                .Kind = LiveProducerSourceKind.Microphone,
+                .Mode = "AUDIO_ONLY"
+            }).Ok)
+            audioController.RequestVideoKeyframeFor("BCAST-AUDIO-1")
+            Assert.Equal(0, audioHarness.Encoder.KeyframeRequests)
+        Finally
+            audioController.Stop()
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub DisplayTitle_prefers_typed_title_and_falls_back_to_source_name()
+        Dim typed As New LiveProducerState With {.Title = "  LAB CLOCK  ", .SourceName = "Screen of MARK"}
+        Assert.Equal("LAB CLOCK", typed.DisplayTitle())
+
+        Dim untyped As New LiveProducerState With {.Title = "   ", .SourceName = "Screen of MARK"}
+        Assert.Equal("Screen of MARK", untyped.DisplayTitle())
+
+        Dim empty As New LiveProducerState()
+        Assert.Equal("", empty.DisplayTitle())
     End Sub
 
 End Class

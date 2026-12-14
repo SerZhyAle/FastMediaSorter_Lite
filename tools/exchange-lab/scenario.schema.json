@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Exchange lab scenario file (FMSWIN-0724)",
+  "description": "One function area of the exchange lab: its scenarios, each written first as the novice's wish, then as the steps of every role.",
+  "type": "object",
+  "required": ["schema", "area", "title", "scenarios"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "fms-exchange-lab-scenarios/1" },
+    "area": { "type": "string", "pattern": "^F([1-9]|1[0-5])$" },
+    "title": { "type": "string", "minLength": 3 },
+    "note": { "type": "string" },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/scenario" }
+    }
+  },
+  "$defs": {
+    "scenario": {
+      "type": "object",
+      "required": ["id", "title", "kind", "wish", "worlds", "roles", "preconditions", "steps", "decide", "measures", "failures", "proves"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^F([1-9]|1[0-5])-[0-9]{2}$" },
+        "title": { "type": "string", "minLength": 3 },
+        "kind": { "enum": ["happy", "failure", "edge", "measure", "bootstrap"] },
+        "wish": { "type": "string", "minLength": 10, "description": "what the novice wants, in the novice's own words, no technical term" },
+        "worlds": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["a", "b", "c"] },
+          "description": "a = invited to a server someone else runs; c = no server, Drive only; b = a server at home"
+        },
+        "roles": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["program", "nodes"],
+            "additionalProperties": false,
+            "properties": {
+              "program": { "type": "string" },
+              "nodes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "preconditions": { "type": "array", "items": { "type": "string", "minLength": 3 } },
+        "content": { "type": "array", "items": { "type": "string" }, "description": "content kinds of the generator's manifest the scenario uses" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["by", "via", "do"],
+            "additionalProperties": false,
+            "properties": {
+              "by": { "type": "string" },
+              "via": { "enum": ["novice", "remote", "outer", "observer"], "description": "novice = what the person does on the device (driven through the outer layer and counted); remote = through REMOTE-CONTROL; outer = adb, local shell, DevTools, RDP; observer = read only" },
+              "do": { "type": "string", "minLength": 3 },
+              "observe": { "type": "string" }
+            }
+          }
+        },
+        "decide": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 3 }, "description": "the observations that decide PASS or FAIL" },
+        "measures": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["actions", "screens", "questions", "tech-words", "wait", "latency", "bytes", "battery", "failure-words", "storage"] }
+        },
+        "failures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["case", "expect"],
+            "additionalProperties": false,
+            "properties": {
+              "case": { "type": "string", "minLength": 3 },
+              "expect": { "type": "string", "minLength": 3, "description": "the plain-words message and the next step the novice must see" },
+              "proves": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "proves": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]+:.+$" }
+        },
+        "gaps": { "type": "array", "items": { "type": "string" }, "description": "known gaps that keep the scenario from running today, each naming the project that must close it" },
+        "owners": { "type": "array", "items": { "type": "string" }, "description": "portfolio keys of the projects whose behaviour the scenario judges" }
+      }
+    }
+  }
+}

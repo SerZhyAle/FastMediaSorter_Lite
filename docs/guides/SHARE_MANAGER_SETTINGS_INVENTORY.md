@@ -75,17 +75,19 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | exchange-account | account | acc-state | State | Link to the server | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-state-reason | Info | Reason | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-moved | Info | The server reported a new address | - | AtOnce | exchange-account | not stated |
-| exchange-account | account | acc-server | Info | Server (host:port) | - | AtOnce | exchange-account | not stated |
+| exchange-account | account | acc-server | Info | Server address | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-login | Info | Login | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-device-name | Info | Name of this device | - | AtOnce | exchange-account | not stated |
-| exchange-account | account | acc-fingerprint | Info | Fingerprint of the server's certificate | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-join-note | Info | How to connect | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-gives-publish | Info | Publishing | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-gives-clipboard | Info | Clipboard | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-gives-control | Info | External control | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-commands-note | Info |  | - | AtOnce | exchange-account | not stated |
+| exchange-account | acc-details | acc-fingerprint | Info | Server verification code | - | AtOnce | exchange-account | not stated |
 | exchange-account | devices | acc-devices | List | Devices | - | AtOnce | exchange-account | not stated |
 | exchange-account | devices | acc-add-device-note | Info |  | - | AtOnce | exchange-account | not stated |
+| exchange-account | name | switch | Bool | Listen to commands from my other devices | Exchange_CommandSwitchShareManager | AtOnce | exchange-account | False |
+| exchange-account | name | ec-open-row | Action | Open External control | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-publish | Bool | Publish my shared folders to my exchange account | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-state | State | Publishing status | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-third | Bool | Let other SFTP programs (WinSCP, FileZilla) reach my shares through the server | - | AtOnce | exchange-account | not stated |
@@ -110,11 +112,6 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | exchange-clipboard | received | rcv-shortcuts | Action | Desktop shortcuts | - | AtOnce | exchange-account | not stated |
 | exchange-clipboard | received | rcv-ticket-folder | Path | Ticket inbox folder | Share_TicketInboxFolder | AtOnce | exchange-account | not stated |
 | exchange-clipboard | received | rcv-ticket-enabled | Bool | Receive tickets from my phone | Share_TicketReceiveEnabled | AtOnce | exchange-account | False |
-| external-control | ec-device | ec-switch | Bool | Listen to commands from my other devices | Exchange_CommandSwitchShareManager | AtOnce | exchange-account | False |
-| external-control | ec-device | ec-state | State | State | - | AtOnce | exchange-account | not stated |
-| external-control | ec-device | ec-server | Info | Exchange server | - | AtOnce | exchange-account | not stated |
-| external-control | ec-verbs | ec-verb-list | List | Commands this program accepts | - | AtOnce | exchange-account | not stated |
-| external-control | ec-recent | ec-log-list | List | Recent requests | - | AtOnce | exchange-account | not stated |
 | drive | account | drv-state | State | Google Drive link | - | AtOnce | exchange-account | not stated |
 | drive | account | drv-detail | Info | Details | - | AtOnce | exchange-account | not stated |
 | drive | account | drv-result | Info | Last operation result | - | AtOnce | exchange-account | not stated |
@@ -205,9 +202,9 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | exchange | server | exchange.server.addresource | Action | Resource to publish | - | AtOnce | exchange-server | not stated |
 | exchange | server | exchange.server.welcome | Action | Initial server setup | - | AtOnce | exchange-server | not stated |
 | exchange | server | exchange.server.result | Info |  | - | AtOnce | exchange-server | not stated |
-| exchange-network | ports | exchange.ports.port | Number | Port: | Exchange_ListenPort | Draft | exchange-server | 22022 |
-| exchange-network | ports | exchange.ports.endpoint | Text | Address for clients (host:port): | - | Draft | exchange-server | not stated |
-| exchange-network | ports | exchange.ports.endpoint.suggest | Action | Use this PC's address | - | AtOnce | exchange-server | not stated |
+| exchange-network | ports | exchange.ports.port | Number | Port | Exchange_ListenPort | Draft | exchange-server | 22022 |
+| exchange-network | ports | exchange.ports.endpoint | Text | Address for other devices | - | Draft | exchange-server | not stated |
+| exchange-network | ports | exchange.ports.endpoint.suggest | Action | Fill in address | - | AtOnce | exchange-server | not stated |
 | exchange-network | ports | exchange.ports.range | NumberRange | Ports for third-party programs: | - | Draft | exchange-server | 40000-40100 |
 | exchange-network | ports | exchange.ports.check | Action | Is my server visible from outside | - | AtOnce | exchange-server | not stated |
 | exchange-network | ports | exchange.ports.check.result | Info |  | - | AtOnce | exchange-server | not stated |

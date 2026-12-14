@@ -3,6 +3,8 @@ Option Strict On
 Option Infer On
 Option Compare Binary
 
+Imports System.Drawing
+Imports System.Runtime.ExceptionServices
 Imports System.Runtime.InteropServices
 Imports System.Threading
 Imports System.Windows.Forms
@@ -89,7 +91,14 @@ Public Class WindowPinningTests
         thread.IsBackground = True
         thread.Start()
         Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "Window pinning test did not finish.")
-        If failure IsNot Nothing Then Throw failure
+        If failure IsNot Nothing Then ExceptionDispatchInfo.Capture(failure).Throw()
+    End Sub
+
+    Private Shared Sub ShowOffscreen(window As Form)
+        window.ShowInTaskbar = False
+        window.StartPosition = FormStartPosition.Manual
+        window.Location = New Point(-32000, -32000)
+        window.Show()
     End Sub
 
     <Fact>
@@ -125,7 +134,9 @@ Public Class WindowPinningTests
         OnStaThread(
             Sub()
                 Using viewer As New Main_Form(), settings As New Form()
-                    Dim viewerHandle As IntPtr = viewer.Handle
+                    ' Show the viewer offscreen: on Windows, an unshown owner window that is the first
+                    ' top-level HWND in a fresh process can leave WS_EX_TOPMOST unset when promoted.
+                    ShowOffscreen(viewer)
                     settings.Owner = viewer
                     Dim settingsHandle As IntPtr = settings.Handle
                     viewer.chkbox_Top_Most.Checked = True
@@ -155,7 +166,9 @@ Public Class WindowPinningTests
         OnStaThread(
             Sub()
                 Using viewer As New Main_Form(), settings As New Form()
-                    Dim viewerHandle As IntPtr = viewer.Handle
+                    ' Show the viewer offscreen: on Windows, an unshown owner window that is the first
+                    ' top-level HWND in a fresh process can leave WS_EX_TOPMOST unset when promoted.
+                    ShowOffscreen(viewer)
                     settings.Owner = viewer
                     Dim settingsHandle As IntPtr = settings.Handle
                     viewer.chkbox_Top_Most.Checked = True
@@ -188,7 +201,7 @@ Public Class WindowPinningTests
         OnStaThread(
             Sub()
                 Using viewer As New Main_Form()
-                    Dim viewerHandle As IntPtr = viewer.Handle
+                    ShowOffscreen(viewer)
                     viewer.chkbox_Top_Most.Checked = True
                     viewer.ApplyAlwaysOnTop()
                     viewer.HoldAlwaysOnTop()

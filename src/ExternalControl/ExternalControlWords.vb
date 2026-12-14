@@ -26,6 +26,9 @@ Public NotInheritable Class ExternalControlWords
     ''' <summary>The context of the words whose plain row belongs to another feature (TC).</summary>
     Public Const Context As String = "ExternalControl"
 
+    ''' <summary>The context of WINDOW.md 0.20 panel captions, field names, and target command titles (prevents key collisions across both programs).</summary>
+    Public Const PanelContext As String = "ExternalControlPanel"
+
     ''' <summary>The program's text of a key of WINDOW.md section 6. A key that carries a value returns its template (<c>{0}</c> and
     ''' <c>{1}</c>); <see cref="TextF"/> fills it. A key that is no word of a target returns the key itself, visible and never a crash.</summary>
     Public Shared Function Text(key As String) As String
@@ -38,18 +41,41 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.T1 : Return Localization.T("Это устройство")
             Case ExternalControlKeys.StateOff : Return Localization.T("Выключено. Команды с других устройств не принимаются.")
             Case ExternalControlKeys.StateNoServer : Return Localization.T("Ни один подключённый сервер обмена не передаёт команды.")
+            Case ExternalControlKeys.StateNoChannel : Return Localization.T("Не подключён ни сервер обмена, ни Google Drive для команд.")
             Case ExternalControlKeys.OpenExchange : Return Localization.T("Открыть настройки обмена")
             Case ExternalControlKeys.StateSignIn : Return Localization.T("Войдите в этот аккаунт ещё раз, чтобы принимать команды.")
             Case ExternalControlKeys.SignIn : Return Localization.T("Войти снова")
             Case ExternalControlKeys.StateOffline : Return Localization.T("Включено. Сервер обмена сейчас недоступен.")
+            Case ExternalControlKeys.StateOfflineChannel : Return Localization.T("Включено. Подключённый сервер обмена или Google Drive сейчас недоступны.")
             Case ExternalControlKeys.StateReady : Return Localization.T("Включено. Разрешённые устройства могут отправлять команды.")
             Case ExternalControlKeys.T2 : Return Localization.T("Ждёт вашего ответа")
             Case ExternalControlKeys.T3 : Return Localization.T("Кто может управлять этим устройством")
             Case ExternalControlKeys.T3Off : Return Localization.T("Включите приём команд, чтобы выбрать устройства.")
             Case ExternalControlKeys.T3Empty : Return Localization.T("Пока ни одно другое устройство вашего аккаунта не может отправлять команды. Войдите на нём в тот же аккаунт.")
+            Case ExternalControlKeys.T3EmptyChannel : Return Localization.T("Пока ни одно другое устройство не может отправлять команды. Войдите на нём в тот же аккаунт обмена или аккаунт Google.")
             Case ExternalControlKeys.Online : Return Localization.TC("ExternalControl", "В сети")
             Case ExternalControlKeys.OfflineSince : Return Localization.T("Не в сети с {0}")
+            Case ExternalControlKeys.LastSeen : Return Localization.T("Последний раз в сети: {0}")
             Case ExternalControlKeys.AllowDevice : Return Localization.T("Разрешить это устройство")
+            Case ExternalControlKeys.T3For : Return Localization.T("Настроить для")
+            Case ExternalControlKeys.AllDevices : Return Localization.T("Все устройства ({0})")
+            Case ExternalControlKeys.SumNone : Return Localization.TC(ExternalControlWords.Context, "нет доступа")
+            Case ExternalControlKeys.SumSafe : Return Localization.T("только безопасные")
+            Case ExternalControlKeys.SumAll : Return Localization.T("разрешено всё")
+            Case ExternalControlKeys.SumCustom : Return Localization.T("настроено вручную")
+            Case ExternalControlKeys.ColCommand : Return Localization.TC(ExternalControlWords.Context, "Команда")
+            Case ExternalControlKeys.ColNone : Return Localization.T("Нельзя")
+            Case ExternalControlKeys.ColAsk : Return Localization.T("Спросить")
+            Case ExternalControlKeys.ColAlways : Return Localization.TC(ExternalControlWords.Context, "Всегда")
+            Case ExternalControlKeys.Mixed : Return Localization.T("по-разному")
+            Case ExternalControlKeys.RowBasics : Return Localization.T("Видеть, что программа включена и что она умеет")
+            Case ExternalControlKeys.BulkNone : Return Localization.T("Запретить всё")
+            Case ExternalControlKeys.BulkSafe : Return Localization.T("Только безопасные")
+            Case ExternalControlKeys.BulkAsk : Return Localization.T("Спрашивать обо всём")
+            Case ExternalControlKeys.BulkAlways : Return Localization.T("Разрешить всё")
+            Case ExternalControlKeys.BulkCopy : Return Localization.T("Так же для всех устройств")
+            Case ExternalControlKeys.BulkDone : Return Localization.T("Изменено: {0}")
+            Case ExternalControlKeys.Undo : Return Localization.T("Вернуть как было")
             Case ExternalControlKeys.ClassSafe : Return Localization.T("Безопасные команды")
             Case ExternalControlKeys.ClassReadsUserData : Return Localization.T("Команды, которые читают ваши данные")
             Case ExternalControlKeys.ClassWritesUserData : Return Localization.T("Команды, которые изменяют ваши данные")
@@ -63,6 +89,7 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.Always : Return Localization.TC("ExternalControl", "Разрешать всегда")
             Case ExternalControlKeys.AlwaysTitle : Return Localization.T("Разрешать такие команды всегда?")
             Case ExternalControlKeys.AlwaysBody : Return Localization.T("{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.")
+            Case ExternalControlKeys.BulkAlwaysBody : Return Localization.T("{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.")
             Case ExternalControlKeys.Cancel : Return Localization.T("Отмена")
             Case ExternalControlKeys.SaveFailed : Return Localization.T("Изменение не сохранено. Попробуйте ещё раз.")
             Case ExternalControlKeys.T4 : Return Localization.T("Команды, которые принимает эта программа")
@@ -85,8 +112,26 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.Waiting : Return Localization.T("Ждём ответа..")
             Case ExternalControlKeys.WaitingGd : Return Localization.T("Ждём ответа через GD, до {0} мин..")
             Case ExternalControlKeys.SendTitle : Return Localization.T("Отправить эту команду?")
+            Case ExternalControlKeys.SendTitleNamed : Return Localization.T("{0}: {1}?")
+            Case ExternalControlKeys.SendClassLeavesMachine : Return Localization.T("Команды, которые отправляют ваши данные с устройства")
+            Case ExternalControlKeys.SendClassDevicePower : Return Localization.T("Команды, которые управляют питанием и экраном устройства")
+            Case ExternalControlKeys.SendClassRunsCode : Return Localization.T("Команды, которые выполняют ваш текст терминала на устройстве")
+            Case ExternalControlKeys.SendRestartAfterSignIn : Return Localization.T("После перезагрузки устройство будет недоступно, пока на нём кто-нибудь не войдёт в систему.")
             Case ExternalControlKeys.C3 : Return Localization.T("Отправленные команды")
             Case ExternalControlKeys.C3Empty : Return Localization.T("Команды ещё не отправлялись.")
+            Case ExternalControlKeys.ViewControl : Return Localization.TC(PanelContext, "Управлять другими")
+            Case ExternalControlKeys.ViewThis : Return Localization.TC(PanelContext, "Кто управляет этим")
+            Case ExternalControlKeys.GSound : Return Localization.TC(PanelContext, "Звук")
+            Case ExternalControlKeys.GScreen : Return Localization.TC(PanelContext, "Экран")
+            Case ExternalControlKeys.GPower : Return Localization.TC(PanelContext, "Питание")
+            Case ExternalControlKeys.GFind : Return Localization.TC(PanelContext, "Найти и сообщить")
+            Case ExternalControlKeys.GBroadcasts : Return Localization.TC(PanelContext, "Трансляции")
+            Case ExternalControlKeys.GShares : Return Localization.TC(PanelContext, "Общие папки")
+            Case ExternalControlKeys.GSchedule : Return Localization.TC(PanelContext, "Расписание")
+            Case ExternalControlKeys.GTerminal : Return Localization.TC(PanelContext, "Терминал")
+            Case ExternalControlKeys.More : Return Localization.TC(PanelContext, "Ещё")
+            Case ExternalControlKeys.NotAllowedThere : Return Localization.TC(PanelContext, "Не разрешено на том устройстве: {0}")
+            Case ExternalControlKeys.ConnectedTo : Return Localization.TC(PanelContext, "подключено к {0}")
             Case Else : Return If(key, String.Empty)
         End Select
     End Function
@@ -97,9 +142,11 @@ Public NotInheritable Class ExternalControlWords
     ''' action; <c>power-countdown</c> {0} the seconds; <c>waiting-gd</c> {0} the minutes.</summary>
     Public Shared Function TakesValues(key As String) As Boolean
         Select Case key
-            Case ExternalControlKeys.OfflineSince, ExternalControlKeys.AlwaysBody, ExternalControlKeys.PromptTitle,
+            Case ExternalControlKeys.OfflineSince, ExternalControlKeys.LastSeen, ExternalControlKeys.AllDevices, ExternalControlKeys.BulkDone,
+                 ExternalControlKeys.AlwaysBody, ExternalControlKeys.BulkAlwaysBody, ExternalControlKeys.PromptTitle,
                  ExternalControlKeys.PromptKind, ExternalControlKeys.PromptCountdown,
-                 ExternalControlKeys.PowerTitle, ExternalControlKeys.PowerCountdown, ExternalControlKeys.WaitingGd
+                 ExternalControlKeys.PowerTitle, ExternalControlKeys.PowerCountdown, ExternalControlKeys.WaitingGd,
+                 ExternalControlKeys.SendTitleNamed, ExternalControlKeys.NotAllowedThere, ExternalControlKeys.ConnectedTo
                 Return True
             Case Else
                 Return False
@@ -111,7 +158,11 @@ Public NotInheritable Class ExternalControlWords
     Public Shared Function TextF(key As String, ParamArray args As Object()) As String
         Select Case key
             Case ExternalControlKeys.OfflineSince : Return Localization.TF("Не в сети с {0}", args)
+            Case ExternalControlKeys.LastSeen : Return Localization.TF("Последний раз в сети: {0}", args)
+            Case ExternalControlKeys.AllDevices : Return Localization.TF("Все устройства ({0})", args)
+            Case ExternalControlKeys.BulkDone : Return Localization.TF("Изменено: {0}", args)
             Case ExternalControlKeys.AlwaysBody : Return Localization.TF("{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.", args)
+            Case ExternalControlKeys.BulkAlwaysBody : Return Localization.TF("{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.", Arg(args, 0), Arg(args, 1))
             Case ExternalControlKeys.PromptTitle : Return Localization.TF("{0} просит {1}", Arg(args, 0), Arg(args, 1))
             Case ExternalControlKeys.PromptKind : Return Localization.TF("Вид: {0}", args)
             Case ExternalControlKeys.PromptCountdown : Return Localization.TF("Ответьте в течение {0} с. Без ответа команда не выполняется.", args)
@@ -121,6 +172,9 @@ Public NotInheritable Class ExternalControlWords
                 Return Localization.SafeFormat(Localization.TC(ExternalControlWords.Context, "{0} просит {1}"), args)
             Case ExternalControlKeys.PowerCountdown : Return Localization.TF("Выполнится через {0} с. Отмените, чтобы остановить.", args)
             Case ExternalControlKeys.WaitingGd : Return Localization.TF("Ждём ответа через GD, до {0} мин..", args)
+            Case ExternalControlKeys.SendTitleNamed : Return Localization.TF("{0}: {1}?", Arg(args, 0), Arg(args, 1))
+            Case ExternalControlKeys.NotAllowedThere : Return Localization.SafeFormat(Localization.TC(PanelContext, "Не разрешено на том устройстве: {0}"), args)
+            Case ExternalControlKeys.ConnectedTo : Return Localization.SafeFormat(Localization.TC(PanelContext, "подключено к {0}"), args)
             Case Else : Return Text(key)
         End Select
     End Function
@@ -132,6 +186,44 @@ Public NotInheritable Class ExternalControlWords
     ''' <summary>The name of a risk class in the program's words (<c>class-*</c>).</summary>
     Public Shared Function ClassName(risk As RemoteControlRisk) As String
         Return Text(ExternalControlKeys.ClassKey(risk))
+    End Function
+
+    ''' <summary>Controller-side risk class wording without "this device" (WINDOW.md 0.17 section 4 C2).</summary>
+    Public Shared Function SendClassName(risk As RemoteControlRisk) As String
+        Return Text(ExternalControlKeys.SendClassKey(risk))
+    End Function
+
+    ''' <summary>Extracts the known <c>returns</c> token (<c>by-itself</c> or <c>after-sign-in</c>) from a remote answer's
+    ''' JSON <c>data</c> object, or empty when absent or unrecognized.</summary>
+    Public Shared Function RestartReturnToken(dataJson As String) As String
+        If String.IsNullOrWhiteSpace(dataJson) Then Return String.Empty
+        Try
+            Using doc As System.Text.Json.JsonDocument = System.Text.Json.JsonDocument.Parse(dataJson)
+                If doc.RootElement.ValueKind <> System.Text.Json.JsonValueKind.Object Then Return String.Empty
+                Dim returnsElement As System.Text.Json.JsonElement = Nothing
+                If doc.RootElement.TryGetProperty("returns", returnsElement) AndAlso
+                   returnsElement.ValueKind = System.Text.Json.JsonValueKind.String Then
+                    Dim token As String = returnsElement.GetString()
+                    If String.Equals(token, "by-itself", StringComparison.Ordinal) OrElse
+                       String.Equals(token, "after-sign-in", StringComparison.Ordinal) Then
+                        Return token
+                    End If
+                End If
+            End Using
+        Catch ex As System.Text.Json.JsonException
+        End Try
+        Return String.Empty
+    End Function
+
+    ''' <summary>Localized C2 answer line for an accepted <c>device restart</c> carrying <c>data.returns</c>; Nothing otherwise.</summary>
+    Public Shared Function AcceptedRestartText(returnsToken As String) As String
+        If String.Equals(returnsToken, "by-itself", StringComparison.Ordinal) Then
+            Return Localization.T("Принято. Устройство вернётся в сеть само после перезагрузки.")
+        End If
+        If String.Equals(returnsToken, "after-sign-in", StringComparison.Ordinal) Then
+            Return Localization.T("Принято. После перезагрузки устройство будет недоступно, пока на нём кто-нибудь не войдёт в систему.")
+        End If
+        Return Nothing
     End Function
 
     ''' <summary>The label of one choice of a class row (<c>no-access</c>, <c>ask</c>, <c>always</c>).</summary>
@@ -214,6 +306,228 @@ Public NotInheritable Class ExternalControlWords
         words.OutcomeWord = AddressOf OutcomeWord
         words.UnknownDevice = "?"
         Return words
+    End Function
+
+    ''' <summary>WINDOW.md 0.20 section 6 standardized C2 verb caption in the active UI language, or Nothing for non-standardized verbs.</summary>
+    Public Shared Function StandardVerbCaption(verbName As String) As String
+        Select Case verbName
+            Case "device media-control" : Return Localization.TC(PanelContext, "Назад, Пауза, Дальше, Стоп")
+            Case "device volume-set" : Return Localization.TC(PanelContext, "Громкость, Без звука")
+            Case "device brightness-set" : Return Localization.TC(PanelContext, "Яркость")
+            Case "device screen-off" : Return Localization.TC(PanelContext, "Выключить экран")
+            Case "device keep-awake" : Return Localization.TC(PanelContext, "Не давать уснуть")
+            Case "device flashlight" : Return Localization.TC(PanelContext, "Фонарик")
+            Case "device power-cancel" : Return Localization.TC(PanelContext, "Отменить")
+            Case "device lock" : Return Localization.TC(PanelContext, "Заблокировать")
+            Case "device sleep" : Return Localization.TC(PanelContext, "Сон")
+            Case "device hibernate" : Return Localization.TC(PanelContext, "Гибернация")
+            Case "device restart" : Return Localization.TC(PanelContext, "Перезагрузить")
+            Case "device shutdown" : Return Localization.TC(PanelContext, "Выключить")
+            Case "device ring" : Return Localization.TC(PanelContext, "Подать звонок")
+            Case "device notify" : Return Localization.TC(PanelContext, "Показать сообщение")
+            Case "device screenshot" : Return Localization.TC(PanelContext, "Снимок экрана")
+            Case "device dnd-set" : Return Localization.TC(PanelContext, "Не беспокоить")
+            Case "show" : Return Localization.TC(PanelContext, "Показать окно")
+            Case "quit" : Return Localization.TC(PanelContext, "Закрыть программу")
+            Case "broadcast list", "share list", "schedule list" : Return Localization.TC(PanelContext, "Показать")
+            Case "broadcast stop" : Return Localization.TC(PanelContext, "Остановить")
+            Case "share add" : Return Localization.TC(PanelContext, "Открыть доступ")
+            Case "share remove" : Return Localization.TC(PanelContext, "Закрыть доступ")
+            Case "schedule history" : Return Localization.TC(PanelContext, "История")
+            Case "schedule add" : Return Localization.TC(PanelContext, "Добавить")
+            Case "schedule run" : Return Localization.TC(PanelContext, "Запустить")
+            Case "schedule remove" : Return Localization.TC(PanelContext, "Удалить")
+            Case "resource list" : Return Localization.TC(PanelContext, "Подключённые источники")
+            Case "device exec" : Return Localization.TC(PanelContext, "Выполнить команду")
+            Case Else : Return Nothing
+        End Select
+    End Function
+
+    ''' <summary>Standardized single-button captions for <c>device media-control</c> in C2.</summary>
+    Public Shared Function MediaActionCaption(action As String) As String
+        Select Case action
+            Case "previous" : Return Localization.TC(PanelContext, "Назад")
+            Case "play-pause" : Return Localization.TC(PanelContext, "Пауза")
+            Case "next" : Return Localization.TC(PanelContext, "Дальше")
+            Case "stop" : Return Localization.TC(PanelContext, "Стоп")
+            Case Else : Return If(action, String.Empty)
+        End Select
+    End Function
+
+    ''' <summary>Standardized Volume slider caption for <c>device volume-set</c>.</summary>
+    Public Shared Function VolumeCaption() As String
+        Return Localization.TC(PanelContext, "Громкость")
+    End Function
+
+    ''' <summary>Standardized Mute button caption for <c>device volume-set</c>.</summary>
+    Public Shared Function MuteCaption() As String
+        Return Localization.TC(PanelContext, "Без звука")
+    End Function
+
+    ''' <summary>WINDOW.md 0.20 section 6 standardized argument field caption, or Nothing for non-standardized fields.</summary>
+    Public Shared Function StandardFieldCaption(argName As String) As String
+        Select Case argName
+            Case "title" : Return Localization.TC(PanelContext, "Заголовок")
+            Case "text" : Return Localization.TC(PanelContext, "Текст")
+            Case "minutes" : Return Localization.TC(PanelContext, "Минут")
+            Case "seconds" : Return Localization.TC(PanelContext, "Секунд")
+            Case "delay-seconds" : Return Localization.TC(PanelContext, "Через, секунд")
+            Case "folder" : Return Localization.TC(PanelContext, "Папка на том устройстве")
+            Case "for" : Return Localization.TC(PanelContext, "Для кого")
+            Case "command" : Return Localization.TC(PanelContext, "Команда")
+            Case Else : Return Nothing
+        End Select
+    End Function
+
+    ''' <summary>REMOTE-CONTROL 0.20 rule 7: target-side <c>remote.title</c> (at most 40 characters, verb-first, no option names)
+    ''' in the requested language for <c>commands [--lang &lt;tag&gt;]</c>.</summary>
+    Public Shared Function TargetVerbTitle(verbName As String, langTag As String) As String
+        Dim ru As String
+        Select Case verbName
+            Case "commands" : ru = "Показать список команд"
+            Case "version" : ru = "Показать версию"
+            Case "status" : ru = "Проверить состояние"
+            Case "exchange status" : ru = "Проверить состояние обмена"
+            Case "device status" : ru = "Проверить состояние устройства"
+            Case "device volume-get" : ru = "Проверить громкость"
+            Case "open" : ru = "Открыть файл или папку"
+            Case "file current" : ru = "Показать текущий файл"
+            Case "file next" : ru = "Показать следующий файл"
+            Case "file previous" : ru = "Показать предыдущий файл"
+            Case "file first" : ru = "Показать первый файл"
+            Case "file last" : ru = "Показать последний файл"
+            Case "file goto" : ru = "Перейти к файлу"
+            Case "slideshow start" : ru = "Запустить слайд-шоу"
+            Case "slideshow stop" : ru = "Остановить слайд-шоу"
+            Case "broadcast open" : ru = "Открыть трансляции"
+            Case "schedule open" : ru = "Открыть расписание"
+            Case "show" : ru = "Показать окно"
+            Case "quit" : ru = "Закрыть программу"
+            Case "resource list" : ru = "Подключённые источники"
+            Case "share list", "broadcast list", "schedule list" : ru = "Показать"
+            Case "share add" : ru = "Открыть доступ"
+            Case "share remove" : ru = "Закрыть доступ"
+            Case "broadcast stop" : ru = "Остановить"
+            Case "schedule history" : ru = "История"
+            Case "schedule add" : ru = "Добавить"
+            Case "schedule run" : ru = "Запустить"
+            Case "schedule remove" : ru = "Удалить"
+            Case "device volume-set" : ru = "Громкость, Без звука"
+            Case "device media-control" : ru = "Назад, Пауза, Дальше, Стоп"
+            Case "device lock" : ru = "Заблокировать"
+            Case "device screen-off" : ru = "Выключить экран"
+            Case "device keep-awake" : ru = "Не давать уснуть"
+            Case "device brightness-set" : ru = "Яркость"
+            Case "device notify" : ru = "Показать сообщение"
+            Case "device ring" : ru = "Подать звонок"
+            Case "device screenshot" : ru = "Снимок экрана"
+            Case "device sleep" : ru = "Сон"
+            Case "device hibernate" : ru = "Гибернация"
+            Case "device power-cancel" : ru = "Отменить"
+            Case "device restart" : ru = "Перезагрузить"
+            Case "device shutdown" : ru = "Выключить"
+            Case "device exec" : ru = "Выполнить команду"
+            Case Else : Return Nothing
+        End Select
+        Return Localization.TCFor(langTag, PanelContext, ru)
+    End Function
+
+    ''' <summary>REMOTE-CONTROL 0.20 rule 7: localized argument <c>title</c> (plain words, never <c>--name</c>) for <c>commands [--lang &lt;tag&gt;]</c>.</summary>
+    Public Shared Function TargetArgTitle(verbName As String, argName As String, langTag As String) As String
+        Dim ru As String
+        Select Case argName
+            Case "title" : ru = "Заголовок"
+            Case "text" : ru = "Текст"
+            Case "minutes" : ru = "Минут"
+            Case "seconds" : ru = "Секунд"
+            Case "delay-seconds" : ru = "Через, секунд"
+            Case "folder" : ru = "Папка на том устройстве"
+            Case "for" : ru = "Для кого"
+            Case "command" : ru = "Команда"
+            Case "target"
+                ru = If(String.Equals(verbName, "open", StringComparison.Ordinal), "Файл или папка", "Элемент")
+            Case "no-back" : ru = "Не возвращаться"
+            Case "number" : ru = "Номер файла"
+            Case "random" : ru = "Случайно"
+            Case "interval-ms" : ru = "Интервал (мс)"
+            Case "page" : ru = "Страница"
+            Case "id" : ru = "Идентификатор"
+            Case "action" : ru = "Действие"
+            Case "source" : ru = "Источник"
+            Case "destination" : ru = "Назначение"
+            Case "daily" : ru = "Каждый день в"
+            Case "keep" : ru = "Хранить копий"
+            Case "keep-days" : ru = "Хранить дней"
+            Case "keep-monthly" : ru = "Хранить ежемесячно"
+            Case "skip-links" : ru = "Пропускать ссылки"
+            Case "name" : ru = "Название"
+            Case "all" : ru = "Все"
+            Case "wait" : ru = "Ждать завершения"
+            Case "operation" : ru = "Операция"
+            Case "last" : ru = "Последние"
+            Case "sound" : ru = "Со звуком"
+            Case "stop" : ru = "Остановить"
+            Case "enabled" : ru = "Включить"
+            Case "timeout" : ru = "Тайм-аут (с)"
+            Case "level" : ru = "Уровень"
+            Case "delta" : ru = "Изменение"
+            Case "mute" : ru = "Без звука"
+            Case "stream" : ru = "Поток"
+            Case "lang" : ru = "Язык"
+            Case "stop-sharing" : ru = "Закрыть общие папки"
+            Case Else : Return Nothing
+        End Select
+        Return Localization.TCFor(langTag, PanelContext, ru)
+    End Function
+
+    ''' <summary>Heading for the closed <c>not-allowed-there</c> group in C2.</summary>
+    Public Shared Function NotAllowedGroupTitle() As String
+        Return Localization.TC(PanelContext, "Не разрешено на том устройстве")
+    End Function
+
+    ''' <summary>Heading for unreachable C1 devices below the picker.</summary>
+    Public Shared Function UnavailableDevicesCaption() As String
+        Return Localization.TC(PanelContext, "Недоступные устройства")
+    End Function
+
+    ''' <summary>Formats a concise localized C1 auto-filled state line from <c>status</c>, <c>exchange status</c>, and <c>device status</c> JSON answers.</summary>
+    Public Shared Function FormatAutoStateLine(statusReady As Boolean?, exchangeServerHost As String,
+                                               batteryPercent As Integer?, charging As Boolean?,
+                                               screenOn As Boolean?, locked As Boolean?,
+                                               volumePercent As Integer?, muted As Boolean?,
+                                               keepAwake As Boolean?) As String
+        Dim parts As New System.Collections.Generic.List(Of String)()
+        If statusReady.HasValue Then
+            parts.Add(If(statusReady.Value, Localization.TC(PanelContext, "Готово"), OutcomeWord(ExternalControlKeys.OutcomeBusy)))
+        End If
+        If Not String.IsNullOrWhiteSpace(exchangeServerHost) Then
+            Dim connectedText As String = TextF(ExternalControlKeys.ConnectedTo, Localization.LtrValue(exchangeServerHost.Trim()))
+            If parts.Count = 0 AndAlso connectedText.Length > 0 Then
+                connectedText = Char.ToUpper(connectedText(0), System.Globalization.CultureInfo.CurrentCulture) & connectedText.Substring(1)
+            End If
+            parts.Add(connectedText)
+        End If
+        If batteryPercent.HasValue AndAlso batteryPercent.Value >= 0 Then
+            parts.Add(Localization.SafeFormat(Localization.TC(PanelContext, "Заряд {0} %"), New Object() {batteryPercent.Value}))
+        End If
+        If charging.HasValue AndAlso charging.Value Then
+            parts.Add(Localization.TC(PanelContext, "Заряжается"))
+        End If
+        If screenOn.HasValue Then
+            parts.Add(If(screenOn.Value, Localization.TC(PanelContext, "Экран включён"), Localization.TC(PanelContext, "Экран выключен")))
+        End If
+        If locked.HasValue AndAlso locked.Value Then
+            parts.Add(Localization.TC(PanelContext, "Заблокировано"))
+        End If
+        If muted.HasValue AndAlso muted.Value Then
+            parts.Add(MuteCaption())
+        ElseIf volumePercent.HasValue AndAlso volumePercent.Value >= 0 Then
+            parts.Add(Localization.SafeFormat(Localization.TC(PanelContext, "Громкость {0} %"), New Object() {volumePercent.Value}))
+        End If
+        If keepAwake.HasValue AndAlso keepAwake.Value Then
+            parts.Add(Localization.TC(PanelContext, "Не спит"))
+        End If
+        Return String.Join(", ", parts)
     End Function
 
 End Class

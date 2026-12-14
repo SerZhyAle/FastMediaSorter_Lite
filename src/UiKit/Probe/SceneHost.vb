@@ -14,6 +14,8 @@ Namespace Probe
     ''' <summary>Wraps a program's host with the inputs of one layout scene.</summary>
     Public NotInheritable Class SceneHost
         Implements IKitHost
+        Implements IKitPaletteBridge
+        Implements IKitGlyphProvider
 
         Private ReadOnly SceneMetrics As KitMetrics
 
@@ -151,6 +153,21 @@ Namespace Probe
 
         Public Function IdentityInk(name As String) As Color? Implements IKitHost.IdentityInk
             Return Inner.IdentityInk(name)
+        End Function
+
+        Public Function PaletteKeyMap() As IReadOnlyDictionary(Of String, String) Implements IKitPaletteBridge.PaletteKeyMap
+            Dim bridge As IKitPaletteBridge = TryCast(Inner, IKitPaletteBridge)
+            Return If(bridge IsNot Nothing, bridge.PaletteKeyMap(), Nothing)
+        End Function
+
+        Public Sub PopulateExtraResources(palette As KitPalette, target As ResourceDictionary) Implements IKitPaletteBridge.PopulateExtraResources
+            Dim bridge As IKitPaletteBridge = TryCast(Inner, IKitPaletteBridge)
+            If bridge IsNot Nothing Then bridge.PopulateExtraResources(palette, target)
+        End Sub
+
+        Public Function TryGetGlyphGeometry(glyphId As String) As Geometry Implements IKitGlyphProvider.TryGetGlyphGeometry
+            Dim provider As IKitGlyphProvider = TryCast(Inner, IKitGlyphProvider)
+            Return If(provider IsNot Nothing, provider.TryGetGlyphGeometry(glyphId), Nothing)
         End Function
     End Class
 

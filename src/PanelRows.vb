@@ -75,6 +75,7 @@ Friend NotInheritable Class PanelListSnapshot
     ''' <summary>The main window's file-list generation (FileOpRules.ListStampMatches).</summary>
     Public Property Generation As Integer
     Public Property Folder As String = ""
+    Public Property IsLocalDisk As Boolean = True
 End Class
 
 Friend Enum PanelSortColumn

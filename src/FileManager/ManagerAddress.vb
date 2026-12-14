@@ -90,11 +90,14 @@ Friend Module ManagerAddress
             If normalized Is Nothing Then Return New ManagerAddressResult(ManagerAddressKind.Invalid, Nothing)
 
             Dim wanted As Integer = If(port > 0, port, Default_Sftp_Port)
+            ' A stand-in names one resource that has (or had) no direct address, not a listener: its port and user are no part of the name.
+            Dim ownName As Boolean = ResourceAddressNames.IsStandIn(host)
             Dim matches As List(Of ResourceDescriptor) = list.Where(
-                Function(r) r.Kind = ResourceKind.Sftp AndAlso
-                            String.Equals(r.Host, host, StringComparison.OrdinalIgnoreCase) AndAlso
-                            If(r.Port > 0, r.Port, Default_Sftp_Port) = wanted AndAlso
-                            (user.Length = 0 OrElse String.Equals(r.UserName, user, StringComparison.Ordinal))).ToList()
+                Function(r) If(ownName, ResourceAddressNames.AnswersTo(r, host, port),
+                               r.Kind = ResourceKind.Sftp AndAlso
+                               String.Equals(r.Host, host, StringComparison.OrdinalIgnoreCase) AndAlso
+                               If(r.Port > 0, r.Port, Default_Sftp_Port) = wanted AndAlso
+                               (user.Length = 0 OrElse String.Equals(r.UserName, user, StringComparison.Ordinal)))).ToList()
             Dim contained As List(Of ResourceDescriptor) = matches.Where(Function(r) ManagerPathRules.Contains(r.Kind, r.RootPath, normalized)).ToList()
             If contained.Count > 0 Then
                 Dim longest As Integer = contained.Max(Function(r) r.RootPath.Length)

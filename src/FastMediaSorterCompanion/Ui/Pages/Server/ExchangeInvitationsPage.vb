@@ -134,18 +134,54 @@ Friend NotInheritable Class ExchangeInvitationsPage
         If askOwn Then Await RunSetSharedFlowAsync(c, s, input.Kind, preferTyped:=True)
     End Function
 
+    Friend Shared Function HasConfiguredAddress(s As ServerAdminContext) As Boolean
+        If s Is Nothing Then Return False
+        Dim endpoint As String = If(s.Network IsNot Nothing, s.Network.BaselineEndpoint, If(s.Model IsNot Nothing, s.Model.PublicEndpoint, ""))
+        Return ExchangeInvitationOps.HasPublicEndpoint(endpoint)
+    End Function
+
+    Friend Shared Async Function RunCreateCommandAsync(c As CommandContext, s As ServerAdminContext,
+                                                     Optional askKind As Func(Of IntPtr, String) = Nothing,
+                                                     Optional createInvitation As Func(Of String, CancellationToken, Task(Of InvitationCreated)) = Nothing,
+                                                     Optional showCreated As Action(Of IntPtr, InvitationCreated) = Nothing) As Task
+        If c Is Nothing OrElse c.Session Is Nothing OrElse s Is Nothing Then Return
+        If Not HasConfiguredAddress(s) Then
+            Await ShowNoAddressOfferAsync(c, s)
+            Return
+        End If
+        Dim kind As String = If(askKind IsNot Nothing,
+                                askKind(c.Session.OwnerHandle),
+                                ServerSetupDialogs.Admin.ShowCreateInvitation(c.Session.OwnerHandle))
+        If String.IsNullOrEmpty(kind) Then Return
+        Dim created As InvitationCreated = Await If(createInvitation IsNot Nothing,
+                                                    createInvitation(kind, c.Session.Cancel),
+                                                    ExchangeInvitationOps.CreateAsync(kind, c.Session.Cancel))
+        s.SetResult(PageId, created.Result)
+        If created.MissingAddress Then
+            Await ShowNoAddressOfferAsync(c, s)
+            Return
+        End If
+        If created.Result.Ok AndAlso created.Code.Length > 0 Then
+            If showCreated IsNot Nothing Then
+                showCreated(c.Session.OwnerHandle, created)
+            Else
+                ServerSetupDialogs.Admin.ShowInvitationCreated(c.Session.OwnerHandle, created)
+            End If
+        End If
+        Await c.Session.RefreshAsync()
+    End Function
+
+    Private Shared Async Function ShowNoAddressOfferAsync(c As CommandContext, s As ServerAdminContext) As Task
+        s.SetResult(PageId, New ServerActionResult(ExchangeAdminText.InvitationNeedsAddress(), False))
+        Dim outcome As DialogOutcome = Await c.Session.ShowAsync(InvitationDialogs.NoAddress())
+        If outcome IsNot Nothing AndAlso String.Equals(outcome.AnswerId, InvitationDialogs.OpenNetworkAnswerId, StringComparison.Ordinal) Then
+            c.Session.Navigate(ExchangeNetworkPage.PageId, "exchange.ports.endpoint.suggest")
+        End If
+    End Function
+
     Private Shared Function CreateCommand(s As ServerAdminContext) As KitCommand
         Return New KitCommand("exchange.inv.create", Localization.T("Создать.."),
-                              Async Function(c As CommandContext) As Task
-                                  Dim kind As String = ServerSetupDialogs.Admin.ShowCreateInvitation(c.Session.OwnerHandle)
-                                  If String.IsNullOrEmpty(kind) Then Return
-                                  Dim created As InvitationCreated = Await ExchangeInvitationOps.CreateAsync(kind, c.Session.Cancel)
-                                  s.SetResult(PageId, created.Result)
-                                  If created.Result.Ok AndAlso created.Code.Length > 0 Then
-                                      ServerSetupDialogs.Admin.ShowInvitationCreated(c.Session.OwnerHandle, created)
-                                  End If
-                                  Await c.Session.RefreshAsync()
-                              End Function) With {
+                              Function(c As CommandContext) RunCreateCommandAsync(c, s)) With {
             .Rank = CommandRank.Primary,
             .Glyph = "action.add",
             .Shortcut = "Insert",

@@ -43,6 +43,23 @@ Public Class DeviceVerbModelTests
         Assert.True(DeviceVerbModel.TryReadExecCommand(New String("ф"c, 4096), command))
     End Sub
 
+    ''' <summary>FMSWIN-0747 (canon:CANONR-0402): a controller cannot widen its own rights through `device exec`.</summary>
+    <Theory>
+    <InlineData("FastMediaSorterCompanion.exe setup listen on --yes", True)>
+    <InlineData("FastMediaSorterCompanion.exe setup ticket-receive on --folder C:\Inbox --yes", True)>
+    <InlineData("""C:\Program Files\FMS\FastMediaSorterCompanion.exe"" setup grant dev-1 --class runs-code --consent always --yes", True)>
+    <InlineData("cd /d C:\FMS && fastmediasortercompanion SETUP allow-commands on --yes", True)>
+    <InlineData("FastMediaSorterCompanion^.exe s^etup listen on --yes", True)>
+    <InlineData("Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup listen on --yes' -Wait", True)>
+    <InlineData("Start-Process .\FastMediaSorterCompanion.exe -ArgumentList @('setup','listen','on','--yes')", True)>
+    <InlineData("FastMediaSorterCompanion.exe status --json", False)>
+    <InlineData("FastMediaSorter-26.12.11-windows-x64-setup.exe /VERYSILENT", False)>
+    <InlineData("dir C:\setup", False)>
+    <InlineData("", False)>
+    Public Sub AnExecCommand_ThatCallsTheSetupVerbs_IsRecognised(command As String, expected As Boolean)
+        Assert.Equal(expected, DeviceVerbModel.StartsOwnSetup(command))
+    End Sub
+
     <Fact>
     Public Sub AnExecTimeout_Is10To600WholeSeconds_And120WhenAbsent()
         Dim seconds As Integer

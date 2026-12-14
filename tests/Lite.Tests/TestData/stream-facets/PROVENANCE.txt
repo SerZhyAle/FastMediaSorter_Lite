@@ -26,7 +26,7 @@ Source
                  facet-country-aliases.tsv, facet-country-names.tsv, facet-golden.tsv
   generator    : scripts/streams/export-facet-tables.ps1 of FastMediaSorter Android (named in each file's header)
   taken on     : 2026-11-15, ticket L0329
-  status       : STREAM-BANK 2.11 item W identifies these six files as the published artifact of item P.
+  status       : STREAM-BANK 2.11 item W identifies these six files as the published artifact of item P; facet-golden.tsv re-taken at 2.13 item AC on 2026-12-13 (FMSWIN-0794).
 
 Digest
 ------
@@ -39,4 +39,4 @@ bytes are the catalog's own (LF, UTF-8 without a byte-order mark), which is why 
   SHA-256  44402a5d54d260b3e90bba818fc5e36bcee8d6baaead4b1da3280791f6b08d64  facet-country-assigned.tsv
   SHA-256  19d22f5a8b4abc8952659833839b48f14999d0447ac9f830b4d3925d45ae9643  facet-country-aliases.tsv
   SHA-256  162d624c3f73e32392bf46175f4ea3803cdf4bc9d20c3a405cadcea8d72ca77d  facet-country-names.tsv
-  SHA-256  e309dea588d5751877c73f9edd78a9e97cf6f8e35f8a6af6404c7556933f0595  facet-golden.tsv
+  SHA-256  1e02d02cb83ed4289eb523ba3d1f2d9588e71b833853d96dab08bd1ce5ea5a53  facet-golden.tsv

@@ -256,6 +256,9 @@ func sealBox(label string, from party, to []party, context string, payload strin
 	if strings.HasPrefix(context, "settings:") {
 		check = wire.CheckNoteBox
 	}
+	if strings.HasPrefix(context, "file:") {
+		check = wire.CheckFileBox
+	}
 	if err := check(raw); err != nil {
 		failf("box %s: %v", label, err)
 	}
@@ -327,6 +330,7 @@ const clipSegment = 65536
 const (
 	clipInfo   = "fmsx-e2e-v1 clipboard"
 	ticketInfo = "fmsx-e2e-v1 ticket"
+	fileInfo   = "fmsx-e2e-v1 file"
 )
 
 // valueKey is HKDF-SHA256 over the box's content key with an empty salt and the given `info`.

@@ -55,6 +55,9 @@ the acceptance guide's Part A ([UI_STANDARD_ACCEPTANCE](UI_STANDARD_ACCEPTANCE.m
 - `tools\Test-UiLayout.ps1 -Window <id>` - the mechanical layout walk of one window; run per change (`.claude/rules/build-release.md`).
 - `tools\Invoke-UiLayoutMatrix.ps1 -All -Ledger <file>` - the full language x scale x profile walk with a resumable ledger.
 - `tools\Measure-UiGallery.ps1` - read-only pixel studies over gallery pictures (side-by-side crops, colour counts, ink extents).
+- `tools\Measure-FileLaunch.ps1 -Exe <viewer>[, <viewer>] -File <media>[, <media>]` - the time from the start of a built viewer to
+  the first picture or video on screen; two viewers run in turn, so a change of the machine's load hits both alike. It needs a
+  desktop with no viewer running.
 - Change control of an accepted control form stays in [UI_STANDARD_ACCEPTANCE](UI_STANDARD_ACCEPTANCE.md); the lab shows
   the current build, it does not amend the standard.
 

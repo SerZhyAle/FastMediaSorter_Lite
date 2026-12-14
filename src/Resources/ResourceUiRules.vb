@@ -16,5 +16,14 @@ Friend Module ResourceUiRules
         Return registeredCount > 0 AndAlso Not archiveMode
     End Function
 
+    ''' <summary>Forwards ordinary failed opens to the Settings page that started them. Cancellation
+    ''' and a server-key refusal already answered by its dedicated confirmation are not notices.</summary>
+    Friend Sub NotifySettingsOpenFailure(notify As Action(Of String), message As String, failure As ResourceFailure,
+                                         Optional keyMismatchConfirmationShown As Boolean = False)
+        If notify Is Nothing OrElse failure Is Nothing OrElse String.IsNullOrWhiteSpace(message) Then Return
+        If failure.Kind = ResourceFailureKind.Cancelled OrElse keyMismatchConfirmationShown Then Return
+        notify.Invoke(message)
+    End Sub
+
 End Module
 #End If

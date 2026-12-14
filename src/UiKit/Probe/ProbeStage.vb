@@ -160,7 +160,7 @@ Namespace Probe
                 Dim heightUnits As Double
                 ComputeWindowSize(spec, scene, opts, widthUnits, heightUnits)
 
-                Dim root As Border = BuildRoot(bodyEl, host, scene, widthUnits, heightUnits)
+                Dim root As Border = BuildRoot(bodyEl, host, scene, widthUnits, heightUnits, win)
                 Dim stage As New ProbeStage(root, bodyEl, pageBodyEl, host, scene, widthUnits, heightUnits,
                                             stateApplied:=True, trace:=trace, window:=win,
                                             prevMaskSecrets:=prevMask, windowId:=spec.Id, pageId:=pageId,
@@ -243,7 +243,7 @@ Namespace Probe
                 Dim sizeToContent As Boolean = Double.IsNaN(dlg.Height) OrElse dlg.Height <= 0
                 Dim targetH As Double = If(sizeToContent, MinDialogHeight, dlg.Height)
 
-                Dim root As Border = BuildRoot(bodyEl, host, scene, targetW, targetH)
+                Dim root As Border = BuildRoot(bodyEl, host, scene, targetW, targetH, dlg)
                 Dim stage As New ProbeStage(root, bodyEl, bodyEl, host, scene, targetW, targetH,
                                             stateApplied:=True, trace:=trace, window:=dlg,
                                             prevMaskSecrets:=prevMask, windowId:="dialog", pageId:=spec.Id,
@@ -287,6 +287,12 @@ Namespace Probe
             LayoutCore(sizeToContent:=False)
         End Sub
 
+        Friend Sub SettleForRender()
+            ProbeTrail.Phase("SettleForRender")
+            DrainDispatcher(DispatcherPriority.Loaded)
+            Root.UpdateLayout()
+        End Sub
+
         Private Function LayoutCore(sizeToContent As Boolean) As Double
             ProbeTrail.Phase("LayoutCore")
             Dim dpiScale As New DpiScale(Scene.Dpi, Scene.Dpi)
@@ -299,6 +305,9 @@ Namespace Probe
             ApplyRootDpi(dpiScale)
             InvalidateMeasureTree(Root)
             Dim height As Double = MeasureAndArrange(sizeToContent)
+            ' Resolve deferred RelativeSource/DataBind bindings created by templates expanded on the second pass.
+            DrainDispatcher(DispatcherPriority.Loaded)
+            height = MeasureAndArrange(sizeToContent)
             SettleDpi(dpiScale, sizeToContent)
             ' A DPI correction or a scroll layout callback can change the desired size after the first arrange.
             If sizeToContent Then height = MeasureAndArrange(sizeToContent)
@@ -567,7 +576,8 @@ Namespace Probe
         End Function
 
         Private Shared Function BuildRoot(body As FrameworkElement, host As SceneHost, scene As ProbeScene,
-                                          widthUnits As Double, heightUnits As Double) As Border
+                                          widthUnits As Double, heightUnits As Double,
+                                          Optional sourceWindow As Window = Nothing) As Border
             Dim pal As KitPalette = host.Palette()
             Dim bg As New SolidColorBrush(pal.ColorOf("SurfaceWindow"))
             bg.Freeze()
@@ -581,6 +591,15 @@ Namespace Probe
                 .UseLayoutRounding = True,
                 .SnapsToDevicePixels = True
             }
+            If sourceWindow IsNot Nothing Then
+                Dim xmlns As XmlnsDictionary = XmlAttributeProperties.GetXmlnsDictionary(sourceWindow)
+                If xmlns IsNot Nothing Then
+                    XmlAttributeProperties.SetXmlnsDictionary(root, xmlns)
+                End If
+                For Each binding As System.Windows.Input.CommandBinding In sourceWindow.CommandBindings
+                    root.CommandBindings.Add(binding)
+                Next
+            End If
             If Not Double.IsNaN(widthUnits) Then root.Width = widthUnits
             If Not Double.IsNaN(heightUnits) Then root.Height = heightUnits
             If host.UiCulture IsNot Nothing Then

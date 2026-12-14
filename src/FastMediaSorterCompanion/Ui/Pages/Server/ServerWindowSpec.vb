@@ -48,7 +48,7 @@ Friend NotInheritable Class ServerWindowSpec
         End If
         Dim jumps As New NavSection("jumps", Localization.T("Переход")) With {
             .Entries = New NavEntry() {
-                New JumpNode("jump-main", Localization.T("Открыть менеджер общего доступа"), "action.share",
+                New JumpNode("jump-main", Localization.T("Открыть менеджер общего доступа"), "nav.open-external",
                              Sub(s As IPageSession)
                                  If OpenShareManager IsNot Nothing Then
                                      OpenShareManager.Invoke()

@@ -40,9 +40,11 @@ Friend NotInheritable Class ExchangeConnectResult
     Public ReadOnly Expected As String
     ''' <summary>The fingerprint the server presented.</summary>
     Public ReadOnly Seen As String
+    ''' <summary>True when the client already held an entry for this server before the attempt.</summary>
+    Public ReadOnly HasHeldServerEntry As Boolean
 
     Public Sub New(kind As ExchangeConnectResultKind, entry As ExchangeEntry, input As ExchangeConnectInput, enroll As ExchangeConsumerEnrollOutcome,
-                   refusal As ExchangeRefusal, expected As String, seen As String)
+                   refusal As ExchangeRefusal, expected As String, seen As String, Optional hasHeldServerEntry As Boolean = False)
         Me.Kind = kind
         Me.Entry = entry
         Me.Input = input
@@ -50,6 +52,7 @@ Friend NotInheritable Class ExchangeConnectResult
         Me.Refusal = refusal
         Me.Expected = If(expected, "")
         Me.Seen = If(seen, "")
+        Me.HasHeldServerEntry = hasHeldServerEntry
     End Sub
 End Class
 
@@ -98,6 +101,7 @@ Friend NotInheritable Class ExchangeConnectFlow
             Return capacityRefusal
         End If
 
+        Dim hasHeldServerEntry As Boolean = HasHeldEntry(ports, endpoint, pinOfEntry)
         Dim trust As ExchangeTrustOutcome = Await TrustOfAsync(input, ports, pinOfEntry, confirmTrust, ct).ConfigureAwait(False)
         If trust.Failure IsNot Nothing Then
             request.Wipe()
@@ -107,7 +111,7 @@ Friend NotInheritable Class ExchangeConnectFlow
         request.PlatformValid = trust.PlatformValid
 
         Dim result As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(request, ports, ct).ConfigureAwait(False)
-        Return Finished(input, result, trust.Pin)
+        Return Finished(input, result, trust.Pin, hasHeldServerEntry)
     End Function
 
     ''' <summary>226 rule 1: register with an INVITATION string - the third way beside a sign-in and a pairing code. The string's
@@ -122,8 +126,10 @@ Friend NotInheritable Class ExchangeConnectFlow
         If Not input.IsUsable Then
             Return New ExchangeConnectResult(ExchangeConnectResultKind.InputRefused, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
-        ' the registration is offered only where the string is an invitation (rule 1): a plain string stays a sign-in
-        If Not input.HasInvitation AndAlso String.IsNullOrEmpty(sharedPassword) Then
+        ' the registration is offered only where the string is an invitation (rule 1) or a shared word is typed:
+        ' both at once or neither is refused before any contact
+        Dim hasShared As Boolean = Not String.IsNullOrEmpty(sharedPassword)
+        If input.HasInvitation = hasShared Then
             Return New ExchangeConnectResult(ExchangeConnectResultKind.InputRefused, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
         Dim endpoint As String = input.Value.Endpoint
@@ -141,6 +147,7 @@ Friend NotInheritable Class ExchangeConnectFlow
             Return capacityRefusal
         End If
 
+        Dim hasHeldServerEntry As Boolean = HasHeldEntry(ports, endpoint, "")
         Dim trust As ExchangeTrustOutcome = Await TrustOfAsync(input, ports, "", confirmTrust, ct).ConfigureAwait(False)
         If trust.Failure IsNot Nothing Then
             request.Wipe()
@@ -150,7 +157,7 @@ Friend NotInheritable Class ExchangeConnectFlow
         request.PlatformValid = trust.PlatformValid
 
         Dim result As ExchangeConsumerEnrollResult = Await ExchangeConsumer.RegisterAsync(request, ports, ct).ConfigureAwait(False)
-        Return Finished(input, result, trust.Pin)
+        Return Finished(input, result, trust.Pin, hasHeldServerEntry)
     End Function
 
     ''' <summary>The trust rule of both flows: `fp` (or an entry's own pin) is the anchor with no prompt; otherwise the platform
@@ -184,23 +191,33 @@ Friend NotInheritable Class ExchangeConnectFlow
         Return New ExchangeTrustOutcome(info.Fingerprint, False, Nothing)
     End Function
 
-    Private Shared Function Finished(input As ExchangeConnectInput, result As ExchangeConsumerEnrollResult, expected As String) As ExchangeConnectResult
+    Private Shared Function Finished(input As ExchangeConnectInput, result As ExchangeConsumerEnrollResult, expected As String, hasHeldServerEntry As Boolean) As ExchangeConnectResult
         Select Case result.Outcome
             Case ExchangeConsumerEnrollOutcome.Enrolled
-                Return New ExchangeConnectResult(ExchangeConnectResultKind.Added, result.Entry, input, result.Outcome, ExchangeRefusal.Unknown, expected, result.Fingerprint)
+                Return New ExchangeConnectResult(ExchangeConnectResultKind.Added, result.Entry, input, result.Outcome, ExchangeRefusal.Unknown, expected, result.Fingerprint, hasHeldServerEntry)
             Case ExchangeConsumerEnrollOutcome.PinMismatch
-                Return New ExchangeConnectResult(ExchangeConnectResultKind.PinMismatch, Nothing, input, result.Outcome, ExchangeRefusal.Unknown, expected, result.Fingerprint)
+                Return New ExchangeConnectResult(ExchangeConnectResultKind.PinMismatch, Nothing, input, result.Outcome, ExchangeRefusal.Unknown, expected, result.Fingerprint, hasHeldServerEntry)
             Case ExchangeConsumerEnrollOutcome.Cancelled
-                Return New ExchangeConnectResult(ExchangeConnectResultKind.Cancelled, Nothing, input, result.Outcome, ExchangeRefusal.Unknown, "", result.Fingerprint)
+                Return New ExchangeConnectResult(ExchangeConnectResultKind.Cancelled, Nothing, input, result.Outcome, ExchangeRefusal.Unknown, "", result.Fingerprint, hasHeldServerEntry)
             Case Else
-                Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input, result.Outcome, result.Refusal, "", result.Fingerprint)
+                Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input, result.Outcome, result.Refusal, "", result.Fingerprint, hasHeldServerEntry)
         End Select
+    End Function
+
+    Private Shared Function HasHeldEntry(ports As ExchangeConsumerPorts, endpoint As String, pinOfEntry As String) As Boolean
+        If Not String.IsNullOrEmpty(pinOfEntry) Then Return True
+        If ports Is Nothing OrElse ports.Entries Is Nothing Then Return False
+        For Each existing As ExchangeEntry In ports.Entries.Load()
+            If String.Equals(existing.Server, endpoint, StringComparison.OrdinalIgnoreCase) Then Return True
+        Next
+        Return False
     End Function
 
     Private Shared Function OutcomeOf(failure As ExchangeConnectFailure) As ExchangeConsumerEnrollOutcome
         Select Case failure
             Case ExchangeConnectFailure.TlsFailed : Return ExchangeConsumerEnrollOutcome.TlsFailed
             Case ExchangeConnectFailure.TimedOut : Return ExchangeConsumerEnrollOutcome.TimedOut
+            Case ExchangeConnectFailure.Unanswered : Return ExchangeConsumerEnrollOutcome.Unanswered
             Case ExchangeConnectFailure.Cancelled : Return ExchangeConsumerEnrollOutcome.Cancelled
             Case ExchangeConnectFailure.PinMismatch, ExchangeConnectFailure.Untrusted : Return ExchangeConsumerEnrollOutcome.Untrusted
             Case Else : Return ExchangeConsumerEnrollOutcome.Network

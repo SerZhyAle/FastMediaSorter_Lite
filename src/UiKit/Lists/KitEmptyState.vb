@@ -88,11 +88,18 @@ Namespace Controls
             Dim st = State
             If st Is Nothing Then
                 Visibility = Visibility.Collapsed
+                ClearValue(AutomationProperties.AutomationIdProperty)
                 If _contentHost IsNot Nothing Then _contentHost.Content = Nothing
                 Return
             End If
 
             Visibility = Visibility.Visible
+            AutomationProperties.SetName(Me, If(st.Text, ""))
+            If Not String.IsNullOrEmpty(st.AutomationId) Then
+                AutomationProperties.SetAutomationId(Me, st.AutomationId)
+            Else
+                ClearValue(AutomationProperties.AutomationIdProperty)
+            End If
             If _contentHost Is Nothing Then Return
 
             Dim host = If(_hostOverride, KitApp.Host)
@@ -148,7 +155,6 @@ Namespace Controls
                 panel.Children.Add(btn)
             End If
 
-            AutomationProperties.SetName(Me, If(st.Text, ""))
             _contentHost.Content = panel
         End Sub
 

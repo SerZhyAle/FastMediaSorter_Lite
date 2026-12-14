@@ -59,6 +59,10 @@ Friend NotInheritable Class FilePanelCommands
             .Place = CommandPlace.RowMenu, .Shortcut = "Enter", .SingleSelection = True,
             .CanRun = Function(c) FilePanelController.OpenRefusal(c) Is Nothing,
             .DisabledReason = Function(c) FilePanelController.OpenRefusal(c)}
+        Dim compare = Ruled("cmd.compare", Localization.T("Сравнить"), "action.swap", Nothing,
+                            Function() panel.CompareRefusal(pane),
+                            Function(c) Done(Sub() panel.RunCompare(pane, SessionOf(panel, c))))
+        compare.Place = BarAndMenu
 
         Dim copy = Ruled("cmd.copy", Localization.T("Копировать"), "action.copy", "Ctrl+C",
                          Function() panel.KindRefusal(pane, ManagerCommandKind.Copy),
@@ -137,7 +141,7 @@ Friend NotInheritable Class FilePanelCommands
                              Function() If(panel.Host Is Nothing, FilePanelController.NotHereText(), Nothing),
                              Function(c) Done(Sub() panel.OpenSettings()))
 
-        Return New KitCommand() {back, forward, up, refresh, open, copy, cut, paste, rename, delete, deleteForever,
+        Return New KitCommand() {back, forward, up, refresh, open, compare, copy, cut, paste, rename, delete, deleteForever,
                                  newFolder, undo, toOther, moveToFolder, copyToFolder, moveTo, copyTo, zip, extract, reveal,
                                  properties, selectAll, view, settings}
     End Function

@@ -61,6 +61,25 @@ Public Class ExternalControlModelTests
         If choice.ActionKey IsNot Nothing Then Assert.Contains(choice.ActionKey, ExternalControlKeys.TargetKeys)
     End Sub
 
+    <Theory>
+    <InlineData(False, 0, False, False, True, True, ExternalControlState.Off, "state-off", ExternalControlActionKind.None)>
+    <InlineData(True, 0, False, False, False, False, ExternalControlState.NoServer, "state-no-channel", ExternalControlActionKind.OpenExchange)>
+    <InlineData(True, 0, False, False, True, True, ExternalControlState.Ready, "state-ready", ExternalControlActionKind.None)>
+    <InlineData(True, 0, False, False, True, False, ExternalControlState.Offline, "state-offline-channel", ExternalControlActionKind.None)>
+    <InlineData(True, 1, True, False, True, True, ExternalControlState.Ready, "state-ready", ExternalControlActionKind.None)>
+    <InlineData(True, 1, True, False, True, False, ExternalControlState.SignIn, "state-sign-in", ExternalControlActionKind.SignIn)>
+    <InlineData(True, 1, False, True, False, False, ExternalControlState.Ready, "state-ready", ExternalControlActionKind.None)>
+    Public Sub ChooseState_WithDriveSupport_TreatsActiveDriveAsReadyAndUsesChannelKeys(listening As Boolean, serverEntries As Integer, serverNeedsSignIn As Boolean, serverLive As Boolean,
+                                                                                       driveConfigured As Boolean, driveActive As Boolean, expectedState As ExternalControlState,
+                                                                                       expectedKey As String, expectedAction As ExternalControlActionKind)
+        Dim choice As ExternalControlStateChoice = ExternalControlModel.ChooseState(
+            listening, serverEntries, serverNeedsSignIn, serverLive, driveConfigured, driveActive, supportsDrive:=True)
+        Assert.Equal(expectedState, choice.State)
+        Assert.Equal(expectedKey, choice.StateKey)
+        Assert.Equal(expectedAction, choice.ActionKind)
+        Assert.Contains(choice.StateKey, ExternalControlKeys.TargetKeys)
+    End Sub
+
     ' ---- T3: class rows -----------------------------------------------------------------------------------------------------
 
     <Fact>
@@ -230,6 +249,53 @@ Public Class ExternalControlModelTests
         Assert.True(ExternalControlModel.AllAlways(widened, {RemoteControlRisk.Safe, RemoteControlRisk.LeavesMachine}))
     End Sub
 
+    <Fact>
+    Public Sub AllowAllDevices_TicksEveryListedDeviceAndGrantsEveryRiskAlways_InOneWrite()
+        Dim risks As RemoteControlRisk() = {RemoteControlRisk.Safe, RemoteControlRisk.ReadsUserData, RemoteControlRisk.DevicePower}
+        Dim controllers As ExternalControlController() = {
+            New ExternalControlController(Device1, Key1, "Phone", True, String.Empty, "fms-android"),
+            New ExternalControlController("dev-ctl-2", "key-2", "Tablet", False, String.Empty, "fms-windows"),
+            New ExternalControlController("dev-ctl-3", "key-3-new", "Laptop", True, String.Empty, "fms-windows")}
+        Dim initial As RemoteControlSettings = ExternalControlModel.Tick(RemoteControlTestKit.Ticked(), Entry1, "dev-ctl-3", "key-3-old", "Laptop")
+        Dim after As RemoteControlSettings = ExternalControlModel.AllowAllDevices(initial, Entry1, controllers, risks)
+        For Each controller As ExternalControlController In controllers
+            Dim grant As RemoteControlGrant = ExternalControlModel.GrantOf(after, Entry1, controller.DeviceId, controller.KeyId)
+            Assert.NotNull(grant)
+            Assert.True(ExternalControlModel.AllAlways(grant, risks))
+        Next
+        Assert.Null(ExternalControlModel.GrantOf(after, Entry1, "dev-unlisted", "key-other"))
+        Assert.True(ExternalControlModel.AllDevicesAlways(after, Entry1, controllers, risks))
+    End Sub
+
+    <Fact>
+    Public Sub AllowAllDevices_ChangesNothingForNothingSettings_EmptyControllers_OrEmptyRisks()
+        Dim ticked As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Dim controllers As ExternalControlController() = {
+            New ExternalControlController(Device1, Key1, "Phone", True, String.Empty, "fms-android")}
+        Assert.Null(ExternalControlModel.AllowAllDevices(Nothing, Entry1, controllers, {RemoteControlRisk.Safe}))
+        Assert.Same(ticked, ExternalControlModel.AllowAllDevices(ticked, Entry1, Nothing, {RemoteControlRisk.Safe}))
+        Assert.Same(ticked, ExternalControlModel.AllowAllDevices(ticked, Entry1, Array.Empty(Of ExternalControlController)(), {RemoteControlRisk.Safe}))
+        Assert.Same(ticked, ExternalControlModel.AllowAllDevices(ticked, Entry1, controllers, New RemoteControlRisk() {}))
+        Assert.Same(ticked, ExternalControlModel.AllowAllDevices(ticked, Entry1, controllers, Nothing))
+    End Sub
+
+    <Fact>
+    Public Sub AllDevicesAlways_IsTrueOnlyWhenEveryListedDeviceAlreadyHoldsAlwaysForEveryRisk()
+        Dim risks As RemoteControlRisk() = {RemoteControlRisk.Safe, RemoteControlRisk.LeavesMachine}
+        Dim controllers As ExternalControlController() = {
+            New ExternalControlController(Device1, Key1, "Phone", True, String.Empty, "fms-android"),
+            New ExternalControlController("dev-ctl-2", "key-2", "Tablet", True, String.Empty, "fms-windows")}
+        Dim ticked As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Assert.False(ExternalControlModel.AllDevicesAlways(Nothing, Entry1, controllers, risks))
+        Assert.False(ExternalControlModel.AllDevicesAlways(ticked, Entry1, Array.Empty(Of ExternalControlController)(), risks))
+        Assert.False(ExternalControlModel.AllDevicesAlways(ticked, Entry1, controllers, New RemoteControlRisk() {}))
+        Assert.False(ExternalControlModel.AllDevicesAlways(ticked, Entry1, controllers, risks))
+        Dim onlyFirst As RemoteControlSettings = ExternalControlModel.AllowAll(ticked, Entry1, Device1, risks)
+        Assert.False(ExternalControlModel.AllDevicesAlways(onlyFirst, Entry1, controllers, risks))
+        Dim allDone As RemoteControlSettings = ExternalControlModel.AllowAllDevices(ticked, Entry1, controllers, risks)
+        Assert.True(ExternalControlModel.AllDevicesAlways(allDone, Entry1, controllers, risks))
+    End Sub
+
     <Theory>
     <InlineData(RemoteControlRisk.Safe, ExternalControlChoice.Always, False)>
     <InlineData(RemoteControlRisk.Safe, ExternalControlChoice.Ask, False)>
@@ -268,6 +334,27 @@ Public Class ExternalControlModelTests
         Dim presence As ExternalControlPresence = ExternalControlModel.PresenceOf(False, lastSeen)
         Assert.False(presence.IsOnline)
         Assert.False(presence.OfflineSince.HasValue)
+    End Sub
+
+    <Fact>
+    Public Sub DeviceCaption_W19_UsesLastSeenForNonCommandOfflineControllerAndOfflineSinceForCommandControllers()
+        Dim at As New DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)
+        Dim formatted As String = at.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
+
+        Dim viewerOnly As New ExternalControlController(Device1, Key1, "Viewer", False, "2026-11-20T12:00:00Z", "fms-android", declaresCommand:=False)
+        Dim viewerCaption As String = ExternalControlModel.DeviceCaption(viewerOnly)
+        Assert.Contains(ExternalControlWords.TextF(ExternalControlKeys.LastSeen, formatted), viewerCaption)
+        Assert.DoesNotContain(ExternalControlWords.TextF(ExternalControlKeys.OfflineSince, formatted), viewerCaption)
+
+        Dim commandController As New ExternalControlController(Device1, Key1, "Controller", False, "2026-11-20T12:00:00Z", "fms-android", declaresCommand:=True)
+        Dim commandCaption As String = ExternalControlModel.DeviceCaption(commandController)
+        Assert.Contains(ExternalControlWords.TextF(ExternalControlKeys.OfflineSince, formatted), commandCaption)
+        Assert.DoesNotContain(ExternalControlWords.TextF(ExternalControlKeys.LastSeen, formatted), commandCaption)
+
+        ' Target rows (C1) always declare command-v1 and keep offline-since.
+        Dim target As New RemoteControlTargetDevice("entry-1", "Home", Device1, "Phone", "fms-android", False, "2026-11-20T12:00:00Z", RemoteControlTransportKind.Server)
+        Dim targetCaption As String = ExternalControlModel.TargetDeviceCaption(target)
+        Assert.Contains(ExternalControlWords.TextF(ExternalControlKeys.OfflineSince, formatted), targetCaption)
     End Sub
 
     ' ---- T5: the log --------------------------------------------------------------------------------------------------------
@@ -444,6 +531,104 @@ Public Class ExternalControlModelTests
         Dim lines As IReadOnlyList(Of String) = ExternalControlModel.RecentLines({LineOf("{""target"":""" & secret & """}", RemoteControlAnswer.Done())}, FakeWords())
         Assert.Single(lines)
         Assert.DoesNotContain("TOPSECRET", lines(0))
+    End Sub
+
+    ' ---- T3: the command access table model -------------------------------------------------------------------------
+
+    Private Shared Function AccessVerbs() As RemoteControlVerbInfo()
+        Return New RemoteControlVerbInfo() {
+            New RemoteControlVerbInfo("commands", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("version", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("exchange status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("resource list", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("share list", RemoteControlRisk.ReadsUserData, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("share add", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device, Nothing),
+            New RemoteControlVerbInfo("device lock", RemoteControlRisk.DevicePower, RemoteControlConfirm.Grant, Nothing)}
+    End Function
+
+    Private Shared Function AccessSlots() As List(Of ExternalControlDeviceSlot)
+        Return New List(Of ExternalControlDeviceSlot) From {
+            New ExternalControlDeviceSlot("entry-1", "Exchange", False, New ExternalControlController("dev-1", "k1", "Phone", True, String.Empty, "fms-android")),
+            New ExternalControlDeviceSlot("entry-1", "Exchange", False, New ExternalControlController("dev-2", "k2", "Tablet", False, String.Empty, "fms-windows"))}
+    End Function
+
+    <Fact>
+    Public Sub AccessModel_BuildGroups_CollapsesFourBaseVerbsIntoRowBasics_AndOrdersClasses()
+        Dim verbs As RemoteControlVerbInfo() = AccessVerbs()
+        Dim groups As IReadOnlyList(Of ExternalControlCommandGroup) = ExternalControlAccessModel.BuildGroups(
+            verbs, Function(v) "desc:" & v, "Basics row")
+
+        Assert.Equal(4, groups.Count)
+        Assert.Equal("class-safe", groups(0).ClassKey)
+        Assert.Equal(2, groups(0).Rows.Count)
+        Assert.Equal(ExternalControlAccessModel.BasicsRowId, groups(0).Rows(0).RowId)
+        Assert.Equal(4, groups(0).Rows(0).Verbs.Count)
+        Assert.Equal("resource list", groups(0).Rows(1).RowId)
+        Assert.True(groups(2).AllDeviceConfirm)
+        Assert.True(groups(2).Rows(0).IsDeviceConfirm)
+    End Sub
+
+    <Fact>
+    Public Sub AccessModel_SummarizeAndResolveSelection_FollowContractRules()
+        Dim verbs As RemoteControlVerbInfo() = AccessVerbs()
+        Dim slots As List(Of ExternalControlDeviceSlot) = AccessSlots()
+        Dim emptyMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal)
+
+        Assert.Equal(ExternalControlDeviceSummary.None, ExternalControlAccessModel.SummarizeDevice(Nothing, verbs))
+        Assert.Equal(ExternalControlAccessModel.AllDevicesPickerId, ExternalControlAccessModel.ResolveSelection(Nothing, slots, emptyMap, verbs))
+
+        Dim safeOnlyGrant As RemoteControlGrant = RemoteControlGrant.EmptyController("dev-1", "k1", "Phone", verbs) _
+            .WithClassLevel(RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, verbs)
+        Assert.Equal(ExternalControlDeviceSummary.SafeOnly, ExternalControlAccessModel.SummarizeDevice(safeOnlyGrant, verbs))
+
+        Dim oneGrantedMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal) From {
+            {"entry-1", RemoteControlSettings.Off.WithController("entry-1", safeOnlyGrant)}}
+        Assert.Equal(slots(0).PickerId, ExternalControlAccessModel.ResolveSelection(Nothing, slots, oneGrantedMap, verbs))
+
+        Dim allGrant As RemoteControlGrant = RemoteControlGrant.EmptyController("dev-1", "k1", "Phone", verbs) _
+            .WithAllLevels(RemoteControlGrantLevel.Always, verbs)
+        Assert.Equal(ExternalControlDeviceSummary.All, ExternalControlAccessModel.SummarizeDevice(allGrant, verbs))
+
+        Dim customGrant As RemoteControlGrant = allGrant.WithVerb(verbs(7), RemoteControlGrantLevel.NoAccess, verbs)
+        Assert.Equal(ExternalControlDeviceSummary.Custom, ExternalControlAccessModel.SummarizeDevice(customGrant, verbs))
+    End Sub
+
+    <Fact>
+    Public Sub AccessModel_BulkOperations_CountRowTransitions_DisableNoOps_AndTrackConfirmation()
+        Dim verbs As RemoteControlVerbInfo() = AccessVerbs()
+        Dim slots As List(Of ExternalControlDeviceSlot) = AccessSlots()
+        Dim groups As IReadOnlyList(Of ExternalControlCommandGroup) = ExternalControlAccessModel.BuildGroups(verbs, Nothing, "Basics row")
+        Dim settingsMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal) From {
+            {"entry-1", RemoteControlSettings.Off}}
+
+        ' Deny all is a no-op when already empty.
+        Dim denyNoOp As ExternalControlAccessChangePlan = ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.DenyAll, ExternalControlAccessModel.AllDevicesPickerId, slots, settingsMap, verbs, groups)
+        Assert.Equal(0, denyNoOp.ChangedLevelsCount)
+
+        ' Safe only across 2 devices: row-basics (1) + resource list (1) per device = 4 logical row changes.
+        Dim safePlan As ExternalControlAccessChangePlan = ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.SafeOnly, ExternalControlAccessModel.AllDevicesPickerId, slots, settingsMap, verbs, groups)
+        Assert.Equal(4, safePlan.ChangedLevelsCount)
+        Assert.Empty(safePlan.RaisedNonSafeRisks)
+        Assert.True(safePlan.ShowsUndo)
+
+        ' Allow all raises non-safe confirm:grant classes to always, clamps device-confirm verb to ask.
+        Dim allowPlan As ExternalControlAccessChangePlan = ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.AllowAll, slots(0).PickerId, slots, settingsMap, verbs, groups)
+        Assert.Contains(RemoteControlRisk.ReadsUserData, allowPlan.RaisedNonSafeRisks)
+        Assert.Contains(RemoteControlRisk.DevicePower, allowPlan.RaisedNonSafeRisks)
+        Assert.DoesNotContain(RemoteControlRisk.WritesUserData, allowPlan.RaisedNonSafeRisks)
+        Dim dev1 As RemoteControlGrant = allowPlan.NextByEntry("entry-1").Controller("entry-1", "dev-1")
+        Assert.Equal(RemoteControlGrantLevel.Ask, dev1.LevelFor(verbs(6), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, dev1.LevelFor(verbs(7), verbs))
+
+        ' CopyToAll copies dev-1 to dev-2 and asks once for raised non-safe always classes.
+        Dim copyPlan As ExternalControlAccessChangePlan = ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.CopyToAll, slots(0).PickerId, slots, allowPlan.NextByEntry, verbs, groups)
+        Assert.True(copyPlan.ChangedLevelsCount > 0)
+        Assert.Contains(RemoteControlRisk.DevicePower, copyPlan.RaisedNonSafeRisks)
     End Sub
 
 End Class

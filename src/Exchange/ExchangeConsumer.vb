@@ -69,6 +69,8 @@ Friend Enum ExchangeConsumerEnrollOutcome
     StoreFailed = 10
     ''' <summary>The entry limit is reached.</summary>
     TooMany = 11
+    ''' <summary>The TCP connection was accepted and closed or reset before the TLS handshake ended, with no alert.</summary>
+    Unanswered = 12
 End Enum
 
 Friend NotInheritable Class ExchangeConsumerEnrollResult
@@ -301,6 +303,8 @@ Friend NotInheritable Class ExchangeConsumer
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Network, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             Case ExchangeOpenOutcome.TimedOut
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.TimedOut, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
+            Case ExchangeOpenOutcome.Unanswered
+                Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Unanswered, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             Case ExchangeOpenOutcome.Cancelled
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             Case Else
@@ -371,6 +375,8 @@ Friend NotInheritable Class ExchangeConsumer
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Network, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             Case ExchangeOpenOutcome.TimedOut
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.TimedOut, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
+            Case ExchangeOpenOutcome.Unanswered
+                Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Unanswered, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             Case ExchangeOpenOutcome.Cancelled
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             Case Else

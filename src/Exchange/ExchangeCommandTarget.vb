@@ -36,11 +36,55 @@ Imports System.Threading.Tasks
 ''' <summary>Runs one remote verb of the program and returns its answer. Called only for a request the judge let through and the ring
 ''' recorded as begun. A verb that throws is answered as failed by the target; one that is cancelled leaves its ring entry running.</summary>
 Friend Interface IRemoteControlVerbRunner
-    Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken) As Task(Of RemoteControlAnswer)
+
+    ''' <param name="stillPermitted">Rules 8 and 9 as they stand at the moment of the call. A verb that waits before it acts (the
+    ''' countdown of rule 22) asks this right before the action and answers not-permitted when it is False.</param>
+    Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                      Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer)
+
 End Interface
 
+''' <summary>The part of a verb that may only begin once its answer (done or accepted) has been sent: the program closes, the
+''' device goes to sleep.</summary>
 Friend Interface IRemoteControlAfterAnswer
     Sub AfterAnswer(verb As String)
+End Interface
+
+''' <summary>Optional pre-consent validator (runs only for requests that would prompt or run, before any UI confirmation).</summary>
+Friend Interface IRemoteControlPreValidator
+    Function ValidateBeforeConsent(verb As String, argsJson As String) As RemoteControlAnswer
+End Interface
+
+''' <summary>Optional runner capability for <c>commands</c> requests carrying per-controller live <c>remote.access</c>
+''' metadata (REMOTE-CONTROL 0.20 rule 7).</summary>
+Friend Interface IRemoteControlCommandsWithAccess
+    Function RunCommandsAsync(argsJson As String, controller As RemoteControlControllerRef,
+                              accessOf As Func(Of String, String), ct As CancellationToken) As Task(Of RemoteControlAnswer)
+End Interface
+
+''' <summary>Consent choices the person on this device can make for a request.</summary>
+Friend Enum RemoteControlConsentOutcome
+    Declined = 0
+    Allow = 1
+    AllowAndPublish = 2
+End Enum
+
+''' <summary>Optional consent prompt returning an explicit <see cref="RemoteControlConsentOutcome"/>.</summary>
+Friend Interface IRemoteControlConsentOutcomePrompt
+    Function AskOutcomeAsync(request As RemoteControlConsentRequest, ct As CancellationToken) As Task(Of RemoteControlConsentOutcome)
+End Interface
+
+''' <summary>Optional runner accepting the user's explicit <see cref="RemoteControlConsentOutcome"/>.</summary>
+Friend Interface IRemoteControlConsentAwareRunner
+    Function RunWithConsentAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef,
+                                 consent As RemoteControlConsentOutcome, ct As CancellationToken,
+                                 Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer)
+End Interface
+
+''' <summary>Optional runner receiving the entry id of the control stream the request arrived over (REMOTE-CONTROL 0.23 rule 29).</summary>
+Friend Interface IRemoteControlEntryAwareRunner
+    Function RunForEntryAsync(entryId As String, verb As String, argsJson As String, controller As RemoteControlControllerRef,
+                              ct As CancellationToken, Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer)
 End Interface
 
 ''' <summary>What the program needs to ask the person on this device (rule 10): who asks, which verb, with which arguments and of
@@ -184,6 +228,9 @@ Friend NotInheritable Class ExchangeCommandPorts
     ''' <summary>How long an ask stays open: 60 seconds (rule 10). A test shortens it.</summary>
     Public Property ConsentWindow As TimeSpan = TimeSpan.FromSeconds(RemoteControlLimits.ConsentWindowSeconds)
 
+    ''' <summary>Optional shared lock synchronizing Store reads/writes across per-carrier targets sharing one grants file.</summary>
+    Public Property SettingsGate As Object
+
     Public Overrides Function ToString() As String
         Return NameOf(ExchangeCommandPorts)
     End Function
@@ -199,6 +246,9 @@ Friend NotInheritable Class ExchangeCommandTarget
     ''' that floods the queue gains nothing but a lost request of its own.</summary>
     Friend Const MaxQueued As Integer = 64
 
+    ''' <summary>The one verb that does not wait for its turn while a power action waits (rule 12).</summary>
+    Private Const PowerCancelVerb As String = "device power-cancel"
+
     Private Const FailedMessage As String = "The verb failed."
     Private Const NotRecordedMessage As String = "The request could not be recorded, so it was not run."
 
@@ -210,6 +260,9 @@ Friend NotInheritable Class ExchangeCommandTarget
 
         Public Property RanVerb As Boolean
 
+        ''' <summary>Already looked at for the out-of-band cancel of rule 12. Read and written under the queue's lock.</summary>
+        Public Property LookedAt As Boolean
+
         Public Sub New(channel As IExchangeCommandChannel, message As ExchangeEnvelope, ct As CancellationToken)
             Me.Channel = channel
             Me.Message = message
@@ -219,11 +272,14 @@ Friend NotInheritable Class ExchangeCommandTarget
 
     Private ReadOnly _entryId As String
     Private ReadOnly _ports As ExchangeCommandPorts
-    Private ReadOnly _settingsGate As New Object()
+    Private ReadOnly _settingsGate As Object
     Private ReadOnly _queueGate As New Object()
-    Private ReadOnly _queue As New Queue(Of PendingRequest)()
+    Private ReadOnly _queue As New LinkedList(Of PendingRequest)()
     Private ReadOnly _lifetime As New CancellationTokenSource()
     Private _draining As Boolean
+
+    ''' <summary>A power verb of this target is running: its wait may stand for up to 600 seconds (rule 22).</summary>
+    Private _powerRunning As Boolean
     Private _disposed As Boolean
     Private _ringLoaded As Boolean
 
@@ -236,6 +292,7 @@ Friend NotInheritable Class ExchangeCommandTarget
         If ports.Switch Is Nothing Then Throw New ArgumentException("Switch", NameOf(ports))
         _entryId = If(entryId, String.Empty)
         _ports = ports
+        _settingsGate = If(ports.SettingsGate, New Object())
     End Sub
 
     Public ReadOnly Property EntryId As String
@@ -253,6 +310,8 @@ Friend NotInheritable Class ExchangeCommandTarget
             stored = _ports.Store.Load()
         End SyncLock
         If stored Is Nothing Then stored = RemoteControlSettings.Off
+        Dim cat As RemoteControlVerbCatalogue = TryCast(_ports.Catalogue, RemoteControlVerbCatalogue)
+        If cat IsNot Nothing Then stored = stored.MigrateForCatalogue(cat.Verbs())
         Return stored.WithListening(_ports.Switch.IsOn)
     End Function
 
@@ -264,8 +323,11 @@ Friend NotInheritable Class ExchangeCommandTarget
         SyncLock _settingsGate
             Dim current As RemoteControlSettings = _ports.Store.Load()
             If current Is Nothing Then current = RemoteControlSettings.Off
-            Dim changed As RemoteControlSettings = change.Invoke(current)
-            If changed Is Nothing OrElse Object.ReferenceEquals(changed, current) Then Return True
+            Dim cat As RemoteControlVerbCatalogue = TryCast(_ports.Catalogue, RemoteControlVerbCatalogue)
+            Dim prepared As RemoteControlSettings = If(cat IsNot Nothing, current.MigrateForCatalogue(cat.Verbs()), current)
+            Dim changed As RemoteControlSettings = change.Invoke(prepared)
+            If changed Is Nothing OrElse Object.ReferenceEquals(changed, prepared) Then Return True
+            If cat IsNot Nothing Then changed = changed.MigrateForCatalogue(cat.Verbs())
             Try
                 _ports.Store.Save(changed)
                 Return True
@@ -306,11 +368,13 @@ Friend NotInheritable Class ExchangeCommandTarget
         Dim item As New PendingRequest(channel, message, ct)
         Dim startConsumer As Boolean = False
         Dim refused As Boolean = False
+        Dim lookForCancel As Boolean = False
         SyncLock _queueGate
             If _disposed OrElse _queue.Count >= MaxQueued Then
                 refused = True
             Else
-                _queue.Enqueue(item)
+                _queue.AddLast(item)
+                lookForCancel = _powerRunning
                 If Not _draining Then
                     _draining = True
                     startConsumer = True
@@ -323,6 +387,7 @@ Friend NotInheritable Class ExchangeCommandTarget
             Return item.Done.Task
         End If
         If startConsumer Then Task.Run(Function() DrainAsync())
+        If lookForCancel Then Task.Run(Function() ServePowerCancelsAsync())
         Return item.Done.Task
     End Function
 
@@ -334,20 +399,89 @@ Friend NotInheritable Class ExchangeCommandTarget
                     _draining = False
                     Exit Do
                 End If
-                item = _queue.Dequeue()
+                item = _queue.First.Value
+                _queue.RemoveFirst()
             End SyncLock
-            Try
-                Await ProcessAsync(item).ConfigureAwait(False)
-                item.Done.TrySetResult(True)
-            Catch ex As OperationCanceledException
-                item.Done.TrySetResult(False)
-            Catch ex As Exception
-                ' the consumer must outlive one bad request; the person's log and the answer are the record
-                _ports.Log.Invoke("Remote command request ended without an answer")
-                item.Done.TrySetResult(False)
-            End Try
+            Await HandleOneAsync(item).ConfigureAwait(False)
         Loop
     End Function
+
+    Private Async Function HandleOneAsync(item As PendingRequest) As Task
+        Try
+            Await ProcessAsync(item).ConfigureAwait(False)
+            item.Done.TrySetResult(True)
+        Catch ex As OperationCanceledException
+            item.Done.TrySetResult(False)
+        Catch ex As Exception
+            ' the consumer must outlive one bad request; the person's log and the answer are the record
+            _ports.Log.Invoke("Remote command request ended without an answer")
+            item.Done.TrySetResult(False)
+        End Try
+    End Function
+
+    ' --- rule 12: `device power-cancel` does not wait behind the power action it stops ---
+
+    ''' <summary>Takes every `device power-cancel` out of the queue while a power verb runs and handles it at once, under all the
+    ''' rules of any other request. Every other request stays where it is.</summary>
+    Private Async Function ServePowerCancelsAsync() As Task
+        Do
+            Dim item As PendingRequest = Nothing
+            SyncLock _queueGate
+                If _disposed OrElse Not _powerRunning Then Return
+                For Each waiting As PendingRequest In _queue
+                    If Not waiting.LookedAt Then
+                        waiting.LookedAt = True
+                        item = waiting
+                        Exit For
+                    End If
+                Next
+            End SyncLock
+            If item Is Nothing Then Return
+            If Not AsksPowerCancel(item) Then Continue Do
+            Await UntilCountdownStandsAsync().ConfigureAwait(False)
+            SyncLock _queueGate
+                If _disposed OrElse Not _queue.Remove(item) Then Continue Do      ' its own turn came meanwhile
+            End SyncLock
+            Await HandleOneAsync(item).ConfigureAwait(False)
+        Loop
+    End Function
+
+    ''' <summary>A cancel that was already waiting when the power verb got its turn must find the countdown, not the moment before
+    ''' it. Ends at once when the verb has ended.</summary>
+    Private Async Function UntilCountdownStandsAsync() As Task
+        For i As Integer = 1 To 50
+            SyncLock _queueGate
+                If Not _powerRunning Then Return
+            End SyncLock
+            If RemotePowerPending.Standing Then Return
+            Await Task.Delay(20).ConfigureAwait(False)
+        Next
+    End Function
+
+    ''' <summary>Whether the sealed request names `device power-cancel`. It is opened here only to read the verb; who may ask it is
+    ''' judged when it is handled.</summary>
+    Private Shared Function AsksPowerCancel(item As PendingRequest) As Boolean
+        Dim requestId As String = If(item.Message.Text("requestId"), String.Empty)
+        Dim box As ExchangeSealedBox = Nothing
+        If Not IsValidRequestId(requestId) OrElse Not ExchangeSealedBox.TryParse(If(item.Message.Record("box"), String.Empty), box) Then Return False
+        Dim clear As Byte() = Nothing
+        Try
+            clear = OpenBox(item.Channel, box, requestId, item.Channel.TrustedKeyOf(box.FromDeviceId))
+            If clear Is Nothing Then Return False
+            Dim request As RemoteControlRequest = RemoteControlRequestParser.Parse(clear).Request
+            Return request IsNot Nothing AndAlso String.Equals(request.Verb, PowerCancelVerb, StringComparison.Ordinal)
+        Catch ex As Exception
+            Return False      ' its own turn decides what it is
+        Finally
+            If clear IsNot Nothing Then Array.Clear(clear, 0, clear.Length)
+        End Try
+    End Function
+
+    Private Sub SetPowerRunning(running As Boolean)
+        SyncLock _queueGate
+            _powerRunning = running
+        End SyncLock
+    End Sub
 
     ' --- one request ---
 
@@ -413,7 +547,8 @@ Friend NotInheritable Class ExchangeCommandTarget
                 End If
             Finally
                 Dim completion As IRemoteControlAfterAnswer = TryCast(_ports.Runner, IRemoteControlAfterAnswer)
-                If completion IsNot Nothing AndAlso item.RanVerb AndAlso answer.Status = RemoteControlStatus.Done Then
+                If completion IsNot Nothing AndAlso item.RanVerb AndAlso
+                   (answer.Status = RemoteControlStatus.Done OrElse answer.Status = RemoteControlStatus.Accepted) Then
                     completion.AfterAnswer(request.Verb)
                 End If
             End Try
@@ -439,9 +574,19 @@ Friend NotInheritable Class ExchangeCommandTarget
 
     Private Async Function DecideAsync(item As PendingRequest, inbound As RemoteControlInbound, settings As RemoteControlSettings, controllerName As String, ct As CancellationToken) As Task(Of RemoteControlAnswer)
         Dim decision As RemoteControlDecision = JudgeCurrent(item.Channel, settings, inbound, False)
+        Dim consentOutcome As RemoteControlConsentOutcome = RemoteControlConsentOutcome.Allow
 
         If decision.Kind = RemoteControlDecisionKind.NeedConsent Then
-            If Not Await AskAsync(inbound, decision, controllerName, ct).ConfigureAwait(False) Then
+            Dim validator As IRemoteControlPreValidator = TryCast(_ports.Runner, IRemoteControlPreValidator)
+            If validator IsNot Nothing Then
+                Dim preRefusal As RemoteControlAnswer = validator.ValidateBeforeConsent(decision.Request.Verb, ArgsJson(decision.Request))
+                If preRefusal IsNot Nothing Then
+                    RecordInRing(inbound, decision.Request, preRefusal)
+                    Return preRefusal
+                End If
+            End If
+            consentOutcome = Await AskOutcomeAsync(inbound, decision, controllerName, ct).ConfigureAwait(False)
+            If consentOutcome = RemoteControlConsentOutcome.Declined Then
                 Dim declined As RemoteControlAnswer = RemoteControlAnswer.FromRefusal(RemoteControlRefusal.Declined)
                 RecordInRing(inbound, decision.Request, declined)
                 Return declined
@@ -458,7 +603,7 @@ Friend NotInheritable Class ExchangeCommandTarget
             Case RemoteControlDecisionKind.Replay
                 Return decision.AnswerToSend()
             Case Else
-                Return Await RunVerbAsync(item, inbound, decision, ct).ConfigureAwait(False)
+                Return Await RunVerbAsync(item, inbound, decision, consentOutcome, ct).ConfigureAwait(False)
         End Select
     End Function
 
@@ -471,18 +616,49 @@ Friend NotInheritable Class ExchangeCommandTarget
         Return RemoteControlJudge.Judge(settings, inbound, _ports.Clock.Invoke(), _ports.Catalogue, _ports.Ring, consentGiven)
     End Function
 
-    Private Async Function AskAsync(inbound As RemoteControlInbound, decision As RemoteControlDecision, controllerName As String, ct As CancellationToken) As Task(Of Boolean)
+    ''' <summary>Rule 12: rules 8 and 9 again for a request that waited, right before its action.</summary>
+    Private Function StillPermitted(channel As IExchangeCommandChannel, inbound As RemoteControlInbound, verb As RemoteControlVerbInfo) As Boolean
+        Return String.Equals(channel.TrustedKeyOf(inbound.Controller.DeviceId), inbound.Controller.KeyId, StringComparison.Ordinal) AndAlso
+               RemoteControlJudge.StillPermitted(Snapshot(), inbound, verb, _ports.Catalogue)
+    End Function
+
+    ''' <summary>Builds a live per-command <c>remote.access</c> lookup for the asking controller (REMOTE-CONTROL 0.20 rule 7).</summary>
+    Private Function BuildAccessLookup(controller As RemoteControlControllerRef) As Func(Of String, String)
+        Dim snap As RemoteControlSettings = Snapshot()
+        Dim cat As RemoteControlVerbCatalogue = TryCast(_ports.Catalogue, RemoteControlVerbCatalogue)
+        Dim allVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = If(cat Is Nothing, Array.Empty(Of RemoteControlVerbInfo)(), cat.Verbs())
+        Dim grant As RemoteControlGrant = If(controller Is Nothing, Nothing, snap.Controller(_entryId, controller.DeviceId))
+        Dim valid As Boolean = snap.ListeningOn AndAlso controller IsNot Nothing AndAlso grant IsNot Nothing AndAlso
+                               String.Equals(grant.KeyId, controller.KeyId, StringComparison.Ordinal)
+        Return Function(verbName As String)
+                   If Not valid OrElse cat Is Nothing Then Return RemoteControlGrantLevels.Token(RemoteControlGrantLevel.NoAccess)
+                   Dim info As RemoteControlVerbInfo = cat.TryGet(verbName)
+                   If info Is Nothing Then Return RemoteControlGrantLevels.Token(RemoteControlGrantLevel.NoAccess)
+                   Return RemoteControlGrantLevels.Token(grant.LevelFor(info, allVerbs))
+               End Function
+    End Function
+
+    Private Async Function AskOutcomeAsync(inbound As RemoteControlInbound, decision As RemoteControlDecision, controllerName As String, ct As CancellationToken) As Task(Of RemoteControlConsentOutcome)
         Dim prompt As IRemoteControlConsentPrompt = _ports.Prompt
-        If prompt Is Nothing Then Return False
+        If prompt Is Nothing Then Return RemoteControlConsentOutcome.Declined
+        Dim outcomePrompt As IRemoteControlConsentOutcomePrompt = TryCast(prompt, IRemoteControlConsentOutcomePrompt)
         Dim question As New RemoteControlConsentRequest(_entryId, inbound.Controller.DeviceId, controllerName, decision.Request.Verb,
                                                         ArgsJson(decision.Request), decision.Verb.Risk, decision.Verb.Confirm)
         Using window As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
             Using limit As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
-                Dim asking As Task(Of Boolean) = Nothing
+                Dim asking As Task(Of RemoteControlConsentOutcome) = Nothing
                 Try
-                    asking = prompt.AskAsync(question, window.Token)
+                    If outcomePrompt IsNot Nothing Then
+                        asking = outcomePrompt.AskOutcomeAsync(question, window.Token)
+                    Else
+                        Dim boolTask As Task(Of Boolean) = prompt.AskAsync(question, window.Token)
+                        asking = boolTask.ContinueWith(Function(t) If(t.Status = TaskStatus.RanToCompletion AndAlso t.Result,
+                                                                      RemoteControlConsentOutcome.Allow,
+                                                                      RemoteControlConsentOutcome.Declined),
+                                                       TaskContinuationOptions.ExecuteSynchronously)
+                    End If
                 Catch ex As Exception
-                    Return False
+                    Return RemoteControlConsentOutcome.Declined
                 End Try
                 Dim timer As Task = Task.Delay(_ports.ConsentWindow, limit.Token)
                 Dim first As Task = Await Task.WhenAny(New Task() {asking, timer}).ConfigureAwait(False)
@@ -491,18 +667,19 @@ Friend NotInheritable Class ExchangeCommandTarget
                     Try
                         Return Await asking.ConfigureAwait(False)
                     Catch ex As Exception
-                        Return False
+                        Return RemoteControlConsentOutcome.Declined
                     End Try
                 End If
                 ' the window is over or the target stops: withdraw the question, do not wait for it
                 window.Cancel()
                 ct.ThrowIfCancellationRequested()
-                Return False
+                Return RemoteControlConsentOutcome.Declined
             End Using
         End Using
     End Function
 
-    Private Async Function RunVerbAsync(item As PendingRequest, inbound As RemoteControlInbound, decision As RemoteControlDecision, ct As CancellationToken) As Task(Of RemoteControlAnswer)
+    Private Async Function RunVerbAsync(item As PendingRequest, inbound As RemoteControlInbound, decision As RemoteControlDecision,
+                                        consentOutcome As RemoteControlConsentOutcome, ct As CancellationToken) As Task(Of RemoteControlAnswer)
         Dim request As RemoteControlRequest = decision.Request
         Dim ring As RemoteControlRing = _ports.Ring
         Dim controllerId As String = inbound.Controller.DeviceId
@@ -511,12 +688,36 @@ Friend NotInheritable Class ExchangeCommandTarget
                 Dim answer As RemoteControlAnswer = Nothing
                 Dim runner As IRemoteControlVerbRunner = _ports.Runner
                 If runner IsNot Nothing Then
+                    Dim risk As RemoteControlRisk = decision.Verb.Risk
+                    Dim waits As Boolean = risk = RemoteControlRisk.DevicePower
+                    If waits Then
+                        SetPowerRunning(True)
+                        Dim cancels As Task = Task.Run(Function() ServePowerCancelsAsync())
+                    End If
                     Try
-                        answer = Await runner.RunAsync(request.Verb, ArgsJson(request), inbound.Controller, ct).ConfigureAwait(False)
+                        Dim commandsRunner As IRemoteControlCommandsWithAccess = If(String.Equals(request.Verb, "commands", StringComparison.Ordinal),
+                                                                                  TryCast(runner, IRemoteControlCommandsWithAccess), Nothing)
+                        Dim awareRunner As IRemoteControlConsentAwareRunner = TryCast(runner, IRemoteControlConsentAwareRunner)
+                        Dim entryRunner As IRemoteControlEntryAwareRunner = TryCast(runner, IRemoteControlEntryAwareRunner)
+                        If commandsRunner IsNot Nothing Then
+                            answer = Await commandsRunner.RunCommandsAsync(ArgsJson(request), inbound.Controller,
+                                                                           BuildAccessLookup(inbound.Controller), ct).ConfigureAwait(False)
+                        ElseIf awareRunner IsNot Nothing Then
+                            answer = Await awareRunner.RunWithConsentAsync(request.Verb, ArgsJson(request), inbound.Controller, consentOutcome, ct,
+                                                                           Function() StillPermitted(item.Channel, inbound, decision.Verb)).ConfigureAwait(False)
+                        ElseIf entryRunner IsNot Nothing Then
+                            answer = Await entryRunner.RunForEntryAsync(_entryId, request.Verb, ArgsJson(request), inbound.Controller, ct,
+                                                                        Function() StillPermitted(item.Channel, inbound, decision.Verb)).ConfigureAwait(False)
+                        Else
+                            answer = Await runner.RunAsync(request.Verb, ArgsJson(request), inbound.Controller, ct,
+                                                           Function() StillPermitted(item.Channel, inbound, decision.Verb)).ConfigureAwait(False)
+                        End If
                     Catch ex As OperationCanceledException
                         Throw
                     Catch ex As Exception
                         answer = Nothing
+                    Finally
+                        If waits Then SetPowerRunning(False)
                     End Try
                 End If
                 If answer Is Nothing Then answer = RemoteControlAnswer.Failed(Nothing, FailedMessage)
@@ -610,9 +811,8 @@ Friend NotInheritable Class ExchangeCommandTarget
         SyncLock _queueGate
             If _disposed Then Return
             _disposed = True
-            While _queue.Count > 0
-                pending.Add(_queue.Dequeue())
-            End While
+            pending.AddRange(_queue)
+            _queue.Clear()
         End SyncLock
         _lifetime.Cancel()
         For Each item As PendingRequest In pending

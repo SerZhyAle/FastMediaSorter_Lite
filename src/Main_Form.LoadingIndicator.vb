@@ -75,6 +75,10 @@ Partial Public Class Main_Form
     Private Function LoadImageWithProgress(file_Path As String, file_Size_Bytes As Long,
                                            ByRef failure_Kind As PathFailureKind) As Tuple(Of Image, IO.MemoryStream)
         failure_Kind = PathFailureKind.Content
+#If Not NETFRAMEWORK Then
+        Threading.Interlocked.Increment(foreground_Decode_Active)
+        Try
+#End If
 
         ' Started before the task, so the counter shown to the user is the wait they
         ' have actually sat through, not the wait since the badge appeared.
@@ -91,9 +95,15 @@ Partial Public Class Main_Form
         ' started beside it. It is handed over, never shared - the registry decides under
         ' one lock whether the late result goes to this caller or gets released, so the
         ' Image and its stream keep exactly one owner (see InFlightDecodeRegistry).
-        Dim lease As InFlightDecodeRegistry(Of DecodeOutcome).Lease =
-            in_Flight_Decodes.Acquire(file_Path, DecodeGroup(file_Path),
-                                      Function() System.Threading.Tasks.Task.Run(Function() DecodeForDisplay(file_Path)))
+        Dim lease As InFlightDecodeRegistry(Of DecodeOutcome).Lease = Nothing
+#If Not NETFRAMEWORK Then
+        ' The file this process was started with has been decoding since before the window existed (FMSWIN-0782).
+        lease = TakeLaunchDecode(file_Path)
+#End If
+        If lease Is Nothing Then
+            lease = in_Flight_Decodes.Acquire(file_Path, DecodeGroup(file_Path),
+                                              Function() System.Threading.Tasks.Task.Run(Function() DecodeForDisplay(file_Path)))
+        End If
         Select Case lease.Admission
             Case DecodeAdmission.Refused, DecodeAdmission.Busy
                 ' Too many decodes of this volume are already stuck: starting another would
@@ -148,6 +158,11 @@ Partial Public Class Main_Form
                             watch.ElapsedMilliseconds.ToString() & " ms: " & file_Path)
         End Try
         Return result
+#If Not NETFRAMEWORK Then
+        Finally
+            Threading.Interlocked.Decrement(foreground_Decode_Active)
+        End Try
+#End If
     End Function
 
     ''' <summary>The loader's own verdict as the display path's failure kind. None cannot

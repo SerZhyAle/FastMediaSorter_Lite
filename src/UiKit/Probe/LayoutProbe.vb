@@ -128,8 +128,17 @@ Namespace Probe
         Friend Shared Function WrapHost(host As IKitHost, scene As ProbeScene) As SceneHost
             Dim existing = TryCast(host, SceneHost)
             If existing IsNot Nothing Then Return existing
-            Dim setId As String = If(String.IsNullOrEmpty(scene.SetId), "sharing", scene.SetId)
-            Return New SceneHost(host, scene, SceneSets.Parts(setId))
+            Dim parts As IInstalledParts
+            If String.IsNullOrEmpty(scene.SetId) Then
+                parts = If(host.Parts, SceneSets.Parts("sharing"))
+            ElseIf SceneSets.IsKnown(scene.SetId) Then
+                parts = SceneSets.Parts(scene.SetId)
+            ElseIf host.Parts IsNot Nothing AndAlso String.Equals(host.Parts.SetId, scene.SetId, StringComparison.Ordinal) Then
+                parts = host.Parts
+            Else
+                parts = SceneSets.Parts(scene.SetId)
+            End If
+            Return New SceneHost(host, scene, parts)
         End Function
 
         Private Shared Sub RemoveTrimCellF2(walk As ProbeWalk, sink As ProbeSink,

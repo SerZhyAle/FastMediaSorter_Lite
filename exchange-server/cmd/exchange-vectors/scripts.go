@@ -104,9 +104,9 @@ func scenarioRefusals() *transcript {
 	tr := r.newTranscript("refusals",
 		"The refusal reasons of DEVICE-EXCHANGE 7.10 that are not about registration or passwords, produced by the real server: tls-required and "+
 			"version-unsupported on a plain stream, id-collision, limit-reached, capacity, port-unavailable, unavailable, protection-unsupported, "+
-			"device-revoked, bad-credentials and rate-limited. The failed-authentication bucket of this server holds 2 and does not refill during "+
-			"the run, so the last three steps are the ones that spend it. (The refusals of registration, passwords and guests are in the "+
-			"`registration`, `password` and `pace` transcripts.)")
+			"device-revoked, bad-credentials and rate-limited. A revoked token is not charged to the failed-authentication bucket; the bucket of "+
+			"this server holds 2 and does not refill during the run, so the last three steps (two wrong tokens, then a third) are the ones that "+
+			"spend it. (The refusals of registration, passwords and guests are in the `registration`, `password` and `pace` transcripts.)")
 
 	p1 := r.open(tr, "plain-enroll", "plain", "an enroll on a stream with no TLS")
 	p1.send(&wire.Enroll{Login: account, Password: testkit.TestPassword, DeviceID: r.newID(), DeviceName: "Plain", Product: "fms-windows"})
@@ -163,8 +163,12 @@ func scenarioRefusals() *transcript {
 	h2.send(&wire.Hello{DeviceID: aDev, DeviceToken: strings.Repeat("A", 43)})
 	h2.expectRefused(wire.ReasonBadCredentials)
 	h2.expectClosed()
-	h3 := r.open(tr, "hello-limited", "tls", "a third failure from the same address: the bucket is empty")
-	h3.send(&wire.Hello{DeviceID: aDev, DeviceToken: strings.Repeat("B", 43)})
+	h2b := r.open(tr, "hello-wrong-2", "tls", "a second wrong token from the same address: spends the second token of the burst")
+	h2b.send(&wire.Hello{DeviceID: aDev, DeviceToken: strings.Repeat("B", 43)})
+	h2b.expectRefused(wire.ReasonBadCredentials)
+	h2b.expectClosed()
+	h3 := r.open(tr, "hello-limited", "tls", "a third wrong token from the same address: the bucket is empty")
+	h3.send(&wire.Hello{DeviceID: aDev, DeviceToken: strings.Repeat("C", 43)})
 	h3.expectRefused(wire.ReasonRateLimited)
 	h3.expectClosed()
 	return tr

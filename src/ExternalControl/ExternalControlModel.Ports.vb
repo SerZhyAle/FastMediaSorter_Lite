@@ -29,7 +29,7 @@ Partial Public NotInheritable Class ExternalControlModel
         Return If(String.IsNullOrWhiteSpace(controller.DeviceName), CutWithDots(controller.DeviceId, 8), controller.DeviceName)
     End Function
 
-    ''' <summary>The header of a device row: its name, its program name and its presence (online, or offline since the last time it was seen).</summary>
+    ''' <summary>The header of a device row: its name, its program name, its presence (online, or offline since the last time it was seen) and, when known, its transport.</summary>
     Friend Shared Function DeviceCaption(controller As ExternalControlController) As String
         Dim parts As New List(Of String) From {DeviceDisplayName(controller)}
         If controller.Program.Length > 0 Then parts.Add(controller.Program)
@@ -37,7 +37,12 @@ Partial Public NotInheritable Class ExternalControlModel
         If presence.IsOnline Then
             parts.Add(ExternalControlWords.Text(ExternalControlKeys.Online))
         ElseIf presence.OfflineSince.HasValue Then
-            parts.Add(ExternalControlWords.TextF(ExternalControlKeys.OfflineSince, presence.OfflineSince.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)))
+            Dim offlineKey As String = If(controller.DeclaresCommand, ExternalControlKeys.OfflineSince, ExternalControlKeys.LastSeen)
+            parts.Add(ExternalControlWords.TextF(offlineKey, presence.OfflineSince.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)))
+        End If
+        If controller.Transport.HasValue Then
+            parts.Add(ExternalControlWords.Text(If(controller.Transport.Value = RemoteControlTransportKind.Drive,
+                                                   ExternalControlKeys.TransportViaGd, ExternalControlKeys.TransportServer)))
         End If
         Return String.Join(CaptionSeparator, parts)
     End Function
@@ -86,6 +91,11 @@ Partial Public NotInheritable Class ExternalControlModel
         If outcome.Answer.Status = RemoteControlStatus.Done Then
             Dim data As String = ExternalControlWords.DataLine(outcome.Answer.DataJson)
             If data.Length > 0 Then Return data
+        End If
+        If outcome.Answer.Status = RemoteControlStatus.Accepted Then
+            Dim restartText As String = ExternalControlWords.AcceptedRestartText(
+                ExternalControlWords.RestartReturnToken(outcome.Answer.DataJson))
+            If Not String.IsNullOrEmpty(restartText) Then Return restartText
         End If
         Return ExternalControlWords.OutcomeWord(outcome.Sent.OutcomeToken)
     End Function

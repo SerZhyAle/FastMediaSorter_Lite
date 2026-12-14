@@ -45,6 +45,11 @@ Friend Interface IRemoteCommandHost
 
 End Interface
 
+''' <summary>Optional direct host for remote <c>share add</c> (executes once approved without queueing a second confirmation).</summary>
+Friend Interface IRemoteShareAddHost
+    Function ExecuteShareAddAsync(request As CommandRequest, folder As String, publishThisFolder As Boolean, ct As CancellationToken) As Task(Of CommandResponse)
+End Interface
+
 ''' <summary>The one registered host of this process (set by the tray context before the agent starts, cleared when it ends). A runner reads it at the
 ''' moment of a request, so the order of registration and of the agent's start does not matter.</summary>
 Friend NotInheritable Class RemoteCommandHosts
@@ -91,7 +96,7 @@ Friend NotInheritable Class ShareManagerRemoteTable
         End Get
     End Property
 
-    Friend Shared ReadOnly Property Catalogue As IRemoteControlVerbCatalogue
+    Friend Shared ReadOnly Property Catalogue As RemoteControlVerbCatalogue
         Get
             Return CatalogueSource.Value
         End Get
@@ -103,23 +108,71 @@ End Class
 Friend NotInheritable Class RemoteCommandRunner
     Implements IRemoteControlVerbRunner
     Implements IRemoteControlAfterAnswer
+    Implements IRemoteControlCommandsWithAccess
+    Implements IRemoteControlPreValidator
+    Implements IRemoteControlConsentAwareRunner
 
-    ''' <summary>The remote verbs of the first slice, exactly the manifest entries that carry <c>remote</c> - and, since
-    ''' FMSWIN-0630 (REMOTE-CONTROL 0.12 rule 6), the Share Manager's own normal verb <c>schedule open</c>; the Windows
-    ''' <c>device *</c> verbs (FMSWIN-0625) are judged by <see cref="DeviceVerbRows.IsDeviceVerb"/> beside this list.</summary>
-    Friend Shared ReadOnly Verbs As String() = {"commands", "version", "status", "show", "quit", "broadcast open", "schedule open"}
+    ''' <summary>The remote verbs of the Share Manager (REMOTE-CONTROL 0.6/0.12/0.15): first slice, normal verbs, and
+    ''' exchange/share/broadcast/schedule verbs; the Windows <c>device *</c> verbs are judged by <see cref="DeviceVerbRows.IsDeviceVerb"/>
+    ''' beside this list.</summary>
+    Friend Shared ReadOnly Verbs As String() = {
+        "commands", "version", "status", "show", "quit",
+        "broadcast open", "schedule open",
+        "exchange status", "share list", "share add", "share remove",
+        "broadcast list", "broadcast stop",
+        "schedule list", "schedule add", "schedule remove", "schedule run", "schedule history"}
 
     Private ReadOnly _hostSource As Func(Of IRemoteCommandHost)
     Private ReadOnly _manifest As CommandManifest
+    Private ReadOnly _protection As ProtectedFolders
 
     ''' <param name="hostSource">Where the host is read at the moment of a request (production: <see cref="RemoteCommandHosts.Current"/>).</param>
     ''' <param name="manifest">The program's manifest; Nothing takes <see cref="ShareManagerRemoteTable.Manifest"/> at the first request.</param>
-    Friend Sub New(hostSource As Func(Of IRemoteCommandHost), Optional manifest As CommandManifest = Nothing)
+    ''' <param name="protection">Optional protected-folder policy; Nothing uses <see cref="ProtectedFolders.ForThisMachine"/>.</param>
+    Friend Sub New(hostSource As Func(Of IRemoteCommandHost), Optional manifest As CommandManifest = Nothing,
+                   Optional protection As ProtectedFolders = Nothing)
         _hostSource = hostSource
         _manifest = manifest
+        _protection = protection
     End Sub
 
-    Public Async Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+    Public Function ValidateBeforeConsent(verb As String, argsJson As String) As RemoteControlAnswer Implements IRemoteControlPreValidator.ValidateBeforeConsent
+        If String.Equals(verb, "share add", StringComparison.Ordinal) Then
+            Return RemoteShareAdd.ValidateFolder(RemoteShareAdd.ExtractFolderArg(argsJson), _protection)
+        End If
+        Return Nothing
+    End Function
+
+    Public Function RunCommandsAsync(argsJson As String, controller As RemoteControlControllerRef,
+                                     accessOf As Func(Of String, String), ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlCommandsWithAccess.RunCommandsAsync
+        ct.ThrowIfCancellationRequested()
+        Dim manifest As CommandManifest = If(_manifest, ShareManagerRemoteTable.Manifest)
+        Dim words As New List(Of String)({"commands"})
+        If Not RemoteCommandAnswers.TryArgWords(argsJson, manifest.Find("commands"), words) Then
+            Return Task.FromResult(RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument))
+        End If
+        Dim parsed As ParsedCommand = Nothing
+        Dim refusal As ParseRefusal = CommandLineParser.Parse(words, manifest, parsed)
+        If refusal IsNot Nothing Then Return Task.FromResult(RemoteCommandAnswers.FromReason(refusal.Reason))
+        Return Task.FromResult(BuildCommandsAnswer(manifest, parsed.Value("lang"), accessOf))
+    End Function
+
+    Private Shared Function BuildCommandsAnswer(manifest As CommandManifest, langTag As String, accessOf As Func(Of String, String)) As RemoteControlAnswer
+        Return RemoteVerbCatalogue.CommandsAnswer(
+            manifest, DeviceVerbs.CurrentRestartReturnToken(), langTag,
+            AddressOf ExternalControlWords.TargetVerbTitle,
+            AddressOf ExternalControlWords.TargetArgTitle,
+            accessOf)
+    End Function
+
+    Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                             Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+        Return RunWithConsentAsync(verb, argsJson, controller, RemoteControlConsentOutcome.Allow, ct, stillPermitted)
+    End Function
+
+    Public Async Function RunWithConsentAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef,
+                                              consent As RemoteControlConsentOutcome, ct As CancellationToken,
+                                              Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlConsentAwareRunner.RunWithConsentAsync
         ct.ThrowIfCancellationRequested()
 #If REMOTE_CONFORMANCE_BUILD Then
         Dim conformance As RemoteControlAnswer = Nothing
@@ -128,14 +181,14 @@ Friend NotInheritable Class RemoteCommandRunner
         If String.IsNullOrEmpty(verb) OrElse (Array.IndexOf(Verbs, verb) < 0 AndAlso Not DeviceVerbRows.IsDeviceVerb(verb)) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.UnknownVerb)
         Dim manifest As CommandManifest = If(_manifest, ShareManagerRemoteTable.Manifest)
         Dim words As New List(Of String)(verb.Split(" "c))
-        If Not RemoteCommandAnswers.TryArgWords(argsJson, words) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
+        If Not RemoteCommandAnswers.TryArgWords(argsJson, manifest.Find(verb), words) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
         Dim parsed As ParsedCommand = Nothing
         Dim refusal As ParseRefusal = CommandLineParser.Parse(words, manifest, parsed)
         If refusal IsNot Nothing Then Return RemoteCommandAnswers.FromReason(refusal.Reason)
 
         Select Case parsed.Spec.Name
             Case "commands"
-                Return RemoteVerbCatalogue.CommandsAnswer(manifest)
+                Return BuildCommandsAnswer(manifest, parsed.Value("lang"), Nothing)
             Case "version"
                 Dim data As New JsonObject()
                 data.Add("version", System.Windows.Forms.Application.ProductVersion)
@@ -145,20 +198,35 @@ Friend NotInheritable Class RemoteCommandRunner
                 ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19): a `device *` verb runs through the shared runner off the UI
                 ' thread (a power verb waits out its rule 22 countdown there); the controller's name asks the power title.
                 If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
-                    Dim deviceResponse As CommandResponse = Await DeviceVerbs.RunAsync(parsed, controller.DeviceName, ct).ConfigureAwait(False)
+                    Dim deviceResponse As CommandResponse = Await DeviceVerbs.RunAsync(parsed, "remote", controller.DeviceName, ct, stillPermitted).ConfigureAwait(False)
                     Return RemoteCommandAnswers.FromResponse(deviceResponse)
                 End If
         End Select
+
+        If String.Equals(parsed.Spec.Name, "share add", StringComparison.Ordinal) Then
+            Dim preRefusal As RemoteControlAnswer = ValidateBeforeConsent(parsed.Spec.Name, argsJson)
+            If preRefusal IsNot Nothing Then Return preRefusal
+        End If
 
         Dim host As IRemoteCommandHost = If(_hostSource Is Nothing, Nothing, _hostSource.Invoke())
         If host Is Nothing Then Return RemoteCommandAnswers.FromReason(CommandReasons.NotRunning)
         If host.IsElevated() Then Return RemoteCommandAnswers.FromReason(CommandReasons.Elevation)
         Dim request As New CommandRequest With {.Command = parsed.Spec.Name, .RequestId = "remote", .WorkingDir = String.Empty}
+        If String.Equals(parsed.Spec.Name, "share add", StringComparison.Ordinal) Then
+            Dim shareHost As IRemoteShareAddHost = TryCast(host, IRemoteShareAddHost)
+            If shareHost IsNot Nothing Then
+                Dim folderArg As String = If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty)
+                Dim shareResponse As CommandResponse = Await shareHost.ExecuteShareAddAsync(
+                    request, folderArg, consent = RemoteControlConsentOutcome.AllowAndPublish, ct).ConfigureAwait(False)
+                Return RemoteCommandAnswers.FromResponse(shareResponse)
+            End If
+        End If
         Dim response As CommandResponse = Await host.ExecuteAsync(request, parsed).ConfigureAwait(False)
         Return RemoteCommandAnswers.FromResponse(response)
     End Function
 
     Private Sub AfterAnswer(verb As String) Implements IRemoteControlAfterAnswer.AfterAnswer
+        If DeviceVerbRows.IsDeviceVerb(verb) Then DeviceVerbs.AfterAnswer()
         If Not String.Equals(verb, "quit", StringComparison.Ordinal) OrElse _hostSource Is Nothing Then Return
         Dim host As IRemoteCommandHost = _hostSource.Invoke()
         If host IsNot Nothing Then host.ScheduleQuit()

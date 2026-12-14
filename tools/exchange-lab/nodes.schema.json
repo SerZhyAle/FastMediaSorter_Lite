@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Exchange lab node map (FMSWIN-0724)",
+  "description": "The local node map of the exchange lab. The real file lives in the local lab folder (nodes.json), never in the repository; secrets are named by secretFile, never written here.",
+  "type": "object",
+  "required": ["schema", "nodes", "servers", "accounts", "agent"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "fms-exchange-lab-nodes/1" },
+    "note": { "type": "string" },
+    "lab": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contentSeed": { "type": "integer", "minimum": 0 },
+        "contentProfile": { "enum": ["small", "full"] },
+        "browserProfile": { "type": "string", "description": "a Chrome profile folder used only by the lab (Drive scenarios use the owner's Google account there)" },
+        "driveQuotaTestAccount": { "type": "string", "pattern": "^[^\\s@]+@[^\\s@]+$", "description": "optional disposable Google account email for an explicitly requested FillQuota run; leave unset when using the owner's account" }
+      }
+    },
+    "servers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "host", "node", "disposable"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "host": { "type": "string", "description": "host:port of the exchange port" },
+          "fp": { "type": "string", "pattern": "^(SHA256:.+|<.*>)?$" },
+          "node": { "type": "string" },
+          "disposable": { "type": "boolean", "description": "true for a server the lab may restart, fill, downgrade or wipe" },
+          "version": { "type": "string" }
+        }
+      }
+    },
+    "accounts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "server", "login", "secretFile"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^lab-[a-z0-9-]{1,28}$", "description": "lab accounts only: the owner's own account is never named here" },
+          "server": { "type": "string" },
+          "login": { "type": "string" },
+          "secretFile": { "type": "string", "description": "relative to the lab folder; holds the password or the invitation" },
+          "kind": { "enum": ["operator", "member", "guest"] },
+          "purpose": { "type": "string" }
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["client", "account"],
+      "additionalProperties": false,
+      "properties": {
+        "client": { "type": "string", "description": "path of the agent client's cli.js (FMS_Web repository)" },
+        "node": { "type": "string", "description": "path of node.exe; empty means the one on PATH" },
+        "account": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "vaultHome": { "type": "string", "description": "folder handed to the client as LOCALAPPDATA, relative to the lab folder, so the lab agent's identity never mixes with any other" }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "roles", "outer", "programs"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,31}$" },
+          "kind": { "enum": ["windows-pc", "windows-server", "android-phone", "wear-os", "android-emulator", "wear-emulator", "browser"] },
+          "roles": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "enum": ["orchestrator", "builder", "server-live", "server-disposable", "client", "novice-device", "producer", "consumer", "controller", "target", "browser", "avd-host"] }
+          },
+          "address": { "type": "string" },
+          "outer": {
+            "type": "array",
+            "items": { "enum": ["local", "rdp", "ssh", "adb", "devtools", "none"] }
+          },
+          "ssh": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["user", "keyFile"],
+            "properties": { "user": { "type": "string" }, "keyFile": { "type": "string" }, "port": { "type": "integer" } }
+          },
+          "adbSerial": { "type": "string" },
+          "avd": { "type": "string" },
+          "twinOf": { "type": "string", "description": "for an emulator: the physical node it stands for" },
+          "labFolder": { "type": "string", "description": "the only folder the lab writes on this node" },
+          "readOnly": { "type": "array", "items": { "type": "string" }, "description": "existing shares and folders the lab only reads" },
+          "programs": { "type": "array", "items": { "type": "string" } },
+          "deviceNames": { "type": "array", "items": { "type": "string" }, "description": "the device names this node's programs show in the lab account's target list (case ignored, a name may end in *)" },
+          "driveDeviceIds": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]{22}$" }, "description": "exact case-sensitive Drive device IDs verified on the lab node; omit personal non-lab devices" },
+          "build": { "enum": ["released", "local", "debug"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "repos": {
+      "type": "object",
+      "description": "project key -> repository root on this machine, for the static word scan",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

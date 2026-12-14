@@ -28,7 +28,7 @@ Public NotInheritable Class DiagnosticRedactor
     Private Shared ReadOnly SecretKey As Regex = Pattern("^(?:" & SecretNames & ")$")
 
     Private Shared Function Pattern(expression As String) As Regex
-        Return New Regex(expression, RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50))
+        Return New Regex(expression, RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant Or RegexOptions.Compiled, TimeSpan.FromMilliseconds(50))
     End Function
 
     Public Function RedactLine(line As String) As String
@@ -72,9 +72,13 @@ Public NotInheritable Class DiagnosticRedactor
             If clean.Contains("://") Then clean = UserInfo.Replace(clean, "${scheme}" & Marker & "@")
             If clean.Contains("/") Then clean = AccountPath.Replace(clean, "${kind}" & Marker & "/" & Marker & "/")
             If clean.Contains("="c) OrElse clean.Contains(":"c) Then
-                If StructuredSecret.IsMatch(clean) Then Return Marker
-                clean = AuthHeader.Replace(clean, "${prefix}" & Marker)
-                clean = QuotedValue.Replace(clean, "${prefix}${quote}" & Marker & "${quote}")
+                If (clean.Contains("["c) OrElse clean.Contains("{"c)) AndAlso StructuredSecret.IsMatch(clean) Then Return Marker
+                If clean.IndexOf("authorization", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                    clean = AuthHeader.Replace(clean, "${prefix}" & Marker)
+                End If
+                If clean.Contains(""""c) OrElse clean.Contains("'"c) Then
+                    clean = QuotedValue.Replace(clean, "${prefix}${quote}" & Marker & "${quote}")
+                End If
                 clean = BareValue.Replace(clean, "${prefix}" & Marker)
             End If
             If clean.IndexOf("Users", StringComparison.OrdinalIgnoreCase) >= 0 OrElse clean.Contains("/data/user/") Then clean = Profile.Replace(clean, "<USER>")

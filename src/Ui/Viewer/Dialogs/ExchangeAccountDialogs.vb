@@ -102,8 +102,11 @@ Friend NotInheritable Class ExchangeAccountDialogs
         Dim classify As Func(Of ExchangeConnectInput) =
             Function() ExchangeConnectInput.Classify(currentInput())
 
+        Dim useSharedWord As Func(Of Boolean) =
+            Function() Not signInMode AndAlso Not classify().HasInvitation AndAlso values.Get(Of Boolean)("use-invitation-word")
+
         Dim isRegister As Func(Of Boolean) =
-            Function() classify().HasInvitation
+            Function() Not signInMode AndAlso (classify().HasInvitation OrElse useSharedWord())
 
         Dim applyInput As Action(Of IEditorSession, String) =
             Sub(session As IEditorSession, text As String)
@@ -132,7 +135,9 @@ Friend NotInheritable Class ExchangeAccountDialogs
             .Flow = GroupFlow.OneColumn,
             .Rows = New SettingBase() {
                 New InfoSetting("intro", String.Empty) With {
-                    .Value = Function() If(isRegister(), ExchangeEntryText.RegisterIntro(), ExchangeEntryText.ConnectIntro())},
+                    .Value = Function() If(Not signInMode AndAlso classify().HasInvitation,
+                                           ExchangeEntryText.RegisterIntro(),
+                                           If(useSharedWord(), ExchangeEntryText.RegisterWithWordIntro(), ExchangeEntryText.ConnectIntro()))},
                 New TextSetting("input", ExchangeEntryText.InputLabel()) With {
                     .LtrValue = True,
                     .Read = Function() initialInput,
@@ -146,6 +151,13 @@ Friend NotInheritable Class ExchangeAccountDialogs
             .Collapsible = False,
             .Flow = GroupFlow.OneColumn,
             .Rows = New SettingBase() {
+                New BoolSetting("use-invitation-word", ExchangeEntryText.UseInvitationWordLabel()) With {
+                    .Read = Function() False,
+                    .VisibleWhen = Function() Not signInMode AndAlso Not classify().HasInvitation},
+                New SecretSetting("invitation-word", ExchangeEntryText.InvitationWordLabel()) With {
+                    .Description = ExchangeEntryText.InvitationWordNote(),
+                    .HasValue = Function() False,
+                    .VisibleWhen = useSharedWord},
                 New TextSetting("login", ExchangeEntryText.LoginLabel()) With {
                     .LtrValue = True,
                     .Read = Function() initialLogin,
@@ -196,68 +208,83 @@ Friend NotInheritable Class ExchangeAccountDialogs
                 Dim inputText As String = If(draft.Get(Of String)("input"), initialInput)
                 Dim loginText As String = If(draft.Get(Of String)("login"), initialLogin)
                 Dim parsedNow As ExchangeConnectInput = ExchangeConnectInput.Classify(inputText)
-                Dim registerNow As Boolean = parsedNow.HasInvitation
+                Dim hasStringInvitation As Boolean = Not signInMode AndAlso parsedNow.HasInvitation
+                Dim useSharedNow As Boolean = Not signInMode AndAlso Not hasStringInvitation AndAlso draft.Get(Of Boolean)("use-invitation-word")
+                Dim registerNow As Boolean = hasStringInvitation OrElse useSharedNow
                 Dim typed As String = String.Empty
                 Dim typedAgain As String = String.Empty
-                Using pwdSecret As SecureString = draft.TakeSecret("password"),
-                      pwd2Secret As SecureString = draft.TakeSecret("password2")
-                    If pwdSecret IsNot Nothing Then typed = New NetworkCredential(String.Empty, pwdSecret).Password
-                    If pwd2Secret IsNot Nothing Then typedAgain = New NetworkCredential(String.Empty, pwd2Secret).Password
-                End Using
-
-                If registerNow Then
-                    If Not String.Equals(typed, typedAgain, StringComparison.Ordinal) Then
-                        Return DraftResult.Refused(ExchangeEntryText.PasswordsDiffer(), "password")
-                    End If
-                    Dim verdict As Integer = ExchangePasswordVerdict.Of(typed)
-                    If verdict >= 0 Then
-                        Return DraftResult.Refused(ExchangeEntryText.PasswordPolicyFailure(verdict), "password")
-                    End If
-                End If
-
-                Dim effectivePorts As ExchangeConsumerPorts = If(ports, ExchangeConsumerPortsFactory.Create())
-                Dim confirmTrust As Func(Of String, String, Boolean) =
-                    Function(hostPort As String, fingerprint As String) As Boolean
-                        If uiSync IsNot Nothing AndAlso Not Object.ReferenceEquals(SynchronizationContext.Current, uiSync) Then
-                            Dim answer As Boolean = False
-                            uiSync.Send(Sub(state) answer = ViewerDialogDoors.ConfirmConnectTrust(ownerHandle, hostPort, fingerprint), Nothing)
-                            Return answer
-                        End If
-                        Return ViewerDialogDoors.ConfirmConnectTrust(ownerHandle, hostPort, fingerprint)
-                    End Function
-
-                Dim result As ExchangeConnectResult = Nothing
+                Dim sharedWord As String = String.Empty
                 Try
-                    If registerNow Then
-                        result = Await ExchangeConnectFlow.RegisterAsync(inputText, loginText, typed, String.Empty, String.Empty,
-                                                                         effectivePorts, confirmTrust, ct)
-                    Else
-                        result = Await ExchangeConnectFlow.RunAsync(inputText, loginText, typed, pinOfEntry, String.Empty,
-                                                                    effectivePorts, confirmTrust, ct)
+                    Using pwdSecret As SecureString = draft.TakeSecret("password"),
+                          pwd2Secret As SecureString = draft.TakeSecret("password2"),
+                          wordSecret As SecureString = draft.TakeSecret("invitation-word")
+                        If pwdSecret IsNot Nothing Then typed = New NetworkCredential(String.Empty, pwdSecret).Password
+                        If pwd2Secret IsNot Nothing Then typedAgain = New NetworkCredential(String.Empty, pwd2Secret).Password
+                        If useSharedNow AndAlso wordSecret IsNot Nothing Then sharedWord = New NetworkCredential(String.Empty, wordSecret).Password
+                    End Using
+
+                    If useSharedNow AndAlso sharedWord.Length = 0 Then
+                        Return DraftResult.Refused(ExchangeEntryText.InvitationWordNeeded(), "invitation-word")
                     End If
-                Catch ex As OperationCanceledException
-                    Return DraftResult.Refused(String.Empty, Nothing)
-                Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException
-                    AppFileLogger.WriteLine("Exchange: adding a server failed - " & ex.GetType().Name)
-                    Return DraftResult.Refused(ExchangeEntryText.FlowFailure(Nothing, registerNow), "input")
+                    If registerNow Then
+                        If Not String.Equals(typed, typedAgain, StringComparison.Ordinal) Then
+                            Return DraftResult.Refused(ExchangeEntryText.PasswordsDiffer(), "password")
+                        End If
+                        Dim verdict As Integer = ExchangePasswordVerdict.Of(typed)
+                        If verdict >= 0 Then
+                            Return DraftResult.Refused(ExchangeEntryText.PasswordPolicyFailure(verdict), "password")
+                        End If
+                    End If
+
+                    Dim effectivePorts As ExchangeConsumerPorts = If(ports, ExchangeConsumerPortsFactory.Create())
+                    Dim confirmTrust As Func(Of String, String, Boolean) =
+                        Function(hostPort As String, fingerprint As String) As Boolean
+                            If uiSync IsNot Nothing AndAlso Not Object.ReferenceEquals(SynchronizationContext.Current, uiSync) Then
+                                Dim answer As Boolean = False
+                                uiSync.Send(Sub(state) answer = ViewerDialogDoors.ConfirmConnectTrust(ownerHandle, hostPort, fingerprint), Nothing)
+                                Return answer
+                            End If
+                            Return ViewerDialogDoors.ConfirmConnectTrust(ownerHandle, hostPort, fingerprint)
+                        End Function
+
+                    Dim result As ExchangeConnectResult = Nothing
+                    Try
+                        If registerNow Then
+                            result = Await ExchangeConnectFlow.RegisterAsync(inputText, loginText, typed,
+                                                                             If(useSharedNow, sharedWord, String.Empty),
+                                                                             String.Empty, effectivePorts, confirmTrust, ct)
+                        Else
+                            result = Await ExchangeConnectFlow.RunAsync(inputText, loginText, typed, pinOfEntry, String.Empty,
+                                                                        effectivePorts, confirmTrust, ct)
+                        End If
+                    Catch ex As OperationCanceledException
+                        Return DraftResult.Refused(String.Empty, Nothing)
+                    Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException
+                        AppFileLogger.WriteLine("Exchange: adding a server failed - " & ex.GetType().Name)
+                        Return DraftResult.Refused(ExchangeEntryText.FlowFailure(Nothing, registerNow), "input")
+                    End Try
+
+                    If result Is Nothing Then Return DraftResult.Refused(String.Empty, Nothing)
+                    Select Case result.Kind
+                        Case ExchangeConnectResultKind.Added
+                            accepted.Value = result.Entry
+                            Return DraftResult.Applied
+                        Case ExchangeConnectResultKind.PinMismatch
+                            Dim isNotNamed As Boolean = result.Input IsNot Nothing AndAlso result.Input.HasPin AndAlso Not result.HasHeldServerEntry
+                            ViewerDialogDoors.ShowConnectPinMismatch(ownerHandle, result.Input.Value.Endpoint, result.Expected, result.Seen, isNotNamed)
+                            Return DraftResult.Refused(ExchangeEntryText.PinMismatch(result.Input.Value.Endpoint, result.Expected, result.Seen, isNotNamed), "input")
+                        Case ExchangeConnectResultKind.Cancelled
+                            Return DraftResult.Refused(String.Empty, Nothing)
+                        Case Else
+                            Dim refusalRow As String = If(useSharedNow AndAlso result.Kind = ExchangeConnectResultKind.Failed AndAlso result.Refusal = ExchangeRefusal.InvitationInvalid,
+                                                          "invitation-word", "input")
+                            Return DraftResult.Refused(ExchangeEntryText.FlowFailure(result, registerNow), refusalRow)
+                    End Select
                 Finally
                     typed = String.Empty
                     typedAgain = String.Empty
+                    sharedWord = String.Empty
                 End Try
-
-                If result Is Nothing Then Return DraftResult.Refused(String.Empty, Nothing)
-                Select Case result.Kind
-                    Case ExchangeConnectResultKind.Added
-                        accepted.Value = result.Entry
-                        Return DraftResult.Applied
-                    Case ExchangeConnectResultKind.PinMismatch
-                        ViewerDialogDoors.ShowConnectPinMismatch(ownerHandle, result.Input.Value.Endpoint, result.Expected, result.Seen)
-                        Return DraftResult.Refused(ExchangeEntryText.PinMismatch(result.Input.Value.Endpoint, result.Expected, result.Seen), "input")
-                    Case ExchangeConnectResultKind.Cancelled
-                        Return DraftResult.Refused(String.Empty, Nothing)
-                    Case Else
-                        Return DraftResult.Refused(ExchangeEntryText.FlowFailure(result, registerNow), "input")
-                End Select
             End Function
 
         Dim focusRow As String = If(initialInput.Length = 0, "input", If(initialLogin.Length = 0 AndAlso Not signInMode, "login", "password"))
@@ -268,9 +295,11 @@ Friend NotInheritable Class ExchangeAccountDialogs
             .HelpSurface = "exchange-connect",
             .Draft = values,
             .SaveCaption = ExchangeEntryText.ConnectButton(),
-            .SaveCaptionFor = Function(v) If(ExchangeConnectInput.Classify(If(v.Get(Of String)("input"), initialInput)).HasInvitation,
-                                             ExchangeEntryText.RegisterButton(),
-                                             ExchangeEntryText.ConnectButton()),
+            .SaveCaptionFor = Function(v)
+                                  Dim parsed As ExchangeConnectInput = ExchangeConnectInput.Classify(If(v.Get(Of String)("input"), initialInput))
+                                  Dim reg As Boolean = Not signInMode AndAlso (parsed.HasInvitation OrElse v.Get(Of Boolean)("use-invitation-word"))
+                                  Return If(reg, ExchangeEntryText.RegisterButton(), ExchangeEntryText.ConnectButton())
+                              End Function,
             .InitialFocus = focusRow,
             .Commands = commands}
     End Function
@@ -283,11 +312,86 @@ Friend NotInheritable Class ExchangeAccountDialogs
         Return If(outcome.IsAffirmative, accepted.Value, Nothing)
     End Function
 
+    ''' <summary>FMSWIN-0725: plain-language trust prompt with the verification code behind a collapsed Details group.
+    ''' Cancel is the safe default.</summary>
+    Friend Shared Function ConfirmTrust(title As String, question As String, fingerprint As String) As EditorDialog
+        Dim mainGroup As New SettingGroup("trust-main", String.Empty) With {
+            .Collapsible = False,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = New SettingBase() {
+                New InfoSetting("trust-question", String.Empty) With {
+                    .Value = Function() If(question, String.Empty)}}}
+        Dim detailsGroup As New SettingGroup("trust-details", Localization.T("Подробности")) With {
+            .Collapsible = True,
+            .InitiallyOpen = False,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = New SettingBase() {
+                New InfoSetting("trust-code", ExchangeEntryText.VerificationCodeLabel()) With {
+                    .Value = Function() Localization.LtrValue(If(fingerprint, String.Empty)),
+                    .IsData = True}}}
+        Dim groups As SettingGroup() = If(String.IsNullOrEmpty(fingerprint),
+                                          New SettingGroup() {mainGroup},
+                                          New SettingGroup() {mainGroup, detailsGroup})
+        Return New EditorDialog("exchange-trust-confirm", If(title, ExchangeEntryText.TrustTitle()),
+                                groups,
+                                Function(draft, ct) Task.FromResult(DraftResult.Applied)) With {
+            .Width = DialogWidth.Medium,
+            .HeaderMark = "exchange-mark",
+            .Draft = New DraftValues(),
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer("trust", Localization.T("Доверять"), AnswerRole.Affirmative)}}
+    End Function
+
+    Friend Shared Function ConfirmTrustKit(owner As IWin32Window, title As String, question As String, fingerprint As String) As Boolean
+        Dim outcome As DialogOutcome = KitDialogHost.Show(owner, ConfirmTrust(title, question, fingerprint))
+        Return outcome.IsAffirmative
+    End Function
+
+    ''' <summary>FMSWIN-0725: plain-language mismatch notice with expected and received verification codes behind collapsed Details.</summary>
+    Friend Shared Function PinMismatchDialog(title As String, summary As String, expected As String, seen As String) As EditorDialog
+        Dim mainGroup As New SettingGroup("mismatch-main", String.Empty) With {
+            .Collapsible = False,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = New SettingBase() {
+                New InfoSetting("mismatch-summary", String.Empty) With {
+                    .Value = Function() If(summary, String.Empty),
+                    .Tone = Function() Tone.Warning}}}
+        Dim detailsGroup As New SettingGroup("mismatch-details", Localization.T("Подробности")) With {
+            .Collapsible = True,
+            .InitiallyOpen = False,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = New SettingBase() {
+                New InfoSetting("mismatch-expected", ExchangeEntryText.ExpectedCodeLabel()) With {
+                    .Value = Function() Localization.LtrValue(If(expected, String.Empty)),
+                    .IsData = True},
+                New InfoSetting("mismatch-seen", ExchangeEntryText.ReceivedCodeLabel()) With {
+                    .Value = Function() Localization.LtrValue(If(seen, String.Empty)),
+                    .IsData = True}}}
+        Return New EditorDialog("exchange-pin-mismatch", If(title, ExchangeEntryText.ConnectTitle()),
+                                New SettingGroup() {mainGroup, detailsGroup},
+                                Function(draft, ct) Task.FromResult(DraftResult.Applied)) With {
+            .Width = DialogWidth.Medium,
+            .HeaderMark = "exchange-mark",
+            .Draft = New DraftValues(),
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("close", Localization.T("Закрыть"), AnswerRole.Cancel) With {.IsDefault = True}}}
+    End Function
+
+    Friend Shared Sub ShowPinMismatchKit(owner As IWin32Window, title As String, summary As String, expected As String, seen As String)
+        KitDialogHost.Show(owner, PinMismatchDialog(title, summary, expected, seen))
+    End Sub
+
+    Friend Const DefaultStandardTimeoutMs As Integer = 12000
+
     ''' <summary>exchange-standard-save / exchange-standard-read (structure/v-dialogs.md 5.2): choose settings groups
-    ''' to save to or read from the exchange server standard.</summary>
+    ''' to save to or read from the exchange server standard. When <paramref name="execute"/> is supplied, it runs while
+    ''' the dialog stays open; a non-empty refusal message or a timeout keeps the dialog open and shows the sentence.</summary>
     Friend Shared Function Standard(save As Boolean, serverName As String,
                                     accepted As StrongBox(Of IReadOnlyList(Of String)),
-                                    Optional sealedMode As Boolean = False) As EditorDialog
+                                    Optional sealedMode As Boolean = False,
+                                    Optional execute As Func(Of IReadOnlyList(Of String), CancellationToken, Task(Of String)) = Nothing,
+                                    Optional timeoutMs As Integer = DefaultStandardTimeoutMs) As EditorDialog
         Dim id As String = If(save, "exchange-standard-save", "exchange-standard-read")
         Dim title As String = If(save, ExchangeEntryText.SaveStandardTitle(serverName), ExchangeEntryText.ReadStandardTitle(serverName))
         Dim confirmCaption As String = If(save, ExchangeEntryText.SaveStandardConfirm(), ExchangeEntryText.ReadStandardConfirm())
@@ -331,13 +435,45 @@ Friend NotInheritable Class ExchangeAccountDialogs
             End Function
 
         Dim saveAction As Func(Of DraftValues, CancellationToken, Task(Of DraftResult)) =
-            Function(draft As DraftValues, ct As CancellationToken)
+            Async Function(draft As DraftValues, ct As CancellationToken) As Task(Of DraftResult)
                 Dim chosen As IReadOnlyList(Of String) = pickChosen(draft)
                 If chosen.Count = 0 Then
-                    Return Task.FromResult(DraftResult.Refused(ExchangeEntryText.NoGroupChosen(), firstRowId))
+                    Return DraftResult.Refused(ExchangeEntryText.NoGroupChosen(), firstRowId)
+                End If
+                If execute IsNot Nothing Then
+                    Dim effectiveTimeoutMs As Integer = If(timeoutMs > 0, timeoutMs, DefaultStandardTimeoutMs)
+                    Dim noAnswer As String = If(save, ExchangeEntryText.SaveStandardNoAnswer(), ExchangeEntryText.ReadStandardNoAnswer())
+                    Using deadline As New CancellationTokenSource(effectiveTimeoutMs)
+                        Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token)
+                            Dim runTask As Task(Of String) = execute.Invoke(chosen, linked.Token)
+                            Dim waitTask As Task = Task.Delay(Timeout.Infinite, linked.Token)
+                            Dim finished As Task = Await Task.WhenAny(runTask, waitTask)
+                            If finished IsNot runTask Then
+                                Dim unused = runTask.ContinueWith(Sub(t)
+                                                                      Dim ignored = t.Exception
+                                                                  End Sub, TaskContinuationOptions.OnlyOnFaulted)
+                                If ct.IsCancellationRequested Then
+                                    Return DraftResult.Refused(String.Empty, Nothing)
+                                End If
+                                Return DraftResult.Refused(noAnswer, Nothing)
+                            End If
+                            Dim refusal As String
+                            Try
+                                refusal = Await runTask
+                            Catch ex As OperationCanceledException
+                                If ct.IsCancellationRequested Then
+                                    Return DraftResult.Refused(String.Empty, Nothing)
+                                End If
+                                Return DraftResult.Refused(noAnswer, Nothing)
+                            End Try
+                            If Not String.IsNullOrEmpty(refusal) Then
+                                Return DraftResult.Refused(refusal, Nothing)
+                            End If
+                        End Using
+                    End Using
                 End If
                 accepted.Value = chosen
-                Return Task.FromResult(DraftResult.Applied)
+                Return DraftResult.Applied
             End Function
 
         Return New EditorDialog(id, title, New SettingGroup() {introGroup, groupsSection}, saveAction) With {
@@ -357,6 +493,14 @@ Friend NotInheritable Class ExchangeAccountDialogs
         Dim accepted As New StrongBox(Of IReadOnlyList(Of String))()
         Dim outcome As DialogOutcome = KitDialogHost.Show(owner, Standard(save, serverName, accepted, sealedMode))
         Return If(outcome.IsAffirmative, accepted.Value, Nothing)
+    End Function
+
+    ''' <summary>Door target of exchange-standard with in-dialog execution (FMSWIN-0810).</summary>
+    Friend Shared Function StandardExecuteKit(owner As IWin32Window, save As Boolean, serverName As String, sealedMode As Boolean,
+                                              execute As Func(Of IReadOnlyList(Of String), CancellationToken, Task(Of String))) As Boolean
+        Dim accepted As New StrongBox(Of IReadOnlyList(Of String))()
+        Dim outcome As DialogOutcome = KitDialogHost.Show(owner, Standard(save, serverName, accepted, sealedMode, execute))
+        Return outcome.IsAffirmative AndAlso accepted.Value IsNot Nothing
     End Function
 
     Private Shared Function DestinationText(input As ExchangeConnectInput, helperFailure As String) As String

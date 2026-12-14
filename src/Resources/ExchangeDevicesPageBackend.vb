@@ -182,25 +182,56 @@ Friend NotInheritable Class LiveDevicesPageBackend
 
         Try
             Dim token As CancellationToken = If(src.Cts IsNot Nothing, src.Cts.Token, effectiveSession.Cancel)
-            Dim pin As String = Nothing
-            If row.Record IsNot Nothing AndAlso row.Record.IsProtected Then
-                pin = ResourcePinMemory.GetPin(New ResourceDescriptor With {.ExchangeEntryId = src.Entry.Id, .ExchangeResourceId = row.Row.ResourceId})
-                If pin Is Nothing Then
-                    pin = ResourcePinPromptUi.Ask(New OwnerWindow(effectiveSession.OwnerHandle), row.Row.Name)
-                End If
-                If pin Is Nothing Then
-                    Await effectiveSession.RefreshAsync()
-                    Return
-                End If
-            End If
             Dim failure As ResourceFailure = Nothing
-            Dim outcome As ExchangeAttachOutcome = Await src.Sync.AttachAsync(row.Record, row.Group.Name, token, pin, Sub(f) failure = f)
+            Dim outcome As ExchangeAttachOutcome
+            If row.Record IsNot Nothing AndAlso row.Record.IsProtected Then
+                Dim resource As New ResourceDescriptor With {.ExchangeEntryId = src.Entry.Id, .ExchangeResourceId = row.Row.ResourceId}
+                Dim pin As String = ResourcePinMemory.GetPin(resource)
+                If pin IsNot Nothing Then
+                    outcome = Await src.Sync.AttachAsync(row.Record, row.Group.Name, token, pin, Sub(f) failure = f)
+                    If ExchangeSync.ShouldRetryPin(row.Record.IsProtected, outcome, failure) Then
+                        ResourcePinMemory.Forget(resource)
+                        pin = Nothing
+                    End If
+                Else
+                    outcome = ExchangeAttachOutcome.ConnectionFailed
+                End If
+
+                If pin Is Nothing Then
+                    Dim check As Func(Of String, CancellationToken, Task(Of String)) =
+                        Async Function(candidate As String, promptToken As CancellationToken) As Task(Of String)
+                            Dim pinFailure As ResourceFailure = Nothing
+                            Dim pinOutcome As ExchangeAttachOutcome
+                            Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(token, promptToken)
+                                pinOutcome = Await src.Sync.AttachAsync(row.Record, row.Group.Name, linked.Token, candidate,
+                                                                       Sub(f) pinFailure = f).ConfigureAwait(False)
+                            End Using
+                            failure = pinFailure
+                            outcome = pinOutcome
+                            If pinOutcome = ExchangeAttachOutcome.Attached OrElse pinOutcome = ExchangeAttachOutcome.AlreadyAttached Then
+                                outcome = ExchangeAttachOutcome.Attached
+                                ResourcePinMemory.SetPin(resource, candidate)
+                                Return Nothing
+                            End If
+                            If ExchangeSync.ShouldRetryPin(row.Record.IsProtected, pinOutcome, pinFailure) Then
+                                ResourcePinMemory.Forget(resource)
+                            End If
+                            Return ExchangeResourceText.AttachFailure(row.Record.IsProtected, pinOutcome, pinFailure)
+                        End Function
+                    pin = ResourcePinPromptUi.AskWithCheck(New OwnerWindow(effectiveSession.OwnerHandle), row.Row.Name, check)
+                    If pin Is Nothing Then
+                        Await effectiveSession.RefreshAsync()
+                        Return
+                    End If
+                End If
+            Else
+                outcome = Await src.Sync.AttachAsync(row.Record, row.Group.Name, token, Nothing, Sub(f) failure = f)
+            End If
             If outcome = ExchangeAttachOutcome.Attached Then
                 effectiveSession.Notify(ExchangeResourceText.Attached(row.Row.Name), Tone.Ok)
                 Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
             Else
-                Dim msg As String = If(outcome = ExchangeAttachOutcome.ConnectionFailed, ResourceMessages.ForFailure(failure),
-                                       ExchangeResourceText.AttachFailure(outcome))
+                Dim msg As String = ExchangeResourceText.AttachFailure(row.Record IsNot Nothing AndAlso row.Record.IsProtected, outcome, failure)
                 effectiveSession.Notify(msg, Tone.Warning)
             End If
         Catch ex As OperationCanceledException
@@ -254,6 +285,10 @@ Friend NotInheritable Class LiveDevicesPageBackend
         RebuildSources()
         session.Notify(ExchangeEntryText.Added(added.DisplayName), Tone.Ok)
         Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+        If ExchangeViewerCommands.ShouldAskFirstSignIn(added.Id) Then
+            Dim qOutcome As DialogOutcome = Await session.ShowAsync(ExternalControlDialogs.FirstSignInQuestion())
+            ExchangeViewerCommands.ApplyFirstSignInChoice(added.Id, qOutcome IsNot Nothing AndAlso String.Equals(qOutcome.AnswerId, "yes", StringComparison.Ordinal))
+        End If
         Await session.RefreshAsync()
     End Function
 
@@ -266,6 +301,10 @@ Friend NotInheritable Class LiveDevicesPageBackend
         RebuildSources()
         session.Notify(ExchangeEntryText.Added(added.DisplayName), Tone.Ok)
         Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+        If ExchangeViewerCommands.ShouldAskFirstSignIn(added.Id) Then
+            Dim qOutcome As DialogOutcome = Await session.ShowAsync(ExternalControlDialogs.FirstSignInQuestion())
+            ExchangeViewerCommands.ApplyFirstSignInChoice(added.Id, qOutcome IsNot Nothing AndAlso String.Equals(qOutcome.AnswerId, "yes", StringComparison.Ordinal))
+        End If
         Await session.RefreshAsync()
     End Function
 
@@ -274,9 +313,13 @@ Friend NotInheritable Class LiveDevicesPageBackend
         If src Is Nothing Then Return
         Try
             Dim token As CancellationToken = If(src.Cts IsNot Nothing, src.Cts.Token, session.Cancel)
-            Dim count As Integer = Await src.Sync.AttachListedAsync(src.Feed.Current, Nothing, token)
-            session.Notify(ExchangeEntryText.AttachedCount(count), If(count > 0, Tone.Ok, Tone.Info))
-            If count > 0 Then Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            Dim result As ExchangeAttachAllResult = Await src.Sync.AttachListedAsync(src.Feed.Current, Nothing, token)
+            If result.Attached > 0 Then Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            If result.Skipped.Count > 0 Then
+                Await session.ShowAsync(DevicesPage.AttachAllReport(result))
+            Else
+                session.Notify(ExchangeEntryText.AttachAllLine(result), If(result.Attached > 0, Tone.Ok, If(result.ListKnown, Tone.Info, Tone.Warning)))
+            End If
         Catch ex As OperationCanceledException
         End Try
         Await session.RefreshAsync()
@@ -366,134 +409,155 @@ Friend NotInheritable Class LiveDevicesPageBackend
         Await session.RefreshAsync()
     End Function
 
-    Public Async Function SaveStandardAsync(entryId As String, session As IPageSession) As Task Implements IDevicesPageBackend.SaveStandardAsync
+    Public Function SaveStandardAsync(entryId As String, session As IPageSession) As Task Implements IDevicesPageBackend.SaveStandardAsync
         Dim src As ServerSource = FindSource(entryId)
-        If src Is Nothing OrElse Not ExchangeSettingsPort.IsConnected Then Return
+        If src Is Nothing OrElse Not ExchangeSettingsPort.IsConnected Then Return Task.CompletedTask
         Dim sealedMode As Boolean = src.Session.OffersSealedSettings()
-        Dim chosen As IReadOnlyList(Of String) = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=True, src.Entry.DisplayName, sealedMode)
-        If chosen Is Nothing Then Return
-        Dim formatVersion As Integer = ExchangeSettingsStandard.FormatVersion
-        Dim payload As String = String.Empty
-        If sealedMode Then
-            Dim dir As IExchangeSealedDirectory = src.Session.SealedDirectory()
-            Dim devices As IReadOnlyList(Of ExchangeSealedDevice) = If(dir Is Nothing, Array.Empty(Of ExchangeSealedDevice)(), dir.Devices())
-            Using ownKey As ExchangeDeviceKey = src.Session.LoadOwnDeviceKey()
-                If ownKey Is Nothing Then
-                    session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing), Tone.Danger)
-                    Return
+        Dim savedText As String = String.Empty
+        Dim execute As Func(Of IReadOnlyList(Of String), CancellationToken, Task(Of String)) =
+            Async Function(chosen As IReadOnlyList(Of String), dialogToken As CancellationToken) As Task(Of String)
+                Dim formatVersion As Integer = ExchangeSettingsStandard.FormatVersion
+                Dim payload As String = String.Empty
+                If sealedMode Then
+                    Dim dir As IExchangeSealedDirectory = src.Session.SealedDirectory()
+                    Dim devices As IReadOnlyList(Of ExchangeSealedDevice) = If(dir Is Nothing, Array.Empty(Of ExchangeSealedDevice)(), dir.Devices())
+                    Using ownKey As ExchangeDeviceKey = src.Session.LoadOwnDeviceKey()
+                        If ownKey Is Nothing Then
+                            Return ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing)
+                        End If
+                        Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = ExchangeSettingsStandard.SelectSealedRecipients(
+                            src.Entry.DeviceId, ownKey, devices, ExchangeSettingsStandard.Product)
+                        Dim sealedResult As ExchangeSettingsSealResult = ExchangeSettingsStandard.SerializeSealed(
+                            ExchangeSettingsPort.Current.Invoke(), chosen, src.Entry.DeviceId, ownKey, recipients, ExchangeSettingsStandard.AppId)
+                        Select Case sealedResult.Outcome
+                            Case ExchangeSettingsSealOutcome.Sealed
+                                formatVersion = ExchangeSettingsStandard.FormatVersionSealed
+                                payload = sealedResult.Payload
+                            Case ExchangeSettingsSealOutcome.TooLarge
+                                Return ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.InvalidPayload.Code, Localization.CurrentCode)
+                            Case ExchangeSettingsSealOutcome.E2eMissing
+                                Return ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing)
+                            Case Else
+                                Return ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SealedFailed)
+                        End Select
+                    End Using
+                Else
+                    payload = ExchangeSettingsStandard.Serialize(ExchangeSettingsPort.Current.Invoke(), chosen)
+                    If Encoding.UTF8.GetByteCount(payload) > ExchangeSettingsStandard.MaxPayloadBytes Then
+                        Return ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.InvalidPayload.Code, Localization.CurrentCode)
+                    End If
                 End If
-                Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = ExchangeSettingsStandard.SelectSealedRecipients(
-                    src.Entry.DeviceId, ownKey, devices, ExchangeSettingsStandard.Product)
-                Dim sealedResult As ExchangeSettingsSealResult = ExchangeSettingsStandard.SerializeSealed(
-                    ExchangeSettingsPort.Current.Invoke(), chosen, src.Entry.DeviceId, ownKey, recipients, ExchangeSettingsStandard.AppId)
-                Select Case sealedResult.Outcome
-                    Case ExchangeSettingsSealOutcome.Sealed
-                        formatVersion = ExchangeSettingsStandard.FormatVersionSealed
-                        payload = sealedResult.Payload
-                    Case ExchangeSettingsSealOutcome.TooLarge
-                        session.Notify(ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.InvalidPayload.Code, Localization.CurrentCode), Tone.Danger)
-                        Return
-                    Case ExchangeSettingsSealOutcome.E2eMissing
-                        session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing), Tone.Danger)
-                        Return
-                    Case Else
-                        session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SealedFailed), Tone.Danger)
-                        Return
-                End Select
-            End Using
-        Else
-            payload = ExchangeSettingsStandard.Serialize(ExchangeSettingsPort.Current.Invoke(), chosen)
-            If Encoding.UTF8.GetByteCount(payload) > ExchangeSettingsStandard.MaxPayloadBytes Then
-                session.Notify(ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.InvalidPayload.Code, Localization.CurrentCode), Tone.Danger)
-                Return
-            End If
+                Dim baseToken As CancellationToken = If(src.Cts IsNot Nothing, src.Cts.Token, session.Cancel)
+                Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(baseToken, dialogToken)
+                    Try
+                        Dim result As ExchangeSettingsRequestResult = Await src.Session.SaveSettingsStandardAsync(
+                            ExchangeSettingsStandard.AppId, formatVersion, payload,
+                            ExchangeSettingsStandard.TimestampOf(DateTime.UtcNow), linked.Token)
+                        Select Case result.Outcome
+                            Case ExchangeSettingsRequestOutcome.Answered
+                                savedText = ExchangeEntryText.StandardSaved(result.Version, result.UpdatedAt)
+                                Return Nothing
+                            Case ExchangeSettingsRequestOutcome.Refused
+                                Return ExchangeEntryText.StandardRefusal(result.Refusal)
+                            Case ExchangeSettingsRequestOutcome.NotOffered
+                                Return ExchangeEntryText.StandardNotOffered()
+                            Case ExchangeSettingsRequestOutcome.Protocol
+                                Return ExchangeEntryText.StandardProtocol()
+                            Case Else
+                                Return ExchangeEntryText.SaveStandardNoAnswer()
+                        End Select
+                    Catch ex As OperationCanceledException
+                        If dialogToken.IsCancellationRequested Then Throw
+                        Return ExchangeEntryText.SaveStandardNoAnswer()
+                    End Try
+                End Using
+            End Function
+        Dim ok As Boolean = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=True, src.Entry.DisplayName, sealedMode, execute)
+        If ok AndAlso savedText.Length > 0 Then
+            Dim noticeText As String = savedText
+            KitNotices.Show(New NoticeSpec("devices-standard-saved", NoticeKind.Toast, Function() noticeText) With {
+                .Tone = Tone.Ok,
+                .Timeout = TimeSpan.FromSeconds(12),
+                .OwnerHandle = session.OwnerHandle})
+            session.Notify(savedText, Tone.Ok)
         End If
-        Try
-            Dim token As CancellationToken = If(src.Cts IsNot Nothing, src.Cts.Token, session.Cancel)
-            Dim result As ExchangeSettingsRequestResult = Await src.Session.SaveSettingsStandardAsync(
-                ExchangeSettingsStandard.AppId, formatVersion, payload,
-                ExchangeSettingsStandard.TimestampOf(DateTime.UtcNow), token)
-            Select Case result.Outcome
-                Case ExchangeSettingsRequestOutcome.Answered
-                    session.Notify(ExchangeEntryText.StandardSaved(result.Version, result.UpdatedAt), Tone.Ok)
-                Case ExchangeSettingsRequestOutcome.Refused
-                    session.Notify(ExchangeEntryText.StandardRefusal(result.Refusal), Tone.Danger)
-                Case ExchangeSettingsRequestOutcome.NotOffered
-                    session.Notify(ExchangeEntryText.StandardNotOffered(), Tone.Warning)
-                Case ExchangeSettingsRequestOutcome.Protocol
-                    session.Notify(ExchangeEntryText.StandardProtocol(), Tone.Danger)
-                Case Else
-                    session.Notify(ExchangeEntryText.SaveStandardNoAnswer(), Tone.Danger)
-            End Select
-        Catch ex As OperationCanceledException
-        End Try
+        Return Task.CompletedTask
     End Function
 
     Public Async Function ReadStandardAsync(entryId As String, session As IPageSession) As Task Implements IDevicesPageBackend.ReadStandardAsync
         Dim src As ServerSource = FindSource(entryId)
         If src Is Nothing OrElse Not ExchangeSettingsPort.IsConnected Then Return
         Dim sealedMode As Boolean = src.Session.OffersSealedSettings()
-        Dim chosen As IReadOnlyList(Of String) = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=False, src.Entry.DisplayName, sealedMode)
-        If chosen Is Nothing Then Return
         Dim applied As Boolean = False
         Dim appliedText As String = String.Empty
         Dim appliedStored As Boolean = False
-        Try
-            Dim token As CancellationToken = If(src.Cts IsNot Nothing, src.Cts.Token, session.Cancel)
-            Dim result As ExchangeSettingsRequestResult = Await src.Session.GetSettingsStandardAsync(ExchangeSettingsStandard.AppId, token)
-            Select Case result.Outcome
-                Case ExchangeSettingsRequestOutcome.Answered
-                    Dim read As ExchangeSettingsReadResult
-                    If result.FormatVersion = ExchangeSettingsStandard.FormatVersionSealed Then
-                        Dim dir As IExchangeSealedDirectory = src.Session.SealedDirectory()
-                        Dim devices As IReadOnlyList(Of ExchangeSealedDevice) = If(dir Is Nothing, Array.Empty(Of ExchangeSealedDevice)(), dir.Devices())
-                        Using ownKey As ExchangeDeviceKey = src.Session.LoadOwnDeviceKey()
-                            read = ExchangeSettingsStandard.Read(ExchangeSettingsPort.Current.Invoke(),
-                                                                 result.FormatVersion,
-                                                                 result.SettingsPayload, chosen,
-                                                                 src.Entry.DeviceId, ownKey,
-                                                                 src.Session.SealedTrustStore(), devices,
-                                                                 ExchangeSettingsStandard.AppId)
-                        End Using
-                    Else
-                        read = ExchangeSettingsStandard.Read(ExchangeSettingsPort.Current.Invoke(),
-                                                             result.FormatVersion,
-                                                             result.SettingsPayload, chosen)
-                    End If
-                    Select Case read.Outcome
-                        Case ExchangeSettingsReadOutcome.Applied
-                            applied = True
-                            appliedStored = ExchangeSettingsPort.Apply.Invoke(read.Preferences)
-                            appliedText = If(appliedStored, ExchangeEntryText.StandardRead(result.UpdatedAt, read.AppliedCount), ExchangeEntryText.StandardReadNotStored())
-                        Case ExchangeSettingsReadOutcome.FormatUnsupported
-                            session.Notify(ConnectionDiagnosisLocalization.FormatUnsupportedText(), Tone.Danger)
-                        Case ExchangeSettingsReadOutcome.NotAddressed
-                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SettingsNotAddressed), Tone.Warning)
-                        Case ExchangeSettingsReadOutcome.KeyChanged
-                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.KeyChanged), Tone.Danger)
-                        Case ExchangeSettingsReadOutcome.SealedFailed
-                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SealedFailed), Tone.Danger)
-                        Case ExchangeSettingsReadOutcome.E2eMissing
-                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing), Tone.Warning)
-                        Case Else
-                            session.Notify(ExchangeEntryText.StandardDamaged(), Tone.Danger)
-                    End Select
-                Case ExchangeSettingsRequestOutcome.Refused
-                    session.Notify(ExchangeEntryText.StandardRefusal(result.Refusal), Tone.Danger)
-                Case ExchangeSettingsRequestOutcome.NotOffered
-                    session.Notify(ExchangeEntryText.StandardNotOffered(), Tone.Warning)
-                Case ExchangeSettingsRequestOutcome.Protocol
-                    session.Notify(ExchangeEntryText.StandardProtocol(), Tone.Danger)
-                Case Else
-                    session.Notify(ExchangeEntryText.ReadStandardNoAnswer(), Tone.Danger)
-            End Select
-        Catch ex As OperationCanceledException
-        End Try
-        If Not applied Then Return
+        Dim execute As Func(Of IReadOnlyList(Of String), CancellationToken, Task(Of String)) =
+            Async Function(chosen As IReadOnlyList(Of String), dialogToken As CancellationToken) As Task(Of String)
+                Dim baseToken As CancellationToken = If(src.Cts IsNot Nothing, src.Cts.Token, session.Cancel)
+                Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(baseToken, dialogToken)
+                    Try
+                        Dim result As ExchangeSettingsRequestResult = Await src.Session.GetSettingsStandardAsync(ExchangeSettingsStandard.AppId, linked.Token)
+                        Select Case result.Outcome
+                            Case ExchangeSettingsRequestOutcome.Answered
+                                Dim read As ExchangeSettingsReadResult
+                                If result.FormatVersion = ExchangeSettingsStandard.FormatVersionSealed Then
+                                    Dim dir As IExchangeSealedDirectory = src.Session.SealedDirectory()
+                                    Dim devices As IReadOnlyList(Of ExchangeSealedDevice) = If(dir Is Nothing, Array.Empty(Of ExchangeSealedDevice)(), dir.Devices())
+                                    Using ownKey As ExchangeDeviceKey = src.Session.LoadOwnDeviceKey()
+                                        read = ExchangeSettingsStandard.Read(ExchangeSettingsPort.Current.Invoke(),
+                                                                             result.FormatVersion,
+                                                                             result.SettingsPayload, chosen,
+                                                                             src.Entry.DeviceId, ownKey,
+                                                                             src.Session.SealedTrustStore(), devices,
+                                                                             ExchangeSettingsStandard.AppId)
+                                    End Using
+                                Else
+                                    read = ExchangeSettingsStandard.Read(ExchangeSettingsPort.Current.Invoke(),
+                                                                         result.FormatVersion,
+                                                                         result.SettingsPayload, chosen)
+                                End If
+                                Select Case read.Outcome
+                                    Case ExchangeSettingsReadOutcome.Applied
+                                        applied = True
+                                        appliedStored = ExchangeSettingsPort.Apply.Invoke(read.Preferences)
+                                        appliedText = If(appliedStored, ExchangeEntryText.StandardRead(result.UpdatedAt, read.AppliedCount), ExchangeEntryText.StandardReadNotStored())
+                                        Return Nothing
+                                    Case ExchangeSettingsReadOutcome.FormatUnsupported
+                                        Return ConnectionDiagnosisLocalization.FormatUnsupportedText()
+                                    Case ExchangeSettingsReadOutcome.NotAddressed
+                                        Return ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SettingsNotAddressed)
+                                    Case ExchangeSettingsReadOutcome.KeyChanged
+                                        Return ExchangeEntryText.TableText(ConnectionDiagnosisMessages.KeyChanged)
+                                    Case ExchangeSettingsReadOutcome.SealedFailed
+                                        Return ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SealedFailed)
+                                    Case ExchangeSettingsReadOutcome.E2eMissing
+                                        Return ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing)
+                                    Case Else
+                                        Return ExchangeEntryText.StandardDamaged()
+                                End Select
+                            Case ExchangeSettingsRequestOutcome.Refused
+                                Return ExchangeEntryText.StandardRefusal(result.Refusal)
+                            Case ExchangeSettingsRequestOutcome.NotOffered
+                                Return ExchangeEntryText.StandardNotOffered()
+                            Case ExchangeSettingsRequestOutcome.Protocol
+                                Return ExchangeEntryText.StandardProtocol()
+                            Case Else
+                                Return ExchangeEntryText.ReadStandardNoAnswer()
+                        End Select
+                    Catch ex As OperationCanceledException
+                        If dialogToken.IsCancellationRequested Then Throw
+                        Return ExchangeEntryText.ReadStandardNoAnswer()
+                    End Try
+                End Using
+            End Function
+        Dim ok As Boolean = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=False, src.Entry.DisplayName, sealedMode, execute)
+        If Not ok OrElse Not applied Then Return
         Dim noticeText As String = appliedText
         Dim noticeTone As Tone = If(appliedStored, Tone.Ok, Tone.Warning)
         KitNotices.Show(New NoticeSpec("devices-standard-read", NoticeKind.Toast, Function() noticeText) With {
-            .Tone = noticeTone})
+            .Tone = noticeTone,
+            .Timeout = TimeSpan.FromSeconds(12),
+            .OwnerHandle = session.OwnerHandle})
         session.Notify(appliedText, noticeTone)
         Await session.RefreshAsync()
     End Function
@@ -505,6 +569,7 @@ Friend NotInheritable Class LiveDevicesPageBackend
         StopSource(src)
         _hub.Forget(src.Entry.Id)
         ResourcePinMemory.ForgetEntry(src.Entry.Id)
+        ExternalControlOnboardingFile.DeleteIfExists(_entries.TokenStoreFor(src.Entry.Id).FolderPath)
         _entries.Remove(src.Entry.Id)
         RebuildSources()
         session.Notify(ExchangeEntryText.SignedOut(name), Tone.Ok)
@@ -654,7 +719,7 @@ Friend NotInheritable Class LiveDevicesPageBackend
                     Dim ids As List(Of String) = st.Snapshot.Resources.Select(Function(r) r.ResourceId).ToList()
                     Dim fresh As New HashSet(Of String)(ids.Where(Function(id) Not entry.Seen.Contains(id)), StringComparer.Ordinal)
                     If fresh.Count > 0 AndAlso entry.Seen.Count > 0 Then
-                        attached = Await sync.AttachListedAsync(st, fresh, token).ConfigureAwait(False)
+                        attached = (Await sync.AttachListedAsync(st, fresh, token).ConfigureAwait(False)).Attached
                     End If
                     _entries.Upsert(entry.WithSeen(ids))
                 End If

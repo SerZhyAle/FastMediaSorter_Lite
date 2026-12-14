@@ -922,10 +922,14 @@ Namespace Controls
                 If userSizing AndAlso _userWidths IsNot Nothing AndAlso _userWidths.TryGetValue(c.Id, userW) Then
                     userW *= factor
                 End If
-                Dim contentW As Double = EstimateContentWidth(c, factor)
+                ' FMSWIN-0722: a column never gets narrower than its heading (APP-BEHAVIOUR rule 2), and a width
+                ' the user stored before that floor existed is raised to it.
+                Dim minW As Double = HeaderMinPixels(c, factor)
+                If userW > 0 Then userW = Math.Max(userW, minW)
+                Dim contentW As Double = Math.Max(minW, EstimateContentWidth(c, factor))
                 requests(i) = New ColumnRequest With {
                     .Id = c.Id,
-                    .MinWidth = c.MinWidth * factor,
+                    .MinWidth = minW,
                     .MaxWidth = c.MaxWidth * factor,
                     .Weight = c.Weight,
                     .ContentWidth = contentW,
@@ -974,6 +978,24 @@ Namespace Controls
             _header.UpdateColumns(cols, distributed)
             OnHeaderWidthChanged?.Invoke(cols, distributed)
         End Sub
+
+        ''' <summary>Smallest width of a column that shows its whole heading: the declared minimum, or the measured
+        ''' heading text plus the cell padding, the sort glyph and the divider, whichever is wider.</summary>
+        Friend Function HeaderMinPixels(c As ColumnInfo, factor As Double) As Double
+            Dim declared As Double = c.MinWidth * factor
+            Dim header As String = If(c.Header, "")
+            If header.Length = 0 Then Return declared
+            Dim m = CurrentMetrics()
+            Dim typeface As New Typeface(FontFamily, FontStyle, FontWeight, FontStretch)
+            Dim dpi As Double = VisualTreeHelper.GetDpi(Me).PixelsPerDip
+            Dim text As New FormattedText(header, CultureInfo.CurrentUICulture, FlowDirection,
+                                          typeface, FontSize, Foreground, dpi)
+            Dim glyph As New FormattedText(ChrW(&H25B4), CultureInfo.CurrentUICulture, FlowDirection,
+                                           typeface, FontSize, Foreground, dpi)
+            Dim chrome As Double = 2.0 * m.ToolbarPadX + m.ToolbarGap + glyph.WidthIncludingTrailingWhitespace +
+                                   Math.Max(m.Border, 4.0) + 2.0
+            Return Math.Max(declared, Math.Ceiling(text.WidthIncludingTrailingWhitespace + chrome))
+        End Function
 
         Private Function EstimateContentWidth(c As ColumnInfo, factor As Double) As Double
             Dim chars As Integer = If(c.Header, "").Length

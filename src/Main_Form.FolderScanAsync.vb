@@ -79,19 +79,33 @@ Partial Public Class Main_Form
         ' The second half of a scan that did not fit the grace: the listing is waiting.
         If is_Continuation Then Return True
 
+        Dim folder As String = Current_Folder_Path
+        Dim willRead As Boolean = NavigationRules.ModeReadsFolder(read_Mode_Type, IsFolderListLoaded(), was_External_Input_Previously) AndAlso
+                                  CanScanInBackground()
+        Dim adoptedScan As Task(Of FolderScanResult) = Nothing
+        Dim adoptedCts As CancellationTokenSource = Nothing
+        If willRead Then
+            TryAdoptBackgroundFolderResolve(folder, adoptedScan, adoptedCts)
+        End If
+
         ' A call that gets this far either replaces the list (the gate in ReadShowMediaFile lets
         ' nothing else through while a scan runs) or runs with no scan in flight: an older scan
         ' is obsolete in both cases, and so is a listing nobody took.
         CancelFolderScan()
 
-        If Not NavigationRules.ModeReadsFolder(read_Mode_Type, IsFolderListLoaded(), was_External_Input_Previously) Then Return True
-        If Not CanScanInBackground() Then Return True
+        If Not willRead Then Return True
 
-        Dim folder As String = Current_Folder_Path
         Dim ticket As Integer = folder_Scan_Requests.Accept()
-        Dim cts As New CancellationTokenSource()
+        Dim cts As CancellationTokenSource
+        Dim scan As Task(Of FolderScanResult)
+        If adoptedScan IsNot Nothing AndAlso adoptedCts IsNot Nothing Then
+            cts = adoptedCts
+            scan = adoptedScan
+        Else
+            cts = New CancellationTokenSource()
+            scan = Task.Run(Function() ListFolderInBackground(folder, cts.Token))
+        End If
         folder_Scan_Cts = cts
-        Dim scan As Task(Of FolderScanResult) = Task.Run(Function() ListFolderInBackground(folder, cts.Token))
 
         If Task.WaitAny(New Task() {scan}, folder_Scan_Grace_Ms) = 0 Then
             ' Never faulted: ListFolderInBackground keeps every exception in the result.
@@ -179,6 +193,7 @@ Partial Public Class Main_Form
     ''' <summary>Makes whatever scan is running, and any listing nobody took, obsolete. Safe to
     ''' call at any time, from any place that changes which folder the window is about.</summary>
     Friend Sub CancelFolderScan()
+        CancelBackgroundFolderResolve()
         folder_Scan_Requests.Invalidate()
         folder_Scan_Running = False
         folder_Scan_Ready = Nothing

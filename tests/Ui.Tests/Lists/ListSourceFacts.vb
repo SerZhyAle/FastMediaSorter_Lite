@@ -20,6 +20,20 @@ Public NotInheritable Class ListSourceFacts
     End Function
 
     <Fact>
+    Public Sub EveryValueARowCanCutIsKeptWholeForItsTooltip()
+        Dim name = ColumnInfo.FromColumn(New ListColumn(Of String)("name", "Name", Function(r) r))
+        Dim note = ColumnInfo.FromColumn(
+            New ListColumn(Of String)("note", "Note", Function(r) r) With {.Trim = ColumnTrim.Wrap})
+        Dim cells = {New KitCell("name", "a.jpg", "D:\pictures", Nothing, Tone.Neutral, False, False, Nothing),
+                     New KitCell("note", "wrapped, never cut", Nothing, Nothing, Tone.Neutral, False, False, Nothing)}
+        Dim row As New KitRow("k", cells, Tone.Neutral, Nothing, Nothing)
+
+        Assert.Equal("a.jpg" & vbLf & "D:\pictures", KitRowPresenter.WholeRowText(row, {name, note}))
+        Assert.Equal("", KitRowPresenter.WholeCellText(note, cells(1)))
+        Assert.Null(KitRowPresenter.WholeRowText(row, {note}))
+    End Sub
+
+    <Fact>
     Public Async Function MissingDateSortsLastInEitherDirection() As Task
         Dim source = ListFixtures.Operations(ListFixtures.Rows(4), New List(Of String)()).CreateSource()
         Dim rows = Await source.LoadAsync(CancellationToken.None)

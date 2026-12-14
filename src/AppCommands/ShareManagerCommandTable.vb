@@ -17,7 +17,39 @@ Namespace AppCommands
     Friend Module ShareManagerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorterCompanion.exe"
-        Friend Const CliVersion As String = "1.7"
+        ''' <summary>1.8 (FMSWIN-0720): the shipped spellings say that they return no answer, the plain start moved from
+        ''' <c>start</c> to a legacy alias of <c>show</c>, and the bound of a verb that may start the program covers the
+        ''' start. 1.9 (FMSWIN-0746) adds <c>exchange sign-in</c> and <c>exchange sign-out</c>;
+        ''' 1.10 (FMSWIN-0747) adds the five <c>setup</c> verbs;
+        ''' 1.11 (FMSWIN-0726, REMOTE-CONTROL 0.15) adds <c>share remove</c>, <c>broadcast list</c> and <c>broadcast stop</c>
+        ''' and makes the exchange, share and schedule verbs remote;
+        ''' 1.12 (FMSWIN-0752) adds <c>--invitation-word-file</c> to <c>exchange sign-in</c>;
+        ''' 1.13 (FMSWIN-0753) adds <c>exchange devices</c>, <c>exchange device-remove</c>, <c>exchange password-change</c>,
+        ''' <c>exchange account-delete</c> and <c>exchange pairing-code</c>;
+        ''' 1.14 (FMSWIN-0754) adds <c>setup ticket-receive</c> and reports <c>ticketReceive</c> in <c>setup status</c>;
+        ''' 1.15 (FMSWIN-0760, REMOTE-CONTROL 0.18) extends <c>setup grant</c>, <c>setup revoke</c> and <c>setup status</c>
+        ''' to Google Drive controllers with optional <c>--transport server|drive</c>;
+        ''' 1.16 (FMSWIN-0775, REMOTE-CONTROL 0.19) adds <c>--verb &lt;name&gt;</c> to <c>setup grant</c> beside <c>--class</c>,
+        ''' and reports per-command <c>verbs</c> plus <c>mixed</c> class summaries in <c>setup status</c>;
+        ''' 1.17 (FMSWIN-0776, REMOTE-CONTROL 0.20) adds optional <c>--lang &lt;tag&gt;</c> to <c>commands</c>;
+        ''' 1.18 (FMSWIN-0808) adds <c>--stop-sharing</c> and <c>foldersOpen</c>/<c>sharingStopped</c> returns to <c>quit</c>;
+        ''' 1.19 adds remote <c>share add</c> visibility returns (<c>folder</c>, <c>shared</c>, <c>writable</c>, <c>published</c>, <c>visibility</c>);
+        ''' 1.20 (FMSWIN-0829) adds <c>source</c>, <c>destination</c>, <c>startTime</c> and <c>intervalMinutes</c> to <c>schedule list</c> entries;
+        ''' 1.21 (FMSWIN-0805, REMOTE-CONTROL 0.23 rule 29) adds <c>connected</c>, <c>server</c>, <c>since</c> and <c>functions</c> to <c>exchange status</c>;
+        ''' 1.22 (FMSWIN-0801) adds <c>file send</c>, <c>file queue</c> and <c>file cancel</c> for targeted sealed file transfers.</summary>
+        Friend Const CliVersion As String = "1.22"
+        ''' <summary>The <c>cliVersion</c> that added <c>file send</c>, <c>file queue</c> and <c>file cancel</c> (FMSWIN-0801).</summary>
+        Friend Const FileTransferSince As String = "1.22"
+        ''' <summary>The <c>cliVersion</c> that added <c>setup ticket-receive</c> and <c>setup status</c>'s <c>ticketReceive</c> (FMSWIN-0754).</summary>
+        Friend Const TicketSetupSince As String = "1.14"
+        ''' <summary>The <c>cliVersion</c> that added the remaining exchange account page verbs (FMSWIN-0753).</summary>
+        Friend Const AccountPageSince As String = "1.13"
+        ''' <summary>The <c>cliVersion</c> that added and promoted the exchange-function remote verbs (FMSWIN-0726).</summary>
+        Friend Const ExchangeSince As String = "1.11"
+        ''' <summary>The <c>cliVersion</c> that added the setup verbs (FMSWIN-0747).</summary>
+        Friend Const SetupSince As String = "1.10"
+        ''' <summary>The <c>cliVersion</c> that added the two account verbs (FMSWIN-0746).</summary>
+        Friend Const AccountSince As String = "1.9"
         ''' <summary>The <c>cliVersion</c> that made the Windows `device *` verbs remote (REMOTE-CONTROL 0.11 rule 19, ticket
         ''' FMSWIN-0625; APP-COMMANDS section 3: new remote verbs are a MINOR of the command set).</summary>
         Friend Const DeviceSince As String = "1.6"
@@ -45,12 +77,20 @@ Namespace AppCommands
         Friend Const OutcomeNoAnswer As String = "no-answer"
         Friend Const OutcomeCancelled As String = "cancelled"
         Friend Const OutcomeFailed As String = "failed"
+        ' Additional outcome tokens returned by `file send` (FMSWIN-0801).
+        Friend Const OutcomeStored As String = "stored"
+        Friend Const OutcomeDelivered As String = "delivered"
+        Friend Const OutcomeTimedOut As String = "timed-out"
 
         ' The closed set of what became of a folder proposal (the "proposal" share add returns).
         Friend Const ProposalQueued As String = "queued"
         Friend Const ProposalDuplicate As String = "duplicate"
         Friend Const ProposalAlreadyShared As String = "already-shared"
         Friend Const ProposalFull As String = "full"
+        ' The closed set of resulting remote share visibility (remote share add returns).
+        Friend Const VisibilityPublished As String = "published"
+        Friend Const VisibilityLocalOnly As String = "local-only"
+        Friend Const VisibilityPublishPending As String = "publish-pending"
 
         ' The closed sets of the three observe verbs (ticket L0319, rule 12 spirit: a token never carries a name, a path or a
         ' credential). The data builders of the program (ShareManagerObserve) produce exactly these; the documents list them.
@@ -88,6 +128,32 @@ Namespace AppCommands
         Friend Const ExchangeDefect As String = "defect"
         Friend Const ExchangeStopped As String = "stopped"
 
+        ' exchange sign-in, exchange sign-out and account page verbs: what became of the account (the "outcome" they return).
+        Friend Const AccountSignedIn As String = "signed-in"
+        Friend Const AccountRegistered As String = "registered"
+        Friend Const AccountAlready As String = "already"
+        Friend Const AccountUntrusted As String = "untrusted"
+        Friend Const AccountSignedOut As String = "signed-out"
+        Friend Const AccountNone As String = "none"
+        Friend Const AccountDeviceRemoved As String = "device-removed"
+        Friend Const AccountPasswordChanged As String = "password-changed"
+        Friend Const AccountDeleted As String = "account-deleted"
+        Friend Const AccountCleanupIncomplete As String = "cleanup-incomplete"
+        Friend Const AccountPairingCodeWritten As String = "pairing-code-written"
+
+        ' setup allow-commands, setup listen: the two states; setup grant: the two consents of REMOTE-CONTROL rule 10; setup transport tokens.
+        Friend Const SwitchOn As String = "on"
+        Friend Const SwitchOff As String = "off"
+        Friend Const ConsentAsk As String = "ask"
+        Friend Const ConsentAlways As String = "always"
+        Friend Const LevelNoAccess As String = "no-access"
+        Friend Const ClassMixed As String = "mixed"
+        Friend Const TransportServer As String = "server"
+        Friend Const TransportDrive As String = "drive"
+        ' broadcast list: HTTP worker broadcasts vs live broadcasts.
+        Friend Const BroadcastSourceHttp As String = "http"
+        Friend Const BroadcastSourceLive As String = "live"
+
         Private Function Ex(code As Integer, meaning As String) As CommandExitCode
             Return New CommandExitCode With {.Code = code, .Meaning = meaning}
         End Function
@@ -110,15 +176,72 @@ Namespace AppCommands
             Return New CommandReturn With {.Name = name, .Kind = kind, .Description = description}
         End Function
 
+        Private Function SetupSpec(name As String, summary As String, synopsis As String, Optional since As String = SetupSince) As CommandSpec
+            Return New CommandSpec With {.Name = name, .Summary = summary, .Synopsis = synopsis, .ColdStart = "start",
+                                         .Risk = CommandRisk.Safe, .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = since}
+        End Function
+
+        Private Function StateArg() As CommandArg
+            Return New CommandArg With {.Name = "state", .Kind = "enum", .Required = True, .Positional = True, .Values = {SwitchOn, SwitchOff},
+                                        .Description = "the state to set"}
+        End Function
+
+        Private Function DeviceIdArg() As CommandArg
+            Return New CommandArg With {.Name = "device-id", .Kind = "string", .Required = True, .Positional = True,
+                                        .Description = "the device's id in the exchange account or on Google Drive, as setup status names it"}
+        End Function
+
+        Private Function TransportArg() As CommandArg
+            Return New CommandArg With {.Name = "transport", .Kind = "enum", .Required = False, .Values = {TransportServer, TransportDrive},
+                                        .Description = "which carrier to target when the same device id exists on both (" & TransportServer & " or " & TransportDrive & "); omitted applies to the matching carrier(s)"}
+        End Function
+
+        Private Function ChangedReturn() As CommandReturn
+            Return Ret("changed", "bool", "false when it already stood as asked")
+        End Function
+
+        Private Sub AddSetupExits(spec As CommandSpec, usage As String, unavailable As String)
+            spec.ExitCodes.Add(Ex(0, "set, or already as asked"))
+            spec.ExitCodes.Add(Ex(1, "the change could not be saved, or the program could not be started"))
+            spec.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            spec.ExitCodes.Add(Ex(10, usage & "; also the answer inside a shell that device exec opened, where these commands do not exist"))
+            spec.ExitCodes.Add(Ex(11, unavailable))
+        End Sub
+
+        ''' <summary>The classes a device can be granted: those of the program's remote verbs, in the order of the vocabulary.</summary>
+        Private Function RemoteClasses(m As CommandManifest) As String()
+            Dim held As New List(Of String)()
+            For Each risk As String In {CommandRisk.Safe, CommandRisk.ReadsUserData, CommandRisk.WritesUserData, CommandRisk.LeavesMachine,
+                                        CommandRisk.DevicePower, CommandRisk.RunsCode}
+                For Each c As CommandSpec In m.Commands
+                    If c.Remote Is Nothing OrElse Not String.Equals(c.Risk, risk, StringComparison.Ordinal) Then Continue For
+                    held.Add(risk)
+                    Exit For
+                Next
+            Next
+            Return held.ToArray()
+        End Function
+
+        ''' <summary>The remote verb names a device can be granted individually, in manifest order.</summary>
+        Private Function RemoteVerbs(m As CommandManifest) As String()
+            Dim verbs As New List(Of String)()
+            For Each c As CommandSpec In m.Commands
+                If c.Remote IsNot Nothing Then verbs.Add(c.Name)
+            Next
+            Return verbs.ToArray()
+        End Function
+
         Friend Function Build() As CommandManifest
             Dim m As New CommandManifest With {.Product = ProductNames.ShareManager, .Exe = ExeName, .CliVersion = CliVersion}
 
             Dim commands As New CommandSpec With {
                 .Name = "commands", .Summary = "List the commands this program accepts.",
-                .Synopsis = "commands [--json]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
+                .Synopsis = "commands [--json] [--lang <tag>]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
                 .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             commands.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                    .Description = "print the manifest (docs/cli-commands.share-manager.json) instead of the readable list"})
+            commands.Args.Add(New CommandArg With {.Name = "lang", .Kind = "string", .Required = False,
+                                                   .Description = "language tag (such as en, ru, uk) for localized remote command and argument titles; falls back to English"})
             commands.ExitCodes.Add(Ex(0, "printed"))
             commands.ExitCodes.Add(Ex(10, "unknown option"))
             commands.Examples.Add(Sample("powershell",
@@ -160,8 +283,8 @@ Namespace AppCommands
             m.Commands.Add(status)
 
             Dim show As New CommandSpec With {
-                .Name = "show", .Summary = "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running.",
-                .Synopsis = "show [--page <page>]", .ColdStart = "start", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0",
+                .Name = "show", .Summary = "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward.",
+                .Synopsis = "show [--page <page>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(RemoteSince)}
             show.Args.Add(New CommandArg With {.Name = "page", .Kind = "enum", .Required = False,
                 .Values = {"overview", "folders", "phone", "internet", "disks", "exchange-account", "exchange-publishing",
@@ -170,11 +293,15 @@ Namespace AppCommands
                            "exchange-accounts", "exchange-devices", "exchange-invitations", "exchange-remote-admin",
                            "remote-exchange", "jump-scheduled", "jump-exchange", "jump-main"},
                 .Description = "the page to open: a page of the main window, of the scheduled operations window or of the exchange server window; a jump id opens the window it points to"})
-            show.Aliases.Add("--show")
-            show.Aliases.Add("/show")
+            ' 0.4 item AA: the plain start, the one spelling that keeps what it shipped, the cold window state included.
+            show.AddAlias("", New CommandAliasInfo With {.Legacy = True, .Answers = False})
+            ' 0.4 item AC.1: a spelling that starts the program itself gives no exit code of the command; the verb gives one.
+            show.AddAlias("--show", New CommandAliasInfo With {.Answers = False})
+            show.AddAlias("/show", New CommandAliasInfo With {.Answers = False})
             show.AddAlias("::fms-show-window::", New CommandAliasInfo With {.Answers = False})
             show.ExitCodes.Add(Ex(0, "the window is forward, on the page asked for"))
-            show.ExitCodes.Add(Ex(2, "the running copy is older and must be restarted"))
+            show.ExitCodes.Add(Ex(1, "the program could not be started"))
+            show.ExitCodes.Add(Ex(2, "not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted"))
             show.ExitCodes.Add(Ex(10, "--page names no page of this program"))
             show.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program, or the page asked for is not available here (reason target-missing)"))
             show.Examples.Add(Sample("cmd", "start /wait " & ExeName & " show", "exit 0 and the window in front"))
@@ -182,25 +309,30 @@ Namespace AppCommands
             m.Commands.Add(show)
 
             Dim quit As New CommandSpec With {
-                .Name = "quit", .Summary = "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs.",
-                .Synopsis = "quit", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Name = "quit", .Summary = "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open.",
+                .Synopsis = "quit [--stop-sharing]", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(RemoteSince)}
+            quit.Args.Add(New CommandArg With {.Name = "stop-sharing", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                               .Description = "stop sharing folders before exiting so both the local share and the exchange account list show them closed"})
+            quit.Returns.Add(Ret("foldersOpen", "bool", "true when shared folders remain open on the local network after the Share Manager exits"))
+            quit.Returns.Add(Ret("sharingStopped", "bool", "true when --stop-sharing stopped an active share before exiting"))
             quit.ExitCodes.Add(Ex(0, "closed, or was not running"))
             quit.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
             quit.Examples.Add(Sample("cmd", "start /wait " & ExeName & " quit", "exit 0 and no Share Manager process is left"))
+            quit.Examples.Add(Sample("cmd", "start /wait " & ExeName & " quit --stop-sharing", "exit 0, sharing stopped and no Share Manager process is left"))
             m.Commands.Add(quit)
 
             Dim start As New CommandSpec With {
                 .Name = "start", .Summary = "Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does.",
-                .Synopsis = "start [--silent]", .ColdStart = "start", .TimeoutMs = 20000, .Idempotent = True, .Since = "1.0"}
-            start.Aliases.Add("")
-            start.AddAlias("--tray", New CommandAliasInfo With {.Implies = {"--silent"}})
-            start.AddAlias("/tray", New CommandAliasInfo With {.Implies = {"--silent"}})
+                .Synopsis = "start [--silent]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0"}
+            start.AddAlias("--tray", New CommandAliasInfo With {.Implies = {"--silent"}, .Answers = False})
+            start.AddAlias("/tray", New CommandAliasInfo With {.Implies = {"--silent"}, .Answers = False})
             start.AddAlias("::fms-plain-start::", New CommandAliasInfo With {.Answers = False})
             start.Args.Add(New CommandArg With {.Name = "silent", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                 .Description = "show nothing: no window, no tray hint; the shipped --tray spelling means this"})
             start.ExitCodes.Add(Ex(0, "running"))
-            start.ExitCodes.Add(Ex(2, "the running copy is older and must be restarted"))
+            start.ExitCodes.Add(Ex(1, "the program could not be started"))
+            start.ExitCodes.Add(Ex(2, "not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted"))
             start.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
             start.Examples.Add(Sample("cmd", "start /wait " & ExeName & " start --silent", "exit 0; the tray icon is up and no window is shown"))
             m.Commands.Add(start)
@@ -208,13 +340,21 @@ Namespace AppCommands
             Dim shareAdd As New CommandSpec With {
                 .Name = "share add", .Summary = "Propose a folder to share; the person answers the proposal in the manager before anything is shared.",
                 .Synopsis = "share add <folder>", .ColdStart = "start", .Wait = "accepted", .Risk = CommandRisk.LeavesMachine,
-                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0"}
-            shareAdd.Aliases.Add("<folder>")
+                .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
+                .Remote = CommandRemote.Device(ExchangeSince)}
+            shareAdd.AddAlias("<folder>", New CommandAliasInfo With {.Answers = False})
             shareAdd.Args.Add(New CommandArg With {.Name = "folder", .Kind = "path", .Required = True, .Positional = True,
                                                    .Description = "a folder by drive letter or UNC path, no .. segment and no wildcard"})
             shareAdd.Returns.Add(Ret("proposal", "string", "queued, duplicate, already-shared or full: what became of the proposal"))
+            shareAdd.Returns.Add(Ret("folder", "string", "canonical path of the shared folder when shared directly from a remote request"))
+            shareAdd.Returns.Add(Ret("shared", "bool", "true when the folder is shared after a remote request"))
+            shareAdd.Returns.Add(Ret("writable", "bool", "true when remote devices may modify files in the shared folder"))
+            shareAdd.Returns.Add(Ret("published", "bool", "true when the folder is published to the exchange account"))
+            shareAdd.Returns.Add(Ret("visibility", "string", "resulting visibility: published, local-only or publish-pending"))
             shareAdd.ExitCodes.Add(Ex(0, "proposed (queued, duplicate or already shared)"))
-            shareAdd.ExitCodes.Add(Ex(10, "not an acceptable folder spelling"))
+            shareAdd.ExitCodes.Add(Ex(1, "the program could not be started"))
+            shareAdd.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            shareAdd.ExitCodes.Add(Ex(10, "not an acceptable folder spelling or a protected system/profile root folder"))
             shareAdd.ExitCodes.Add(Ex(11, "thirty-two proposals are already waiting, or a question is open"))
             shareAdd.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
             shareAdd.Examples.Add(Sample("powershell",
@@ -222,31 +362,55 @@ Namespace AppCommands
                 "exit 0 and C:\temp\p.json holds the proposal verdict"))
             m.Commands.Add(shareAdd)
 
+            Dim shareRemove As New CommandSpec With {
+                .Name = "share remove", .Summary = "Stop sharing a folder and remove it from the Share Manager's list; files on disk are not touched.",
+                .Synopsis = "share remove <target> [--json] [--result <path>]", .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = ExchangeSince,
+                .Remote = CommandRemote.Device(ExchangeSince)}
+            shareRemove.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = True, .Positional = True,
+                                                      .Description = "shared folder name or full path"})
+            shareRemove.Args.Add(JsonArg())
+            shareRemove.Args.Add(ResultArg("write the returned data to this file, whole"))
+            shareRemove.Returns.Add(Ret("folder", "string", "the shared folder path that was removed"))
+            shareRemove.Returns.Add(Ret("removed", "bool", "true when removed from the shared list"))
+            shareRemove.ExitCodes.Add(Ex(0, "removed from the shared list"))
+            shareRemove.ExitCodes.Add(Ex(1, "removal failed or the program could not be started"))
+            shareRemove.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            shareRemove.ExitCodes.Add(Ex(10, "missing target or ambiguous folder name"))
+            shareRemove.ExitCodes.Add(Ex(11, "no shared folder matches, or busy with an open window"))
+            shareRemove.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            shareRemove.Examples.Add(Sample("cmd", "start /wait " & ExeName & " share remove Photos", "exit 0 and the folder is no longer shared"))
+            m.Commands.Add(shareRemove)
+
             Dim resourceAdd As New CommandSpec With {
                 .Name = "resource add", .Summary = "Open the guided flow that adds a resource, with the camera QR scan when --camera is given.",
-                .Synopsis = "resource add [--camera]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0"}
-            resourceAdd.Aliases.Add("--add-resource")
-            resourceAdd.Aliases.Add("/add-resource")
+                .Synopsis = "resource add [--camera]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0"}
+            resourceAdd.AddAlias("--add-resource", New CommandAliasInfo With {.Answers = False})
+            resourceAdd.AddAlias("/add-resource", New CommandAliasInfo With {.Answers = False})
             resourceAdd.AddAlias("::fms-add-resource::", New CommandAliasInfo With {.Answers = False})
-            resourceAdd.AddAlias("--add-resource-camera", New CommandAliasInfo With {.Implies = {"--camera"}})
-            resourceAdd.AddAlias("/add-resource-camera", New CommandAliasInfo With {.Implies = {"--camera"}})
+            resourceAdd.AddAlias("--add-resource-camera", New CommandAliasInfo With {.Implies = {"--camera"}, .Answers = False})
+            resourceAdd.AddAlias("/add-resource-camera", New CommandAliasInfo With {.Implies = {"--camera"}, .Answers = False})
             resourceAdd.AddAlias("::fms-add-resource-camera::", New CommandAliasInfo With {.Implies = {"--camera"}, .Answers = False})
             resourceAdd.Args.Add(New CommandArg With {.Name = "camera", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                       .Description = "start with the camera QR scan; the shipped add-resource-camera spellings mean this"})
             resourceAdd.ExitCodes.Add(Ex(0, "the flow window is shown"))
+            resourceAdd.ExitCodes.Add(Ex(1, "the program could not be started"))
+            resourceAdd.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
             resourceAdd.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
             resourceAdd.Examples.Add(Sample("cmd", "start /wait " & ExeName & " resource add --camera", "exit 0 and the camera scan on screen"))
             m.Commands.Add(resourceAdd)
 
             Dim scheduleOpen As New CommandSpec With {
                 .Name = "schedule open", .Summary = "Open the Scheduled file operations window; a folder pre-fills the source of a new operation that the person still has to save.",
-                .Synopsis = "schedule open [--folder <path>]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Synopsis = "schedule open [--folder <path>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(NormalSince)}
             scheduleOpen.AddAlias("::fms-schedule::", New CommandAliasInfo With {.Answers = False})
             scheduleOpen.AddAlias("::fms-schedule::<folder>", New CommandAliasInfo With {.Answers = False})
             scheduleOpen.Args.Add(New CommandArg With {.Name = "folder", .Kind = "path", .Required = False,
                                                        .Description = "the pre-filled source folder"})
             scheduleOpen.ExitCodes.Add(Ex(0, "the window is shown"))
+            scheduleOpen.ExitCodes.Add(Ex(1, "the program could not be started"))
+            scheduleOpen.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
             scheduleOpen.ExitCodes.Add(Ex(10, "not an acceptable folder spelling"))
             scheduleOpen.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
             scheduleOpen.Examples.Add(Sample("cmd", "start /wait " & ExeName & " schedule open --folder D:\Photos", "exit 0 and the window open with D:\Photos as the source"))
@@ -254,16 +418,56 @@ Namespace AppCommands
 
             Dim broadcastOpen As New CommandSpec With {
                 .Name = "broadcast open", .Summary = "Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected.",
-                .Synopsis = "broadcast open [--path <path>]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Synopsis = "broadcast open [--path <path>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(RemoteSince)}
             broadcastOpen.AddAlias("::fms-broadcast::<path>", New CommandAliasInfo With {.Answers = False})
             broadcastOpen.Args.Add(New CommandArg With {.Name = "path", .Kind = "path", .Required = False,
                                                         .Description = "a drive or UNC path the window preselects"})
             broadcastOpen.ExitCodes.Add(Ex(0, "the window is shown"))
+            broadcastOpen.ExitCodes.Add(Ex(1, "the program could not be started"))
+            broadcastOpen.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
             broadcastOpen.ExitCodes.Add(Ex(10, "not an acceptable path spelling"))
             broadcastOpen.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
             broadcastOpen.Examples.Add(Sample("cmd", "start /wait " & ExeName & " broadcast open --path D:\Music", "exit 0 and the broadcast window open"))
             m.Commands.Add(broadcastOpen)
+
+            Dim broadcastList As New CommandSpec With {
+                .Name = "broadcast list", .Summary = "List active HTTP broadcasts and any running live broadcast without secrets.",
+                .Synopsis = "broadcast list [--json] [--result <path>]", .ColdStart = "start",
+                .TimeoutMs = 5000, .Idempotent = True, .Since = ExchangeSince,
+                .Remote = CommandRemote.Grant(ExchangeSince)}
+            broadcastList.Args.Add(JsonArg())
+            broadcastList.Args.Add(ResultArg("write the returned data to this file, whole"))
+            broadcastList.Returns.Add(Ret("broadcasts", "array", "one object per active broadcast: id, source (" & BroadcastSourceHttp & " or " & BroadcastSourceLive &
+                                                                 "), kind, title and (for HTTP) mediaKind, itemCount, expiresAt and expired; no token or host path"))
+            broadcastList.ExitCodes.Add(Ex(0, "answered"))
+            broadcastList.ExitCodes.Add(Ex(1, "the sharing worker did not answer"))
+            broadcastList.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            broadcastList.ExitCodes.Add(Ex(10, "unknown option"))
+            broadcastList.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'broadcast list --result C:\temp\bc.json' -Wait; (Get-Content C:\temp\bc.json -Raw | ConvertFrom-Json).broadcasts.Count",
+                "the number of active broadcasts"))
+            m.Commands.Add(broadcastList)
+
+            Dim broadcastStop As New CommandSpec With {
+                .Name = "broadcast stop", .Summary = "Stop an active HTTP broadcast or live broadcast by id.",
+                .Synopsis = "broadcast stop <id> [--json] [--result <path>]", .ColdStart = "start",
+                .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = ExchangeSince,
+                .Remote = CommandRemote.Grant(ExchangeSince)}
+            broadcastStop.Args.Add(New CommandArg With {.Name = "id", .Kind = "string", .Required = True, .Positional = True,
+                                                        .Description = "broadcast id as broadcast list returns it"})
+            broadcastStop.Args.Add(JsonArg())
+            broadcastStop.Args.Add(ResultArg("write the returned data to this file, whole"))
+            broadcastStop.Returns.Add(Ret("id", "string", "id of the stopped broadcast"))
+            broadcastStop.Returns.Add(Ret("source", "string", BroadcastSourceHttp & " or " & BroadcastSourceLive))
+            broadcastStop.Returns.Add(Ret("stopped", "bool", "true when the broadcast was stopped"))
+            broadcastStop.ExitCodes.Add(Ex(0, "stopped"))
+            broadcastStop.ExitCodes.Add(Ex(1, "stopping failed or the program could not be started"))
+            broadcastStop.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            broadcastStop.ExitCodes.Add(Ex(10, "missing id or unknown option"))
+            broadcastStop.ExitCodes.Add(Ex(11, "no active broadcast has this id, or busy with an open window"))
+            broadcastStop.Examples.Add(Sample("cmd", "start /wait " & ExeName & " broadcast stop bc-123", "exit 0 and the broadcast is stopped"))
+            m.Commands.Add(broadcastStop)
 
             Dim clipSend As New CommandSpec With {
                 .Name = "clipboard send", .Summary = "Send the clipboard to the exchange server and say how it went.",
@@ -310,11 +514,11 @@ Namespace AppCommands
                 "0 when the server clipboard is now the local one"))
             m.Commands.Add(clipGet)
 
-            ' --- the observe verbs (ticket L0319, since 1.1): read-only, never a window, never a network call ---
+            ' --- the observe verbs (ticket L0319, since 1.1; remote since 1.11): read-only, never a window, never a network call ---
             Dim shareList As New CommandSpec With {
                 .Name = "share list", .Summary = "List the folders the Share Manager shares and the state of each.",
                 .Synopsis = "share list [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
-                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1"}
+                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1", .Remote = CommandRemote.Grant(ExchangeSince)}
             shareList.Args.Add(JsonArg())
             shareList.Args.Add(ResultArg("write the returned data to this file, whole"))
             shareList.Returns.Add(Ret("shares", "array", "one object per shared folder: folder (the path), state (" & ShareServing & " or " &
@@ -331,16 +535,16 @@ Namespace AppCommands
             Dim scheduleList As New CommandSpec With {
                 .Name = "schedule list", .Summary = "List the scheduled file operations with their next run and their last result; with no manager running the program reads the operations, answers and exits, starting no scheduler.",
                 .Synopsis = "schedule list [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = CommandRisk.ReadsUserData,
-                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1"}
+                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1", .Remote = CommandRemote.Grant(ExchangeSince)}
             scheduleList.Args.Add(JsonArg())
             scheduleList.Args.Add(ResultArg("write the returned data to this file, whole"))
             scheduleList.Returns.Add(Ret("operations", "array", "one object per scheduled operation: id (a GUID), name, action (" & ActionCopy & ", " & ActionMove & ", " &
                                                                 ActionDelete & ", " & ActionArchive & ", " & ActionFillFreeSpace & ", " & ActionBackup & " or " & ActionUnknown &
-                                                                "), enabled (bool), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (" &
+                                                                "), source (source folder or resource label), destination (destination folder or resource label, empty string when the action has none), enabled (bool), startTime (daily anchor time in 24-hour HH:mm local wall clock), intervalMinutes (int, repeat interval in minutes), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (" &
                                                                 ResultNone & ", " & ResultOk & ", " & ResultFailed & ", " & ResultRefused & ", " & ResultWall & ", " & ResultCancelled &
                                                                 ", " & ResultSkipped & " or " & ResultUnknown & "); for backup operations, also retention (" & RetentionGenerations & ", " &
                                                                 RetentionKeepDays & " or " & RetentionKeepDaysMonthly & "), keep (int, when generations) or keepDays (int, when dated), " &
-                                                                "keepMonthly (bool) and skipLinks (bool); no folder, no file name, no error text"))
+                                                                "keepMonthly (bool) and skipLinks (bool); no file name, credential or error text"))
             scheduleList.ExitCodes.Add(Ex(0, "answered"))
             scheduleList.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
             scheduleList.Examples.Add(Sample("powershell",
@@ -351,26 +555,432 @@ Namespace AppCommands
             Dim exchangeStatus As New CommandSpec With {
                 .Name = "exchange status", .Summary = "Say what the exchange client last knew about its server; no network call is made. With no manager running the program reads whether an account is set up, answers (state " & ExchangeStopped & ", no request waiting) and exits.",
                 .Synopsis = "exchange status [--json] [--result <path>]", .ColdStart = "oneshot", .TimeoutMs = 5000,
-                .Idempotent = True, .Since = "1.1"}
+                .Idempotent = True, .Since = "1.1", .Remote = CommandRemote.Grant(ExchangeSince)}
             exchangeStatus.Args.Add(JsonArg())
             exchangeStatus.Args.Add(ResultArg("write the returned data to this file, whole"))
             exchangeStatus.Returns.Add(Ret("accountConfigured", "bool", "whether an exchange account is set up on this PC"))
             exchangeStatus.Returns.Add(Ret("state", "string", "the last known state of the connection: " & ExchangeNotConfigured & ", " & ExchangeConnecting & ", " &
                                                               ExchangeOnline & ", " & ExchangeReconnecting & ", " & ExchangeSignInAgain & ", " & ExchangePinMismatch & ", " &
-                                                              ExchangeUpdateNeeded & ", " & ExchangeDefect & " or " & ExchangeStopped & "; no server address, user name or key"))
+                                                              ExchangeUpdateNeeded & ", " & ExchangeDefect & " or " & ExchangeStopped & "; no account name, device id, key, token or certificate fingerprint"))
             exchangeStatus.Returns.Add(Ret("pendingRequests", "int", "how many requests of other programs to share a folder wait for the person's answer in the manager"))
+            exchangeStatus.Returns.Add(Ret("connected", "bool", "true while a live exchange server control stream is open (welcome received), else false (REMOTE-CONTROL 0.23 rule 29)"))
+            exchangeStatus.Returns.Add(Ret("server", "string", "server endpoint as <host>:<port> (IPv6 in square brackets); when disconnected, the configured server it would connect to; empty when none"))
+            exchangeStatus.Returns.Add(Ret("since", "string", "UTC ISO 8601 session start ending in Z; empty while disconnected or unknown"))
+            exchangeStatus.Returns.Add(Ret("functions", "string", "comma-separated active function tokens without spaces (commands, share, broadcast, cast, clipboard, schedules); empty when none"))
             exchangeStatus.ExitCodes.Add(Ex(0, "answered"))
             exchangeStatus.Examples.Add(Sample("powershell",
                 "Start-Process .\" & ExeName & " -ArgumentList 'exchange status --result C:\temp\ex.json' -Wait; Get-Content C:\temp\ex.json -Raw | ConvertFrom-Json",
-                "an object with accountConfigured, state and pendingRequests"))
+                "an object with accountConfigured, state, pendingRequests, connected, server, since and functions"))
             m.Commands.Add(exchangeStatus)
+
+            Dim exchangeDevices As New CommandSpec With {
+                .Name = "exchange devices", .Summary = "List the devices of this PC's exchange account from what the running manager already knows, with no extra network call; reports when the control stream is down.",
+                .Synopsis = "exchange devices [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = AccountPageSince}
+            exchangeDevices.Args.Add(JsonArg())
+            exchangeDevices.Args.Add(ResultArg("write the returned data to this file, whole"))
+            exchangeDevices.Returns.Add(Ret("state", "string", "the last known state of the connection: " & ExchangeConnecting & ", " &
+                                                               ExchangeOnline & ", " & ExchangeReconnecting & ", " & ExchangeSignInAgain & ", " &
+                                                               ExchangePinMismatch & ", " & ExchangeUpdateNeeded & ", " & ExchangeDefect & " or " & ExchangeStopped))
+            exchangeDevices.Returns.Add(Ret("streamOnline", "bool", "true when the control stream is online and the directory is current"))
+            exchangeDevices.Returns.Add(Ret("devices", "array", "one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null) and thisDevice (bool); no key, server or login"))
+            exchangeDevices.ExitCodes.Add(Ex(0, "answered"))
+            exchangeDevices.ExitCodes.Add(Ex(10, "unknown option"))
+            exchangeDevices.ExitCodes.Add(Ex(11, "not running, no exchange account is set up, or the exchange is not part of this installation"))
+            exchangeDevices.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            exchangeDevices.ExitCodes.Add(Ex(15, "the control stream is down"))
+            exchangeDevices.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'exchange devices --json' -Wait",
+                "the device list of this account as JSON"))
+            m.Commands.Add(exchangeDevices)
+
+            ' --- the exchange account by command (ticket FMSWIN-0746, since 1.9): local only, never remote ---
+            Dim signIn As New CommandSpec With {
+                .Name = "exchange sign-in", .Summary = "Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published.",
+                .Synopsis = "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = True, .Since = AccountSince}
+            signIn.Args.Add(New CommandArg With {.Name = "server", .Kind = "string", .Required = False,
+                                                 .Description = "address of the exchange server, host:port; needs --login"})
+            signIn.Args.Add(New CommandArg With {.Name = "connection-file", .Kind = "path", .Required = False,
+                                                 .Description = "a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account"})
+            signIn.Args.Add(New CommandArg With {.Name = "login", .Kind = "string", .Required = False,
+                                                 .Description = "account name; may be left out when the connection string carries it"})
+            signIn.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = True,
+                                                 .Description = "a UTF-8 file with the password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned"})
+            signIn.Args.Add(New CommandArg With {.Name = "code", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                 .Description = "the secret file holds a one-time code shown on another device of the account, not the password"})
+            signIn.Args.Add(New CommandArg With {.Name = "invitation-word-file", .Kind = "path", .Required = False,
+                                                 .Description = "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned"})
+            signIn.Args.Add(New CommandArg With {.Name = "fingerprint", .Kind = "string", .Required = False,
+                                                 .Description = "the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it"})
+            signIn.Args.Add(New CommandArg With {.Name = "device-name", .Kind = "string", .Required = False,
+                                                 .Description = "name of this device in the account; the computer's name when left out"})
+            signIn.Args.Add(New CommandArg With {.Name = "autostart", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                 .Description = "start the Share Manager when the user signs in to Windows, so the device stays connected"})
+            signIn.Args.Add(New CommandArg With {.Name = "replace", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                 .Description = "leave the account this device is signed in to now; without it a different server or login is refused"})
+            signIn.Args.Add(JsonArg())
+            signIn.Args.Add(ResultArg("write the returned data to this file, whole"))
+            signIn.OneOf.Add({"server", "connection-file"})
+            signIn.Returns.Add(Ret("outcome", "string", AccountSignedIn & ", " & AccountRegistered & ", " & AccountAlready & " (this device is already in that account, nothing was sent) or " &
+                                                        AccountUntrusted & " (refused: the certificate is not the one named, or none was named)"))
+            signIn.Returns.Add(Ret("fingerprint", "string", "only with " & AccountUntrusted & ": the certificate the server presented, for the caller to compare and pass in --fingerprint"))
+            signIn.ExitCodes.Add(Ex(0, "signed in, registered, or already in that account"))
+            signIn.ExitCodes.Add(Ex(1, "the server refused the sign-in, or the program could not be started"))
+            signIn.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            signIn.ExitCodes.Add(Ex(10, "invalid or missing option; also the answer when the certificate needs --fingerprint or another account needs --replace"))
+            signIn.ExitCodes.Add(Ex(11, "a named file cannot be read, a question or a dialog is open in the running program, or the exchange is not part of this installation"))
+            signIn.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            signIn.ExitCodes.Add(Ex(15, "the server could not be reached"))
+            signIn.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange sign-in --server media.example.org:443 --login anna --secret-file C:\temp\pass.txt --autostart' -Wait -PassThru).ExitCode",
+                "0 when this device is in the account"))
+            m.Commands.Add(signIn)
+
+            Dim signOut As New CommandSpec With {
+                .Name = "exchange sign-out", .Summary = "Sign this device out of its exchange account: the server forgets the device, this PC forgets the account.",
+                .Synopsis = "exchange sign-out --yes [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = True, .Since = AccountSince}
+            signOut.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                  .Description = "consent: signing in again needs the password"})
+            signOut.Args.Add(JsonArg())
+            signOut.Args.Add(ResultArg("write the returned data to this file, whole"))
+            signOut.Returns.Add(Ret("outcome", "string", AccountSignedOut & " or " & AccountNone & " (no account was set up)"))
+            signOut.Returns.Add(Ret("serverTold", "bool", "false when the server could not be told: the device stays in the account's list until another device removes it"))
+            signOut.ExitCodes.Add(Ex(0, "no account is set up on this PC any more"))
+            signOut.ExitCodes.Add(Ex(1, "the program could not be started"))
+            signOut.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            signOut.ExitCodes.Add(Ex(10, "no --yes given"))
+            signOut.ExitCodes.Add(Ex(11, "a question or a dialog is open in the running program, or the exchange is not part of this installation"))
+            signOut.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            signOut.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange sign-out --yes' -Wait -PassThru).ExitCode",
+                "0 when this PC holds no account"))
+            m.Commands.Add(signOut)
+
+            ' --- the rest of the exchange account page by command (ticket FMSWIN-0753, since 1.13): local only, never remote ---
+            Dim deviceRemove As New CommandSpec With {
+                .Name = "exchange device-remove", .Summary = "Remove another device from this PC's exchange account. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.",
+                .Synopsis = "exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = True, .Since = AccountPageSince}
+            deviceRemove.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+                                                       .Description = "name or device id of another device in this account, as exchange devices lists it"})
+            deviceRemove.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                       .Description = "consent: the removed device loses access to the account until it signs in again"})
+            deviceRemove.Args.Add(JsonArg())
+            deviceRemove.Args.Add(ResultArg("write the returned data to this file, whole"))
+            deviceRemove.Returns.Add(Ret("outcome", "string", AccountDeviceRemoved))
+            deviceRemove.Returns.Add(Ret("deviceId", "string", "id of the removed device"))
+            deviceRemove.Returns.Add(Ret("name", "string", "name of the removed device"))
+            deviceRemove.ExitCodes.Add(Ex(0, "the device was removed from the account"))
+            deviceRemove.ExitCodes.Add(Ex(1, "the program could not be started"))
+            deviceRemove.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            deviceRemove.ExitCodes.Add(Ex(10, "invalid or missing option, no --yes given, this device was named, or the name matches more than one device"))
+            deviceRemove.ExitCodes.Add(Ex(11, "no exchange account is set up, the device was not found, a question or a dialog is open in the running program, or the exchange is not part of this installation"))
+            deviceRemove.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            deviceRemove.ExitCodes.Add(Ex(15, "the control stream is down or the server did not accept the removal"))
+            deviceRemove.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange device-remove --device Phone-1 --yes' -Wait -PassThru).ExitCode",
+                "0 when Phone-1 is removed from the account"))
+            m.Commands.Add(deviceRemove)
+
+            Dim passwordChange As New CommandSpec With {
+                .Name = "exchange password-change", .Summary = "Change the exchange account password over this device's live control stream. Password rules are checked before anything is sent; this PC stays signed in and the account's other devices must sign in again.",
+                .Synopsis = "exchange password-change --secret-file <path> --new-secret-file <path> --yes [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = False, .Since = AccountPageSince}
+            passwordChange.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = True,
+                                                         .Description = "a UTF-8 file with the current password; read once, never logged and never returned"})
+            passwordChange.Args.Add(New CommandArg With {.Name = "new-secret-file", .Kind = "path", .Required = True,
+                                                         .Description = "a UTF-8 file with the new password; read once, never logged and never returned"})
+            passwordChange.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                         .Description = "consent: the account's other devices will be signed out and must sign in again"})
+            passwordChange.Args.Add(JsonArg())
+            passwordChange.Args.Add(ResultArg("write the returned data to this file, whole"))
+            passwordChange.Returns.Add(Ret("outcome", "string", AccountPasswordChanged))
+            passwordChange.Returns.Add(Ret("otherDevicesSignInAgain", "bool", "true: this PC stays signed in and the account's other devices must sign in again"))
+            passwordChange.ExitCodes.Add(Ex(0, "password changed; other devices must sign in again"))
+            passwordChange.ExitCodes.Add(Ex(1, "the server refused the password change, or the program could not be started"))
+            passwordChange.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            passwordChange.ExitCodes.Add(Ex(10, "invalid or missing option, no --yes given, or the new password fails the password policy"))
+            passwordChange.ExitCodes.Add(Ex(11, "a named secret file cannot be read, no exchange account is set up, a question or a dialog is open in the running program, or the exchange is not part of this installation"))
+            passwordChange.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            passwordChange.ExitCodes.Add(Ex(15, "the control stream is down"))
+            passwordChange.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange password-change --secret-file C:\temp\old.txt --new-secret-file C:\temp\new.txt --yes' -Wait -PassThru).ExitCode",
+                "0 when the password changed"))
+            m.Commands.Add(passwordChange)
+
+            Dim accountDelete As New CommandSpec With {
+                .Name = "exchange account-delete", .Summary = "Permanently delete the exchange account this PC is signed in to and disconnect all its devices. Nothing is cleared locally unless the server confirmed the deletion; local files stay.",
+                .Synopsis = "exchange account-delete --secret-file <path> --yes [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = False, .Since = AccountPageSince}
+            accountDelete.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = True,
+                                                        .Description = "a UTF-8 file with the account password; read once, never logged and never returned"})
+            accountDelete.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                        .Description = "consent: permanently delete the exchange account and disconnect all its devices"})
+            accountDelete.Args.Add(JsonArg())
+            accountDelete.Args.Add(ResultArg("write the returned data to this file, whole"))
+            accountDelete.Returns.Add(Ret("outcome", "string", AccountDeleted & " or " & AccountCleanupIncomplete & " (deleted on the server, local cleanup unfinished)"))
+            accountDelete.Returns.Add(Ret("localCleared", "bool", "true when all local account data was cleared after server confirmation"))
+            accountDelete.ExitCodes.Add(Ex(0, "the server confirmed account deletion and local account state is cleared"))
+            accountDelete.ExitCodes.Add(Ex(1, "the server refused the deletion, local cleanup did not finish after server confirmation, or the program could not be started"))
+            accountDelete.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            accountDelete.ExitCodes.Add(Ex(10, "invalid or missing option, or no --yes given"))
+            accountDelete.ExitCodes.Add(Ex(11, "the secret file cannot be read, no exchange account is set up, a question or a dialog is open in the running program, or the exchange is not part of this installation"))
+            accountDelete.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            accountDelete.ExitCodes.Add(Ex(15, "the control stream is down or the server did not confirm deletion; nothing was cleared locally"))
+            accountDelete.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange account-delete --secret-file C:\temp\pass.txt --yes' -Wait -PassThru).ExitCode",
+                "0 when the account is deleted"))
+            m.Commands.Add(accountDelete)
+
+            Dim pairingCode As New CommandSpec With {
+                .Name = "exchange pairing-code", .Summary = "Request a one-time pairing code for another device and write it to the file named by --out only; the code never appears in returned data, logs or screen text. Pass that file to exchange sign-in --code --secret-file on the other device.",
+                .Synopsis = "exchange pairing-code --out <path> [--overwrite] [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = False, .Since = AccountPageSince}
+            pairingCode.Args.Add(New CommandArg With {.Name = "out", .Kind = "path", .Required = True,
+                                                      .Description = "file to write the one-time code to (UTF-8); its parent folder must already exist and an existing file is kept unless --overwrite is given"})
+            pairingCode.Args.Add(New CommandArg With {.Name = "overwrite", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                      .Description = "replace the file named by --out when it already exists"})
+            pairingCode.Args.Add(JsonArg())
+            pairingCode.Args.Add(ResultArg("write the returned data to this file, whole"))
+            pairingCode.Returns.Add(Ret("outcome", "string", AccountPairingCodeWritten))
+            pairingCode.Returns.Add(Ret("expiresAt", "string", "UTC expiry time as the server reported it; never carries the code"))
+            pairingCode.ExitCodes.Add(Ex(0, "one-time code written to --out"))
+            pairingCode.ExitCodes.Add(Ex(1, "the server refused the request, writing --out failed, or the program could not be started"))
+            pairingCode.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            pairingCode.ExitCodes.Add(Ex(10, "invalid or missing --out"))
+            pairingCode.ExitCodes.Add(Ex(11, "no exchange account is set up, the folder of --out does not exist, the file exists without --overwrite (reason exists), a question or a dialog is open in the running program, or the exchange is not part of this installation"))
+            pairingCode.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            pairingCode.ExitCodes.Add(Ex(13, "no space on the target disk"))
+            pairingCode.ExitCodes.Add(Ex(15, "the control stream is down or the server did not answer"))
+            pairingCode.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange pairing-code --out C:\temp\code.txt' -Wait -PassThru).ExitCode",
+                "0 and C:\temp\code.txt holds the one-time code"))
+            m.Commands.Add(pairingCode)
+
+            ' --- targeted sealed file transfer (ticket FMSWIN-0801, DEVICE-EXCHANGE 1.36 items HT-HZ, since 1.22): local only ---
+            Dim fileSend As New CommandSpec With {
+                .Name = "file send", .Summary = "Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard.",
+                .Synopsis = "file send --device <name-or-id> --file <path> [--file <path>..] [--wait] [--timeout <seconds>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = False, .Since = FileTransferSince}
+            fileSend.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+                                                   .Description = "target device ID or display name (case-insensitive exact match or unambiguous substring)"})
+            fileSend.Args.Add(New CommandArg With {.Name = "file", .Kind = "path", .Required = True,
+                                                   .Description = "local file to send (repeat --file for up to 100 files in one transfer; folders are refused)"})
+            fileSend.Args.Add(New CommandArg With {.Name = "wait", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                   .Description = "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled"})
+            fileSend.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 300,
+                                                   .Description = "maximum wait time in seconds when --wait is given (1..86400; default 300)"})
+            fileSend.Args.Add(JsonArg())
+            fileSend.Args.Add(ResultArg("write the returned data to this file, whole"))
+            fileSend.Returns.Add(Ret("outcome", "string", OutcomeStored & ", " & OutcomeDelivered & ", " & OutcomeCancelled & " or " & OutcomeTimedOut))
+            fileSend.Returns.Add(Ret("transferId", "string", "unique 22-character transfer identifier"))
+            fileSend.Returns.Add(Ret("targetDeviceId", "string", "resolved recipient device identifier"))
+            fileSend.Returns.Add(Ret("targetDeviceName", "string", "resolved recipient device display name"))
+            fileSend.Returns.Add(Ret("fileCount", "int", "number of files sealed into the transfer"))
+            fileSend.Returns.Add(Ret("clearBytes", "int", "total plaintext bytes across the sent files"))
+            fileSend.Returns.Add(Ret("sealedBytes", "int", "total sealed wire bytes stored on the server"))
+            fileSend.Returns.Add(Ret("storedAt", "string", "UTC RFC 3339 timestamp when the server accepted the transfer"))
+            fileSend.ExitCodes.Add(Ex(0, "stored on the server (or delivered when --wait is given)"))
+            fileSend.ExitCodes.Add(Ex(1, "the server refused the transfer, the receiver is missing the file-inbox role or key, or the transfer was cancelled"))
+            fileSend.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            fileSend.ExitCodes.Add(Ex(10, "invalid or missing --device, --file or --timeout, or more than 100 files"))
+            fileSend.ExitCodes.Add(Ex(11, "not running, no exchange account, target device not found/ambiguous, or source file missing"))
+            fileSend.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            fileSend.ExitCodes.Add(Ex(13, "transfer exceeds server size or account quota limits"))
+            fileSend.ExitCodes.Add(Ex(15, "the control stream is down, the server does not support file transfers, or the server did not answer"))
+            fileSend.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'file send --device Phone --file C:\temp\photo.jpg --wait --json' -Wait",
+                "seals and sends photo.jpg to Phone and waits for delivery"))
+            m.Commands.Add(fileSend)
+
+            Dim fileQueue As New CommandSpec With {
+                .Name = "file queue", .Summary = "List outgoing targeted file transfers sent by this device (stored by default, or all stages with --all).",
+                .Synopsis = "file queue [--all] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 15000, .Idempotent = True, .Since = FileTransferSince}
+            fileQueue.Args.Add(New CommandArg With {.Name = "all", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                    .Description = "include delivered and cancelled transfers alongside stored ones"})
+            fileQueue.Args.Add(JsonArg())
+            fileQueue.Args.Add(ResultArg("write the returned data to this file, whole"))
+            fileQueue.Returns.Add(Ret("transfers", "array", "outgoing transfer entries: transferId, targetDeviceId, targetDeviceName, stage, sealedBytes, clearBytes, fileNames, storedAt, updatedAt, expiresAt"))
+            fileQueue.ExitCodes.Add(Ex(0, "answered"))
+            fileQueue.ExitCodes.Add(Ex(1, "the server refused the request"))
+            fileQueue.ExitCodes.Add(Ex(10, "unknown option"))
+            fileQueue.ExitCodes.Add(Ex(11, "not running or no exchange account is set up"))
+            fileQueue.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            fileQueue.ExitCodes.Add(Ex(15, "the control stream is down or the server does not support file transfers"))
+            fileQueue.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'file queue --json' -Wait",
+                "lists pending outgoing transfers from this device"))
+            m.Commands.Add(fileQueue)
+
+            Dim fileCancel As New CommandSpec With {
+                .Name = "file cancel", .Summary = "Cancel a queued outgoing file transfer and erase its sealed payload from the exchange server.",
+                .Synopsis = "file cancel <transfer-id> [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 15000, .Idempotent = True, .Since = FileTransferSince}
+            fileCancel.Args.Add(New CommandArg With {.Name = "transfer-id", .Kind = "string", .Required = True, .Positional = True,
+                                                     .Description = "22-character transfer identifier reported by file send or file queue"})
+            fileCancel.Args.Add(JsonArg())
+            fileCancel.Args.Add(ResultArg("write the returned data to this file, whole"))
+            fileCancel.Returns.Add(Ret("outcome", "string", OutcomeCancelled))
+            fileCancel.Returns.Add(Ret("transferId", "string", "cancelled transfer identifier"))
+            fileCancel.ExitCodes.Add(Ex(0, "cancelled on the server"))
+            fileCancel.ExitCodes.Add(Ex(1, "not permitted or protocol failure"))
+            fileCancel.ExitCodes.Add(Ex(10, "missing or invalid <transfer-id>"))
+            fileCancel.ExitCodes.Add(Ex(11, "not running, no exchange account is set up, or transfer was not found"))
+            fileCancel.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            fileCancel.ExitCodes.Add(Ex(15, "the control stream is down or the server does not support file transfers"))
+            fileCancel.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'file cancel AbCdEfGhIjKlMnOpQrStUv --json' -Wait -PassThru).ExitCode",
+                "0 when the queued transfer was cancelled and erased"))
+            m.Commands.Add(fileCancel)
+
+            ' --- the person's switches and grants by command (ticket FMSWIN-0747, canon:CANONR-0402, since 1.10): local only,
+            ' never remote; every widening call needs --yes and is told on the screen ---
+            Dim setupAllow As CommandSpec = SetupSpec(
+                "setup allow-commands", "Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed.",
+                "setup allow-commands on --yes | off [--json] [--result <path>]")
+            setupAllow.Args.Add(StateArg())
+            setupAllow.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                     .Description = "consent: from now on other programs may ask this program to work with files, the clipboard and the network; needed with on"})
+            setupAllow.Args.Add(JsonArg())
+            setupAllow.Args.Add(ResultArg("write the returned data to this file, whole"))
+            setupAllow.Returns.Add(Ret("allowCommands", "bool", "the setting now"))
+            setupAllow.Returns.Add(ChangedReturn())
+            AddSetupExits(setupAllow, "no --yes given with on", "a question or a dialog is open in the running program")
+            setupAllow.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup allow-commands on --yes' -Wait -PassThru).ExitCode",
+                "0 and commands of every class are admitted"))
+            m.Commands.Add(setupAllow)
+
+            Dim setupListen As CommandSpec = SetupSpec(
+                "setup listen", "Turn on or off whether this program accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant.",
+                "setup listen on --yes | off [--json] [--result <path>]")
+            setupListen.Args.Add(StateArg())
+            setupListen.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                      .Description = "consent: devices of the exchange account that hold a grant may ask this program for commands; needed with on"})
+            setupListen.Args.Add(JsonArg())
+            setupListen.Args.Add(ResultArg("write the returned data to this file, whole"))
+            setupListen.Returns.Add(Ret("listening", "bool", "the switch now"))
+            setupListen.Returns.Add(ChangedReturn())
+            AddSetupExits(setupListen, "no --yes given with on", "a question or a dialog is open in the running program")
+            setupListen.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup listen on --yes' -Wait -PassThru).ExitCode",
+                "0 and this device accepts commands from the devices it granted"))
+            m.Commands.Add(setupListen)
+
+            Dim setupGrant As CommandSpec = SetupSpec(
+                "setup grant", "Let one controller device of the exchange account or Google Drive ask this program for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted.",
+                "setup grant <device-id> [--transport server|drive] (--class <class> | --verb <name>) --consent ask|always --yes [--json] [--result <path>]")
+            setupGrant.Args.Add(DeviceIdArg())
+            setupGrant.Args.Add(TransportArg())
+            Dim classArg As New CommandArg With {.Name = "class", .Kind = "enum", .Required = False,
+                                                 .Description = "the one class of commands to grant; mutually exclusive with --verb, there is no value for all of them"}
+            setupGrant.Args.Add(classArg)
+            Dim verbArg As New CommandArg With {.Name = "verb", .Kind = "enum", .Required = False,
+                                                .Description = "the one remote verb to grant; mutually exclusive with --class"}
+            setupGrant.Args.Add(verbArg)
+            setupGrant.OneOf.Add({"class", "verb"})
+            setupGrant.Args.Add(New CommandArg With {.Name = "consent", .Kind = "enum", .Required = True, .Values = {ConsentAsk, ConsentAlways},
+                                                     .Description = "ask: the person at this device answers every request; always: a request runs without a question (refused for confirm: device verbs)"})
+            setupGrant.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                     .Description = "consent to the grant"})
+            setupGrant.Args.Add(JsonArg())
+            setupGrant.Args.Add(ResultArg("write the returned data to this file, whole"))
+            setupGrant.Returns.Add(Ret("deviceId", "string", "the device"))
+            setupGrant.Returns.Add(Ret("class", "string", "the class granted (present when --class was given)"))
+            setupGrant.Returns.Add(Ret("verb", "string", "the verb granted (present when --verb was given)"))
+            setupGrant.Returns.Add(Ret("consent", "string", ConsentAsk & " or " & ConsentAlways))
+            setupGrant.Returns.Add(Ret("transport", "string", TransportServer & " or " & TransportDrive & " (comma-separated when both carriers matched)"))
+            setupGrant.Returns.Add(ChangedReturn())
+            AddSetupExits(setupGrant, "invalid or missing option, both or neither of --class and --verb, --consent always for a confirm: device verb, or no --yes given",
+                          "neither an exchange account nor Google Drive is connected for the requested carrier, no matching device with a trusted key was found, or a question or a dialog is open in the running program")
+            setupGrant.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup grant dev_example --class safe --consent always --yes' -Wait -PassThru).ExitCode",
+                "0 and the device may ask for safe commands; setup status names the device ids"))
+            setupGrant.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup grant dev_example --verb ""share list"" --consent always --yes' -Wait -PassThru).ExitCode",
+                "0 and the device may ask for the single verb without affecting other commands"))
+            m.Commands.Add(setupGrant)
+
+            Dim setupRevoke As CommandSpec = SetupSpec(
+                "setup revoke", "Take every grant of one device back at once.",
+                "setup revoke <device-id> [--transport server|drive] [--json] [--result <path>]")
+            setupRevoke.Args.Add(DeviceIdArg())
+            setupRevoke.Args.Add(TransportArg())
+            setupRevoke.Args.Add(JsonArg())
+            setupRevoke.Args.Add(ResultArg("write the returned data to this file, whole"))
+            setupRevoke.Returns.Add(Ret("deviceId", "string", "the device"))
+            setupRevoke.Returns.Add(ChangedReturn())
+            AddSetupExits(setupRevoke, "invalid or missing option", "a question or a dialog is open in the running program")
+            setupRevoke.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup revoke dev_example' -Wait -PassThru).ExitCode",
+                "0 and the device holds no grant"))
+            m.Commands.Add(setupRevoke)
+
+            Dim setupTicketReceive As CommandSpec = SetupSpec(
+                "setup ticket-receive", "Turn receiving sealed tickets from the person's phone on with an inbox folder, or off again. The person sees on the screen that it was changed; the device declares or withdraws the ticket-inbox role when connected.",
+                "setup ticket-receive on [--folder <path>] --yes | off [--json] [--result <path>]", TicketSetupSince)
+            setupTicketReceive.Args.Add(StateArg())
+            setupTicketReceive.Args.Add(New CommandArg With {.Name = "folder", .Kind = "path", .Required = False,
+                                                             .Description = "existing inbox folder for incoming tickets; required with on when no folder is configured yet, not allowed with off"})
+            setupTicketReceive.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                             .Description = "consent: this computer will receive sealed tickets from the person's phone into the inbox folder; needed with on"})
+            setupTicketReceive.Args.Add(JsonArg())
+            setupTicketReceive.Args.Add(ResultArg("write the returned data to this file, whole"))
+            setupTicketReceive.Returns.Add(Ret("enabled", "bool", "whether receiving tickets from the phone is switched on now"))
+            setupTicketReceive.Returns.Add(Ret("folderExists", "bool", "whether the configured ticket inbox folder exists now"))
+            setupTicketReceive.Returns.Add(Ret("roleDeclared", "bool", "whether the last successful enrollment declared the ticket-inbox role to the server"))
+            setupTicketReceive.Returns.Add(ChangedReturn())
+            AddSetupExits(setupTicketReceive, "no --yes given with on, missing or invalid --folder, or --folder given with off",
+                          "the inbox folder does not exist, or a question or a dialog is open in the running program")
+            setupTicketReceive.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup ticket-receive on --folder D:\Tickets\Inbox --yes' -Wait -PassThru).ExitCode",
+                "0 and ticket receiving is on for D:\Tickets\Inbox"))
+            setupTicketReceive.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup ticket-receive off' -Wait -PassThru).ExitCode",
+                "0 and ticket receiving is off"))
+            m.Commands.Add(setupTicketReceive)
+
+            Dim setupStatus As New CommandSpec With {
+                .Name = "setup status", .Summary = "Say how the switches and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.",
+                .Synopsis = "setup status [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = SetupSince}
+            setupStatus.Args.Add(JsonArg())
+            setupStatus.Args.Add(ResultArg("write the returned data to this file, whole"))
+            setupStatus.Returns.Add(Ret("allowCommands", "bool", "whether commands of a class other than safe are admitted"))
+            setupStatus.Returns.Add(Ret("listening", "bool", "whether this program accepts commands from the person's other devices"))
+            setupStatus.Returns.Add(Ret("ticketReceive", "object", "ticket receiver state: enabled (bool), folderExists (bool, whether the configured inbox folder exists now) and roleDeclared (bool, whether the ticket-inbox role is declared to the server); no folder path"))
+            setupStatus.Returns.Add(Ret("devices", "array", "one object per device that can be granted or holds a grant: deviceId, name, online (bool), transport (" &
+                                                            TransportServer & " or " & TransportDrive & "), classes (an object: each class whose commands are not all " &
+                                                            LevelNoAccess & ", with " & ConsentAsk & ", " & ConsentAlways & " or " & ClassMixed &
+                                                            " when its commands differ) and verbs (an object: each remote verb with " & LevelNoAccess & ", " &
+                                                            ConsentAsk & " or " & ConsentAlways & "); no key, server or login"))
+            setupStatus.ExitCodes.Add(Ex(0, "answered"))
+            setupStatus.ExitCodes.Add(Ex(11, "not running"))
+            setupStatus.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            setupStatus.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'setup status --result C:\temp\setup.json' -Wait; Get-Content C:\temp\setup.json -Raw | ConvertFrom-Json",
+                "an object with allowCommands, listening, ticketReceive and devices"))
+            m.Commands.Add(setupStatus)
 
             ' --- scheduled operations management and journal (tickets L0345, L0346, since 1.2) ---
             Dim scheduleAdd As New CommandSpec With {
                 .Name = "schedule add", .Summary = "Create or update a scheduled backup operation without opening a window.",
                 .Synopsis = "schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--name <text>] [--json] [--result <path>]",
                 .ColdStart = "start", .Risk = CommandRisk.WritesUserData,
-                .TimeoutMs = 20000, .Idempotent = True, .Since = "1.2"}
+                .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.2",
+                .Remote = CommandRemote.Device(ExchangeSince)}
             scheduleAdd.Args.Add(New CommandArg With {.Name = "action", .Kind = "enum", .Required = True, .Values = {"backup"},
                                                       .Description = "operation action (backup)"})
             scheduleAdd.Args.Add(New CommandArg With {.Name = "source", .Kind = "path", .Required = True,
@@ -395,6 +1005,8 @@ Namespace AppCommands
             scheduleAdd.Returns.Add(Ret("created", "bool", "true when a new operation was created; false when an existing matching operation was updated"))
             scheduleAdd.Returns.Add(Ret("nextRun", "string", "next scheduled run (ISO 8601 with offset)"))
             scheduleAdd.ExitCodes.Add(Ex(0, "saved"))
+            scheduleAdd.ExitCodes.Add(Ex(1, "the program could not be started"))
+            scheduleAdd.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
             scheduleAdd.ExitCodes.Add(Ex(10, "invalid option, refused definition or FileDO without the needed backup support"))
             scheduleAdd.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
             scheduleAdd.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
@@ -407,7 +1019,8 @@ Namespace AppCommands
                 .Name = "schedule remove", .Summary = "Delete a scheduled operation definition without touching any backup files.",
                 .Synopsis = "schedule remove <id|name> [--json] [--result <path>]",
                 .ColdStart = "start", .Risk = CommandRisk.WritesUserData,
-                .TimeoutMs = 15000, .Idempotent = False, .Since = "1.2"}
+                .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = False, .Since = "1.2",
+                .Remote = CommandRemote.Device(ExchangeSince)}
             scheduleRemove.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = True, .Positional = True,
                                                          .Description = "operation id or exact operation name"})
             scheduleRemove.Args.Add(JsonArg())
@@ -415,6 +1028,8 @@ Namespace AppCommands
             scheduleRemove.Returns.Add(Ret("id", "string", "id of the removed operation"))
             scheduleRemove.Returns.Add(Ret("removed", "bool", "true when the definition was deleted"))
             scheduleRemove.ExitCodes.Add(Ex(0, "removed"))
+            scheduleRemove.ExitCodes.Add(Ex(1, "the program could not be started"))
+            scheduleRemove.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
             scheduleRemove.ExitCodes.Add(Ex(10, "unknown option or ambiguous operation name"))
             scheduleRemove.ExitCodes.Add(Ex(11, "operation not found, or busy with an open window"))
             scheduleRemove.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
@@ -427,7 +1042,8 @@ Namespace AppCommands
                 .Name = "schedule run", .Summary = "Queue one scheduled operation or all enabled operations for immediate execution on the single lane; with --wait, wait for completion and exit with its outcome.",
                 .Synopsis = "schedule run (<id|name> | --all) [--wait] [--json] [--result <path>]",
                 .ColdStart = "start", .Wait = "accepted", .Risk = CommandRisk.WritesUserData,
-                .TimeoutMs = 600000, .Idempotent = False, .Since = "1.2"}
+                .TimeoutMs = 600000, .Idempotent = False, .Since = "1.2",
+                .Remote = CommandRemote.Grant(ExchangeSince)}
             scheduleRun.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = False, .Positional = True,
                                                       .Description = "operation id or exact operation name"})
             scheduleRun.Args.Add(New CommandArg With {.Name = "all", .Kind = "bool", .Required = False, .DefaultValue = False,
@@ -443,8 +1059,8 @@ Namespace AppCommands
             scheduleRun.Returns.Add(Ret("failed", "int", "runs that did not end ok (when --wait)"))
             scheduleRun.Returns.Add(Ret("outcome", "string", "queued, or the run outcome token (ok, failed, refused, wall, cancelled, skipped)"))
             scheduleRun.ExitCodes.Add(Ex(0, "queued, or every waited run finished ok"))
-            scheduleRun.ExitCodes.Add(Ex(1, "the waited run failed"))
-            scheduleRun.ExitCodes.Add(Ex(2, "not proven: the wait bound passed while the run may still be working"))
+            scheduleRun.ExitCodes.Add(Ex(1, "the waited run failed, or the program could not be started"))
+            scheduleRun.ExitCodes.Add(Ex(2, "not proven: the wait bound passed while the program or the run may still be working"))
             scheduleRun.ExitCodes.Add(Ex(10, "missing target/--all, unknown option or ambiguous operation name"))
             scheduleRun.ExitCodes.Add(Ex(11, "operation not found, paused, nothing to run, already running, busy or target unreachable"))
             scheduleRun.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
@@ -460,7 +1076,8 @@ Namespace AppCommands
                 .Name = "schedule history", .Summary = "Print the scheduled operations journal; with no manager running the program reads the journal, answers and exits.",
                 .Synopsis = "schedule history [--operation <id|name>] [--last <n>] [--json] [--result <path>]",
                 .ColdStart = "oneshot", .Risk = CommandRisk.ReadsUserData,
-                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.2"}
+                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.2",
+                .Remote = CommandRemote.Grant(ExchangeSince)}
             scheduleHistory.Args.Add(New CommandArg With {.Name = "operation", .Kind = "string", .Required = False,
                                                           .Description = "filter by operation id or exact name"})
             scheduleHistory.Args.Add(New CommandArg With {.Name = "last", .Kind = "int", .Required = False, .DefaultValue = 50,
@@ -480,6 +1097,8 @@ Namespace AppCommands
             ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19) and FMSWIN-0630 (0.12 rules 26 and 27): the 17 Windows `device *`
             ' verbs, the same rows in both tables.
             DeviceVerbRows.AddTo(m, ExeName, DeviceSince)
+            classArg.Values = RemoteClasses(m)
+            verbArg.Values = RemoteVerbs(m)
 
 #If REMOTE_CONFORMANCE_BUILD Then
             ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
@@ -511,14 +1130,18 @@ Namespace AppCommands
         ''' state without touching any window, <c>share add</c> only stages a PROPOSAL in the queue (a modal question
         ''' waiting for its answer is exactly when a second folder arrives; the queue holds it, as it always did), and the
         ''' three observe verbs of ticket L0319 only READ state (<c>exchange status</c> reports the requests that wait for
-        ''' the person, which is exactly the moment a question is open, so a busy refusal there would hide its own subject).</summary>
+        ''' the person, which is exactly the moment a question is open, so a busy refusal there would hide its own subject);
+        ''' <c>setup status</c> (FMSWIN-0747) reads the same way.</summary>
         Friend Function IgnoresBusy(verb As String) As Boolean
             Return String.Equals(verb, "status", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "share add", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "share list", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "broadcast list", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "schedule list", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "schedule history", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "exchange status", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "exchange devices", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "setup status", StringComparison.Ordinal) OrElse
                    DeviceVerbRows.IsDeviceVerb(verb) ' FMSWIN-0625: the `device *` verbs run off the window (REMOTE-CONTROL 0.11 rule 19)
         End Function
 

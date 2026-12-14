@@ -22,6 +22,14 @@ Friend Module ZoomMath
     Friend Const Snap_Tolerance As Double = 0.03    ' +-3 % pull onto Fit / 100 %
     Friend Const Keep_Visible_Px As Integer = 100   ' grabbable strip left on screen
 
+    ''' <summary>Fixed percentage choices offered by the toolbar zoom scale picker.</summary>
+    Friend ReadOnly ScalePresetsPercent As Integer() = {25, 50, 75, 100, 150, 200, 300, 400, 800}
+
+    ''' <summary>Whether a scale-picker preset matches the live zoom state (Fit never checks a numeric preset).</summary>
+    Friend Function IsPresetActive(zoomModeFree As Boolean, currentFactor As Double, presetPercent As Integer) As Boolean
+        Return zoomModeFree AndAlso CInt(Math.Round(currentFactor * 100.0)) = presetPercent
+    End Function
+
     ''' <summary>
     ''' Scale the image gets at Fit: it is letterboxed inside the panel, so the smaller
     ''' of the two ratios wins. This is what "Fit" means numerically.

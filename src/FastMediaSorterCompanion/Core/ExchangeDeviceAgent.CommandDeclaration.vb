@@ -18,7 +18,8 @@ Imports System.Threading.Tasks
 ' broadcast or a cast on the stream, the pause of the gate) or fails leaves the switch as the person set it and is asked again at the next
 ' session start or change of the directory; ExchangeKeyUpgradeGate keeps it from becoming a retry storm.
 '
-' Nothing here is a second writer of the switch: the agent only READS it (ExchangeRegistryCommandSwitch.SetByPerson belongs to the settings window).
+' Nothing here is a second writer of the switch: the agent only READS it (ExchangeRegistryCommandSwitch.SetByPerson belongs to the settings window and the
+' local command `setup listen`).
 
 Partial Friend NotInheritable Class ExchangeDeviceAgent
 
@@ -53,6 +54,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim account As ExchangeAccount = _ports.Accounts.Load()
         If account Is Nothing Then Return False
         If IsTicketRoleDue(account.DeviceId, session) Then Return True     ' FMSWIN-0389 R2a: the receiver's role is declared or withdrawn by the same refresh
+        If IsFileInboxRoleDue(account.DeviceId, session) Then Return True   ' FMSWIN-0801: ensure enrolled devices declare `file-inbox` when server offers `files`
         Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch
         Dim store As IExchangeCommandDeclaredStore = _ports.CommandDeclared
         Dim declared As Boolean = store IsNot Nothing AndAlso store.IsDeclared(account.DeviceId)

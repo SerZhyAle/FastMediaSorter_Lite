@@ -406,6 +406,12 @@ Friend Enum ExchangeStepKind
     ServerReset = 4
     ''' <summary>The HTTP upgrade that opens a stream of the WEBSOCKET copy: not a frame, never replayed (7.2).</summary>
     Http = 5
+    ''' <summary>Item EY: the client closes the stream here without writing another frame.</summary>
+    ClientClose = 6
+    ''' <summary>Item EY: the server stays silent for <see cref="ExchangeTranscriptStep.SilenceMs"/> ms without closing.</summary>
+    ServerSilence = 7
+    ''' <summary>An unrecognized step shape in a future transcript: never silently passed (item EY COULD NOT VERIFY).</summary>
+    Unknown = 8
 End Enum
 
 ''' <summary>The lock-step stream found a divergence from its script (or a test bug that would otherwise hang).</summary>
@@ -439,8 +445,10 @@ Friend NotInheritable Class ExchangeTranscriptStep
     Public ReadOnly Note As String
     ''' <summary>The whole frame (or the raw bytes of a synthetic raw step); never modified.</summary>
     Public ReadOnly Bytes As Byte()
+    ''' <summary>Item EY server-silence duration in milliseconds; 0 for every other step kind.</summary>
+    Public ReadOnly SilenceMs As Integer
 
-    Public Sub New(streamName As String, number As Integer, kind As ExchangeStepKind, direction As String, json As String, bytes As Byte(), note As String)
+    Public Sub New(streamName As String, number As Integer, kind As ExchangeStepKind, direction As String, json As String, bytes As Byte(), note As String, Optional silenceMs As Integer = 0)
         Me.StreamName = If(streamName, "")
         Me.Number = number
         Me.Kind = kind
@@ -449,6 +457,7 @@ Friend NotInheritable Class ExchangeTranscriptStep
         Me.Bytes = If(bytes, Array.Empty(Of Byte)())
         Me.Hex = Convert.ToHexString(Me.Bytes).ToLowerInvariant()
         Me.Note = If(note, "")
+        Me.SilenceMs = silenceMs
     End Sub
 
     ''' <summary>The frame of a JSON body: the 4-byte big-endian length and the UTF-8 bytes (what the corpus' hex is).</summary>
@@ -489,6 +498,16 @@ Friend NotInheritable Class ExchangeTranscriptStep
         Return New ExchangeTranscriptStep(streamName, 0, ExchangeStepKind.ServerReset, "server->client", "", Nothing, "reset")
     End Function
 
+    ''' <summary>Item EY: the client closes the stream here without writing another frame.</summary>
+    Public Shared Function ClientClosed(Optional streamName As String = "scripted", Optional note As String = "client-closed") As ExchangeTranscriptStep
+        Return New ExchangeTranscriptStep(streamName, 0, ExchangeStepKind.ClientClose, "client->server", "", Nothing, note)
+    End Function
+
+    ''' <summary>Item EY: the server stays silent for <paramref name="silenceMs"/> ms without closing the stream.</summary>
+    Public Shared Function Silence(silenceMs As Integer, Optional streamName As String = "scripted", Optional note As String = "server-silence") As ExchangeTranscriptStep
+        Return New ExchangeTranscriptStep(streamName, 0, ExchangeStepKind.ServerSilence, "server->client", "", Nothing, note, silenceMs)
+    End Function
+
     ''' <summary>The `type` of the frame's JSON body; "" for a step without one.</summary>
     Public Function FrameType() As String
         If Json.Length = 0 Then Return ""
@@ -513,6 +532,12 @@ Friend NotInheritable Class ExchangeTranscriptStep
                 Return "the server closes the stream"
             Case ExchangeStepKind.ServerReset
                 Return "the connection is reset"
+            Case ExchangeStepKind.ClientClose
+                Return "the client closes the stream"
+            Case ExchangeStepKind.ServerSilence
+                Return "the server stays silent for " & SilenceMs.ToString(Globalization.CultureInfo.InvariantCulture) & " ms"
+            Case ExchangeStepKind.Unknown
+                Return "an unknown step kind (" & Direction & ")"
             Case Else
                 Return "http opening of a websocket stream"
         End Select
@@ -545,7 +570,7 @@ Friend NotInheritable Class ExchangeTranscriptStream
         Return Steps.Where(Function(s) s.Kind = ExchangeStepKind.ClientFrame).ToList()
     End Function
 
-    ''' <summary>The directions as one letter per step: C client frame, S server frame, X the server closes, R reset, H http.</summary>
+    ''' <summary>The directions as one letter per step: C client frame, S server frame, X server closes, R reset, H http, Q client closes, W server silence, ? unknown.</summary>
     Public Function Shape() As String
         Dim sb As New StringBuilder()
         For Each s As ExchangeTranscriptStep In Steps
@@ -558,11 +583,22 @@ Friend NotInheritable Class ExchangeTranscriptStream
                     sb.Append("X"c)
                 Case ExchangeStepKind.ServerReset
                     sb.Append("R"c)
+                Case ExchangeStepKind.ClientClose
+                    sb.Append("Q"c)
+                Case ExchangeStepKind.ServerSilence
+                    sb.Append("W"c)
+                Case ExchangeStepKind.Unknown
+                    sb.Append("?"c)
                 Case Else
                     sb.Append("H"c)
             End Select
         Next
         Return sb.ToString()
+    End Function
+
+    ''' <summary>True when any step carries a kind this replayer does not recognize (item EY COULD NOT VERIFY).</summary>
+    Public Function HasUnknownSteps() As Boolean
+        Return Steps.Any(Function(s) s.Kind = ExchangeStepKind.Unknown)
     End Function
 
     ''' <summary>A fresh lock-step stream over the replayable steps of this stream.</summary>
@@ -660,6 +696,11 @@ Friend NotInheritable Class ExchangeTranscriptFile
         Throw New KeyNotFoundException("frames-v2.json has no transcript '" & name & "'; it has: " & String.Join(", ", _transcripts.Select(Function(t) t.Name)))
     End Function
 
+    ''' <summary>Parses a separate administration transcript document (such as item EY's `admin-ey-v1.json`) without checking the frames-v2 pin.</summary>
+    Public Shared Function ParseAdminDocument(bytes As Byte()) As ExchangeTranscriptFile
+        Return Parse(bytes)
+    End Function
+
     Public Shared Function Parse(bytes As Byte()) As ExchangeTranscriptFile
         Dim text As String = Encoding.UTF8.GetString(bytes).TrimStart(ChrW(&HFEFF))
         Dim result As New ExchangeTranscriptFile()
@@ -717,19 +758,30 @@ Friend NotInheritable Class ExchangeTranscriptFile
         Dim note As String = TextOf(s, "note")
         Dim http As JsonElement = Nothing
         Dim closed As JsonElement = Nothing
+        Dim silence As JsonElement = Nothing
         If s.TryGetProperty("http", http) Then
             Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.Http, direction, "", Nothing, note)
         End If
         If s.TryGetProperty("closed", closed) AndAlso closed.ValueKind = JsonValueKind.True Then
-            If direction <> "server->client" Then
-                Throw New InvalidDataException("stream '" & streamName & "' step " & number.ToString(Globalization.CultureInfo.InvariantCulture) & ": a closed step that is not the server's (" & direction & ") has no replay yet")
+            If direction = "server->client" Then
+                Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.ServerClose, direction, "", Nothing, note)
             End If
-            Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.ServerClose, direction, "", Nothing, note)
+            If direction = "client->server" Then
+                Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.ClientClose, direction, "", Nothing, note)
+            End If
+            Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.Unknown, direction, "", Nothing, note)
+        End If
+        If s.TryGetProperty("silenceMs", silence) AndAlso silence.ValueKind = JsonValueKind.Number Then
+            Dim ms As Integer = 0
+            If direction = "server->client" AndAlso silence.TryGetInt32(ms) AndAlso ms > 0 Then
+                Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.ServerSilence, direction, "", Nothing, note, ms)
+            End If
+            Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.Unknown, direction, "", Nothing, note)
         End If
         Dim json As String = TextOf(s, "json")
         Dim hex As String = TextOf(s, "hex")
         If json.Length = 0 OrElse hex.Length = 0 Then
-            Throw New InvalidDataException("stream '" & streamName & "' step " & number.ToString(Globalization.CultureInfo.InvariantCulture) & " has neither a frame, a close nor an http opening")
+            Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.Unknown, direction, "", Nothing, note)
         End If
         Dim kind As ExchangeStepKind
         Select Case direction
@@ -738,7 +790,7 @@ Friend NotInheritable Class ExchangeTranscriptFile
             Case "server->client"
                 kind = ExchangeStepKind.ServerFrame
             Case Else
-                Throw New InvalidDataException("stream '" & streamName & "' step " & number.ToString(Globalization.CultureInfo.InvariantCulture) & ": unknown direction '" & direction & "'")
+                Return New ExchangeTranscriptStep(streamName, number, ExchangeStepKind.Unknown, direction, "", Nothing, note)
         End Select
         Return New ExchangeTranscriptStep(streamName, number, kind, direction, json, Convert.FromHexString(hex), note)
     End Function
@@ -777,6 +829,9 @@ Friend NotInheritable Class LockStepStream
         For Each s As ExchangeTranscriptStep In _steps
             If s.Kind = ExchangeStepKind.Http Then
                 Throw New ArgumentException("an http opening of the websocket copy is not replayed; use ExchangeTranscriptStream.Replayable()", NameOf(steps))
+            End If
+            If s.Kind = ExchangeStepKind.Unknown Then
+                Throw New NotSupportedException("COULD NOT VERIFY: stream '" & s.StreamName & "' step " & s.Number.ToString(Globalization.CultureInfo.InvariantCulture) & " uses an unknown step kind that this replayer does not implement (item EY)")
             End If
         Next
     End Sub
@@ -951,6 +1006,12 @@ Friend NotInheritable Class LockStepStream
         If disposing Then
             SyncLock _gate
                 _clientClosed = True
+                While _index < _steps.Count AndAlso _steps(_index).Kind = ExchangeStepKind.ServerSilence
+                    _index += 1
+                End While
+                If _index < _steps.Count AndAlso _steps(_index).Kind = ExchangeStepKind.ClientClose Then
+                    _index += 1
+                End If
                 Signal()
             End SyncLock
         End If
@@ -1002,6 +1063,9 @@ Friend NotInheritable Class LockStepStream
         _writes.Add(copy)
         _pending.AddRange(copy)
         While _pending.Count > 0
+            While _index < _steps.Count AndAlso _steps(_index).Kind = ExchangeStepKind.ServerSilence
+                _index += 1
+            End While
             If _index >= _steps.Count Then
                 Throw Fail("lock-step mismatch on " & Here() & ": the client wrote after the end of the script:" & vbLf & Describe(_pending.ToArray()))
             End If
@@ -1053,6 +1117,8 @@ Friend NotInheritable Class LockStepStream
                     Return 0
                 Case ExchangeStepKind.ServerReset
                     Throw New IOException("scripted connection reset", New SocketException(CInt(SocketError.ConnectionReset)))
+                Case ExchangeStepKind.ServerSilence
+                    Return -1    ' item EY: server stays silent; read waits for client timeout, next write, or cancellation
                 Case Else
                     Return -1    ' a client expectation: the script waits for the client to write first
             End Select

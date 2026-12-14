@@ -11,7 +11,7 @@ Friend NotInheritable Class ViewerUiCatalog
     End Sub
 
     Friend Shared Function Catalog(ctx As ViewerPageContext) As KitCatalog
-        Return New KitCatalog("viewer", New WindowSpec() {Settings(ctx), EditorWindow.Window(ctx, EditorDocument.Probe()), FilePanelWindow.Window(ctx)}, Scenes())
+        Return New KitCatalog("viewer", New WindowSpec() {Settings(ctx), ExternalControl(ctx), EditorWindow.Window(ctx, EditorDocument.Probe()), FilePanelWindow.Window(ctx), PhotoCompareWindow.Window(ctx, PhotoCompareDocument.Probe())}, Scenes())
     End Function
 
     ''' <summary>The D1 frames the pages name (probe scenes, KIT 8.2). Each page slice adds its rows here.</summary>
@@ -94,12 +94,15 @@ Friend NotInheritable Class ViewerUiCatalog
                             Function(state) DevicesPage.UpdateAddressQuestion("old.example.org:443", "new.example.org:443")),
             New DialogScene("q.devices-sign-out", SettingsWindow.Id,
                             Function(state) DevicesPage.SignOutQuestion("Home Exchange", "alex")),
-            New DialogScene("dlg-ec-always", SettingsWindow.Id,
+            New DialogScene("devices-attach-report", SettingsWindow.Id,
+                            Function(state) DevicesPage.SampleAttachAllReport()),
+            New DialogScene("dlg-ec-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlPage.AlwaysQuestion("Phone")),
-            New DialogScene("dlg-ec-send", SettingsWindow.Id,
+            New DialogScene("dlg-ec-send", ExternalControlPage.WindowId,
                             Function(state) ExternalControlDialogs.SendQuestion(
-                                ExternalControlWords.ClassName(RemoteControlRisk.RunsCode))),
-            New DialogScene("dlg-ec-log", SettingsWindow.Id,
+                                ExternalControlModel.VerbLabel("device restart", "", AddressOf RemoteConsentPrompt.VerbWords),
+                                "Home PC", RemoteControlRisk.DevicePower, "device restart", "after-sign-in")),
+            New DialogScene("dlg-ec-log", ExternalControlPage.WindowId,
                             Function(state)
                                 Dim lines As String() = If(String.Equals(state, "empty", StringComparison.Ordinal),
                                     Array.Empty(Of String)(),
@@ -225,6 +228,11 @@ Friend NotInheritable Class ViewerUiCatalog
     ''' <summary>FMSWIN-0393 20-B1: the Settings window of the mainline viewer (the tree grows page by page).</summary>
     Friend Shared Function Settings(ctx As ViewerPageContext) As WindowSpec
         Return SettingsWindow.Spec(ctx)
+    End Function
+
+    ''' <summary>FMSWIN-0778: the standalone External control window of the mainline viewer (REMOTE-CONTROL 0.21, WINDOW.md section 3).</summary>
+    Friend Shared Function ExternalControl(ctx As ViewerPageContext) As WindowSpec
+        Return ExternalControlPage.Window(ctx)
     End Function
 
     Private NotInheritable Class SampleWelcomeHost

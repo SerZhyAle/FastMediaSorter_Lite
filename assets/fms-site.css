@@ -123,6 +123,9 @@ main:focus{outline:none}
    so the gold override stays until the hub revises it; the dark theme passes as shipped and nothing here touches it. */
 html[data-theme="light"]{--gold:#7e560f;--gold-strong:#6b4709}
 
+/* Dark landing quick-start numerals sit over the animated backdrop. */
+html[data-theme="dark"] .quickstart li::before{color:var(--acc-strong)}
+
 /* Touch targets (rule 17, ticket 158 T-4, owner ruling 2026-10-07): 44 px for the page's own TEXT links, by padding and not by a
    larger font. The command controls (`.btn`, `.seg`, `.theme-btn`, `.nav-doc`, `.lang-menu>summary`, `.copybox .copy`, `.to-top`)
    left this rule on 2026-10-20: BUTTONS 2.0 and UI-SIZING 1.1 size them at 32 for a fine pointer and 48 for a coarse one, in

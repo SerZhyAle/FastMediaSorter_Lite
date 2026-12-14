@@ -110,8 +110,12 @@ Public Class EditorModelFacts
             Assert.Null(saveAns.Glyph)
 
             Dim discardAns = q.Answers.Single(Function(a) a.Id = "discard")
-            Assert.Equal(AnswerRole.Destructive, discardAns.Role)
+            Assert.Equal(AnswerRole.Negative, discardAns.Role)
             Assert.Null(discardAns.Glyph)
+
+            ' Reading order Cancel, Don't save, Save: the affirmative answer stands last (BUTTONS section 13 item U).
+            Assert.Equal(New String() {"cancel", "discard", "save"},
+                         AnswerRules.Order(q.Answers).Select(Function(i) q.Answers(i).Id).ToArray())
 
             Dim cancelIdx As Integer = AnswerRules.CancelIndex(q.Answers)
             Assert.Equal(defIdx, cancelIdx)
@@ -119,7 +123,7 @@ Public Class EditorModelFacts
     End Sub
 
     <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
-    Public Async Function Jpeg_question_skips_when_opt_out_is_on_and_asks_once_otherwise() As Task
+    Public Async Function Jpeg_question_is_asked_every_time_until_the_user_switches_it_off() As Task
         ' Opt-out ON -> skipped immediately without showing the dialog.
         Using doc1 As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
             Dim model1 As New Global.fmsl.EditorModel(Nothing, doc1) With {
@@ -131,7 +135,7 @@ Public Class EditorModelFacts
             Assert.Equal(0, session1.ShowCount)
         End Using
 
-        ' Opt-out OFF -> asked once, then remembered for the session.
+        ' Opt-out OFF -> answering is not a choice to stop asking: the next save asks again.
         Using doc2 As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
             Dim model2 As New Global.fmsl.EditorModel(Nothing, doc2) With {
                 .UseIsolatedJpegSession = True,
@@ -139,12 +143,52 @@ Public Class EditorModelFacts
             }
             Dim session2 As New FakePageSession() With {.NextAnswerId = "save"}
             Assert.True(Await model2.ConfirmJpegIfNeededAsync("photo.jpg", session2))
-            Assert.Equal(1, session2.ShowCount)
-            Assert.True(model2.JpegConfirmed)
-
-            ' Second JPEG save in the same session does not ask again.
             Assert.True(Await model2.ConfirmJpegIfNeededAsync("second.jpeg", session2))
-            Assert.Equal(1, session2.ShowCount)
+            Assert.Equal(2, session2.ShowCount)
+            Assert.False(model2.JpegQuestionOffForRun)
+
+            ' The box inside the question, ticked, silences it until the program closes - on «Save» only.
+            session2.NextOptionChecked = True
+            session2.NextAnswerId = "cancel"
+            Assert.False(Await model2.ConfirmJpegIfNeededAsync("third.jpg", session2))
+            Assert.False(model2.JpegQuestionOffForRun)
+            session2.NextAnswerId = "save"
+            Assert.True(Await model2.ConfirmJpegIfNeededAsync("third.jpg", session2))
+            Assert.True(model2.JpegQuestionOffForRun)
+            Assert.True(Await model2.ConfirmJpegIfNeededAsync("fourth.jpg", session2))
+            Assert.Equal(4, session2.ShowCount)
+
+            Dim question As QuestionDialog = Global.fmsl.EditorWindow.JpegRecompress(Nothing, model2)
+            Assert.NotNull(question.Option)
+            Assert.False(question.Option.InitialChecked)
+        End Using
+    End Function
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Async Function Save_as_onto_the_original_jpeg_asks_the_same_question() As Task
+        Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim writes As Integer = 0
+            doc.SaveWriter = Function(bmp, target, exif, pol)
+                                 writes += 1
+                                 Return Task.FromResult(True)
+                             End Function
+            Dim picked As String = "sample.jpg"
+            Dim model As New Global.fmsl.EditorModel(Nothing, doc) With {
+                .UseIsolatedJpegSession = True,
+                .ConfirmationsOffProvider = Function() False,
+                .SaveFilePicker = Function(owner, folder, name, filter) picked
+            }
+            Dim session As New FakePageSession() With {.NextAnswerId = "cancel"}
+
+            Assert.False(Await model.SaveAsAsync(session))
+            Assert.Equal(1, session.ShowCount)
+            Assert.Equal(0, writes)
+
+            ' A new file leaves the original as it was, so there is nothing to ask about.
+            picked = "copy.jpg"
+            Assert.True(Await model.SaveAsAsync(session))
+            Assert.Equal(1, session.ShowCount)
+            Assert.Equal(1, writes)
         End Using
     End Function
 
@@ -368,6 +412,8 @@ Public Class EditorModelFacts
         ''' <summary>What the person does while a dialog is up; Nothing leaves it untouched.</summary>
         Friend Property OnShow As Func(Of DialogSpec, Task)
         Friend Property NextAnswerId As String = "cancel"
+        ''' <summary>Whether the person ticks the box of the next dialogs.</summary>
+        Friend Property NextOptionChecked As Boolean
         Friend Property ShowCount As Integer
         Friend Property Closed As Boolean
         Friend Property ClosedResult As Object
@@ -407,7 +453,7 @@ Public Class EditorModelFacts
                 Dim match = dialog.Answers.FirstOrDefault(Function(a) String.Equals(a.Id, NextAnswerId, StringComparison.Ordinal))
                 If match IsNot Nothing Then role = match.Role
             End If
-            Return New DialogOutcome(NextAnswerId, role, False, Nothing, Nothing)
+            Return New DialogOutcome(NextAnswerId, role, NextOptionChecked, Nothing, Nothing)
         End Function
 
         Public Function RunAsync(job As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync

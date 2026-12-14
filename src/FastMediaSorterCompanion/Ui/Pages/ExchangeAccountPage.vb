@@ -25,16 +25,46 @@ Friend NotInheritable Class ExchangeAccountPage
             .Part = "exchange-account",
             .HelpId = "exchange-account",
             .Keywords = New String() {Localization.T("сервер обмена"), Localization.T("вход"), Localization.T("логин"),
-                                      Localization.T("пароль"), Localization.T("устройства"), Localization.T("сертификат"), "fmsexch"},
+                                      Localization.T("пароль"), Localization.T("устройства"), Localization.T("проверка"), "fmsexch"},
             .Availability = Function() If(ctx.ExchangeGateOpen, Availability.Ready, Availability.Absent),
             .Content = Function() Build(ctx)}
     End Function
 
     Private Shared Function Build(ctx As ManagerPageContext) As SettingsPage
+        Dim ecGroup As SettingGroup = ExternalControlDialogs.SettingsGroup(
+            ExchangeCommandSwitchNames.ShareManager,
+            Function() ctx.ExternalControlPorts(),
+            Sub(fromSwitch) ctx.OpenExternalControl(fromSwitch),
+            part:="exchange-account")
         Return New SettingsPage With {
-            .Subscribe = Function(changed) ctx.SubscribeAccount(changed),
-            .Groups = New SettingGroup() {AccountGroup(ctx), DevicesGroup(ctx)}}
+            .Subscribe = Function(changed) SubscribeWithSwitch(ctx, changed),
+            .Groups = New SettingGroup() {AccountGroup(ctx), DetailsGroup(ctx), DevicesGroup(ctx), ecGroup}}
     End Function
+
+    Private Shared Function SubscribeWithSwitch(ctx As ManagerPageContext, changed As Action) As IDisposable
+        Dim accountSub As IDisposable = ctx.SubscribeAccount(changed)
+        Dim ports As ExternalControlPorts = ctx.ExternalControlPorts()
+        If ports Is Nothing OrElse ports.Switch Is Nothing OrElse changed Is Nothing Then Return accountSub
+        Dim disp As Dispatcher = Dispatcher.CurrentDispatcher
+        Dim onSwitch As EventHandler = Sub(s, e) disp.BeginInvoke(changed)
+        AddHandler ports.Switch.Changed, onSwitch
+        Return New CombinedAccountSub(accountSub, Sub() RemoveHandler ports.Switch.Changed, onSwitch)
+    End Function
+
+    Private NotInheritable Class CombinedAccountSub
+        Implements IDisposable
+        Private _inner As IDisposable
+        Private _extra As Action
+        Friend Sub New(inner As IDisposable, extra As Action)
+            _inner = inner : _extra = extra
+        End Sub
+        Public Sub Dispose() Implements IDisposable.Dispose
+            Dim e As Action = Interlocked.Exchange(_extra, Nothing)
+            e?.Invoke()
+            Dim i As IDisposable = Interlocked.Exchange(_inner, Nothing)
+            i?.Dispose()
+        End Sub
+    End Class
 
     ' ---- shared pieces ------------------------------------------------------------------------------------
 
@@ -102,13 +132,13 @@ Friend NotInheritable Class ExchangeAccountPage
                     .Value = Function() ExchangeDeviceText.StateDetail(Status(ctx)),
                     .VisibleWhen = Function() ExchangeDeviceText.StateDetail(Status(ctx)).Length > 0},
                 New InfoSetting("acc-moved", Localization.T("Сервер сообщил новый адрес")) With {
-                    .Description = Localization.T("Устройство, ключ входа, отпечаток и опубликованные папки сохраняются."),
+                    .Description = Localization.T("Устройство, сохранённый вход и опубликованные папки сохраняются."),
                     .Value = Function() Localization.LtrValue(moved()), .IsData = True,
                     .VisibleWhen = Function() moved().Length > 0,
                     .Command = New KitCommand("acc-update-address", Localization.T("Обновить адрес"),
                         Guarded(ctx, Function(c) UpdateAddressAsync(c, ctx, moved()))) With {
                         .Glyph = "action.refresh", .DisabledReason = Busy(ctx)}},
-                New InfoSetting("acc-server", Localization.T("Сервер (хост:порт)")) With {
+                New InfoSetting("acc-server", Localization.T("Адрес сервера")) With {
                     .Description = Localization.T("Адрес, под которым этот компьютер входит на сервер. Меняется только новым входом или записью нового адреса."),
                     .Value = StatusText(ctx, Function(s) Localization.LtrValue(s.Server)), .IsData = True,
                     .VisibleWhen = Function() Configured(ctx)},
@@ -120,11 +150,6 @@ Friend NotInheritable Class ExchangeAccountPage
                     .Description = Localization.T("Так это устройство называется в списке устройств учётной записи."),
                     .Value = StatusText(ctx, Function(s) s.DeviceName),
                     .VisibleWhen = Function() Configured(ctx)},
-                New InfoSetting("acc-fingerprint", Localization.T("Отпечаток сертификата сервера")) With {
-                    .Description = Localization.T("Сверьте отпечаток с тем, что дал оператор сервера, прежде чем доверять сертификату."),
-                    .Value = StatusText(ctx, Function(s) Localization.LtrValue(s.Fingerprint)), .IsData = True,
-                    .VisibleWhen = Function() Configured(ctx) AndAlso Status(ctx).Fingerprint.Length > 0,
-                    .Command = CopyFingerprintCommand(ctx)},
                 Sentence("acc-join-note", Localization.T("Как подключиться"),
                          Localization.T("Строку подключения, адрес сервера, логин и пароль даёт оператор сервера обмена. Строку можно вставить, открыть из файла .fmsexch или считать камерой."), ctx),
                 Sentence("acc-gives-publish", Localization.T("Публикация"),
@@ -171,7 +196,7 @@ Friend NotInheritable Class ExchangeAccountPage
                     Function(c) ctx.RunConnectionDiagnosisAsync(c.Session, ctx.LastSignIn.DiagnosisContext())) With {
                     .Glyph = "action.test-connection", .Place = CommandPlace.More, .DisabledReason = Busy(ctx),
                     .Availability = Shown(Function() ctx.LastSignIn IsNot Nothing AndAlso ctx.LastSignIn.LastDiagnosisMessage IsNot Nothing)},
-                New KitCommand("acc-accept-cert", Localization.T("Принять новый сертификат.."),
+                New KitCommand("acc-accept-cert", Localization.T("Подтвердить сервер.."),
                     Guarded(ctx, Function(c) AcceptCertificateAsync(c, ctx))) With {
                     .Glyph = "action.confirm", .DisabledReason = Busy(ctx),
                     .Availability = Shown(Function() m().ShowAcceptCertificate)},
@@ -272,7 +297,7 @@ Friend NotInheritable Class ExchangeAccountPage
 
     ''' <summary>The quick join to the local server. The flow calls its sinks from worker threads, so the line and the picker
     ''' are brought back to the thread of the page; the colour class of the old status line is the tone of the notice.</summary>
-    Private Shared Function JoinLocalAsync(c As CommandContext, ctx As ManagerPageContext) As Task
+    Private Shared Async Function JoinLocalAsync(c As CommandContext, ctx As ManagerPageContext) As Task
         Dim ui As Dispatcher = Dispatcher.CurrentDispatcher
         Dim kind As LocalJoinFlow.LineTone = LocalJoinFlow.LineTone.Progress
         Dim say As Action(Of String) =
@@ -280,10 +305,12 @@ Friend NotInheritable Class ExchangeAccountPage
                 Dim shade As Tone = ToneOf(kind)
                 ui.BeginInvoke(New Action(Sub() c.Session.Notify(text, shade)))
             End Sub
-        Return LocalJoinFlow.RunAsync(Nothing, say,
-                                      Sub(b) ctx.AccountBusy = b,
-                                      Function(logins) ui.InvokeAsync(Function() ctx.PickLocalAccountAsync(c.Session, logins)).Task.Unwrap(),
-                                      tone:=Sub(k) kind = k)
+        Await LocalJoinFlow.RunAsync(Nothing, say,
+                                     Sub(b) ctx.AccountBusy = b,
+                                     Function(logins) ui.InvokeAsync(Function() ctx.PickLocalAccountAsync(c.Session, logins)).Task.Unwrap(),
+                                     tone:=Sub(k) kind = k)
+        Await SignInDialog.AskFirstSignInIfDueAsync(c.Session, ctx.Agent())
+        Await c.Session.RefreshAsync()
     End Function
 
     Private Shared Function ToneOf(kind As LocalJoinFlow.LineTone) As Tone
@@ -320,7 +347,8 @@ Friend NotInheritable Class ExchangeAccountPage
         Catch ex As ExchangeConnectException
             c.Session.Notify(ExchangeDeviceText.EnrollFailure(New ExchangeEnrollResult(
                 If(ex.Failure = ExchangeConnectFailure.TimedOut, ExchangeEnrollOutcome.TimedOut,
-                   If(ex.Failure = ExchangeConnectFailure.TlsFailed, ExchangeEnrollOutcome.TlsFailed, ExchangeEnrollOutcome.Network)),
+                   If(ex.Failure = ExchangeConnectFailure.Unanswered, ExchangeEnrollOutcome.Unanswered,
+                      If(ex.Failure = ExchangeConnectFailure.TlsFailed, ExchangeEnrollOutcome.TlsFailed, ExchangeEnrollOutcome.Network))),
                 ExchangeRefusal.Unknown, "")), Tone.Warning)
             Return
         End Try
@@ -336,6 +364,20 @@ Friend NotInheritable Class ExchangeAccountPage
         End If
         Await agent.DisconnectAsync()
         c.Session.Notify(ExchangeJoinText.LeftLocally(), Tone.Ok)
+    End Function
+
+    ' ---- group «Подробности» -----------------------------------------------------------------------------
+
+    Private Shared Function DetailsGroup(ctx As ManagerPageContext) As SettingGroup
+        Return New SettingGroup("acc-details", Localization.T("Подробности")) With {
+            .InitiallyOpen = False,
+            .Collapsible = True,
+            .VisibleWhen = Function() Configured(ctx) AndAlso Status(ctx).Fingerprint.Length > 0,
+            .Rows = New SettingBase() {
+                New InfoSetting("acc-fingerprint", Localization.T("Код проверки сервера")) With {
+                    .Description = Localization.T("Код для сверки с владельцем сервера, если вы подключаетесь вручную."),
+                    .Value = StatusText(ctx, Function(s) Localization.LtrValue(s.Fingerprint)), .IsData = True,
+                    .Command = CopyFingerprintCommand(ctx)}}}
     End Function
 
     ' ---- group «Мои устройства» ---------------------------------------------------------------------------
@@ -452,30 +494,39 @@ Friend NotInheritable Class ExchangeAccountPage
             .CopyFailedLine = Localization.T("Не удалось скопировать код.")}
     End Function
 
-    Friend Shared Function AcceptCertQuestion(oldFingerprint As String, newFingerprint As String) As QuestionDialog
-        Return New QuestionDialog("dlg-accept-cert", Localization.T("Принять новый сертификат"),
-                                  Localization.T("Сертификат сервера изменился.")) With {
-            .Severity = Tone.Warning,
-            .Width = DialogWidth.Wide,
-            .Detail = Localization.T("Сверьте новый отпечаток с тем, что дал оператор сервера. Принимайте его, только если он совпадает."),
-            .Details = Function()
-                           Dim lines As New List(Of String)()
-                           If Not String.IsNullOrEmpty(oldFingerprint) Then
-                               lines.Add(Localization.TF("Прежний отпечаток: {0}", Localization.LtrValue(oldFingerprint)))
-                           End If
-                           lines.Add(Localization.TF("Новый отпечаток: {0}", Localization.LtrValue(newFingerprint)))
-                           Return lines
-                       End Function,
-            .Answers = New DialogAnswer() {
-                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
-                New DialogAnswer("accept", Localization.T("Принять сертификат"), AnswerRole.Affirmative)}}
+    Friend Shared Function AcceptCertQuestion(oldFingerprint As String, newFingerprint As String) As EditorDialog
+        Dim detailRows As New List(Of SettingBase)()
+        If Not String.IsNullOrEmpty(oldFingerprint) Then
+            detailRows.Add(New InfoSetting("accept-cert-old", Localization.T("Прежний код проверки")) With {
+                .Value = Function() Localization.LtrValue(oldFingerprint), .IsData = True})
+        End If
+        detailRows.Add(New InfoSetting("accept-cert-new", Localization.T("Новый код проверки")) With {
+            .Value = Function() Localization.LtrValue(newFingerprint), .IsData = True})
+
+        Dim summary As New SettingGroup("summary", String.Empty) With {
+            .Collapsible = False,
+            .InitiallyOpen = True,
+            .Rows = New SettingBase() {
+                New InfoSetting("accept-cert-note", String.Empty) With {
+                    .Value = Function() Localization.T("Сервер обмена изменился. Подтвердите его, только если знаете, что сервер переустанавливали или меняли его настройки.")}}}
+
+        Dim details As New SettingGroup("details", Localization.T("Подробности")) With {
+            .Collapsible = True,
+            .InitiallyOpen = False,
+            .Rows = detailRows.ToArray()}
+
+        Return New EditorDialog("dlg-accept-cert", Localization.T("Подтвердить сервер"),
+                                New SettingGroup() {summary, details},
+                                Function(v, ct) Task.FromResult(DraftResult.Applied)) With {
+            .Width = DialogWidth.Medium,
+            .SaveCaption = Localization.T("Подтвердить сервер")}
     End Function
 
     Friend Shared Function DisconnectQuestion() As QuestionDialog
         Dim question = Destructive("dlg-disconnect", Localization.T("Выйти на этом устройстве"),
                                    Localization.T("Покинуть сервер обмена на этом ПК?"),
                                    Localization.T("Выйти на этом устройстве"))
-        question.Detail = Localization.T("Публикация общих папок на нём прекратится, это устройство будет удалено из списка устройств учётной записи, а токен и настройки сотрутся. Сами общие папки, их пароль и QR-коды не меняются.")
+        question.Detail = Localization.T("Публикация общих папок на нём прекратится, это устройство будет удалено из списка устройств учётной записи, а сохранённый вход и настройки сотрутся. Сами общие папки, их пароль и QR-коды не меняются.")
         Return question
     End Function
 
@@ -496,7 +547,7 @@ Friend NotInheritable Class ExchangeAccountPage
 
     Friend Shared Function RevokeThisDeviceQuestion() As QuestionDialog
         Return Destructive("dlg-revoke-this-device", Localization.T("Выйти из учётной записи"),
-            Localization.T("Выйти из учётной записи на этом ПК? Это устройство будет отозвано, а токен удалён."),
+            Localization.T("Выйти из учётной записи на этом ПК? Это устройство будет отозвано, а сохранённый вход удалён."),
             Localization.T("Выйти на этом устройстве"))
     End Function
 

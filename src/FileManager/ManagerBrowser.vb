@@ -230,7 +230,7 @@ Friend NotInheritable Class ManagerBrowser
                     If name = "." OrElse name = ".." Then Continue For
                     entries.Add(ManagerEntry.FromResource(place, entry))
                 Next
-                Return Make(gen, intent, committed, If(listing.IsTruncated, ManagerStatusKind.Truncated, ManagerStatusKind.Ok), entries, Nothing)
+                Return Make(gen, intent, committed, If(listing.IsTruncated, ManagerStatusKind.Truncated, ManagerStatusKind.Ok), entries, listing.Failure)
             Case DirectoryOutcome.Missing
                 Return Make(gen, intent, target, ManagerStatusKind.Missing, Nothing, listing.Failure)
             Case DirectoryOutcome.NotADirectory

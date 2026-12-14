@@ -186,6 +186,13 @@ main:focus{outline:none}
             last complete value in memory, never on disk. A new complete upload replaces it; an interrupted
             upload leaves the previous value. Restarting the server or deleting the account clears it.
             Logs record only the kind and size class, never the clipboard contents or file name.
+            <strong>Targeted file transfers.</strong> When you send files directly to a named device
+            with <code class="inline">file send</code>, the client seals each file set end-to-end
+            for that recipient device before upload. The exchange server stores only the sealed file
+            payload on disk until delivery is acknowledged, you cancel it, its retention period
+            expires (7 days by default), or the account is deleted; the server cannot decrypt file
+            contents or names, and server or client logs record only short transfer tags, file counts
+            and outcome codes.
             <strong>Outside visibility check.</strong> "Is my server visible from outside" explicitly
             asks <a href="https://check-host.net">check-host.net</a> to check the public host and port;
             that third party receives the endpoint you asked it to check.</li>
@@ -199,7 +206,8 @@ main:focus{outline:none}
             instructions or ask the server operator to remove the account. If you run the server,
             remove the account from its administration page in Share Manager. Deletion erases the password hash, enrolled devices and token
             hashes (including revoked-device records), published folder and broadcast records, outstanding
-            pairing codes, access grants to and from the account, application settings, notes and its in-memory clipboard.
+            pairing codes, access grants to and from the account, application settings, notes, its in-memory clipboard
+            and any queued sealed file transfers.
             The server confirms deletion after erasing the account's data. If deletion fails, contact the server
             operator. Active sessions end. Source files and copies already delivered are not erased; files in your
             Google Drive and operational logs kept for the operator's configured retention period remain.
@@ -284,7 +292,7 @@ main:focus{outline:none}
         <h2>Other programs on your computer</h2>
         <p>The viewer and the Share Manager take commands from other programs on your computer through their command
         line. One setting in the viewer's Settings window, "Allow commands from other programs", is off until you
-        turn it on, and no command changes it. While it is off,
+        turn it on, there or with the Share Manager's own setup command on that computer; no other device can change it. While it is off,
         another program can ask only for what touches none of your data: the version, the list of commands, whether
         the program runs, its window, opening a file or folder, moving between files and the slideshow. While it is
         on, a program can also read what you are looking at (the current file, a picture of the window, the lists of
@@ -451,6 +459,12 @@ main:focus{outline:none}
             последнее завершённое значение в памяти, никогда на диске. Новая завершённая загрузка
             заменяет его; прерванная оставляет прежнее. Перезапуск сервера или удаление записи очищает
             значение. Журналы содержат лишь вид и класс размера, без содержимого буфера и имени файла.
+            <strong>Целевая передача файлов.</strong> Когда вы отправляете файлы напрямую на выбранное устройство
+            командой <code class="inline">file send</code>, клиент шифрует файлы сквозным образом для
+            устройства-получателя до отправки. Сервер обмена временно хранит зашифрованные данные на диске
+            до подтверждения доставки, отмены отправителем, истечения срока хранения (по умолчанию 7 дней)
+            или удаления учётной записи; сервер не может прочитать содержимое или имена файлов, а в журналы
+            попадают только короткие теги передачи, количество файлов и коды результата.
             <strong>Проверка снаружи.</strong> Кнопка «Виден ли мой сервер снаружи» явно обращается к
             <a href="https://check-host.net">check-host.net</a> для проверки публичного адреса и порта;
             сторонний сервис получает адрес, который вы поручили проверить.</li>
@@ -465,7 +479,8 @@ main:focus{outline:none}
             администрирования сервера в Share Manager.
             Удаляются хеш пароля, зарегистрированные устройства и хеши токенов, включая отозванные,
             записи опубликованных папок и трансляций, неиспользованные коды сопряжения, доступ,
-            выданный записью и ей самой, настройки приложений, заметки и буфер в памяти сервера.
+            выданный записью и ей самой, настройки приложений, заметки, буфер в памяти сервера
+            и любые зашифрованные файлы в очереди на передачу.
             Сервер подтверждает удаление после очистки данных записи. При ошибке удаления обратитесь к
             оператору сервера. Активные сеансы завершаются.
             Исходные файлы и полученные копии не удаляются; файлы Google Drive и служебные журналы
@@ -717,6 +732,12 @@ main:focus{outline:none}
             останнє завершене значення в пам'яті, ніколи на диску. Нове завершене завантаження замінює
             його; перерване залишає попереднє. Перезапуск сервера чи видалення запису очищує значення.
             Журнали містять лише вид і клас розміру, без вмісту буфера та імені файлу.
+            <strong>Цільове передавання файлів.</strong> Коли ви надсилаєте файли напряму на вибраний пристрій
+            командою <code class="inline">file send</code>, клієнт шифрує файли наскрізним чином для
+            пристрою-отримувача перед завантаженням. Сервер обміну тимчасово зберігає зашифровані дані на диску
+            до підтвердження доставки, скасування відправником, завершення строку зберігання (типово 7 днів)
+            або видалення облікового запису; сервер не може прочитати вміст чи назви файлів, а в журнали
+            потрапляють лише короткі теги передавання, кількість файлів і коди результату.
             <strong>Перевірка ззовні.</strong> Кнопка «Чи видно мій сервер ззовні» явно звертається до
             <a href="https://check-host.net">check-host.net</a> для перевірки публічної адреси та порту;
             сторонній сервіс отримує адресу, яку ви доручили перевірити.</li>
@@ -731,7 +752,8 @@ main:focus{outline:none}
             адміністрування сервера в Share Manager.
             Видаляються хеш пароля, зареєстровані пристрої та хеші токенів, включно з відкликаними,
             записи опублікованих тек і трансляцій, невикористані коди сполучення, доступ, наданий
-            записом і йому самому, налаштування застосунків, нотатки та буфер у пам'яті сервера.
+            записом і йому самому, налаштування застосунків, нотатки, буфер у пам'яті сервера
+            та будь-які зашифровані файли в черзі на передавання.
             Сервер підтверджує видалення після очищення даних запису. Якщо видалення завершується помилкою,
             зверніться до оператора сервера. Активні сеанси завершуються.
             Вихідні файли й отримані копії не видаляються; файли Google Drive та службові журнали

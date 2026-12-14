@@ -42,7 +42,7 @@ Public NotInheritable Class VideoAudioPageTests
         Dim page As SettingsPage = BuildVideo(New ViewerFixture())
         Assert.Equal(New String() {"basic", "controls"}, page.Groups.Select(Function(g) g.Id).ToArray())
         Assert.Equal(New Boolean() {True, False}, page.Groups.Select(Function(g) g.InitiallyOpen).ToArray())
-        Assert.Equal(New String() {"include_video_navigation", "video_autoplay", "video_end_action", "video_remember_position",
+        Assert.Equal(New String() {"include_video_navigation", "video_autoplay", "video_preload_driver", "video_end_action", "video_remember_position",
                                    "video_hide_cursor", "preferred_audio_language", "preferred_subtitle_language",
                                    "video_frames_folder", "video_frames_folder_value"}, IdsOf(page, "basic"))
         Assert.Equal(New String() {"video_click_action", "video_controls_delay", "video_controls_paused",

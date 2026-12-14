@@ -130,7 +130,7 @@ Friend NotInheritable Class LiveOpenDialogs
             .MaxRows = 6}
         Dim noteSetting As New InfoSetting("recent-note", String.Empty) With {
             .Value = Function() If(showDevices.Value, String.Empty,
-                                   Localization.T("Адреса в списке - последние известные: устройство могло перестать вещать или сменить порт."))}
+                                   Localization.T("Адреса в списке - последние известные: устройство могло остановить или перезапустить трансляцию."))}
 
         Dim groups As SettingGroup() = {
             New SettingGroup("source", String.Empty) With {.Collapsible = False, .Rows = sourceRows.ToArray()},

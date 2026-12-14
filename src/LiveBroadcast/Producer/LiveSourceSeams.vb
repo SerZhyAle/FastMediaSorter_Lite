@@ -137,10 +137,21 @@ Friend Interface ILiveEncoder
     ''' <summary>Raw PCM in, from the audio source.</summary>
     Sub WritePcm(chunk As LivePcmChunk)
 
-    ''' <summary>A raw video frame in, from the video source.</summary>
+    ''' <summary>Raw video frame in, from the video source.</summary>
     Sub WriteVideo(frame As LiveVideoFrame)
+
+    ''' <summary>Requests an immediate sync frame (IDR) on the next encoded video frame when a late
+    ''' listener attaches (LIVE-BROADCAST item I). Thread-safe; no-op for audio-only encoders.</summary>
+    Sub RequestKeyframe()
 
     ''' <summary>Ends the process and closes the pipes. Idempotent.</summary>
     Sub [Stop]()
+
+    ''' <summary>FMSWIN-0828: the engine ended ON ITS OWN while the broadcast ran - the process died or
+    ''' its output reader failed. Raised exactly once per instance, never during <see cref="Stop"/>.
+    ''' The argument is a short reason code (never a sentence); the controller turns it into the one
+    ''' line the person reads. Without it the page kept saying on air while nobody could hear
+    ''' anything.</summary>
+    Event Ended As Action(Of String)
 End Interface
 #End If

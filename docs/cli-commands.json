@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "product": "Fast Media Sorter & Sharing",
   "exe": "FastMediaSorter_LITE.exe",
-  "cliVersion": "1.6",
+  "cliVersion": "1.13",
   "commands": [
     {
       "name": "commands",
       "aliases": [],
       "forward": "never",
       "summary": "List the commands this program accepts.",
-      "synopsis": "commands [--json] [--developer]",
+      "synopsis": "commands [--json] [--developer] [--lang <tag>]",
       "args": [
         {
           "name": "json",
@@ -24,6 +24,12 @@
           "required": false,
           "default": false,
           "description": "list the developer commands in the readable list too"
+        },
+        {
+          "name": "lang",
+          "kind": "string",
+          "required": false,
+          "description": "language tag (such as en, ru, uk) for localized remote command and argument titles; falls back to English"
         }
       ],
       "returns": [],
@@ -196,31 +202,53 @@
     {
       "name": "show",
       "aliases": [
-        "",
+        {
+          "spelling": "",
+          "legacy": true,
+          "answers": false
+        },
         {
           "spelling": "::fms-show-window::",
           "legacy": true,
           "answers": false
         }
       ],
-      "summary": "Bring the window to the front, starting the program when it is not running.",
-      "synopsis": "show",
-      "args": [],
+      "summary": "Bring the window to the front, or open the window named by --page, starting the program when it is not running. A start with no arguments is this verb: with the program not running it starts as a plain launch always did; with it running, the window comes to the front, or another window opens when Settings allow several.",
+      "synopsis": "show [--page <page>]",
+      "args": [
+        {
+          "name": "page",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "external-control"
+          ],
+          "description": "the surface to open: external-control opens the External control window without changing any setting"
+        }
+      ],
       "returns": [],
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         {
           "code": 0,
-          "meaning": "shown"
+          "meaning": "the window is on the screen"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
         },
         {
           "code": 2,
-          "meaning": "the running copy is older and must be restarted"
+          "meaning": "not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option or value"
         },
         {
           "code": 11,
@@ -232,6 +260,11 @@
           "shell": "cmd",
           "line": "start /wait FastMediaSorter_LITE.exe show",
           "expect": "exit 0 and the window in front"
+        },
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe show --page external-control",
+          "expect": "exit 0 and the External control window is on screen"
         }
       ],
       "since": "1.0",
@@ -291,18 +324,23 @@
     {
       "name": "open",
       "aliases": [
-        "<path>",
+        {
+          "spelling": "<path>",
+          "answers": false
+        },
         {
           "spelling": "-NoBack <path>",
           "implies": [
             "--no-back"
-          ]
+          ],
+          "answers": false
         },
         {
           "spelling": "<path> -NoBack",
           "implies": [
             "--no-back"
-          ]
+          ],
+          "answers": false
         }
       ],
       "defaultFor": "FastMediaSorter_LITE.exe",
@@ -374,8 +412,12 @@
           "meaning": "shown, or handed to the dialog that reads it"
         },
         {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
           "code": 2,
-          "meaning": "not proven: the running program may still be working"
+          "meaning": "not proven: the program may still be working"
         },
         {
           "code": 10,
@@ -441,13 +483,21 @@
       "risk": "writes-user-data",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 20000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": false,
       "exitCodes": [
         {
           "code": 0,
           "meaning": "the import dialog is shown"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
         },
         {
           "code": 10,
@@ -1338,13 +1388,17 @@
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         {
           "code": 0,
           "meaning": "opened"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
         },
         {
           "code": 2,
@@ -1367,6 +1421,1071 @@
         }
       ],
       "since": "1.4"
+    },
+    {
+      "name": "exchange status",
+      "aliases": [],
+      "summary": "Report whether an exchange account is set up and whether it is connected.",
+      "synopsis": "exchange status [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "accountConfigured",
+          "kind": "bool",
+          "description": "whether at least one exchange account entry is configured in the viewer"
+        },
+        {
+          "name": "entryCount",
+          "kind": "int",
+          "description": "how many exchange account entries are configured"
+        },
+        {
+          "name": "onlineCount",
+          "kind": "int",
+          "description": "how many configured entries currently hold a live exchange connection"
+        },
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "not-configured, online, offline or stopped; no account name, device id, key, token or certificate fingerprint"
+        },
+        {
+          "name": "listening",
+          "kind": "bool",
+          "description": "whether this viewer accepts commands from the person's other devices"
+        },
+        {
+          "name": "connected",
+          "kind": "bool",
+          "description": "true while a live exchange server control stream is open (welcome received), else false (REMOTE-CONTROL 0.23 rule 29)"
+        },
+        {
+          "name": "server",
+          "kind": "string",
+          "description": "server endpoint as <host>:<port> (IPv6 in square brackets); when disconnected, the configured server it would connect to; empty when none"
+        },
+        {
+          "name": "since",
+          "kind": "string",
+          "description": "UTC ISO 8601 session start ending in Z; empty while disconnected or unknown"
+        },
+        {
+          "name": "functions",
+          "kind": "string",
+          "description": "comma-separated active function tokens without spaces (commands, receive); empty when none"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'exchange status --result C:\\temp\\ex.json' -Wait; Get-Content C:\\temp\\ex.json -Raw | ConvertFrom-Json",
+          "expect": "an object with accountConfigured, entryCount, onlineCount, state, listening, connected, server, since and functions"
+        }
+      ],
+      "since": "1.8",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.8"
+      }
+    },
+    {
+      "name": "resource list",
+      "aliases": [],
+      "summary": "List configured media resources (names and types, never passwords or addresses).",
+      "synopsis": "resource list [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "resources",
+          "kind": "array",
+          "description": "one object per configured resource: id, name, kind (sftp, smb, drive or other), origin (manual, exchange or link) and readOnly (bool); no address, port, login, folder path or credential"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'resource list --result C:\\temp\\res.json' -Wait; (Get-Content C:\\temp\\res.json -Raw | ConvertFrom-Json).resources.Count",
+          "expect": "the number of configured media resources"
+        }
+      ],
+      "since": "1.8",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.8"
+      }
+    },
+    {
+      "name": "page status",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Report whether the HTML page viewer can show a finished converter result now.",
+      "synopsis": "page status [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "available",
+          "kind": "bool",
+          "description": "true when a converted page can be shown now"
+        },
+        {
+          "name": "reason",
+          "kind": "string",
+          "description": "when available is false: off, runtime-missing or unsupported; absent when true"
+        },
+        {
+          "name": "recordSchema",
+          "kind": "int",
+          "description": "highest converter record schema this viewer reads"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'page status --result C:\\temp\\page-status.json' -Wait; Get-Content C:\\temp\\page-status.json -Raw | ConvertFrom-Json",
+          "expect": "an object with available, recordSchema, and reason when unavailable"
+        }
+      ],
+      "since": "1.9"
+    },
+    {
+      "name": "page open",
+      "aliases": [],
+      "summary": "Show a finished doc-html-translate output folder in the viewer.",
+      "synopsis": "page open --in <folder> [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "in",
+          "kind": "path",
+          "required": true,
+          "description": "The converter output folder that holds .doc-html-translate.json (not a page file and not the parent folder)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "shown",
+          "kind": "bool",
+          "description": "true once the page is shown on screen"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the page is shown"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the bound passed"
+        },
+        {
+          "code": 10,
+          "meaning": "no --in given, or the folder value is invalid"
+        },
+        {
+          "code": 11,
+          "meaning": "no finished result in that folder, the page view is off or not ready, or the viewer is busy"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe page open --in D:\\Converted\\book",
+          "expect": "exit 0; the converted page is on screen"
+        },
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'page open --in D:\\Converted\\book --result C:\\temp\\page-open.json' -Wait",
+          "expect": "exit 0; the file holds {\"shown\":true}"
+        }
+      ],
+      "since": "1.9"
+    },
+    {
+      "name": "picture info",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Read dimensions, format, transparency, orientation and file size for one picture or a folder, and optionally check required limits.",
+      "synopsis": "picture info <target> [--recursive] [--width <n>] [--height <n>] [--min-width <n>] [--min-height <n>] [--max-width <n>] [--max-height <n>] [--format <format>] [--no-alpha] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "target",
+          "kind": "path",
+          "required": true,
+          "description": "A picture file or a folder of pictures to inspect."
+        },
+        {
+          "name": "recursive",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Include pictures in subfolders when target is a folder."
+        },
+        {
+          "name": "width",
+          "kind": "int",
+          "required": false,
+          "description": "Require exact display width in pixels."
+        },
+        {
+          "name": "height",
+          "kind": "int",
+          "required": false,
+          "description": "Require exact display height in pixels."
+        },
+        {
+          "name": "min-width",
+          "kind": "int",
+          "required": false,
+          "description": "Require display width at least this many pixels."
+        },
+        {
+          "name": "min-height",
+          "kind": "int",
+          "required": false,
+          "description": "Require display height at least this many pixels."
+        },
+        {
+          "name": "max-width",
+          "kind": "int",
+          "required": false,
+          "description": "Require display width at most this many pixels."
+        },
+        {
+          "name": "max-height",
+          "kind": "int",
+          "required": false,
+          "description": "Require display height at most this many pixels."
+        },
+        {
+          "name": "format",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "png",
+            "jpeg",
+            "jpg",
+            "webp",
+            "gif",
+            "bmp",
+            "tiff",
+            "tif",
+            "avif",
+            "heif",
+            "jxl",
+            "qoi",
+            "tga",
+            "pbm"
+          ],
+          "description": "Require this picture container format."
+        },
+        {
+          "name": "no-alpha",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Require pictures without transparency (no alpha channel)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "count",
+          "kind": "int",
+          "description": "number of pictures inspected"
+        },
+        {
+          "name": "passed",
+          "kind": "bool",
+          "description": "true when every picture was readable and met all given limits"
+        },
+        {
+          "name": "failedCount",
+          "kind": "int",
+          "description": "number of pictures that failed a limit or could not be read"
+        },
+        {
+          "name": "items",
+          "kind": "array",
+          "description": "one object per picture: path, name, readable, width, height, format, hasAlpha, orientation, exifOrientation, bytes, frames, and meetsLimits/violations when limits are given"
+        },
+        {
+          "name": "failed",
+          "kind": "array",
+          "description": "only the pictures that did not meet the limits or could not be read: path, name and violations"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "inspected"
+        },
+        {
+          "code": 1,
+          "meaning": "inspection failed"
+        },
+        {
+          "code": 10,
+          "meaning": "usage or invalid limit"
+        },
+        {
+          "code": 11,
+          "meaning": "the target does not exist or contains no pictures"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'picture info D:\\store-shots --width 1080 --height 1920 --no-alpha --result C:\\temp\\shots.json' -Wait -PassThru",
+          "expect": "exit 0; shots.json names any picture that does not meet 1080x1920 without transparency"
+        }
+      ],
+      "since": "1.12"
+    },
+    {
+      "name": "picture crop",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Cut a rectangle out of a picture and write it to a new file, optionally magnified so small details are easier to see.",
+      "synopsis": "picture crop <input> --x <n> --y <n> --width <n> --height <n> --out <path> [--scale <n>] [--quality <n>] [--overwrite] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "input",
+          "kind": "path",
+          "required": true,
+          "description": "The source picture file; never modified."
+        },
+        {
+          "name": "x",
+          "kind": "int",
+          "required": true,
+          "description": "Left pixel coordinate of the crop rectangle (0 or greater)."
+        },
+        {
+          "name": "y",
+          "kind": "int",
+          "required": true,
+          "description": "Top pixel coordinate of the crop rectangle (0 or greater)."
+        },
+        {
+          "name": "width",
+          "kind": "int",
+          "required": true,
+          "description": "Width of the crop rectangle in pixels (clamped to the right edge)."
+        },
+        {
+          "name": "height",
+          "kind": "int",
+          "required": true,
+          "description": "Height of the crop rectangle in pixels (clamped to the bottom edge)."
+        },
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "Output picture file (.png, .jpg, .jpeg, .webp, .bmp or .tiff). Must differ from input; its folder must exist."
+        },
+        {
+          "name": "scale",
+          "kind": "int",
+          "required": false,
+          "default": 100,
+          "description": "Magnification percentage, 100 to 1000 (for example 200 doubles each side)."
+        },
+        {
+          "name": "quality",
+          "kind": "int",
+          "required": false,
+          "default": 92,
+          "description": "Compression quality, 1 to 100, for JPEG or lossy WebP output."
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Replace an existing output file (never allows replacing the original input)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "out",
+          "kind": "path",
+          "description": "the output file written"
+        },
+        {
+          "name": "width",
+          "kind": "int",
+          "description": "output width in pixels"
+        },
+        {
+          "name": "height",
+          "kind": "int",
+          "description": "output height in pixels"
+        },
+        {
+          "name": "format",
+          "kind": "string",
+          "description": "output format"
+        },
+        {
+          "name": "bytes",
+          "kind": "int",
+          "description": "output file size in bytes"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "saved"
+        },
+        {
+          "code": 1,
+          "meaning": "the picture could not be read or written"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid rectangle, scale, quality, output format or --out equals input"
+        },
+        {
+          "code": 11,
+          "meaning": "the input or output folder does not exist, or --out exists without --overwrite (reason exists)"
+        },
+        {
+          "code": 13,
+          "meaning": "not enough space or output exceeds the pixel budget"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'picture crop D:\\screen.png --x 100 --y 60 --width 320 --height 180 --scale 200 --out C:\\temp\\detail.png --overwrite' -Wait -PassThru",
+          "expect": "exit 0; detail.png is a 640x360 magnified crop and screen.png is unchanged"
+        }
+      ],
+      "since": "1.12"
+    },
+    {
+      "name": "picture resize",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Resize or convert one picture or a folder of pictures into a new file or folder without changing the originals.",
+      "synopsis": "picture resize <input> --out <path> [--max-side <n>] [--width <n>] [--height <n>] [--format <format>] [--quality <n>] [--allow-upscale] [--recursive] [--overwrite] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "input",
+          "kind": "path",
+          "required": true,
+          "description": "A picture file or a folder of pictures; originals are never modified."
+        },
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "Output picture file (for a single input) or output folder (for a folder input; created if its parent folder exists). Must not overwrite any original."
+        },
+        {
+          "name": "max-side",
+          "kind": "int",
+          "required": false,
+          "description": "Fit the longest side to at most this many pixels while keeping aspect ratio."
+        },
+        {
+          "name": "width",
+          "kind": "int",
+          "required": false,
+          "description": "Maximum target width in pixels while keeping aspect ratio."
+        },
+        {
+          "name": "height",
+          "kind": "int",
+          "required": false,
+          "description": "Maximum target height in pixels while keeping aspect ratio."
+        },
+        {
+          "name": "format",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "png",
+            "jpg",
+            "jpeg",
+            "webp",
+            "bmp",
+            "tiff"
+          ],
+          "description": "Output format for conversion (png, jpg, jpeg, webp, bmp or tiff)."
+        },
+        {
+          "name": "quality",
+          "kind": "int",
+          "required": false,
+          "default": 92,
+          "description": "Compression quality, 1 to 100, for JPEG or lossy WebP output."
+        },
+        {
+          "name": "allow-upscale",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Allow enlarging pictures that are already smaller than the requested size."
+        },
+        {
+          "name": "recursive",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Include subfolders when input is a folder, mirroring the relative layout under --out."
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Replace existing output files (never allows replacing any original input)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "count",
+          "kind": "int",
+          "description": "number of output files written"
+        },
+        {
+          "name": "out",
+          "kind": "path",
+          "description": "the output file or folder"
+        },
+        {
+          "name": "items",
+          "kind": "array",
+          "description": "one object per written file: input, out, width, height, format and bytes"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 300000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "saved"
+        },
+        {
+          "code": 1,
+          "meaning": "a picture could not be read or written"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid dimensions, quality, format, or an output collides with an original"
+        },
+        {
+          "code": 11,
+          "meaning": "the input or parent folder does not exist, no pictures found, or an output exists without --overwrite (reason exists)"
+        },
+        {
+          "code": 13,
+          "meaning": "not enough space or output exceeds the pixel budget"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'picture resize D:\\photos --out D:\\photos-small --max-side 1600 --format jpg --quality 88' -Wait -PassThru",
+          "expect": "exit 0; resized JPEGs appear in D:\\photos-small and D:\\photos is unchanged"
+        }
+      ],
+      "since": "1.12"
+    },
+    {
+      "name": "picture sheet",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Place several pictures side by side on one sheet with each picture's file name captioned below it.",
+      "synopsis": "picture sheet --in <path> [--in <path> ...] --out <path> [--columns <n>] [--cell-width <n>] [--cell-height <n>] [--padding <n>] [--background <color>] [--no-caption] [--overwrite] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "in",
+          "kind": "path",
+          "required": true,
+          "description": "A picture file or a folder of pictures; repeat --in to pass several files in order."
+        },
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "Output sheet file (.png, .jpg, .jpeg, .webp, .bmp or .tiff). Must differ from every input; its folder must exist."
+        },
+        {
+          "name": "columns",
+          "kind": "int",
+          "required": false,
+          "description": "Number of columns (1 to 64); chosen automatically from the picture count when omitted."
+        },
+        {
+          "name": "cell-width",
+          "kind": "int",
+          "required": false,
+          "default": 480,
+          "description": "Maximum picture width per tile in pixels (32 to 4096)."
+        },
+        {
+          "name": "cell-height",
+          "kind": "int",
+          "required": false,
+          "default": 360,
+          "description": "Maximum picture height per tile in pixels (32 to 4096)."
+        },
+        {
+          "name": "padding",
+          "kind": "int",
+          "required": false,
+          "default": 16,
+          "description": "Spacing around and between tiles in pixels (0 to 256)."
+        },
+        {
+          "name": "background",
+          "kind": "enum",
+          "required": false,
+          "default": "white",
+          "values": [
+            "white",
+            "black",
+            "gray",
+            "transparent"
+          ],
+          "description": "Sheet background colour: white, black, gray or transparent."
+        },
+        {
+          "name": "no-caption",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Omit the file name caption below each picture."
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Replace an existing output file."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "out",
+          "kind": "path",
+          "description": "the sheet file written"
+        },
+        {
+          "name": "width",
+          "kind": "int",
+          "description": "sheet width in pixels"
+        },
+        {
+          "name": "height",
+          "kind": "int",
+          "description": "sheet height in pixels"
+        },
+        {
+          "name": "columns",
+          "kind": "int",
+          "description": "columns in the grid"
+        },
+        {
+          "name": "rows",
+          "kind": "int",
+          "description": "rows in the grid"
+        },
+        {
+          "name": "count",
+          "kind": "int",
+          "description": "number of pictures placed on the sheet"
+        },
+        {
+          "name": "captions",
+          "kind": "array",
+          "description": "the file names placed under the tiles, in order"
+        },
+        {
+          "name": "bytes",
+          "kind": "int",
+          "description": "output file size in bytes"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 120000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "saved"
+        },
+        {
+          "code": 1,
+          "meaning": "a picture could not be read or the sheet could not be written"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid grid option, output format, or --out equals an input"
+        },
+        {
+          "code": 11,
+          "meaning": "an input or the output folder does not exist, no pictures found, or --out exists without --overwrite (reason exists)"
+        },
+        {
+          "code": 13,
+          "meaning": "not enough space or the sheet exceeds the pixel budget"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'picture sheet --in D:\\screens --out C:\\temp\\screens-sheet.png --overwrite' -Wait -PassThru",
+          "expect": "exit 0; one sheet image holds all screens side by side with their file names below"
+        }
+      ],
+      "since": "1.12"
+    },
+    {
+      "name": "picture compare",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Compare two pictures, report whether they are the same or differ, how much area differs and where, and optionally save a marked diff image.",
+      "synopsis": "picture compare <first> <second> [--out <path>] [--tolerance <n>] [--overwrite] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "first",
+          "kind": "path",
+          "required": true,
+          "description": "The first picture file."
+        },
+        {
+          "name": "second",
+          "kind": "path",
+          "required": true,
+          "description": "The second picture file."
+        },
+        {
+          "name": "out",
+          "kind": "path",
+          "required": false,
+          "description": "Optional output picture (.png, .jpg, .jpeg, .webp, .bmp or .tiff) marking the differing pixels and bounding box. Must differ from both inputs; its folder must exist."
+        },
+        {
+          "name": "tolerance",
+          "kind": "int",
+          "required": false,
+          "default": 0,
+          "description": "Maximum per-channel delta (0 to 255) still treated as equal."
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Replace an existing --out file."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "same",
+          "kind": "bool",
+          "description": "true when both pictures match within tolerance and have the same size"
+        },
+        {
+          "name": "verdict",
+          "kind": "string",
+          "description": "same or differ"
+        },
+        {
+          "name": "sameSize",
+          "kind": "bool",
+          "description": "true when both pictures have the same upright dimensions"
+        },
+        {
+          "name": "firstWidth",
+          "kind": "int",
+          "description": "first picture width in pixels"
+        },
+        {
+          "name": "firstHeight",
+          "kind": "int",
+          "description": "first picture height in pixels"
+        },
+        {
+          "name": "secondWidth",
+          "kind": "int",
+          "description": "second picture width in pixels"
+        },
+        {
+          "name": "secondHeight",
+          "kind": "int",
+          "description": "second picture height in pixels"
+        },
+        {
+          "name": "diffPixels",
+          "kind": "int",
+          "description": "number of differing pixels"
+        },
+        {
+          "name": "totalPixels",
+          "kind": "int",
+          "description": "total compared pixels across the union canvas"
+        },
+        {
+          "name": "diffPercent",
+          "kind": "number",
+          "description": "percentage of area that differs (0 to 100)"
+        },
+        {
+          "name": "bounds",
+          "kind": "object",
+          "description": "bounding box {x, y, width, height} of all differing pixels, or null when same"
+        },
+        {
+          "name": "out",
+          "kind": "path",
+          "description": "written diff image path when --out was given"
+        },
+        {
+          "name": "bytes",
+          "kind": "int",
+          "description": "written diff image size in bytes when --out was given"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "compared"
+        },
+        {
+          "code": 1,
+          "meaning": "a picture could not be read or the diff image could not be written"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid tolerance, output format, or --out equals an input"
+        },
+        {
+          "code": 11,
+          "meaning": "an input or the --out folder does not exist, or --out exists without --overwrite (reason exists)"
+        },
+        {
+          "code": 13,
+          "meaning": "not enough space or picture exceeds the pixel budget"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'picture compare D:\\before.png D:\\after.png --out C:\\temp\\diff.png --overwrite --result C:\\temp\\diff.json' -Wait -PassThru",
+          "expect": "exit 0; diff.json reports same/differ, diffPercent and bounds, and diff.png highlights the change"
+        }
+      ],
+      "since": "1.12"
     },
     {
       "name": "device status",
@@ -1504,7 +2623,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device volume-get",
+          "expect": "exit 0 and the master volume level and mute state"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -1582,7 +2707,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device volume-set --level 50",
+          "expect": "exit 0 and the master volume set to 50"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -1639,14 +2770,14 @@
     {
       "name": "device lock",
       "aliases": [],
-      "summary": "Lock this device.",
+      "summary": "Lock this device after a countdown of 15 seconds.",
       "synopsis": "device lock",
       "args": [],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -1661,6 +2792,10 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
       "examples": [
@@ -1679,14 +2814,14 @@
     {
       "name": "device screen-off",
       "aliases": [],
-      "summary": "Turn the device's screens off.",
+      "summary": "Turn the device's screens off after a countdown of 15 seconds.",
       "synopsis": "device screen-off",
       "args": [],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -1701,9 +2836,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device screen-off",
+          "expect": "exit 0 and the screens turned off"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -1757,7 +2902,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device keep-awake --enabled --minutes 30",
+          "expect": "exit 0 and the device kept awake for 30 minutes"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -1798,7 +2949,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device brightness-set --level 70",
+          "expect": "exit 0 and supported screens set to 70 percent brightness"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -1852,7 +3009,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device notify --title \"Backup done\"",
+          "expect": "exit 0 and the notice shown on this device"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -1900,7 +3063,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device ring --seconds 10",
+          "expect": "exit 0 and the chime playing for 10 seconds"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -1963,13 +3132,13 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -1985,9 +3154,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device sleep --delay-seconds 30",
+          "expect": "exit 0 and the device entering sleep after the delay and countdown"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -2004,13 +3183,13 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -2026,9 +3205,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device hibernate --delay-seconds 30",
+          "expect": "exit 0 and the device hibernating after the delay and countdown"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -2068,7 +3257,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device power-cancel",
+          "expect": "exit 0 and any pending power countdown cancelled"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -2085,13 +3280,19 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
-      "returns": [],
+      "returns": [
+        {
+          "name": "returns",
+          "kind": "string",
+          "description": "by-itself when Windows will sign the user in again without a person and bring this program back; after-sign-in when someone must sign in on the device first"
+        }
+      ],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -2107,9 +3308,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device restart --delay-seconds 30",
+          "expect": "exit 0 and the system restarting after the delay and countdown; a program with unsaved work still stops it"
+        }
+      ],
       "since": "1.5",
       "remote": {
         "confirm": "grant",
@@ -2126,13 +3337,13 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -2148,6 +3359,10 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
       "examples": [
@@ -2173,7 +3388,7 @@
           "name": "command",
           "kind": "string",
           "required": true,
-          "description": "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated."
+          "description": "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused."
         },
         {
           "name": "timeout",

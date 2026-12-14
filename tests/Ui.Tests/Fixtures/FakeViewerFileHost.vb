@@ -20,6 +20,7 @@ Namespace Fixtures
         Private ReadOnly _openedSettings As New List(Of FileSettingsTarget)()
         Private ReadOnly _batchCalls As New List(Of Tuple(Of IReadOnlyList(Of String), BatchIntent, Integer))()
         Private ReadOnly _managerCalls As New List(Of Tuple(Of ManagerCommandRequest, ManagerArchiveOptions))()
+        Private ReadOnly _compareCalls As New List(Of Tuple(Of String, String))()
 
         Friend Sub New(Optional state As String = "default")
             _state = If(state, "default").Trim().ToLowerInvariant()
@@ -44,6 +45,12 @@ Namespace Fixtures
             End Get
         End Property
 
+        Friend ReadOnly Property CompareCalls As IReadOnlyList(Of Tuple(Of String, String))
+            Get
+                Return _compareCalls
+            End Get
+        End Property
+
         Friend Property StatusText As String = ""
         Friend Property StatusMessage As NotifyMessage = New NotifyMessage("", NotifyLevel.Info)
 
@@ -52,6 +59,7 @@ Namespace Fixtures
         Public Event BatchCompleted As EventHandler(Of BatchFinishedEventArgs) Implements IViewerFileHost.BatchCompleted
         Public Event ManagerLocationChanged As EventHandler(Of ManagerLocationChangedEventArgs) Implements IViewerFileHost.ManagerLocationChanged
         Public Event ManagerArchiveProgress As EventHandler(Of BatchProgressEventArgs) Implements IViewerFileHost.ManagerArchiveProgress
+        Public Event ManagerPrepareProgress As EventHandler(Of BatchProgressEventArgs) Implements IViewerFileHost.ManagerPrepareProgress
 
         Public Function SnapshotFileList() As PanelListSnapshot Implements IViewerFileHost.SnapshotFileList
             Dim copy As New PanelListSnapshot With {
@@ -221,6 +229,10 @@ Namespace Fixtures
         End Sub
 
         Public Sub ShowLocalProperties(ownerHandle As IntPtr, diskPath As String) Implements IViewerFileHost.ShowLocalProperties
+        End Sub
+
+        Public Sub ShowPhotoCompare(ownerHandle As IntPtr, leftPath As String, rightPath As String) Implements IViewerFileHost.ShowPhotoCompare
+            _compareCalls.Add(Tuple.Create(If(leftPath, ""), If(rightPath, "")))
         End Sub
 
         Private Shared Function BuildSnapshot(state As String) As PanelListSnapshot

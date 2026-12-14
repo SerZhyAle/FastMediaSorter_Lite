@@ -31,13 +31,18 @@ Friend NotInheritable Class BatchProgressEventArgs
     Public ReadOnly Property Name As String
     Public ReadOnly Property BytesDone As Long
     Public ReadOnly Property TotalBytes As Long
+    Public ReadOnly Property BytesPerSecond As Double
+    Public ReadOnly Property IsWaitingForConnection As Boolean
 
-    Friend Sub New(index As Integer, total As Integer, name As String, bytesDone As Long, totalBytes As Long)
+    Friend Sub New(index As Integer, total As Integer, name As String, bytesDone As Long, totalBytes As Long,
+                   Optional bytesPerSecond As Double = 0.0, Optional isWaitingForConnection As Boolean = False)
         Me.Index = index
         Me.Total = total
         Me.Name = name
         Me.BytesDone = bytesDone
         Me.TotalBytes = totalBytes
+        Me.BytesPerSecond = If(Double.IsNaN(bytesPerSecond) OrElse Double.IsInfinity(bytesPerSecond) OrElse bytesPerSecond <= 0.0, 0.0, bytesPerSecond)
+        Me.IsWaitingForConnection = isWaitingForConnection
     End Sub
 End Class
 
@@ -79,6 +84,8 @@ Friend NotInheritable Class BatchRunner
     Private transport_Streak As Integer
     Private bytes_Done As Long
     Private total_Bytes As Long
+    Private current_Item_Bytes As Long
+    Private current_Waiting As Boolean
 
     ''' <summary>Raised on the UI thread just BEFORE each operation is enqueued.</summary>
     Friend Event Progress As EventHandler(Of BatchProgressEventArgs)
@@ -126,6 +133,8 @@ Friend NotInheritable Class BatchRunner
         transport_Streak = 0
         bytes_Done = 0
         total_Bytes = 0
+        current_Item_Bytes = 0
+        current_Waiting = False
 
         If skipped IsNot Nothing Then
             For Each s As BatchSkip In skipped
@@ -156,6 +165,30 @@ Friend NotInheritable Class BatchRunner
         If is_Running Then cancel_Requested = True
     End Sub
 
+    ''' <summary>Live byte progress for the operation currently in flight on the UI thread.</summary>
+    Friend Sub ReportCurrentBytes(op As BatchOp, itemBytes As Long, Optional bytesPerSecond As Double = 0.0)
+        If Not is_Running OrElse op Is Nothing Then Return
+        If position < 0 OrElse position >= ops.Count OrElse Not Object.ReferenceEquals(ops(position), op) Then Return
+        Dim opSize As Long = Math.Max(0L, op.SizeBytes)
+        Dim clamped As Long = If(opSize > 0, Math.Min(opSize, Math.Max(0L, itemBytes)), Math.Max(0L, itemBytes))
+        current_Item_Bytes = Math.Max(current_Item_Bytes, clamped)
+        If itemBytes > 0L OrElse bytesPerSecond > 0.0 Then current_Waiting = False
+        Dim currentDone As Long = bytes_Done + current_Item_Bytes
+        If total_Bytes > 0 Then currentDone = Math.Min(total_Bytes, currentDone)
+        RaiseEvent Progress(Me, New BatchProgressEventArgs(position + 1, ops.Count, op.DisplayName, currentDone, total_Bytes, bytesPerSecond, current_Waiting))
+    End Sub
+
+    ''' <summary>Reports or clears connection-wait state for the operation currently in flight on the UI thread.</summary>
+    Friend Sub ReportCurrentWaiting(op As BatchOp, waiting As Boolean)
+        If Not is_Running OrElse op Is Nothing Then Return
+        If position < 0 OrElse position >= ops.Count OrElse Not Object.ReferenceEquals(ops(position), op) Then Return
+        If current_Waiting = waiting Then Return
+        current_Waiting = waiting
+        Dim currentDone As Long = bytes_Done + current_Item_Bytes
+        If total_Bytes > 0 Then currentDone = Math.Min(total_Bytes, currentDone)
+        RaiseEvent Progress(Me, New BatchProgressEventArgs(position + 1, ops.Count, op.DisplayName, currentDone, total_Bytes, 0.0, waiting))
+    End Sub
+
     ''' <summary>
     ''' The queue reports an operation finished. Anything that is not the operation in
     ''' flight is ignored - the queue is shared with the single-file path, and a stray
@@ -164,6 +197,8 @@ Friend NotInheritable Class BatchRunner
     Friend Sub OpCompleted(op As BatchOp, failure As Exception)
         If Not is_Running OrElse op Is Nothing Then Return
         If position < 0 OrElse position >= ops.Count OrElse Not Object.ReferenceEquals(ops(position), op) Then Return
+        current_Item_Bytes = 0
+        current_Waiting = False
 
         Dim result As BatchItemResult = results_By_Op(op)
         If failure Is Nothing AndAlso Not String.IsNullOrEmpty(op.Refusal) Then
@@ -205,6 +240,8 @@ Friend NotInheritable Class BatchRunner
 
     Private Sub EnqueueNext()
         position += 1
+        current_Item_Bytes = 0
+        current_Waiting = False
         Dim op As BatchOp = ops(position)
         RaiseEvent Progress(Me, New BatchProgressEventArgs(position + 1, ops.Count, op.DisplayName, bytes_Done, total_Bytes))
 
@@ -236,6 +273,59 @@ Friend NotInheritable Class BatchRunner
         results_By_Op = Nothing
         position = -1
         RaiseEvent Finished(Me, New BatchFinishedEventArgs(done))
+    End Sub
+
+End Class
+
+''' <summary>Throttles cumulative transfer byte callbacks, scales across staged phases, and computes average speed.</summary>
+Friend NotInheritable Class TransferProgressMeter
+    Implements IProgress(Of Long)
+
+    Private ReadOnly _expectedBytes As Long
+    Private ReadOnly _phaseDivisor As Integer
+    Private ReadOnly _minIntervalMs As Long
+    Private ReadOnly _publish As Action(Of Long, Double)
+    Private ReadOnly _clock As Func(Of Long)
+    Private ReadOnly _gate As New Object()
+
+    Private _startMs As Long = -1L
+    Private _lastEmitMs As Long = -1L
+    Private _lastEffectiveBytes As Long = 0L
+
+    Friend Sub New(expectedBytes As Long, phaseDivisor As Integer, minIntervalMs As Long,
+                   publish As Action(Of Long, Double), Optional clock As Func(Of Long) = Nothing)
+        _expectedBytes = Math.Max(0L, expectedBytes)
+        _phaseDivisor = Math.Max(1, phaseDivisor)
+        _minIntervalMs = Math.Max(0L, minIntervalMs)
+        _publish = publish
+        _clock = If(clock, Function() Environment.TickCount64)
+    End Sub
+
+    Public Sub Report(cumulativeBytes As Long) Implements IProgress(Of Long).Report
+        If cumulativeBytes < 0 OrElse _publish Is Nothing Then Return
+        Dim emitBytes As Long
+        Dim emitSpeed As Double
+        Dim shouldEmit As Boolean = False
+
+        SyncLock _gate
+            Dim nowMs As Long = _clock.Invoke()
+            If _startMs < 0 Then _startMs = nowMs
+            Dim scaled As Long = If(_phaseDivisor <= 1, cumulativeBytes, cumulativeBytes \ _phaseDivisor)
+            If _expectedBytes > 0 Then scaled = Math.Min(_expectedBytes, scaled)
+            scaled = Math.Max(_lastEffectiveBytes, scaled)
+            Dim atEnd As Boolean = _expectedBytes > 0 AndAlso scaled >= _expectedBytes AndAlso scaled > _lastEffectiveBytes
+            If _lastEmitMs >= 0 AndAlso Not atEnd AndAlso (nowMs - _lastEmitMs) < _minIntervalMs Then Return
+            If scaled = _lastEffectiveBytes AndAlso _lastEmitMs >= 0 Then Return
+            Dim elapsedSec As Double = (nowMs - _startMs) / 1000.0
+            Dim speed As Double = If(elapsedSec >= 0.2 AndAlso cumulativeBytes > 0, cumulativeBytes / elapsedSec, 0.0)
+            _lastEmitMs = nowMs
+            _lastEffectiveBytes = scaled
+            emitBytes = scaled
+            emitSpeed = speed
+            shouldEmit = True
+        End SyncLock
+
+        If shouldEmit Then _publish.Invoke(emitBytes, emitSpeed)
     End Sub
 
 End Class

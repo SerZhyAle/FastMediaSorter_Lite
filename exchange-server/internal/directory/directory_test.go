@@ -1372,3 +1372,36 @@ func TestReasonMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestBroadcastKeyframeHintFollowsStartAndUpdate(t *testing.T) {
+	e := newEnv(t, nil)
+	e.online(alice, devA1)
+	if _, err := e.d.BroadcastStartWithHint(alice, devA1, broadcast(broB1, ""), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || tg.KeyframeHint {
+		t.Fatalf("absent hint must resolve false: ok=%v hint=%v", ok, tg.KeyframeHint)
+	}
+	want := true
+	nope := false
+	if _, err := e.d.BroadcastStartWithHint(alice, devA1, broadcast(broB1, `,"title":"Video"`), nil, nil, &want); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || !tg.KeyframeHint {
+		t.Fatalf("true hint on start must resolve true: ok=%v hint=%v", ok, tg.KeyframeHint)
+	}
+	// nil update preserves keyframeHint
+	if err := e.d.BroadcastUpdateWithHint(alice, devA1, broadcast(broB1, `,"title":"Video 2"`), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || !tg.KeyframeHint {
+		t.Fatalf("nil hint on update must preserve true: ok=%v hint=%v", ok, tg.KeyframeHint)
+	}
+	// explicit false flips it back
+	if err := e.d.BroadcastUpdateWithHint(alice, devA1, broadcast(broB1, `,"title":"Video 3"`), nil, nil, &nope); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || tg.KeyframeHint {
+		t.Fatalf("false hint on update must clear flag: ok=%v hint=%v", ok, tg.KeyframeHint)
+	}
+}

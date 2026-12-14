@@ -14,7 +14,8 @@ Imports Sza.UiKit.Model
 ' the notice shows `power-title` with the action, `power-countdown` counting down from 15 and one `power-cancel`, which
 ' holds the focus, non-activating; the wait is cancellable throughout by the notice button, by a `device power-cancel`
 ' request (which writes RemotePowerPending through src\AppCommands\DeviceVerbs.vb) and by any input of a person present
-' at the device (GetLastInputInfo polling - the assumption of FMSWIN-0625, weighed against a low-level hook). Words come
+' at the device (GetLastInputInfo polling - the assumption of FMSWIN-0625, weighed against a low-level hook). One countdown
+' stands at a time: a second power action waits for its turn, whichever account or command line it came from. Words come
 ' exclusively from ExternalControlWords; the pure math and the pending state are src\RemoteControl\RemoteControlPower.vb.
 
 ''' <summary>The notice of the power countdown (WINDOW.md section 5b), in the shape of the consent notice: a toast of
@@ -59,20 +60,37 @@ Friend NotInheritable Class RemotePowerGuard
     ''' poll only covers a `device power-cancel` request and local input).</summary>
     Private Const PollMs As Integer = 250
 
+    ''' <summary>The turn of the one countdown this process may show.</summary>
+    Private Shared ReadOnly Turn As New SemaphoreSlim(1, 1)
+
     Private ReadOnly _post As Action(Of Action)
     Private ReadOnly _clock As Func(Of DateTimeOffset)
+    Private ReadOnly _lastInput As Func(Of UInteger)
 
     ''' <param name="post">Runs an action on the program's UI thread (posted; the caller does not wait); Nothing runs it inline.</param>
     ''' <param name="clock">The program's own clock; Nothing takes <c>DateTimeOffset.UtcNow</c>.</param>
-    Friend Sub New(Optional post As Action(Of Action) = Nothing, Optional clock As Func(Of DateTimeOffset) = Nothing)
+    ''' <param name="lastInput">The moment of the last local input as a counter; Nothing asks Windows.</param>
+    Friend Sub New(Optional post As Action(Of Action) = Nothing, Optional clock As Func(Of DateTimeOffset) = Nothing,
+                   Optional lastInput As Func(Of UInteger) = Nothing)
         _post = post
         _clock = If(clock, Function() DateTimeOffset.UtcNow)
+        _lastInput = If(lastInput, AddressOf LastInputTick)
     End Sub
 
     Public Function WaitAsync(verb As String, actionWord As String, asker As String,
                               delaySeconds As Integer, ct As CancellationToken) As Task(Of Boolean) Implements IRemoteControlPowerGuard.WaitAsync
         If ct.IsCancellationRequested Then Return Task.FromResult(False)
-        Return WaitCoreAsync(verb, actionWord, asker, delaySeconds, ct)
+        Return WaitTurnAsync(verb, actionWord, asker, delaySeconds, ct)
+    End Function
+
+    Private Async Function WaitTurnAsync(verb As String, actionWord As String, asker As String,
+                                         delaySeconds As Integer, ct As CancellationToken) As Task(Of Boolean)
+        Await Turn.WaitAsync(ct).ConfigureAwait(False)
+        Try
+            Return Await WaitCoreAsync(verb, actionWord, asker, delaySeconds, ct).ConfigureAwait(False)
+        Finally
+            Turn.Release()
+        End Try
     End Function
 
     Private Async Function WaitCoreAsync(verb As String, actionWord As String, asker As String,
@@ -83,18 +101,16 @@ Friend NotInheritable Class RemotePowerGuard
         Dim title As String = ExternalControlWords.TextF(ExternalControlKeys.PowerTitle, If(asker, String.Empty), If(actionWord, String.Empty))
         Dim notice As PostedNotice = Nothing
         Dim shown As Boolean = False
-        Dim idleAtStart As Long = LastInputIdleMs()
+        Dim inputAtStart As UInteger = _lastInput.Invoke()
         Try
             Do
                 If Not RemotePowerPending.Standing Then Return False
-                Dim idleNow As Long = LastInputIdleMs()
-                If idleNow < idleAtStart AndAlso idleNow < 1000L Then
+                If _lastInput.Invoke() <> inputAtStart Then
                     ' a person present at the device typed or moved something since the wait began (rule 22; the same
                     ' cancel rules hold throughout the delay and the countdown)
                     RemotePowerPending.Cancel(RemotePowerCancelReason.LocalInput)
                     Return False
                 End If
-                idleAtStart = Math.Min(idleAtStart, idleNow)
                 If Not RemotePowerCountdown.InCountdown(runAt, _clock.Invoke()) Then
                     ' the delay part of the wait: no notice yet
                     Await Task.Delay(PollMs, ct).ConfigureAwait(False)
@@ -179,17 +195,17 @@ Friend NotInheritable Class RemotePowerGuard
 
     End Class
 
-    Private Shared Function LastInputIdleMs() As Long
-        Dim info As New LASTINPUTINFO With {.cbSize = CUShort(Runtime.InteropServices.Marshal.SizeOf(GetType(LASTINPUTINFO)))}
-        If Not GetLastInputInfo(info) Then Return Long.MaxValue
-        Dim idle As Long = Environment.TickCount64 - CLng(info.dwTime)
-        If idle < 0L Then idle += 4294967296L
-        Return Math.Max(0L, idle)
+    ''' <summary>The moment of the last input as Windows counts it. Only a change of it matters here, so the 32-bit counter that
+    ''' starts again every 49.7 days is never compared with a clock.</summary>
+    Private Shared Function LastInputTick() As UInteger
+        Dim info As New LASTINPUTINFO With {.cbSize = CUInt(Marshal.SizeOf(GetType(LASTINPUTINFO)))}
+        If Not GetLastInputInfo(info) Then Return 0UI
+        Return info.dwTime
     End Function
 
     <StructLayout(LayoutKind.Sequential)>
     Private Structure LASTINPUTINFO
-        Public cbSize As UShort
+        Public cbSize As UInteger
         Public dwTime As UInteger
     End Structure
 

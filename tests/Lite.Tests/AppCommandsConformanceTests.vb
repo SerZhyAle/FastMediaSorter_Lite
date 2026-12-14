@@ -99,7 +99,7 @@ Public Class AppCommandsConformanceTests
         Dim tail As String = Slice(text, "Dim response As CommandResponse = WaitForReply(", "End Function")
         Assert.Contains("Emit(", tail)
         Assert.Contains("Return True", tail)
-        Assert.DoesNotContain("TryColdStart", tail)
+        Assert.DoesNotContain("TryBringUpViewer", tail)
         Dim id As String = Guid.NewGuid().ToString("D")
         Assert.Equal(id, CommandResponse.Done(id, "m").RequestId)
     End Sub
@@ -185,7 +185,7 @@ Public Class AppCommandsConformanceTests
             Assert.Equal(Math.Min(spec.TimeoutMs, CommandBounds.MaxCompletionMs), spec.CompletionMs())
         Next
         Dim text As String = Client()
-        Dim wait As String = Slice(text, "Dim response As CommandResponse = WaitForReply(", "exitCode = Emit(")
+        Dim wait As String = Slice(text, "Dim replyMs As Integer", "exitCode = Emit(")
         Assert.Contains("parsed.Spec.CompletionMs()", wait)
         Assert.Contains("If response Is Nothing Then", wait)
         Assert.Contains("CommandReasons.Timeout", wait)
@@ -254,20 +254,30 @@ Public Class AppCommandsConformanceTests
     End Function
 
     <Fact>
-    Public Sub C10_start_verbs_become_the_first_instance()
-        Assert.Equal({"show", "open", "phone-code receive", "settings open"}, VerbsOf("start"))
-        Dim noTarget As String = Slice(Client(), "Case Delivery.NoTarget", "Case Delivery.OlderCopy")
-        Dim start As String = Slice(noTarget, "Case ""start""", "Case ""oneshot""")
-        Assert.Contains("TryColdStart(", start)
-        ' This process goes on as the viewer: it returns False, so the entry continues to the mutex and the window.
-        Assert.Contains("Return False", start)
+    Public Sub C10_start_verbs_bring_up_a_first_instance_that_runs_them()
+        Assert.Equal({"show", "open", "phone-code receive", "settings open", "page open"}, VerbsOf("start"))
+        For Each spec As CommandSpec In Manifest().Commands
+            If spec.ColdStart = "start" Then Assert.True(spec.TimeoutMs >= CommandBounds.ColdStartMs, spec.Name & " has no room for a start")
+        Next
+        ' 0.4 item AC: the process that took the command stays a second process. It starts the viewer beside itself, sends
+        ' it the request and leaves with the answer; it never goes on to the mutex and the window.
+        Dim run As String = Slice(Client(), "Dim mayStart As Boolean", "End Function")
+        Assert.Contains("ColdStartHandOff.StartDetached(Environment.ProcessPath", run)
+        Assert.True(run.IndexOf("TryBringUpViewer(", StringComparison.Ordinal) < run.IndexOf("Deliver(request)", StringComparison.Ordinal))
+        Assert.DoesNotContain("Return False", run)
+        ' The viewer it starts says when it can take the request, and ends when another one holds the claim.
         Dim entry As String = TextOf("src", "Application_Events.vb")
-        Assert.True(entry.IndexOf("ViewerCommandClient.TryRun(", StringComparison.Ordinal) > 0)
+        Dim announceAt As Integer = entry.IndexOf("ColdStartHandOff.Announce(", StringComparison.Ordinal)
+        Assert.True(announceAt > 0 AndAlso announceAt < entry.IndexOf("New Mutex(", StringComparison.Ordinal), "the viewer takes the claim before it announces itself")
+        Assert.Contains("ColdStartHandOff.Withdraw()", entry)
+        Assert.Contains("ColdStartHandOff.AnnounceListening()", TextOf("src", "Main_Form.Lifecycle.vb"))
     End Sub
 
     <Fact>
     Public Sub C10_oneshot_verbs_are_decided_before_the_mutex_and_leave_nothing_behind()
-        Assert.Equal({"commands", "version", "quit", "stream-catalog build", "stream-catalog check"}, VerbsOf("oneshot"))
+        Assert.Equal({"commands", "version", "quit", "stream-catalog build", "stream-catalog check",
+                      "exchange status", "resource list", "page status",
+                      "picture info", "picture crop", "picture resize", "picture sheet", "picture compare"}, VerbsOf("oneshot"))
         Dim entry As String = TextOf("src", "Application_Events.vb")
         Dim callAt As Integer = entry.IndexOf("ViewerCommandClient.TryRun(", StringComparison.Ordinal)
         Dim mutexAt As Integer = entry.IndexOf("New Mutex(", StringComparison.Ordinal)
@@ -275,7 +285,7 @@ Public Class AppCommandsConformanceTests
         Dim noTarget As String = Slice(Client(), "Case Delivery.NoTarget", "Case Delivery.OlderCopy")
         Dim oneshot As String = Slice(noTarget, "Case ""oneshot""", "Case Else")
         Assert.Contains("Return True", oneshot)
-        Assert.DoesNotContain("TryColdStart", oneshot)
+        Assert.DoesNotContain("StartDetached", oneshot)
         ' A stream-catalog verb runs in the calling process and never touches a window.
         Dim catalog As String = Slice(Client(), "Private Function RunStreamCatalog(", "Private Function SafeFullPath(")
         Assert.DoesNotContain("Main_Form", catalog.Replace("Main_Form.COPYDATASTRUCT", String.Empty))
@@ -401,6 +411,34 @@ Public Class AppCommandsConformanceTests
         Assert.Equal({"", "::fms-show-window::"}, m.Find("show").Aliases.ToArray())
         Assert.Equal({"<path>", "-NoBack <path>", "<path> -NoBack"}, m.Find("open").Aliases.ToArray())
         Assert.Equal({"::fms-phone-code::", "::fms-phone-code-file::"}, m.Find("phone-code receive").Aliases.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub C13_every_spelling_that_starts_the_program_itself_says_it_returns_no_answer()
+        ' 0.4 item AC.1: an alias with no such mark promises an exit code, which only the waiting client gives.
+        For Each spec As CommandSpec In Manifest().Commands
+            If spec.ColdStart <> "start" Then Continue For
+            For Each spelling As String In spec.Aliases
+                Dim info As CommandAliasInfo = Nothing
+                Assert.True(spec.AliasInfo.TryGetValue(spelling, info) AndAlso Not info.Answers,
+                            spec.Name & ": '" & spelling & "' claims an answer")
+            Next
+        Next
+    End Sub
+
+    ' --- C21 (0.4 item AA) ---------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub C21_the_plain_start_is_a_legacy_alias_of_show_with_no_answer()
+        Dim show As CommandSpec = Manifest().Find("show")
+        Dim plain As CommandAliasInfo = Nothing
+        Assert.True(show.AliasInfo.TryGetValue("", plain), "the plain start is listed with no marks")
+        Assert.True(plain.Legacy)
+        Assert.False(plain.Answers)
+        Assert.Contains("A start with no arguments", show.Summary)
+        Assert.Equal({"show"}, Manifest().Commands.Where(Function(c) c.Aliases.Contains("")).Select(Function(c) c.Name).ToArray())
+        ' It is not a command line, so it is sorted as it always was and keeps what it shipped.
+        Assert.False(ViewerCommandTable.IsCommandLine(New String() {}))
     End Sub
 
     <Fact>

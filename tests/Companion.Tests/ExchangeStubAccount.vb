@@ -528,6 +528,7 @@ Friend NotInheritable Class ExchangeStubAccount
     Private ReadOnly _unpublished As New List(Of String)
     Private ReadOnly _broadcastLog As New List(Of String)             ' every broadcast-start / broadcast-update: "type|raw record JSON", in arrival order
     Private ReadOnly _verifiersLog As New List(Of String)             ' ticket 263 T-3: the `verifiers` member of each of those, in the same order: "type|[..]" or "type|absent"
+    Private ReadOnly _keyframeHintLog As New List(Of String)
     Private ReadOnly _broadcastCaps As New List(Of Long)()
     Private ReadOnly _publishRefusals As New ConcurrentQueue(Of String)
     Private ReadOnly _broadcastStartAnswers As New ConcurrentQueue(Of String)    ' ticket 263 T-6: one per broadcast-start; "" = broadcast-started, a reason = refused
@@ -574,6 +575,12 @@ Friend NotInheritable Class ExchangeStubAccount
     Public Function BroadcastVerifiersLog() As List(Of String)
         SyncLock _gate
             Return New List(Of String)(_verifiersLog)
+        End SyncLock
+    End Function
+
+    Public Function BroadcastKeyframeHintsLog() As List(Of String)
+        SyncLock _gate
+            Return New List(Of String)(_keyframeHintLog)
         End SyncLock
     End Function
 
@@ -699,6 +706,7 @@ Friend NotInheritable Class ExchangeStubAccount
                         SyncLock _gate
                             _broadcastLog.Add(env.Type & "|" & env.Record("broadcast"))
                             _verifiersLog.Add(env.Type & "|" & If(env.Has("verifiers"), "[" & String.Join(",", env.Records("verifiers")) & "]", "absent"))
+                            _keyframeHintLog.Add(env.Type & "|" & If(env.Has("keyframeHint"), If(env.Flag("keyframeHint"), "true", "false"), "absent"))
                             _broadcastCaps.Add(env.Number("maxListeners", -1))
                         End SyncLock
                         Dim startAnswer As String = Nothing

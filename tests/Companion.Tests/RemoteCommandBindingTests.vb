@@ -56,7 +56,8 @@ Public Class RemoteCommandBindingTests
 
         Public ReadOnly Runs As New List(Of String)()
 
-        Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+        Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                                 Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
             SyncLock Runs
                 Runs.Add(verb)
             End SyncLock
@@ -294,17 +295,38 @@ Public Class RemoteCommandBindingTests
         Assert.Equal(RemoteControlStatus.Failed, failed.Status)
         Assert.Equal(CommandReasons.ExitOf(CommandReasons.Network), failed.ExitCode)
         Assert.Equal(RemoteCommandAnswers.FailedMessage, failed.Message)
+        Assert.Null(failed.DataJson)
         Assert.Equal(RemoteControlStatus.Failed, RemoteCommandAnswers.FromResponse(Nothing).Status)
+    End Sub
+
+    <Theory>
+    <InlineData(True, "Restart was blocked by ThermoHID.exe.")>
+    <InlineData(False, "Shutdown was blocked by ThermoHID.exe.")>
+    Public Sub A_failed_reply_with_data_and_remote_message_preserves_both_in_the_sealed_answer(restart As Boolean, expectedMessage As String)
+        Dim req As New CommandRequest With {.RequestId = "r-758", .Command = If(restart, "device restart", "device shutdown")}
+        Dim resp As CommandResponse = DeviceVerbs.BuildShutdownFailedResponse(req, restart, "ThermoHID.exe")
+        Dim answer As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(resp)
+        Assert.Equal(RemoteControlStatus.Failed, answer.Status)
+        Assert.Equal(1, answer.ExitCode)
+        Assert.Equal(CommandReasons.OperationFailed, answer.Reason)
+        Assert.Equal(expectedMessage, answer.Message)
+        Assert.Equal("{""blockedBy"":""ThermoHID.exe""}", answer.DataJson)
+
+        Dim parsed As RemoteControlAnswer = Nothing
+        Assert.True(RemoteControlAnswer.TryParse(answer.ToClearJson(), parsed))
+        Assert.Equal(RemoteControlStatus.Failed, parsed.Status)
+        Assert.Equal(expectedMessage, parsed.Message)
+        Assert.Equal("{""blockedBy"":""ThermoHID.exe""}", parsed.DataJson)
     End Sub
 
     <Fact>
     Public Sub Arguments_become_command_line_words_and_anything_nested_is_refused()
         Dim words As New List(Of String)()
         Assert.True(RemoteCommandAnswers.TryArgWords("{""path"":""a b"",""all"":true,""off"":false,""n"":3}", words))
-        Assert.Equal({"--path", "a b", "--all", "--n", "3"}, words.ToArray())
+        Assert.Equal({"--path=a b", "--all=true", "--off=false", "--n=3"}, words.ToArray())
         Assert.True(RemoteCommandAnswers.TryArgWords("{}", New List(Of String)()))
         Assert.True(RemoteCommandAnswers.TryArgWords(Nothing, New List(Of String)()))
-        For Each bad As String In {"[1]", "{""x"":null}", "{""x"":{}}", "{""x"":[1]}", "not json", "5"}
+        For Each bad As String In {"[1]", "{""x"":null}", "{""x"":{}}", "{""x"":[1]}", "{""x=y"":true}", "not json", "5"}
             Assert.False(RemoteCommandAnswers.TryArgWords(bad, New List(Of String)()), bad)
         Next
     End Sub
@@ -319,7 +341,7 @@ Public Class RemoteCommandBindingTests
     <Fact>
     Public Sub The_runner_refuses_a_verb_outside_the_first_slice_before_it_reaches_the_host()
         Dim host As New FakeHost()
-        For Each verb As String In {"share add", "clipboard get", "schedule run", "resource add", "", "nonsense"}
+        For Each verb As String In {"clipboard send", "clipboard get", "resource add", "", "nonsense"}
             Dim answer As RemoteControlAnswer = RunOn(host, verb)
             Assert.Equal("unknown-verb", answer.Reason)
             Assert.Equal(10, answer.ExitCode)
@@ -340,6 +362,12 @@ Public Class RemoteCommandBindingTests
         Dim commands As RemoteControlAnswer = RunOn(New FakeHost() With {.Elevated = True}, "commands")
         Assert.Equal(RemoteControlStatus.Done, commands.Status)
         Assert.False(String.IsNullOrEmpty(commands.DataJson))
+        Dim parsedManifest As RemoteControlOfferedManifest = RemoteControlOfferedManifest.Parse(commands.DataJson)
+        Assert.NotNull(parsedManifest)
+        Dim restartVerb As RemoteControlOfferedVerb = parsedManifest.Verbs.FirstOrDefault(Function(v) v.Name = "device restart")
+        Assert.NotNull(restartVerb)
+        Assert.True(restartVerb.RemoteReturns = "by-itself" OrElse restartVerb.RemoteReturns = "after-sign-in",
+                    "Unexpected device restart remote.returns: " & restartVerb.RemoteReturns)
         Dim version As RemoteControlAnswer = RunOn(New FakeHost() With {.Elevated = True}, "version")
         Assert.Equal(RemoteControlStatus.Done, version.Status)
         Assert.Contains("cliVersion", version.DataJson)
@@ -426,7 +454,10 @@ Public Class RemoteCommandBindingTests
         Assert.Contains("Test program", text)
         Assert.DoesNotContain(New String("x"c, 70), text)
         Dim unnamed As String = RemoteConsentPrompt.Compose(New RemoteControlConsentRequest(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, "", "quit", "{""a"":1}", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device), "Test program")
-        Assert.Contains("{""a"":1}", unnamed)
+        Assert.Contains("a: 1", unnamed)
+        Assert.DoesNotContain("{", unnamed)
+        Assert.DoesNotContain("}", unnamed)
+        Assert.DoesNotContain("""", unnamed)
     End Sub
 
     ' ---------------------------------------------------------------- source facts
@@ -481,10 +512,163 @@ Public Class RemoteCommandBindingTests
             Dim text As String = File.ReadAllText(sourcePath, Encoding.UTF8)
             Dim fileName As String = Path.GetFileName(sourcePath)
             Dim ownWindow As Boolean = fileName.StartsWith("Share_", StringComparison.Ordinal) OrElse fileName.StartsWith("Remote", StringComparison.Ordinal) OrElse
-                                       fileName.Contains("Settings", StringComparison.Ordinal) OrElse fileName = "ExternalControlPage.vb"
+                                       fileName.Contains("Settings", StringComparison.Ordinal) OrElse fileName = "ExternalControlPage.vb" OrElse
+                                       fileName = "ShareManagerSetupCli.vb" ' FMSWIN-0747: the person's own local command
             Assert.False(text.Contains(".SetByPerson(", StringComparison.Ordinal) AndAlso Not ownWindow,
                          fileName & " writes the command switch outside the person's own window")
         Next
     End Sub
+
+    ' ---------------------------------------------------------------- per-carrier grant isolation and Drive candidates (FMSWIN-0760)
+
+    <Fact>
+    Public Async Function Drive_requests_use_drive_entry_and_survive_server_sign_out_while_drive_sign_out_keeps_server_grants() As Task
+        Using rig As New ExchangeDeviceAgentTests.Rig(), serverKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate(), driveKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            Dim runner As New CountingRunner()
+            rig.Ports.CommandRunner = runner
+            rig.Ports.CommandSwitch = New ExchangeMemoryCommandSwitch(True)
+            Dim ownId As String = "AAAAAAAAAAAAAAAAAAAAAA"
+            rig.Ports.Accounts.Save(New ExchangeAccount("ex.example:443", "alice", "SHA256:00", ExchangeCertificateKind.Pinned, ownId, "PC"))
+            rig.Ports.DriveSignedIn = Function() True
+            rig.Ports.DriveDeviceId = Function() ownId
+            Dim driveControllerId As String = "BBBBBBBBBBBBBBBBBBBBBA"
+            Dim serverControllerId As String = "CCCCCCCCCCCCCCCCCCCCCA"
+
+            Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                Assert.True(agent.UpdateCommandSettings(
+                    Function(s As RemoteControlSettings)
+                        Dim nextS As RemoteControlSettings = s.TickController(ExchangeDeviceAgent.CommandEntryId, serverControllerId, serverKey.Kem, "Server Phone")
+                        nextS = nextS.TickController(ExchangeDeviceAgent.DriveCommandEntryId, driveControllerId, driveKey.Kem, "Drive Phone")
+                        Return nextS
+                    End Function))
+
+                ' A server-granted controller is NOT permitted over Drive (and vice versa).
+                Using kit As New Kit(), pcKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+                    Dim recipients As New List(Of ExchangeSealedRecipient) From {New ExchangeSealedRecipient(ownId, pcKey.Kem)}
+                    Dim box As ExchangeSealResult = ExchangeSealedBoxes.Seal(
+                        Encoding.UTF8.GetBytes(Kit.Json("version")),
+                        ExchangeSealedContext.Command("req-drv-1"),
+                        serverControllerId, serverKey, recipients)
+                    Assert.True(box.Succeeded)
+                    Dim env As New ExchangeEnvelope(ExchangeEnvelopeTypes.CommandRequest)
+                    env.SetText("requestId", "req-drv-1").SetRecord("box", box.Box.ToJson())
+                    Dim fakeCh As New DriveFakeChannel(ownId, pcKey, serverControllerId, serverKey.Kem)
+                    Await agent.HandleDriveCommandRequestAsync(fakeCh, env, CancellationToken.None)
+                    Assert.Single(fakeCh.Sent)
+                    Dim refused As RemoteControlAnswer = fakeCh.OpenAnswer("req-drv-1", serverControllerId, serverKey, ownId, pcKey.Kem)
+                    Assert.Equal("not-permitted", refused.Reason)
+                    Assert.Empty(runner.Runs)
+                End Using
+
+                ' Server sign-out removes CommandEntryId + server ring, leaving DriveCommandEntryId + Drive ring + Drive trusted key intact.
+                Dim driveRingPath As String = Path.Combine(rig.Folder, ExchangeCommandFiles.DriveRingFileName)
+                File.WriteAllText(driveRingPath, "drive-ring")
+                Assert.True(agent.CommandSealedTrust().Keep(ownId, driveControllerId, driveKey.Kem))
+                Await agent.DisconnectAsync()
+                Assert.Null(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.CommandEntryId, serverControllerId))
+                Assert.NotNull(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.DriveCommandEntryId, driveControllerId))
+                Assert.True(File.Exists(driveRingPath))
+                Assert.Equal(driveKey.Kem, agent.CommandSealedTrust().TryGet(ownId, driveControllerId))
+
+                ' Re-add a server grant, then Drive sign-out drops Drive grant + Drive ring while keeping server grant.
+                Assert.True(agent.UpdateCommandSettings(Function(s) s.TickController(ExchangeDeviceAgent.CommandEntryId, serverControllerId, serverKey.Kem, "Server Phone")))
+                agent.ForgetDriveCommandState()
+                Assert.Null(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.DriveCommandEntryId, driveControllerId))
+                Assert.False(File.Exists(driveRingPath))
+                Assert.NotNull(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.CommandEntryId, serverControllerId))
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Drive_candidates_and_reconciliation_pin_first_seen_keys_and_isolate_server_grants()
+        Using rig As New ExchangeDeviceAgentTests.Rig(), driveKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate(), rotatedKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate(), serverKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            rig.Ports.CommandRunner = New CountingRunner()
+            rig.Ports.CommandSwitch = New ExchangeMemoryCommandSwitch(True)
+            Dim ownDriveId As String = "AAAAAAAAAAAAAAAAAAAAAA"
+            Dim phoneId As String = "BBBBBBBBBBBBBBBBBBBBBA"
+            rig.Ports.DriveDeviceId = Function() ownDriveId
+            Dim snap As New ExchangeDirectorySnapshot(1, {
+                New ExchangeDeviceRecord("{}", ownDriveId, "This PC", "fms-windows", "1.0", "windows", Array.Empty(Of String)(), ExchangeWire.PresenceOnline, "",
+                                         e2eKem:=ExchangeDeviceKey.Generate().Kem, capabilities:={ExchangeSealedNames.CapabilityE2e}),
+                New ExchangeDeviceRecord("{}", "dev-no-e2e", "Old Phone", "fms-android", "1.0", "android", Array.Empty(Of String)(), ExchangeWire.PresenceOnline, "",
+                                         e2eKem:=ExchangeDeviceKey.Generate().Kem, capabilities:=Array.Empty(Of String)()),
+                New ExchangeDeviceRecord("{}", phoneId, "Pixel 8", "fms-android", "1.0", "android", Array.Empty(Of String)(), ExchangeWire.PresenceOnline, "",
+                                         e2eKem:=driveKey.Kem, capabilities:={ExchangeSealedNames.CapabilityE2e})
+            }, Array.Empty(Of ExchangeResourceRecord)(), Array.Empty(Of ExchangeBroadcastRecord)())
+            rig.Ports.DriveDirectory = Function() snap
+
+            Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                Dim candidates As IReadOnlyList(Of RemoteControlCandidate) = agent.DriveCommandControllerCandidates()
+                Dim one As RemoteControlCandidate = Assert.Single(candidates)
+                Assert.Equal(phoneId, one.DeviceId)
+                Assert.Equal(RemoteControlTransportKind.Drive, one.Transport)
+                Assert.Equal(driveKey.Kem, agent.CommandSealedTrust().TryGet(ownDriveId, phoneId))
+
+                Assert.True(agent.UpdateCommandSettings(
+                    Function(s) s.TickController(ExchangeDeviceAgent.CommandEntryId, "dev-server", serverKey.Kem, "Server Laptop").
+                                  TickController(ExchangeDeviceAgent.DriveCommandEntryId, phoneId, driveKey.Kem, "Pixel 8")))
+
+                ' A rotated key on Drive is rejected by first-seen trust and drops the Drive grant without touching server grants.
+                Dim rotated As RemoteControlDirectoryDevice() = {
+                    New RemoteControlDirectoryDevice(phoneId, rotatedKey.Kem, True, "Pixel 8")}
+                Assert.True(agent.ReconcileDriveCommandGrants(rotated))
+                Assert.Null(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.DriveCommandEntryId, phoneId))
+                Assert.NotNull(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.CommandEntryId, "dev-server"))
+            End Using
+        End Using
+    End Sub
+
+    Private NotInheritable Class DriveFakeChannel
+        Implements IExchangeCommandChannel
+        Private ReadOnly _ownId As String
+        Private ReadOnly _ownKey As ExchangeDeviceKey
+        Private ReadOnly _senderId As String
+        Private ReadOnly _senderKem As String
+        Public ReadOnly Sent As New List(Of ExchangeEnvelope)()
+
+        Public Sub New(ownId As String, ownKey As ExchangeDeviceKey, senderId As String, senderKem As String)
+            _ownId = ownId
+            _ownKey = ownKey
+            _senderId = senderId
+            _senderKem = senderKem
+        End Sub
+
+        Public ReadOnly Property OwnDeviceId As String Implements IExchangeCommandChannel.OwnDeviceId
+            Get
+                Return _ownId
+            End Get
+        End Property
+
+        Public Function TrustedKeyOf(deviceId As String) As String Implements IExchangeCommandChannel.TrustedKeyOf
+            Return If(String.Equals(deviceId, _senderId, StringComparison.Ordinal), _senderKem, "")
+        End Function
+
+        Public Function LoadOwnKey() As ExchangeDeviceKey Implements IExchangeCommandChannel.LoadOwnKey
+            Return ExchangeDeviceKey.FromPrivateScalar(_ownKey.ExportPrivateScalar())
+        End Function
+
+        Public Function SendAsync(env As ExchangeEnvelope, ct As CancellationToken) As Task(Of Boolean) Implements IExchangeCommandChannel.SendAsync
+            Sent.Add(env)
+            Return Task.FromResult(True)
+        End Function
+
+        Public Function DirectoryDevices() As IReadOnlyList(Of RemoteControlDirectoryDevice) Implements IExchangeCommandChannel.DirectoryDevices
+            Return Array.Empty(Of RemoteControlDirectoryDevice)()
+        End Function
+
+        Public Function OpenAnswer(requestId As String, receiverId As String, receiverKey As ExchangeDeviceKey, targetId As String, targetKem As String) As RemoteControlAnswer
+            Dim box As ExchangeSealedBox = Nothing
+            Assert.True(ExchangeSealedBox.TryParse(Sent(0).Record("box"), box))
+            Dim opened As ExchangeSealedOpenResult = ExchangeSealedBoxes.Open(
+                box, receiverId, receiverKey, ExchangeSealedContext.CommandResult(requestId),
+                Function(id) If(id = targetId, targetKem, ""))
+            Assert.True(opened.Succeeded)
+            Dim answer As RemoteControlAnswer = Nothing
+            Assert.True(RemoteControlAnswer.TryParse(Encoding.UTF8.GetString(opened.Payload), answer))
+            opened.Wipe()
+            Return answer
+        End Function
+    End Class
 
 End Class

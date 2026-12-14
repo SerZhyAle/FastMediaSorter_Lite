@@ -81,12 +81,18 @@ Public Module LiveTsBuilder
     Public Const AudioPid As Integer = &H102
 
     Public Function PatPacket() As Byte()
+        Return PatPacket(1)
+    End Function
+
+    ''' <summary>A PAT whose program loop names the given program number. FMSWIN-0828: a number of 256
+    ''' or more needs both bytes of the field, and one whose low byte is 0 must not read as 0.</summary>
+    Public Function PatPacket(programNumber As Integer) As Byte()
         Dim payload As Byte() = {
             &H0,                                     ' pointer_field
             &H0, &HB0, &HD,                          ' table_id 0, section_length 13
             &H0, &H1,                                ' transport_stream_id
             &HC1, &H0, &H0,                          ' version/current, section 0, last 0
-            &H0, &H1,                                ' program_number 1
+            CByte((programNumber >> 8) And &HFF), CByte(programNumber And &HFF), ' program_number
             CByte(&HE0 Or ((PmtPid >> 8) And &H1F)), CByte(PmtPid And &HFF), ' PMT pid
             &H0, &H0, &H0, &H0                       ' CRC (not checked by the chunker; kept plausible)
         }
@@ -121,6 +127,37 @@ Public Module LiveTsBuilder
         payload.AddRange(New Byte() {&H0, &H0, &H1, If(withIdr, CByte(&H65), CByte(&H41))}) ' IDR (5) or non-IDR (1)
         payload.AddRange(New Byte() {&H33, &H33, &H33})
         Return Packet(VideoPid, True, payload.ToArray())
+    End Function
+
+    ''' <summary>A video PES-start packet carrying an adaptation field with the MPEG-TS
+    ''' <c>random_access_indicator</c> flag optionally set and an optional IDR NAL in its payload
+    ''' (mirrors FFmpeg x264 output where a long SEI pushes the IDR NAL into a later packet).</summary>
+    Public Function VideoPesPacketWithRai(withRai As Boolean, withIdrNal As Boolean) As Byte()
+        Dim p(187) As Byte
+        p(0) = &H47
+        p(1) = CByte(&H40 Or ((VideoPid >> 8) And &H1F))
+        p(2) = CByte(VideoPid And &HFF)
+        p(3) = &H30 ' adaptation field + payload
+        p(4) = 1    ' adaptation_field_length = 1
+        p(5) = If(withRai, CByte(&H40), CByte(0)) ' random_access_indicator
+        Dim payload As New List(Of Byte) From {
+            &H0, &H0, &H1, &HE0, &H0, &H0, &H80, &H0,
+            &H0, &H0, &H1, &H67,
+            &H0, &H0, &H1, &H68,
+            &H0, &H0, &H1, If(withIdrNal, CByte(&H65), CByte(&H6)) ' IDR (5) or SEI (6)
+        }
+        Array.Copy(payload.ToArray(), 0, p, 6, payload.Count)
+        Return p
+    End Function
+
+    Public Function AudioPesPacket() As Byte()
+        Dim payload As New List(Of Byte) From {
+            &H0, &H0, &H1, &HC0,                      ' PES start, audio stream id
+            &H0, &H0,                                ' PES packet length
+            &H80, &H0                                ' flags, no optional header
+        }
+        payload.AddRange(LiveAdtsBuilder.AdtsFrame(48000, 2, 13))
+        Return Packet(AudioPid, True, payload.ToArray())
     End Function
 
     Public Function NullPacket() As Byte()
@@ -244,9 +281,17 @@ Friend Class FakeEncoder
     Public Property Stopped As Boolean
     Public Property LastOptions As LiveEncoderOptions
     Public Property PcmIn As Integer
+    Public Property KeyframeRequests As Integer
     Public Property FailAtStart As String = ""
     Public Property EmitVideoOnStart As Boolean
     Private _output As Action(Of Byte())
+
+    ''' <summary>FMSWIN-0828: the engine-ended event of the seam, raised by the test's own hand.</summary>
+    Public Event Ended As Action(Of String) Implements ILiveEncoder.Ended
+
+    Public Sub RaiseEnded(reason As String)
+        RaiseEvent Ended(reason)
+    End Sub
 
     Public Function Start(options As LiveEncoderOptions, output As Action(Of Byte()), ByRef reason As String) As Boolean Implements ILiveEncoder.Start
         If FailAtStart.Length > 0 Then
@@ -269,6 +314,10 @@ Friend Class FakeEncoder
     End Sub
 
     Public Sub WriteVideo(frame As LiveVideoFrame) Implements ILiveEncoder.WriteVideo
+    End Sub
+
+    Public Sub RequestKeyframe() Implements ILiveEncoder.RequestKeyframe
+        KeyframeRequests += 1
     End Sub
 
     Public Sub [Stop]() Implements ILiveEncoder.Stop

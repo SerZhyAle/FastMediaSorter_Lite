@@ -85,7 +85,14 @@ Friend Class LiveProducerState
     ''' password. With <see cref="DescriptorJson"/> empty as well, the hand-off actions say so and ask for a password.</summary>
     Public Property HandOffWithheld As Boolean
     Public Property SourceName As String = ""
+    Public Property Title As String = ""
     Public Property Listeners As Integer
+
+    Public Function DisplayTitle() As String
+        If Not String.IsNullOrWhiteSpace(Title) Then Return Title.Trim()
+        If Not String.IsNullOrWhiteSpace(SourceName) Then Return SourceName.Trim()
+        Return ""
+    End Function
     Public Property MaxListeners As Integer
     Public Property VideoToken As String = ""
     Public Property BroadcastId As String = ""
@@ -171,6 +178,8 @@ Friend Class LiveBroadcastController
     Private _videoHub As LiveBroadcastHub
     Private _server As LiveBroadcastServer
     Private _encodingVideo As Boolean
+    Private ReadOnly _keyframeGate As New Object()
+    Private _lastKeyframeRequestMs As Long = Long.MinValue
     Private _settings As LiveProducerSettings
     Private _serverConfig As LiveServerConfig
     Private _descriptorInput As LiveDescriptorInput
@@ -281,9 +290,13 @@ Friend Class LiveBroadcastController
                 End If
 
                 ' The hubs and the server: the audio listener is on (as on the phone), the LAN video
-                ' listener only behind the user's tick (3.4, Q199-3).
+                ' listener only behind the user's tick (3.4, Q199-3). Video attaches request an immediate
+                ' IDR from the encoder so late LAN and tunnel listeners do not wait out the full GOP.
                 _audioHub = New LiveBroadcastHub(New LiveAudioJoinPolicy(), _ports.ClockMs)
-                _videoHub = New LiveBroadcastHub(New LiveVideoJoinPolicy(), _ports.ClockMs)
+                _videoHub = New LiveBroadcastHub(New LiveVideoJoinPolicy(), _ports.ClockMs, onAttach:=AddressOf RequestVideoKeyframe)
+                SyncLock _keyframeGate
+                    _lastKeyframeRequestMs = Long.MinValue
+                End SyncLock
 
                 Dim token As String = ""
                 If isVideo Then
@@ -379,6 +392,11 @@ Friend Class LiveBroadcastController
                     StopOpened()
                     Return LiveStartResult.Failed(LiveStartRefusal.EncoderUnavailable, encoderReason)
                 End If
+                ' FMSWIN-0828: the engine that dies mid-broadcast must not leave a silent on-air page.
+                ' The reference in the closure is the guard: an event of a stopped, replaced encoder
+                ' ends nothing (the same pattern as ListenForSourceEnd).
+                Dim startedEncoder As ILiveEncoder = _encoder
+                AddHandler startedEncoder.Ended, Sub(reason) StopBecauseEncoderEnded(startedEncoder, reason)
 
                 ' The descriptor and the three hand-off channels (section 5), built once the broadcast is
                 ' really on air - on a refused start none of this exists.
@@ -438,6 +456,7 @@ Friend Class LiveBroadcastController
                     .DescriptorJson = json,
                     .BarcodeText = LiveProducerDescriptorWriter.BarcodePayload(json),
                     .SourceName = If(isVideo, _videoSource?.DisplayName, _audioSource?.DisplayName),
+                    .Title = If(request.Title, "").Trim(),
                     .Listeners = 0,
                     .MaxListeners = Math.Max(0, Math.Min(10000, _settings.MaxListeners)),
                     .VideoToken = token,
@@ -630,6 +649,9 @@ Friend Class LiveBroadcastController
         _audioSource = Nothing
         _videoSource = Nothing
         _encoder = Nothing
+        SyncLock _keyframeGate
+            _lastKeyframeRequestMs = Long.MinValue
+        End SyncLock
 
         If _server IsNot Nothing Then
             Try
@@ -676,6 +698,26 @@ Friend Class LiveBroadcastController
             End Sub)
     End Sub
 
+    ''' <summary>FMSWIN-0828: the encoder engine ended on its own mid-broadcast (the process died or its
+    ''' reader failed). The broadcast stops through the ordinary stop - source, listener, exchange
+    ''' record - and the <see cref="SourceEnded"/> event tells the page, the tray and the chip, so
+    ''' nobody is left showing on air while the stream is dead. Queued to the pool like the source end,
+    ''' because the encoder's stop joins its reader thread.</summary>
+    Private Sub StopBecauseEncoderEnded(encoder As ILiveEncoder, reason As String)
+        ThreadPool.QueueUserWorkItem(
+            Sub(state)
+                Dim stopped As Boolean = False
+                SyncLock _stateLock
+                    If _state.Running AndAlso ReferenceEquals(encoder, _encoder) Then
+                        StopOpened()
+                        _state = New LiveProducerState()
+                        stopped = True
+                    End If
+                End SyncLock
+                If stopped Then RaiseEvent SourceEnded(reason)
+            End Sub)
+    End Sub
+
     Private Sub AudioSink(chunk As LivePcmChunk)
         Dim encoder As ILiveEncoder = _encoder
         If encoder Is Nothing OrElse chunk Is Nothing Then Return
@@ -693,6 +735,32 @@ Friend Class LiveBroadcastController
             encoder.WriteVideo(frame)
         Catch
         End Try
+    End Sub
+
+    Private Sub RequestVideoKeyframe()
+        Dim encoder As ILiveEncoder = _encoder
+        If encoder Is Nothing OrElse Not _encodingVideo Then Return
+        SyncLock _keyframeGate
+            Dim nowMs As Long = _ports.ClockMs.Invoke()
+            If _lastKeyframeRequestMs <> Long.MinValue AndAlso
+               nowMs - _lastKeyframeRequestMs < LiveProducerContract.OnDemandKeyframeCooldownMs Then
+                Return
+            End If
+            _lastKeyframeRequestMs = nowMs
+        End SyncLock
+        Try
+            encoder.RequestKeyframe()
+        Catch
+        End Try
+    End Sub
+
+    ''' <summary>Requests one video IDR frame when a relay keyframe hint arrives for the currently running
+    ''' video broadcast, sharing one 250 ms cooldown with LAN and tunnel attaches (DEVICE-EXCHANGE 1.34 HR / LIVE-BROADCAST 1.11 AC).</summary>
+    Public Sub RequestVideoKeyframeFor(broadcastId As String)
+        If String.IsNullOrEmpty(broadcastId) Then Return
+        If Not _state.Running OrElse Not _encodingVideo Then Return
+        If Not String.Equals(_state.BroadcastId, broadcastId, StringComparison.Ordinal) Then Return
+        RequestVideoKeyframe()
     End Sub
 
     Private Sub EncoderOutput(bytes As Byte())

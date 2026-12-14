@@ -350,13 +350,22 @@ Namespace Rows
     Friend NotInheritable Class StepRowModel
         Inherits RowModel
 
-        Private ReadOnly _step As StepSetting
+        Private _step As StepSetting
         Private _isDone As Boolean
 
         Public Sub New(setting As StepSetting, scope As RowScope)
             MyBase.New(setting, scope)
             _step = setting
             InitializeModel()
+        End Sub
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As StepSetting = TryCast(setting, StepSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _step) Then Return
+            _step = fresh
+            Adopt(fresh)
+            RaiseChanged(NameOf(IsOptional))
+            RaiseChanged(NameOf(StepCommandHost))
         End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
@@ -409,8 +418,8 @@ Namespace Rows
     Friend NotInheritable Class ActionRowModel
         Inherits RowModel
 
-        Private ReadOnly _action As ActionSetting
-        Private ReadOnly _commands As IReadOnlyList(Of KitCommand)
+        Private _action As ActionSetting
+        Private _commands As IReadOnlyList(Of KitCommand)
         Private _strip As RowCommandStrip
 
         Public Sub New(setting As ActionSetting, scope As RowScope)
@@ -420,6 +429,25 @@ Namespace Rows
                            New ReadOnlyCollection(Of KitCommand)(setting.Commands.ToArray()),
                            New ReadOnlyCollection(Of KitCommand)(Array.Empty(Of KitCommand)()))
             InitializeModel()
+        End Sub
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As ActionSetting = TryCast(setting, ActionSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _action) Then Return
+            _action = fresh
+            _commands = If(fresh.Commands IsNot Nothing,
+                           New ReadOnlyCollection(Of KitCommand)(fresh.Commands.ToArray()),
+                           New ReadOnlyCollection(Of KitCommand)(Array.Empty(Of KitCommand)()))
+            Adopt(fresh)
+            RaiseChanged(NameOf(Commands))
+            RaiseChanged(NameOf(MenuCaption))
+            RaiseChanged(NameOf(HasCaption))
+            If _strip IsNot Nothing Then
+                If Not _strip.Retarget(_commands) Then
+                    _strip = Nothing
+                    RaiseChanged(NameOf(CommandBarHost))
+                End If
+            End If
         End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
@@ -441,6 +469,21 @@ Namespace Rows
             End Get
         End Property
 
+        Public Overrides ReadOnly Property HasCaption As Boolean
+            Get
+                Return Not _action.SearchOnlyCaption AndAlso MyBase.HasCaption
+            End Get
+        End Property
+
+        Protected Overrides Function HasVisibleContent() As Boolean
+            Return _commands.Any(AddressOf DrawsCommand) OrElse DrawsCommand(FrameCommand)
+        End Function
+
+        Private Function DrawsCommand(command As KitCommand) As Boolean
+            Return ModelWalk.CommandIsVisible(command) AndAlso
+                   ModelWalk.StateOf(command, Scope.Host.Parts).State <> PartState.Absent
+        End Function
+
         Public ReadOnly Property CommandBarHost As Object
             Get
                 If _strip Is Nothing OrElse System.Windows.Media.VisualTreeHelper.GetParent(_strip) IsNot Nothing Then
@@ -451,6 +494,10 @@ Namespace Rows
         End Property
 
         Protected Overrides Sub ReadValue()
+        End Sub
+
+        Public Overrides Sub Reevaluate()
+            MyBase.Reevaluate()
             _strip?.RefreshEnabled()
         End Sub
 
@@ -459,13 +506,20 @@ Namespace Rows
     Friend NotInheritable Class LinkRowModel
         Inherits RowModel
 
-        Private ReadOnly _link As LinkSetting
+        Private _link As LinkSetting
 
         Public Sub New(setting As LinkSetting, scope As RowScope)
             MyBase.New(setting, scope)
             _link = setting
             FollowCommand = New DelegateUiCommand(Sub(p) Follow())
             InitializeModel()
+        End Sub
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As LinkSetting = TryCast(setting, LinkSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _link) Then Return
+            _link = fresh
+            Adopt(fresh)
         End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
@@ -611,7 +665,7 @@ Namespace Rows
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
-                Return RowArrangement.Wide
+                Return If(_custom.Arrangement = CustomRowArrangement.Inline, RowArrangement.Stacked, RowArrangement.Wide)
             End Get
         End Property
 
@@ -644,12 +698,6 @@ Namespace Rows
             MyBase.New(setting, scope)
         End Sub
 
-        Public Overrides ReadOnly Property Arrangement As RowArrangement
-            Get
-                Return RowArrangement.Wide
-            End Get
-        End Property
-
         Public MustOverride ReadOnly Property Element As FrameworkElement
     End Class
 
@@ -678,6 +726,12 @@ Namespace Rows
         Public ReadOnly Property Slot As IValueSlot(Of T)
             Get
                 Return _slot
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property Arrangement As RowArrangement
+            Get
+                Return If(_setting.Arrangement = CustomRowArrangement.Inline, RowArrangement.Stacked, RowArrangement.Wide)
             End Get
         End Property
 
@@ -806,7 +860,7 @@ Namespace Rows
     Friend NotInheritable Class LevelMeterRowModel
         Inherits RowModel
 
-        Private ReadOnly _meter As LevelMeterSetting
+        Private _meter As LevelMeterSetting
         Private ReadOnly _timer As DispatcherTimer
         Private _level As Double
         Private _valueText As String = ""
@@ -820,6 +874,13 @@ Namespace Rows
                 AddHandler _timer.Tick, AddressOf OnTick
             End If
             InitializeModel()
+        End Sub
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As LevelMeterSetting = TryCast(setting, LevelMeterSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _meter) Then Return
+            _meter = fresh
+            Adopt(fresh)
         End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement

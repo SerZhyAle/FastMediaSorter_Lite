@@ -53,6 +53,15 @@ func (f *fakeGrants) GrantsOf(owner, target string) []Grant {
 	return out
 }
 
+func (f *fakeGrants) GrantByShareID(shareID string) (Grant, bool) {
+	for _, g := range f.all {
+		if g.Link && g.ShareID == shareID {
+			return g, true
+		}
+	}
+	return Grant{}, false
+}
+
 func (f *fakeGrants) drop(id string) {
 	kept := f.all[:0]
 	for _, g := range f.all {

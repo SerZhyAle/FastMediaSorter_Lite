@@ -38,6 +38,9 @@ const (
 	// process runs), at most DefaultRelayEndedMax ids at once, the oldest forgotten first; a forgotten id is 404.
 	DefaultRelayEndedMemory = 2 * time.Hour
 	DefaultRelayEndedMax    = 16384
+
+	// DefaultKeyframeHintInterval caps `broadcast-keyframe-hint` emissions per broadcast (item HR / item AC).
+	DefaultKeyframeHintInterval = 500 * time.Millisecond
 )
 
 // RelayConfig is everything the relay needs; a zero number keeps its default.
@@ -71,6 +74,9 @@ type RelayConfig struct {
 	// only value the contract allows. It is a field only so that a test need not pay 600000 rounds for every
 	// hash it makes; no deployment sets it.
 	CheckIterations int
+
+	// KeyframeHintInterval bounds how often the relay notifies a video broadcaster after an admitted listener.
+	KeyframeHintInterval time.Duration
 }
 
 // Relay is the RelayHandler of ticket 165.
@@ -96,15 +102,16 @@ type Relay struct {
 
 // bcast is the relay's state of one broadcast.
 type bcast struct {
-	id          string
-	ring        *relay.Ring
-	upload      *Stream // the stream of the upload that is attached now; nil while detached
-	gen         int     // grows with every upload that is attached
-	timer       *time.Timer
-	listeners   int
-	contentType string
-	out         atomic.Int64 // bytes written to listeners, over the broadcast's life
-	ended       bool
+	id               string
+	ring             *relay.Ring
+	upload           *Stream // the stream of the upload that is attached now; nil while detached
+	gen              int     // grows with every upload that is attached
+	timer            *time.Timer
+	listeners        int
+	contentType      string
+	out              atomic.Int64 // bytes written to listeners, over the broadcast's life
+	lastKeyframeHint time.Time
+	ended            bool
 }
 
 // NewRelay builds the relay. Pass it as EngineConfig.Relay: the engine binds itself to it.
@@ -144,6 +151,9 @@ func NewRelay(cfg RelayConfig) *Relay {
 	}
 	if cfg.CheckIterations <= 0 {
 		cfg.CheckIterations = wire.VerifierIterations
+	}
+	if cfg.KeyframeHintInterval <= 0 {
+		cfg.KeyframeHintInterval = DefaultKeyframeHintInterval
 	}
 	lc := limits.Config{MaxAddrs: 4096}
 	lc.Rates[limits.ListenCheck] = limits.ListenCheckRate()
@@ -491,6 +501,9 @@ func (r *Relay) Listen(st *Stream, id string) {
 		return
 	}
 	defer r.release(b)
+	if t.KeyframeHint {
+		r.sendKeyframeHint(b, t.Account, t.DeviceID, t.Ctrl)
+	}
 
 	conn := st.Conn()
 	gone := make(chan struct{})
@@ -653,6 +666,33 @@ func (r *Relay) release(b *bcast) {
 	b.listeners--
 	r.total--
 	r.mu.Unlock()
+}
+
+// sendKeyframeHint notifies the broadcaster's control stream once per KeyframeHintInterval when a relay
+// listener is admitted (DEVICE-EXCHANGE item HR, LIVE-BROADCAST item AC). Unsent hints are dropped, never queued.
+func (r *Relay) sendKeyframeHint(b *bcast, account, deviceID string, fallback directory.Sink) {
+	r.mu.Lock()
+	if r.closed || b.ended || b.upload == nil {
+		r.mu.Unlock()
+		return
+	}
+	now := r.cfg.Now()
+	if !b.lastKeyframeHint.IsZero() && now.Sub(b.lastKeyframeHint) < r.cfg.KeyframeHintInterval {
+		r.mu.Unlock()
+		return
+	}
+	b.lastKeyframeHint = now
+	r.mu.Unlock()
+
+	sink := fallback
+	if r.cfg.Dir != nil {
+		if current, ok := r.cfg.Dir.Peer(account, deviceID); ok && current != nil {
+			sink = current
+		}
+	}
+	if sink != nil {
+		_ = sink.Send(&wire.BroadcastKeyframeHint{BroadcastID: b.id})
+	}
 }
 
 // Held reports what the relay holds of one broadcast: whether an upload is attached, how many chunks

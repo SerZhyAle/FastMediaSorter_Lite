@@ -75,6 +75,13 @@ Public Enum RemoteControlConsent
     Always = 1
 End Enum
 
+''' <summary>The three-way access level of a single remote command (REMOTE-CONTROL 0.19 rule 9).</summary>
+Public Enum RemoteControlGrantLevel
+    NoAccess = 0
+    Ask = 1
+    Always = 2
+End Enum
+
 ''' <summary>The manifest member remote.confirm (rule 7).</summary>
 Public Enum RemoteControlConfirm
     ''' <summary>The grants and the consent of rules 9 and 10 decide.</summary>
@@ -82,6 +89,55 @@ Public Enum RemoteControlConfirm
     ''' <summary>Every request is confirmed by the person on the target's own screen, whatever the grants say.</summary>
     Device = 1
 End Enum
+
+Public Module RemoteControlGrantLevels
+
+    Public Function Token(level As RemoteControlGrantLevel) As String
+        Select Case level
+            Case RemoteControlGrantLevel.Ask : Return "ask"
+            Case RemoteControlGrantLevel.Always : Return "always"
+            Case Else : Return "no-access"
+        End Select
+    End Function
+
+    Public Function TryParse(token As String, ByRef level As RemoteControlGrantLevel) As Boolean
+        Select Case token
+            Case "no-access"
+                level = RemoteControlGrantLevel.NoAccess
+                Return True
+            Case "ask"
+                level = RemoteControlGrantLevel.Ask
+                Return True
+            Case "always"
+                level = RemoteControlGrantLevel.Always
+                Return True
+            Case Else
+                Return False
+        End Select
+    End Function
+
+    ''' <summary>Rule 9: a verb marked confirm: device offers only no-access and ask.</summary>
+    Public Function ClampFor(confirm As RemoteControlConfirm, level As RemoteControlGrantLevel) As RemoteControlGrantLevel
+        If confirm = RemoteControlConfirm.Device AndAlso level = RemoteControlGrantLevel.Always Then Return RemoteControlGrantLevel.Ask
+        Return level
+    End Function
+
+End Module
+
+''' <summary>Rule 9 (0.19): the four base verbs share one level and stand as one row (`row-basics`).</summary>
+Public Module RemoteControlBaseVerbs
+
+    Public ReadOnly Names As IReadOnlyList(Of String) = New List(Of String)({"commands", "version", "status", "exchange status"}).AsReadOnly()
+
+    Public Function IsBaseVerb(verb As String) As Boolean
+        If String.IsNullOrEmpty(verb) Then Return False
+        For Each candidate As String In Names
+            If String.Equals(candidate, verb, StringComparison.Ordinal) Then Return True
+        Next
+        Return False
+    End Function
+
+End Module
 
 ''' <summary>The five statuses of APP-COMMANDS (rule 5 of the contract: answer.status).</summary>
 Public Enum RemoteControlStatus

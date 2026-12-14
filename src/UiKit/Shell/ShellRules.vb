@@ -76,6 +76,13 @@ Namespace Shell
             Return current
         End Function
 
+        Friend Const DefaultDrawerBreakpoint As Double = 720.0
+
+        Friend Shared Function IsNarrowForDrawer(width As Double, metrics As KitMetrics) As Boolean
+            Dim bp As Double = If(metrics IsNot Nothing AndAlso metrics.DrawerBreakpoint > 0.0, metrics.DrawerBreakpoint, DefaultDrawerBreakpoint)
+            Return width > 0.0 AndAlso width < bp
+        End Function
+
         ''' <summary>widestRow = 0 -> RailDefaultWidth; else Ceiling(widestRow) clamped to RailMinWidth .. RailMaxWidth.</summary>
         Friend Shared Function RailWidth(widestRow As Double, metrics As KitMetrics) As Double
             If metrics Is Nothing Then Throw New ArgumentNullException(NameOf(metrics))

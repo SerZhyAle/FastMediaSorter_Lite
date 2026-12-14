@@ -251,6 +251,7 @@ Partial Public Class Main_Form
         ' worker both decode there) and cannot reach the form, so the budget is mirrored
         ' into it - here at startup, and again whenever the settings window changes it.
         DecodeCacheStore.BudgetMb = modern_Preferences.DecodeCacheMaxMb
+        ApplyMediaCacheLimits()
         ' Ticket L0296: the exchange page reads and replaces the live preferences through this port, the same path as an import.
         ExchangeSettingsPort.Current = AddressOf GetModernPreferences
         ExchangeSettingsPort.Apply = AddressOf ApplyExchangeSettingsStandard
@@ -401,7 +402,7 @@ Partial Public Class Main_Form
     ''' C:\pics\photo-noback.jpg silently switched background tasks off for the session
     ''' and turned the path into C:\pics\photo.jpg - "file not found". Such a file could
     ''' not be opened with this app at all.</summary>
-    Private Function StripNoBackFlag(ByRef argument_For_Path As String) As Boolean
+    Friend Shared Function StripNoBackFlag(ByRef argument_For_Path As String) As Boolean
         Dim found As Boolean = False
 
         If String.Equals(argument_For_Path, No_Back_Flag, StringComparison.OrdinalIgnoreCase) Then
@@ -909,6 +910,12 @@ Partial Public Class Main_Form
         ' hands every existing profile the new (twice as fast) default without a migration.
         Halo_Animation_Speed = HaloSpeedFromSetting(GetSetting(App_name, Second_App_Name, "AnimatedPerspectiveSpeed", ""))
         Is_no_request_before_file_operation = GetSetting(App_name, Second_App_Name, "NoRequestBeforeFileOperation", "0") = "1"
+#If Not NETFRAMEWORK Then
+        ' That box once silenced the JPEG question too: a profile that never stored the JPEG choice takes the box's,
+        ' so an update takes no opt-out away (FMSWIN-0721).
+        Is_no_request_before_jpeg_recompress = GetSetting(App_name, Second_App_Name, "NoRequestBeforeJpegRecompress",
+                                                          If(Is_no_request_before_file_operation, "1", "0")) = "1"
+#End If
 
         Is_to_show_picture_sizes = GetSetting(App_name, Second_App_Name, "ShowPictureSizes", "1") = "1"
         Is_to_show_file_sizes = GetSetting(App_name, Second_App_Name, "ShowFileSizes", "1") = "1"
@@ -1012,20 +1019,18 @@ Partial Public Class Main_Form
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n0025: Command line args count: " & My.Application.CommandLineArgs.Count.ToString)
 
 
-        Dim launch_Has_Argument As Boolean = My.Application.CommandLineArgs.Count > 0
+        Dim target_Follows As Boolean = False
 #If Not NETFRAMEWORK Then
-        ' A cold-start "show" (APP-COMMANDS, L0315) made this the first instance: its word is a command, not a file.
-        ' A cold-start "open" (L0317) carries its target as the text the bare launch would have taken.
-        Dim launch_Command_Line As String = AppCommands.ViewerCommandClient.LaunchArgumentText(String.Join(" ", My.Application.CommandLineArgs.ToArray()))
-        If AppCommands.ViewerCommandClient.LaunchArgumentsConsumed Then launch_Has_Argument = launch_Command_Line.Length > 0
+        ' A viewer started by a command "open" gets its target in a request a moment later (APP-COMMANDS item AC):
+        ' it must not start reading what was on screen last time.
+        target_Follows = AppCommands.ColdStartHandOff.StartedWith = AppCommands.ColdStartHandOff.MarkTargetFollows
 #End If
-        If launch_Has_Argument Then
+        If My.Application.CommandLineArgs.Count > 0 Then
             ' Branch 1 (§3.1): an explicit file always beats any memory.
             Dim fullCommandLine As String = String.Join(" ", My.Application.CommandLineArgs.ToArray())
-#If Not NETFRAMEWORK Then
-            fullCommandLine = launch_Command_Line
-#End If
             ProcessArgument(fullCommandLine)
+        ElseIf target_Follows Then
+            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n0038: a command's target follows, nothing is restored")
         ElseIf TryResumeLastPlayedFile() Then
             ' Branch 2: the resume option took charge - independently of StartupOpenMode,
             ' including "home". It probes off the UI thread and finishes on its own, and a
@@ -1187,21 +1192,35 @@ Partial Public Class Main_Form
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1120: Form Loaded")
     End Sub
 
-    ' The first media at startup - a command-line file/folder (the external-open
-    ' case), or the restored last folder - is loaded inside Form1_Load while
-    ' is_form_shown is still False, so every Draw_Perspective() call in the load
-    ' path is gated off and never runs. The image then shows only the flat scheme
+    ' The restored last folder is loaded inside Form1_Load while is_form_shown is
+    ' still False, so every Draw_Perspective() call in the load path is gated off and
+    ' never runs. The image then shows only the flat scheme
     ' background colour in its pill/letterbox area instead of the perspective bars,
     ' with a visible seam (scrolling looked perfect because navigation always runs
     ' with is_form_shown = True). By the Shown event the form is at its final size
     ' and is_form_shown is True, so draw the bars once here. Draw_Perspective
     ' self-gates (no-op when no picture box is visible or perspective is off).
+    '
+    ' A file or folder from the command line is different: it is probed off the UI thread
+    ' and opened by a posted call, which normally runs after Form1_Load and before this
+    ' event, so its picture already has its bars - and, on the modern build, is already
+    ' painted (Main_Form.FirstPicture.vb).
     Private Sub Main_Form_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
-        If is_PictureBox1_Visible OrElse is_PictureBox2_Visible Then
+        Dim bars_Wanted As Boolean = is_PictureBox1_Visible OrElse is_PictureBox2_Visible
+#If Not NETFRAMEWORK Then
+        PaintFirstPicture()
+        If first_Photo_Bars_Asked Then bars_Wanted = False
+#End If
+        If bars_Wanted Then
             ' This IS the first photo appearing, so it gets the dynamic-perspective halo
             ' growth like any other new photo - the load path just could not draw it yet.
             Draw_Perspective(animate:=True)
         End If
+#If Not NETFRAMEWORK Then
+        ' Everything below can wait until the window has been seen whole: without this the first WM_PAINT comes
+        ' after all of it (FMSWIN-0782).
+        PaintWholeWindow()
+#End If
         ' Now the form is at its final size and panel_Media exists - build the
         ' recipients overlay if the user left it on.
         ApplyRecipientsOverlay()
@@ -1210,15 +1229,14 @@ Partial Public Class Main_Form
         ' The floating chrome: its window needs the final geometry, like the overlay above.
         ApplyModernChrome()
 
-        ' A cold "phone-code receive" (L0317) made this process the viewer: take its file now the window is up.
-        RunColdAppCommand()
-
         ' Ask the ten slots whether they are alive, in the background (§3.3, Ф4). Here
-        ' rather than in Form1_Load on purpose: by the Shown event the first image is
-        ' already on screen, so ten probes against a share that may be asleep cannot delay
+        ' rather than in Form1_Load on purpose: the first image has been painted by now
+        ' (PaintFirstPicture), so ten probes against a share that may be asleep cannot delay
         ' it. Nothing waits for the answers - they only fill the cache, so the first press
         ' of a slot is usually free.
         PrewarmSlotHealth()
+
+        ResumeDeferredBackgroundPreload()
 
         ShowProfileResetOutcome()
 
@@ -1229,6 +1247,10 @@ Partial Public Class Main_Form
 
         ' Spec 184: the welcome wizard, after the window and its first picture are on screen (never on top of them).
         BeginInvoke(New Action(AddressOf ShowWelcomeIfDue))
+
+        ' APP-COMMANDS item AC: the window is up, so a command waiting for this viewer may send its request. Said
+        ' after the wizard is queued: a request that arrives while it is open is answered "busy".
+        AppCommands.ColdStartHandOff.AnnounceListening()
 #End If
     End Sub
 
@@ -1423,6 +1445,7 @@ Partial Public Class Main_Form
         undo_Entries.Clear()
         ' A folder still being read has nobody to tell any more (014 U-03c).
         CancelFolderScan()
+        ShutdownBackgroundPreload()
 #End If
         CancelPendingUnlock("")
         pending_Unlock_Timer.Dispose()
@@ -1692,6 +1715,9 @@ Partial Public Class Main_Form
             add("ShowInfoOverlay", If(Is_Show_Info_Overlay, "1", "0"))
             add("SlideshowIntervalSec", CInt(Slideshow_Base_Interval_Ms / 1000).ToString())
             add("NoRequestBeforeFileOperation", If(Is_no_request_before_file_operation, "1", "0"))
+#If Not NETFRAMEWORK Then
+            add("NoRequestBeforeJpegRecompress", If(Is_no_request_before_jpeg_recompress, "1", "0"))
+#End If
 
             add("Picture_Box_Width_At_Panel", Picture_Box_Width_At_Panel.ToString)
             add("Picture_Box_Height_At_Panel", Picture_Box_Height_At_Panel.ToString)

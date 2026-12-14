@@ -20,6 +20,7 @@ Namespace Streams
         Public Property Skipped As New List(Of StreamRefusal)()
         Public Property Folds As New List(Of StreamRefusal)()
         Public Property TotalEntriesFound As Integer = 0
+        Public Property IgnoredHeaderValueCount As Integer = 0
     End Class
 
     ''' <summary>
@@ -130,6 +131,14 @@ Namespace Streams
                 If rawLine.StartsWith(ExtinfPrefix, StringComparison.OrdinalIgnoreCase) Then
                     currentExtinf = rawLine
                     currentExtinfLine = lineNumber
+                    Continue For
+                End If
+
+                If rawLine.StartsWith("#EXTVLCOPT:http-user-agent=", StringComparison.OrdinalIgnoreCase) OrElse
+                   rawLine.StartsWith("#EXTVLCOPT:http-referrer=", StringComparison.OrdinalIgnoreCase) Then
+                    ' FMSWIN-0838: this producer cannot retain per-channel request headers. Count the
+                    ' ignored directives, but never copy their values into the catalog or report.
+                    result.IgnoredHeaderValueCount += 1
                     Continue For
                 End If
 

@@ -50,6 +50,12 @@ Partial Friend NotInheritable Class FilePanelController
         Return _host IsNot Nothing AndAlso _host.BatchBusy()
     End Function
 
+    Friend ReadOnly Property IsBatchBusy As Boolean
+        Get
+            Return BatchBusy()
+        End Get
+    End Property
+
     Private Function IsBusyFor(pane As PaneModel) As Boolean
         Return _commandStarting OrElse BatchBusy() OrElse pane.IsListingBusy
     End Function
@@ -169,6 +175,48 @@ Partial Friend NotInheritable Class FilePanelController
         Return OnePlaceEntryRefusal(pane)
     End Function
 
+    Friend Function CompareCandidates(pane As PaneModel) As List(Of PhotoCompareCandidate)
+        Dim candidates As New List(Of PhotoCompareCandidate)()
+        If pane Is Nothing Then Return candidates
+        If pane.IsManagerMode Then
+            Dim location As ManagerLocation = pane.CurrentLocation
+            Dim isLocalPlace As Boolean = location IsNot Nothing AndAlso location.Place IsNot Nothing AndAlso
+                                          location.Place.Kind = ResourceKind.Local AndAlso
+                                          String.IsNullOrEmpty(location.Place.ExchangeEntryId)
+            For Each entry As ManagerEntry In pane.SelectedEntries()
+                candidates.Add(New PhotoCompareCandidate(entry.DiskPath, entry.IsDirectory, entry.IsLink, isLocalPlace))
+            Next
+            Return candidates
+        End If
+        Dim isTriageLocal As Boolean = pane.TriageIsLocalDisk
+        For Each row As PanelFileRow In pane.SelectedTriageRows()
+            candidates.Add(New PhotoCompareCandidate(row.Path, row.IsDirectory, row.IsLink, isTriageLocal))
+        Next
+        Return candidates
+    End Function
+
+    Friend Function CompareRefusal(pane As PaneModel) As String
+        If pane Is Nothing Then Return PhotoComparePolicy.RefusalText(PhotoCompareEligibility.WrongCount)
+        If IsBusyFor(pane) Then Return BusyText()
+        Dim refusal As String = PhotoComparePolicy.RefusalText(PhotoComparePolicy.Evaluate(CompareCandidates(pane)))
+        If refusal IsNot Nothing Then Return refusal
+        Return HostRefusal()
+    End Function
+
+    Friend Sub RunCompare(pane As PaneModel, session As IPageSession)
+        Dim refusal As String = CompareRefusal(pane)
+        If refusal IsNot Nothing Then
+            Refuse(refusal)
+            Return
+        End If
+        Dim candidates As List(Of PhotoCompareCandidate) = CompareCandidates(pane)
+        If candidates.Count <> 2 Then
+            Refuse(PhotoComparePolicy.RefusalText(PhotoCompareEligibility.WrongCount))
+            Return
+        End If
+        _host?.ShowPhotoCompare(OwnerOf(session), candidates(0).Path, candidates(1).Path)
+    End Sub
+
     Friend Function SelectAllRefusal(pane As PaneModel) As String
         If pane IsNot Nothing AndAlso pane.VisibleRows().Count > 0 Then Return Nothing
         If pane IsNot Nothing AndAlso pane.ListModel.Rows.Count > 0 Then Return Localization.T("Нет файлов по фильтру")
@@ -282,6 +330,9 @@ Partial Friend NotInheritable Class FilePanelController
         Dim problem As String = Nothing
         Await GuardedAsync("FilePanel manager command",
             Async Function() As Task
+                If location.Place.NeedsConnection OrElse (destinationLocation IsNot Nothing AndAlso destinationLocation.Place.NeedsConnection) Then
+                    SetStatus(ManagerListingText.PreparingFilesStatus(0), Tone.Neutral)
+                End If
                 Dim source As ManagerEndpointLease = Nothing
                 Dim destination As ManagerEndpointLease = Nothing
                 Try
@@ -632,6 +683,11 @@ Partial Friend NotInheritable Class PaneModel
         If _isManagerMode Then Return New List(Of String)()
         Return _selectedKeys.Select(Function(key) _listModel.Find(key)).Where(Function(row) row IsNot Nothing).
             Select(Function(row) row.Path).ToList()
+    End Function
+
+    Friend Function SelectedTriageRows() As List(Of PanelFileRow)
+        If _isManagerMode Then Return New List(Of PanelFileRow)()
+        Return _selectedKeys.Select(Function(key) _listModel.Find(key)).Where(Function(row) row IsNot Nothing).ToList()
     End Function
 
     Friend ReadOnly Property Generation As Integer

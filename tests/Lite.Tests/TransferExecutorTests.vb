@@ -5,6 +5,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
 Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ''' <summary>
@@ -830,6 +831,279 @@ Public Class TransferExecutorTests
         Assert.True(TransferExecutor.ReleaseBackup(outcome))
         Assert.True(dst.Exists("/in/.a.jpg.someone-elses.fms-backup"))
         Assert.True(TransferExecutor.ReleaseBackup(Nothing)) ' nothing to release is not a failure
+    End Sub
+
+    ' ------------------------------------------- resumable recovery after outage ----
+
+    Private NotInheritable Class AdvancingClock
+        Implements IResolutionClock
+
+        Private _now As Long
+        Friend ReadOnly Delays As New List(Of Integer)()
+        Friend OnDelay As Action
+
+        Public ReadOnly Property NowMs As Long Implements IResolutionClock.NowMs
+            Get
+                Return _now
+            End Get
+        End Property
+
+        Public Function Delay(ms As Integer, ct As CancellationToken) As Task Implements IResolutionClock.Delay
+            If ct.IsCancellationRequested Then Return Task.FromCanceled(ct)
+            Delays.Add(ms)
+            _now += ms
+            OnDelay?.Invoke()
+            Return Task.CompletedTask
+        End Function
+    End Class
+
+    Private NotInheritable Class ResumableFaultProvider
+        Implements IFileSystemProvider, ITypedStatProvider, IResumableDownloadProvider
+
+        Friend ReadOnly Inner As ResourceTestProvider
+        Private ReadOnly _caps As ProviderCapabilities
+        Friend Clock As AdvancingClock
+        Friend OnlineAfterMs As Long
+        Friend BreakAtOffset As Long = -1L
+        Friend BreakDurationMs As Long = 0L
+        Friend OnOutageEntered As Action
+        Friend ReadOnly RequestedOffsets As New List(Of Long)()
+        Friend TotalRemoteBytesRead As Long
+
+        Friend Sub New(root As String, caps As ProviderCapabilities, clock As AdvancingClock)
+            Inner = New ResourceTestProvider(root, caps)
+            _caps = caps
+            Me.Clock = clock
+        End Sub
+
+        Public ReadOnly Property Kind As ResourceKind Implements IFileSystemProvider.Kind
+            Get
+                Return ResourceKind.Sftp
+            End Get
+        End Property
+
+        Public ReadOnly Property Capabilities As ProviderCapabilities Implements IFileSystemProvider.Capabilities
+            Get
+                Return _caps
+            End Get
+        End Property
+
+        Private Function IsOffline() As Boolean
+            Return Clock IsNot Nothing AndAlso Clock.NowMs < OnlineAfterMs
+        End Function
+
+        Public Function ListEntries(dirPath As String, ct As CancellationToken) As IReadOnlyList(Of ResourceEntry) Implements IFileSystemProvider.ListEntries
+            Return Inner.ListEntries(dirPath, ct)
+        End Function
+
+        Public Function TryStat(path As String, ByRef entry As ResourceEntry) As Boolean Implements IFileSystemProvider.TryStat
+            Dim res As StatResult = Stat(path)
+            entry = res.Entry
+            Return res.Outcome = StatOutcome.Found
+        End Function
+
+        Public Function Stat(path As String) As StatResult Implements ITypedStatProvider.Stat
+            If IsOffline() Then Return StatResult.Failed(New ResourceFailure(ResourceFailureKind.Transport))
+            Dim entry As ResourceEntry = Nothing
+            Return If(Inner.TryStat(path, entry), StatResult.Found(entry), StatResult.Missing())
+        End Function
+
+        Public Sub Download(remotePath As String, localPath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Download
+            DownloadRange(remotePath, localPath, 0L, progress, ct)
+        End Sub
+
+        Public Sub DownloadRange(remotePath As String, localPartPath As String, offset As Long,
+                                 progress As IProgress(Of Long), ct As CancellationToken) Implements IResumableDownloadProvider.DownloadRange
+            ct.ThrowIfCancellationRequested()
+            RequestedOffsets.Add(offset)
+            If IsOffline() Then Throw New ResourceFailureException(New ResourceFailure(ResourceFailureKind.Transport))
+            Dim dataBytes As Byte() = File.ReadAllBytes(Inner.BackingPath(remotePath))
+            Dim mode As FileMode = If(offset > 0L AndAlso File.Exists(localPartPath), FileMode.Open, FileMode.Create)
+            If BreakAtOffset > offset AndAlso BreakAtOffset < dataBytes.Length Then
+                Dim cut As Integer = CInt(BreakAtOffset)
+                Using fs As New FileStream(localPartPath, mode, FileAccess.Write, FileShare.None)
+                    If offset > 0L Then
+                        fs.SetLength(offset)
+                        fs.Seek(offset, SeekOrigin.Begin)
+                    End If
+                    fs.Write(dataBytes, CInt(offset), cut - CInt(offset))
+                End Using
+                TotalRemoteBytesRead += (cut - offset)
+                progress?.Report(cut)
+                BreakAtOffset = -1L
+                If BreakDurationMs > 0L AndAlso Clock IsNot Nothing Then
+                    OnlineAfterMs = Clock.NowMs + BreakDurationMs
+                End If
+                OnOutageEntered?.Invoke()
+                Throw New ResourceFailureException(New ResourceFailure(ResourceFailureKind.Transport))
+            End If
+            Using fs As New FileStream(localPartPath, mode, FileAccess.Write, FileShare.None)
+                If offset > 0L Then
+                    fs.SetLength(offset)
+                    fs.Seek(offset, SeekOrigin.Begin)
+                End If
+                fs.Write(dataBytes, CInt(offset), dataBytes.Length - CInt(offset))
+            End Using
+            TotalRemoteBytesRead += (dataBytes.Length - offset)
+            progress?.Report(dataBytes.LongLength)
+        End Sub
+
+        Public Sub Upload(localPath As String, remotePath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Upload
+            ct.ThrowIfCancellationRequested()
+            If IsOffline() Then Throw New ResourceFailureException(New ResourceFailure(ResourceFailureKind.Transport))
+            Dim bytes As Byte() = File.ReadAllBytes(localPath)
+            Inner.PutFile(remotePath, bytes)
+            progress?.Report(bytes.LongLength)
+        End Sub
+
+        Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile
+            File.Delete(Inner.BackingPath(remotePath))
+        End Sub
+
+        Public Sub Rename(remotePath As String, newRemotePath As String) Implements IFileSystemProvider.Rename
+            Dim target As String = Inner.BackingPath(newRemotePath)
+            Directory.CreateDirectory(Path.GetDirectoryName(target))
+            File.Move(Inner.BackingPath(remotePath), target, overwrite:=_caps.SupportsAtomicOverwriteRename)
+        End Sub
+
+        Public Sub CreateDirectory(remotePath As String) Implements IFileSystemProvider.CreateDirectory
+            Inner.CreateDirectory(remotePath)
+        End Sub
+
+        Friend Sub Put(path As String, data As Byte())
+            Inner.PutFile(path, data)
+        End Sub
+    End Class
+
+    <Fact>
+    Public Sub Copy_resumes_from_partial_offset_after_30s_network_break_when_source_is_unchanged()
+        Dim clock As New AdvancingClock()
+        Dim payload As Byte() = Data(4096, seed:=11)
+        Dim src As New ResumableFaultProvider(Dir(), Caps(), clock) With {
+            .BreakAtOffset = 1500L,
+            .BreakDurationMs = 30000L
+        }
+        src.Put("/s/big.bin", payload)
+        Dim dst As New FaultProvider(Dir(), Caps())
+        Dim phases As New List(Of TransferPhase)()
+        Dim p As TransferPlan = New TransferPlan(TransferKind.Copy, New TransferEndpoint(src, "/s/big.bin", "A"),
+                                                 New TransferEndpoint(dst, "/in/big.bin", "B"), ConflictPolicy.Fail, Dir()) With {
+            .RecoveryBudgetMs = TransferPlan.DefaultRecoveryBudgetMs,
+            .RecoveryClock = clock,
+            .PhaseProgress = New SyncProgress(Of TransferPhase)(Sub(ph) phases.Add(ph))
+        }
+
+        Dim outcome As TransferOutcome = TransferExecutor.Execute(p)
+        Assert.Equal(TransferResult.Completed, outcome.Result)
+        Assert.Equal(payload, dst.Bytes("/in/big.bin"))
+        Assert.Equal(New Long() {0L, 1500L}, src.RequestedOffsets.ToArray())
+        Assert.Equal(payload.LongLength, src.TotalRemoteBytesRead)
+        Assert.Contains(TransferPhase.WaitingForConnection, phases)
+        Assert.Empty(dst.Leftovers("/in"))
+    End Sub
+
+    <Fact>
+    Public Sub Batch_recovers_after_30s_network_break_and_completes_every_file()
+        Dim clock As New AdvancingClock()
+        Dim firstBytes As Byte() = Data(2000, seed:=3)
+        Dim secondBytes As Byte() = Data(1500, seed:=7)
+        Dim src As New ResumableFaultProvider(Dir(), Caps(), clock) With {
+            .BreakAtOffset = 900L,
+            .BreakDurationMs = 30000L
+        }
+        src.Put("/s/01.bin", firstBytes)
+        src.Put("/s/02.bin", secondBytes)
+        Dim dst As New FaultProvider(Dir(), Caps())
+        Dim scratch As String = Dir()
+        Dim plans As New List(Of TransferPlan) From {
+            New TransferPlan(TransferKind.Copy, New TransferEndpoint(src, "/s/01.bin", "A"), New TransferEndpoint(dst, "/in/01.bin", "B"), ConflictPolicy.Fail, scratch) With {
+                .RecoveryBudgetMs = TransferPlan.DefaultRecoveryBudgetMs, .RecoveryClock = clock},
+            New TransferPlan(TransferKind.Copy, New TransferEndpoint(src, "/s/02.bin", "A"), New TransferEndpoint(dst, "/in/02.bin", "B"), ConflictPolicy.Fail, scratch) With {
+                .RecoveryBudgetMs = TransferPlan.DefaultRecoveryBudgetMs, .RecoveryClock = clock}
+        }
+
+        Dim results As List(Of TransferOutcome) = TransferBatch.Run(plans)
+        Assert.Equal(2, results.Count)
+        Assert.All(results, Sub(r) Assert.Equal(TransferResult.Completed, r.Result))
+        Assert.Equal(firstBytes, dst.Bytes("/in/01.bin"))
+        Assert.Equal(secondBytes, dst.Bytes("/in/02.bin"))
+    End Sub
+
+    <Fact>
+    Public Sub Copy_refuses_resume_when_source_changes_during_network_break()
+        Dim clock As New AdvancingClock()
+        Dim original As Byte() = Data(2048, seed:=5)
+        Dim src As New ResumableFaultProvider(Dir(), Caps(), clock) With {
+            .BreakAtOffset = 800L,
+            .BreakDurationMs = 5000L
+        }
+        src.Put("/s/change.bin", original)
+        Dim initialEntry As ResourceEntry = Nothing
+        Assert.True(src.TryStat("/s/change.bin", initialEntry))
+        src.OnOutageEntered = Sub()
+                                  src.Put("/s/change.bin", Data(2048, seed:=99))
+                                  File.SetLastWriteTimeUtc(src.Inner.BackingPath("/s/change.bin"), DateTime.UtcNow.AddSeconds(30))
+                              End Sub
+        Dim dst As New FaultProvider(Dir(), Caps())
+        Dim p As New TransferPlan(TransferKind.Copy, New TransferEndpoint(src, "/s/change.bin", "A"),
+                                  New TransferEndpoint(dst, "/in/change.bin", "B"), ConflictPolicy.Fail, Dir(),
+                                  expectedSource:=initialEntry) With {
+            .RecoveryBudgetMs = TransferPlan.DefaultRecoveryBudgetMs,
+            .RecoveryClock = clock
+        }
+
+        Dim outcome As TransferOutcome = TransferExecutor.Execute(p)
+        Assert.Equal(TransferResult.Refused, outcome.Result)
+        Assert.Equal(TransferReason.SourceChanged, outcome.Reason)
+        Assert.False(dst.Exists("/in/change.bin"))
+        Assert.Equal(New Long() {0L}, src.RequestedOffsets.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub Copy_fails_cleanly_when_network_break_exceeds_recovery_budget()
+        Dim clock As New AdvancingClock()
+        Dim src As New ResumableFaultProvider(Dir(), Caps(), clock) With {
+            .BreakAtOffset = 512L,
+            .BreakDurationMs = 300000L
+        }
+        src.Put("/s/long.bin", Data(2048, seed:=21))
+        Dim dst As New FaultProvider(Dir(), Caps())
+        Dim scratch As String = Dir()
+        Dim p As New TransferPlan(TransferKind.Copy, New TransferEndpoint(src, "/s/long.bin", "A"),
+                                  New TransferEndpoint(dst, "/in/long.bin", "B"), ConflictPolicy.Fail, scratch) With {
+            .RecoveryBudgetMs = TransferPlan.DefaultRecoveryBudgetMs,
+            .RecoveryClock = clock
+        }
+
+        Dim outcome As TransferOutcome = TransferExecutor.Execute(p)
+        Assert.Equal(TransferResult.Failed, outcome.Result)
+        Assert.Equal(TransferReason.SourceUnreadable, outcome.Reason)
+        Assert.False(dst.Exists("/in/long.bin"))
+        Assert.Empty(Directory.GetFiles(scratch))
+        Assert.Equal(TransferPlan.DefaultRecoveryBudgetMs, clock.NowMs)
+    End Sub
+
+    <Fact>
+    Public Sub Copy_stops_immediately_when_cancelled_during_outage_wait()
+        Dim clock As New AdvancingClock()
+        Dim src As New ResumableFaultProvider(Dir(), Caps(), clock) With {
+            .BreakAtOffset = 500L,
+            .BreakDurationMs = 120000L
+        }
+        src.Put("/s/cancel.bin", Data(2048, seed:=17))
+        Dim dst As New FaultProvider(Dir(), Caps())
+        Using cts As New CancellationTokenSource()
+            clock.OnDelay = Sub() cts.Cancel()
+            Dim p As New TransferPlan(TransferKind.Copy, New TransferEndpoint(src, "/s/cancel.bin", "A"),
+                                      New TransferEndpoint(dst, "/in/cancel.bin", "B"), ConflictPolicy.Fail, Dir()) With {
+                .RecoveryBudgetMs = TransferPlan.DefaultRecoveryBudgetMs,
+                .RecoveryClock = clock
+            }
+
+            Dim outcome As TransferOutcome = TransferExecutor.Execute(p, ct:=cts.Token)
+            Assert.Equal(TransferResult.Cancelled, outcome.Result)
+            Assert.False(dst.Exists("/in/cancel.bin"))
+        End Using
     End Sub
 
 End Class

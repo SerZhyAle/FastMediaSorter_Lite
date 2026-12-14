@@ -12,6 +12,7 @@ Imports Sza.UiKit.Probe
 
 Friend NotInheritable Class FixtureHost
     Implements IKitHost
+    Implements IKitPaletteBridge
     Implements IDisposable
 
     Private Shared ReadOnly HelpLock As New Object()
@@ -181,7 +182,9 @@ Friend NotInheritable Class FixtureHost
     Public Function OpenAsset(logicalName As String) As Stream Implements IKitHost.OpenAsset
         If String.IsNullOrEmpty(logicalName) Then Return Nothing
         Dim candidate As String
-        If logicalName.StartsWith("glyphs/", StringComparison.Ordinal) Then
+        If String.Equals(logicalName, "glyphs/exchange-mark.svg", StringComparison.Ordinal) Then
+            candidate = RepoRoot.Combine("assets", "exchange-mark", "svg", "exchange-mark-mono.svg")
+        ElseIf logicalName.StartsWith("glyphs/", StringComparison.Ordinal) Then
             candidate = Path.Combine(_glyphsDir, logicalName.Substring("glyphs/".Length))
         ElseIf logicalName.IndexOf("/"c) >= 0 Then
             candidate = RepoRoot.Combine("assets", logicalName.Replace("/"c, Path.DirectorySeparatorChar))
@@ -282,6 +285,14 @@ Friend NotInheritable Class FixtureHost
     Public Function IdentityInk(name As String) As Color? Implements IKitHost.IdentityInk
         Return Nothing
     End Function
+
+    Public Function PaletteKeyMap() As IReadOnlyDictionary(Of String, String) Implements IKitPaletteBridge.PaletteKeyMap
+        Return Nothing
+    End Function
+
+    Public Sub PopulateExtraResources(palette As KitPalette, target As ResourceDictionary) Implements IKitPaletteBridge.PopulateExtraResources
+        Global.fmsl.FmsEditorPalette.Populate(palette, target)
+    End Sub
 
     Public Function ManagerContext(state As String) As Global.FastMediaSorterCompanion.ManagerPageContext
         Dim folder As String = Path.Combine(Path.GetTempPath(), "fms-ui-spike-" & Guid.NewGuid().ToString("N"))

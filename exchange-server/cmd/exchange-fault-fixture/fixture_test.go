@@ -521,7 +521,7 @@ func TestResetRestoresCleanDisposableAccount(t *testing.T) {
 	}
 	var fs FaultState
 	h.getJSON(t, "/faults", &fs)
-	if fs.NotesList.Mode != "" || fs.NotesList.MaxPerPage != 0 || fs.NotesPut.Mode != "" {
+	if fs.NotesList.Mode != "" || fs.NotesList.MaxPerPage != 0 || fs.NotesPut.Mode != "" || fs.DirectoryPush.Mode != "" {
 		t.Fatalf("faults not cleared on reset: %+v", fs)
 	}
 	var notesView struct {
@@ -537,4 +537,125 @@ func TestResetRestoresCleanDisposableAccount(t *testing.T) {
 	if limView.Limits != nil {
 		t.Fatalf("own limits not cleared on reset: %+v", limView.Limits)
 	}
+}
+
+func readChanged(t *testing.T, c *simClient) *wire.Changed {
+	t.Helper()
+	_ = c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	defer func() { _ = c.conn.SetReadDeadline(time.Time{}) }()
+	for {
+		env, err := c.fr.Read()
+		if err != nil {
+			t.Fatalf("read changed failed: %v", err)
+		}
+		if ch, ok := env.(*wire.Changed); ok {
+			return ch
+		}
+	}
+}
+
+func TestDirectoryPushDropAndLastRevisionReported(t *testing.T) {
+	h := startTestHarness(t)
+	phone := enrollSimDevice(t, h, []string{wire.E2ECapability}, []string{"resource-consumer"})
+	player := enrollSimDevice(t, h, []string{wire.E2ECapability}, []string{"resource-consumer"})
+
+	for _, c := range []*simClient{phone, player} {
+		if err := c.fw.Write(&wire.Subscribe{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.fw.Write(&wire.List{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := c.readNonHint(t).(*wire.Directory); !ok {
+			t.Fatalf("expected initial directory snapshot")
+		}
+	}
+
+	// Normal push updates lastSentRevision and lastSentByDevice for both subscribers.
+	var pub1 struct {
+		OK          bool   `json:"ok"`
+		BroadcastID string `json:"broadcastId"`
+	}
+	if code := h.postJSON(t, "/broadcast/publish", map[string]any{"title": "Normal"}, &pub1); code != http.StatusOK || !pub1.OK {
+		t.Fatalf("publish 1 failed: %d %+v", code, pub1)
+	}
+	chPhone1 := readChanged(t, phone)
+	chPlayer1 := readChanged(t, player)
+	if chPhone1.Revision != chPlayer1.Revision {
+		t.Fatalf("revisions diverged: phone=%d player=%d", chPhone1.Revision, chPlayer1.Revision)
+	}
+	var snap1 DirectoryPushSnapshot
+	h.getJSON(t, "/directory/push", &snap1)
+	if snap1.LastSentRevision != chPhone1.Revision || snap1.LastSentByDevice[phone.id] != chPhone1.Revision {
+		t.Fatalf("unexpected push snapshot after normal publish: %+v", snap1)
+	}
+
+	// Arm one-shot push drop for phone only: next publish drops for phone, delivers to player, then auto-clears.
+	h.postJSON(t, "/faults", FaultState{
+		DirectoryPush: DirectoryPushFaultConfig{Mode: "drop", DeviceID: phone.id, Remaining: 1},
+	}, nil)
+	var pub2 struct {
+		OK          bool   `json:"ok"`
+		BroadcastID string `json:"broadcastId"`
+	}
+	if code := h.postJSON(t, "/broadcast/publish", map[string]any{"title": "DroppedForPhone"}, &pub2); code != http.StatusOK || !pub2.OK {
+		t.Fatalf("publish 2 failed: %d %+v", code, pub2)
+	}
+	chPlayer2 := readChanged(t, player)
+	droppedRev := chPlayer2.Revision
+	if droppedRev != chPhone1.Revision+1 {
+		t.Fatalf("expected consecutive revision %d, got %d", chPhone1.Revision+1, droppedRev)
+	}
+	var snap2 DirectoryPushSnapshot
+	h.getJSON(t, "/directory/push", &snap2)
+	if snap2.LastSentByDevice[phone.id] != chPhone1.Revision || snap2.LastDroppedByDevice[phone.id] != droppedRev || snap2.LastDroppedRevision != droppedRev {
+		t.Fatalf("unexpected push snapshot after single-device drop: %+v", snap2)
+	}
+
+	// Next change delivers to phone with a revision gap (droppedRev+1 vs last seen chPhone1.Revision).
+	var pub3 struct {
+		OK          bool   `json:"ok"`
+		BroadcastID string `json:"broadcastId"`
+	}
+	if code := h.postJSON(t, "/broadcast/publish", map[string]any{"title": "AfterGap"}, &pub3); code != http.StatusOK || !pub3.OK {
+		t.Fatalf("publish 3 failed: %d %+v", code, pub3)
+	}
+	chPhone3 := readChanged(t, phone)
+	chPlayer3 := readChanged(t, player)
+	if chPhone3.Revision != droppedRev+1 || chPlayer3.Revision != droppedRev+1 {
+		t.Fatalf("expected revision %d after gap, got phone=%d player=%d", droppedRev+1, chPhone3.Revision, chPlayer3.Revision)
+	}
+	if chPhone3.Revision != chPhone1.Revision+2 {
+		t.Fatalf("expected gap of 2 from %d, got %d", chPhone1.Revision, chPhone3.Revision)
+	}
+
+	// Phone recovers missed broadcast by requesting a full list.
+	if err := phone.fw.Write(&wire.List{}); err != nil {
+		t.Fatal(err)
+	}
+	dir := phone.readNonHint(t).(*wire.Directory)
+	if len(dir.Broadcasts) != 3 {
+		t.Fatalf("expected 3 broadcasts after relist, got %d", len(dir.Broadcasts))
+	}
+
+	// Arm one-shot whole-revision drop (empty deviceId): both subscribers miss the same revision, then receive the next.
+	h.postJSON(t, "/faults", FaultState{
+		DirectoryPush: DirectoryPushFaultConfig{Mode: "drop", Remaining: 1},
+	}, nil)
+	h.postJSON(t, "/broadcast/end", map[string]any{"broadcastId": pub1.BroadcastID}, nil)
+	h.postJSON(t, "/broadcast/end", map[string]any{"broadcastId": pub2.BroadcastID}, nil)
+
+	chPhoneAfterAll := readChanged(t, phone)
+	chPlayerAfterAll := readChanged(t, player)
+	if chPhoneAfterAll.Revision != chPhone3.Revision+2 || chPlayerAfterAll.Revision != chPlayer3.Revision+2 {
+		t.Fatalf("expected both subscribers to skip one whole revision: phone=%d player=%d (prev %d)",
+			chPhoneAfterAll.Revision, chPlayerAfterAll.Revision, chPhone3.Revision)
+	}
+	var snap3 DirectoryPushSnapshot
+	h.getJSON(t, "/directory/push", &snap3)
+	if snap3.LastDroppedRevision != chPhone3.Revision+1 || snap3.LastSentRevision != chPhoneAfterAll.Revision {
+		t.Fatalf("unexpected push snapshot after whole-revision drop: %+v", snap3)
+	}
+
+	h.postJSON(t, "/broadcast/end", map[string]any{"broadcastId": pub3.BroadcastID}, nil)
 }

@@ -122,4 +122,72 @@ Public NotInheritable Class ServerAdminNetworkTests
         Assert.Equal(443, fallback.Port)
     End Sub
 
+    <Theory>
+    <InlineData("203.0.113.7", "203.0.113.7")>
+    <InlineData("  198.51.100.42" & vbLf, "198.51.100.42")>
+    <InlineData("2001:db8::1", "2001:db8::1")>
+    <InlineData("127.0.0.1", "")>
+    <InlineData("192.168.1.10", "")>
+    <InlineData("10.0.0.5", "")>
+    <InlineData("172.16.0.1", "")>
+    <InlineData("100.64.0.1", "")>
+    <InlineData("169.254.1.1", "")>
+    <InlineData("fc00::1", "")>
+    <InlineData("not-an-ip", "")>
+    <InlineData("", "")>
+    Public Sub ParsePublicIp_accepts_public_and_rejects_private_or_cgnat(raw As String, expected As String)
+        Assert.Equal(expected, ExchangeVisibilityCheck.ParsePublicIp(raw))
+    End Sub
+
+    <Fact>
+    Public Async Function LookupOutsideHostAsync_falls_back_to_second_endpoint() As Task
+        Dim seen As New List(Of String)()
+        Dim ip As String = Await ExchangeVisibilityCheck.LookupOutsideHostAsync(
+            CancellationToken.None,
+            Function(url, ct)
+                seen.Add(url)
+                If seen.Count = 1 Then Return Task.FromResult("192.168.1.5")
+                Return Task.FromResult("203.0.113.9" & vbLf)
+            End Function)
+        Assert.Equal("203.0.113.9", ip)
+        Assert.Equal(2, seen.Count)
+    End Function
+
+    <Fact>
+    Public Async Function ServerAdminContext_SuggestOutsideEndpointAsync_prefers_hint_then_lookup() As Task
+        Dim ctx As New ServerAdminContext(New ExchangeSettings(), New ExchangeSnapshot(), persistSettings:=False) With {
+            .ExternalHostHint = Function() "203.0.113.10",
+            .LookupOutsideHost = Function(ct) Task.FromResult("198.51.100.20")
+        }
+        Assert.Equal("203.0.113.10:22022", Await ctx.SuggestOutsideEndpointAsync(22022, CancellationToken.None))
+
+        ctx.ExternalHostHint = Function() ""
+        Assert.Equal("198.51.100.20:22025", Await ctx.SuggestOutsideEndpointAsync(22025, CancellationToken.None))
+    End Function
+
+    <Fact>
+    Public Sub HomeServerTexts_avoid_specialist_jargon_in_english()
+        Dim prev As String = Localization.CurrentCode
+        Try
+            Localization.SetLanguage("en")
+            Dim texts As String() = {
+                ExchangeText.ReachabilityNote(),
+                ExchangeText.PortNote(),
+                ExchangeAdminText.EndpointLabel(),
+                ExchangeAdminText.EndpointNote(),
+                ExchangeAdminText.FactOthersUnset(),
+                ConnectionDiagnosisLocalization.GetUiText("not_reachable", "en"),
+                ConnectionDiagnosisLocalization.GetUiText("likely_causes", "en")
+            }
+            For Each t As String In texts
+                Assert.False(String.IsNullOrWhiteSpace(t))
+                Assert.DoesNotContain("CGNAT", t, StringComparison.OrdinalIgnoreCase)
+                Assert.DoesNotContain("firewall", t, StringComparison.OrdinalIgnoreCase)
+                Assert.DoesNotContain("host:port", t, StringComparison.OrdinalIgnoreCase)
+            Next
+        Finally
+            Localization.SetLanguage(prev)
+        End Try
+    End Sub
+
 End Class

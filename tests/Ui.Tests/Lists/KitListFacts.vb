@@ -227,6 +227,7 @@ Public NotInheritable Class KitListFacts
         Sta.Run(
             Sub()
                 Dim host = ListTestHost.EnsureHost()
+                host.IsRightToLeft = True
                 Dim items As IReadOnlyList(Of String) = New String() {"I:\MOV", "sftp://fms@192.168.1.10:2222/Photos"}
                 Dim spec As New ListSpec(Of String)(
                     "rtl-ltr-col",
@@ -242,6 +243,7 @@ Public NotInheritable Class KitListFacts
                     }
                 }
                 Dim list As New KitList(spec, New FixtureSession(), Nothing, host)
+                Assert.Equal(FlowDirection.RightToLeft, list.FlowDirection)
                 Dim win = ListTestHost.Show(list, 600, 260)
                 Try
                     win.FlowDirection = FlowDirection.RightToLeft

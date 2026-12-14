@@ -27,16 +27,18 @@ Public NotInheritable Class ExternalControlStateChoice
 
     Public ReadOnly Property State As ExternalControlState
     Public ReadOnly Property ActionKind As ExternalControlActionKind
+    Public ReadOnly Property SupportsDrive As Boolean
 
-    Public Sub New(state As ExternalControlState, actionKind As ExternalControlActionKind)
+    Public Sub New(state As ExternalControlState, actionKind As ExternalControlActionKind, Optional supportsDrive As Boolean = False)
         Me.State = state
         Me.ActionKind = actionKind
+        Me.SupportsDrive = supportsDrive
     End Sub
 
     ''' <summary>The key of the state line (WINDOW.md section 6).</summary>
     Public ReadOnly Property StateKey As String
         Get
-            Return ExternalControlKeys.StateKey(State)
+            Return ExternalControlKeys.StateKey(State, SupportsDrive)
         End Get
     End Property
 
@@ -249,6 +251,17 @@ Public NotInheritable Class ExternalControlModel
         Return New ExternalControlStateChoice(ExternalControlState.Ready, ExternalControlActionKind.None)
     End Function
 
+    ''' <summary>Drive-aware T1 state resolution (WINDOW.md 0.18 section 4 T1): an active Google Drive channel reports ready
+    ''' even when no exchange server account is configured or online.</summary>
+    Public Shared Function ChooseState(listeningOn As Boolean, serverEntryCount As Integer, anyServerNeedsSignIn As Boolean, anyServerLiveStream As Boolean,
+                                       driveConfigured As Boolean, driveActive As Boolean, Optional supportsDrive As Boolean = True) As ExternalControlStateChoice
+        If Not listeningOn Then Return New ExternalControlStateChoice(ExternalControlState.Off, ExternalControlActionKind.None, supportsDrive)
+        If serverEntryCount <= 0 AndAlso Not driveConfigured Then Return New ExternalControlStateChoice(ExternalControlState.NoServer, ExternalControlActionKind.OpenExchange, supportsDrive)
+        If serverEntryCount > 0 AndAlso anyServerNeedsSignIn AndAlso Not driveActive Then Return New ExternalControlStateChoice(ExternalControlState.SignIn, ExternalControlActionKind.SignIn, supportsDrive)
+        If Not anyServerLiveStream AndAlso Not driveActive Then Return New ExternalControlStateChoice(ExternalControlState.Offline, ExternalControlActionKind.None, supportsDrive)
+        Return New ExternalControlStateChoice(ExternalControlState.Ready, ExternalControlActionKind.None, supportsDrive)
+    End Function
+
     ' ---- T3 ---------------------------------------------------------------------------------------------------------------
 
     ''' <summary>The class rows of a ticked device: one per risk class in which the program has at least one remote verb, in the fixed order
@@ -309,9 +322,12 @@ Public NotInheritable Class ExternalControlModel
         If settings Is Nothing Then Return Nothing
         Dim grant As RemoteControlGrant = settings.Controller(entryId, deviceId)
         If grant Is Nothing OrElse risks Is Nothing Then Return settings
+        Dim seen As Boolean = False
         For Each risk As RemoteControlRisk In risks
+            seen = True
             grant = WithChoice(grant, risk, ExternalControlChoice.Always)
         Next
+        If Not seen Then Return settings
         Return settings.WithController(entryId, grant)
     End Function
 
@@ -323,6 +339,45 @@ Public NotInheritable Class ExternalControlModel
         For Each risk As RemoteControlRisk In risks
             seen += 1
             If ChoiceOf(grant, risk) <> ExternalControlChoice.Always Then Return False
+        Next
+        Return seen > 0
+    End Function
+
+    ''' <summary>FMSWIN-0723 T3 "I'm brave": ticks every currently listed controller of <paramref name="entryId"/> with its current key and
+    ''' grants consent always to every class in <paramref name="risks"/> in one settings transform - the same per-controller grants rules 9 and 10
+    ''' write individually, never a global wildcard grant. Unchanged for Nothing settings, empty controllers or empty risks.</summary>
+    Public Shared Function AllowAllDevices(settings As RemoteControlSettings, entryId As String,
+                                           controllers As IEnumerable(Of ExternalControlController),
+                                           risks As IEnumerable(Of RemoteControlRisk)) As RemoteControlSettings
+        If settings Is Nothing Then Return Nothing
+        If controllers Is Nothing OrElse risks Is Nothing Then Return settings
+        Dim riskList As RemoteControlRisk() = risks.ToArray()
+        If riskList.Length = 0 Then Return settings
+        Dim updated As RemoteControlSettings = settings
+        For Each controller As ExternalControlController In controllers
+            If controller Is Nothing OrElse String.IsNullOrEmpty(controller.DeviceId) Then Continue For
+            If GrantOf(updated, entryId, controller.DeviceId, controller.KeyId) Is Nothing Then
+                updated = Tick(updated, entryId, controller.DeviceId, controller.KeyId, controller.DeviceName)
+            End If
+            updated = AllowAll(updated, entryId, controller.DeviceId, riskList)
+        Next
+        Return updated
+    End Function
+
+    ''' <summary>FMSWIN-0723 T3 "I'm brave": true when at least one valid controller and one risk exist and every listed controller of
+    ''' <paramref name="entryId"/> already holds consent always for every named risk, so the bulk button rests.</summary>
+    Public Shared Function AllDevicesAlways(settings As RemoteControlSettings, entryId As String,
+                                            controllers As IEnumerable(Of ExternalControlController),
+                                            risks As IEnumerable(Of RemoteControlRisk)) As Boolean
+        If settings Is Nothing OrElse controllers Is Nothing OrElse risks Is Nothing Then Return False
+        Dim riskList As RemoteControlRisk() = risks.ToArray()
+        If riskList.Length = 0 Then Return False
+        Dim seen As Integer = 0
+        For Each controller As ExternalControlController In controllers
+            If controller Is Nothing OrElse String.IsNullOrEmpty(controller.DeviceId) Then Continue For
+            seen += 1
+            Dim grant As RemoteControlGrant = GrantOf(settings, entryId, controller.DeviceId, controller.KeyId)
+            If Not AllAlways(grant, riskList) Then Return False
         Next
         Return seen > 0
     End Function
@@ -355,9 +410,9 @@ Public NotInheritable Class ExternalControlModel
         Return grant
     End Function
 
-    ''' <summary>WINDOW.md T3: a row of a device that holds grants is expanded when the window opens, the others are collapsed.</summary>
+    ''' <summary>WINDOW.md T3: a controller is allowed when at least one command (or legacy class) is granted above no-access.</summary>
     Public Shared Function HoldsGrants(grant As RemoteControlGrant) As Boolean
-        Return grant IsNot Nothing AndAlso grant.Classes.Count > 0
+        Return grant IsNot Nothing AndAlso grant.HasAnyGrant()
     End Function
 
     ''' <summary>Online, or offline since the directory's last-seen time (an RFC 3339 text; any offset). While online the time is ignored.</summary>
@@ -456,6 +511,19 @@ Public NotInheritable Class ExternalControlModel
         End If
         Dim summary As String = If(useWords.VerbSummary Is Nothing, entry.Verb, useWords.VerbSummary.Invoke(entry.Verb))
         Return String.Format(CultureInfo.InvariantCulture, "{0} {1} - {2}: {3}", time, who, summary, outcome)
+    End Function
+
+    ''' <summary>FMSWIN-0726 (REMOTE-CONTROL 0.15 rule 25): picks the localized verb label in the controller's own language,
+    ''' falling back to the target's offered summary and then the wire verb name.</summary>
+    Public Shared Function VerbLabel(verbName As String, offeredSummary As String, verbSummary As Func(Of String, String)) As String
+        If verbSummary IsNot Nothing AndAlso Not String.IsNullOrEmpty(verbName) Then
+            Dim local As String = verbSummary.Invoke(verbName)
+            If Not String.IsNullOrEmpty(local) AndAlso Not String.Equals(local, verbName, StringComparison.Ordinal) Then
+                Return local
+            End If
+        End If
+        If Not String.IsNullOrEmpty(offeredSummary) Then Return offeredSummary
+        Return If(String.IsNullOrEmpty(verbName), "-", verbName)
     End Function
 
     ''' <summary>The list of section T5: the lines newest first, at most <paramref name="maximum"/> (20), each in the shape of

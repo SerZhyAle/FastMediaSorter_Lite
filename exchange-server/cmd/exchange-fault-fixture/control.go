@@ -73,6 +73,10 @@ func NewControlHandler(f *Fixture, onShutdown func()) http.Handler {
 		writeJSON(w, http.StatusOK, f.Faults.State())
 	})
 
+	mux.HandleFunc("GET /directory/push", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, f.Faults.DirectoryPushStats(f.Dir.Revision(f.login)))
+	})
+
 	mux.HandleFunc("GET /notes", func(w http.ResponseWriter, _ *http.Request) {
 		rev, hor, recs := f.Notes.Snapshot(f.login)
 		writeJSON(w, http.StatusOK, map[string]any{

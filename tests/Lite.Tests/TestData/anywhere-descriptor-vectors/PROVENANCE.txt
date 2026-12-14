@@ -15,11 +15,11 @@ test can run is a different act from copying a document so a repository can disa
 
 Source
 ------
-  contract id  : ANYWHERE-ACCESS 1.0 (section 4, rung 1; taken under 0.13, the bytes are identical to the
-                 catalog's file at 1.0 - label corrected 2026-10-16, spec 239 CR-12)
+  contract id  : ANYWHERE-ACCESS 1.1 (section 4, rung 1; amendment M adds the empty host list and the
+                 recordAccessOnly array, DEVICE-EXCHANGE 1.34 item HO)
   artifact     : vectors/descriptor-v2.json beside that document in the shared catalog
   producer     : FastMediaSorter Android (SftpPairingPayload, CompanionAccessPathDto)
-  taken on     : 2026-10-07 (ticket 170, T-1)
+  taken on     : 2026-12-13 (FMSWIN-0773; first taken 2026-10-07, ticket 170 T-1)
 
 Digest
 ------
@@ -27,4 +27,4 @@ The test asserts this before it trusts a byte, so a vector file that changed und
 quietly redefining what "conformant" means. Re-copying the artifact is a deliberate act and updates this file
 with it.
 
-  SHA-256  04354e86fa5700c1fafd9fac7842949ea9a8824cb4b09587d9c849c29e9d89b6  descriptor-v2.json
+  SHA-256  c4d84357c5dab665fccb26947294f612d4a5ee5705a6246d4673178c0e243ce8  descriptor-v2.json

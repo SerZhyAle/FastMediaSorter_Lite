@@ -31,13 +31,24 @@ Public NotInheritable Class ExternalControlController
     ''' <summary>The program the directory names for the device (its <c>product</c>), empty when the record has none.</summary>
     Public ReadOnly Property Program As String
 
-    Public Sub New(deviceId As String, keyId As String, deviceName As String, isOnline As Boolean, lastSeen As String, program As String)
+    ''' <summary>The carrier transport that reaches this controller when known (Nothing keeps the caption transport-free).</summary>
+    Public ReadOnly Property Transport As RemoteControlTransportKind?
+    ''' <summary>REMOTE-CONTROL 0.22 case W19: True when the directory record declares capability <c>command-v1</c>
+    ''' (or when capability is unknown/assumed by a caller); False lets T3 format offline presence with <c>last-seen</c>.</summary>
+    Public ReadOnly Property DeclaresCommand As Boolean
+
+    Public Sub New(deviceId As String, keyId As String, deviceName As String, Optional isOnline As Boolean = False,
+                   Optional lastSeen As String = "", Optional program As String = "",
+                   Optional transport As RemoteControlTransportKind? = Nothing,
+                   Optional declaresCommand As Boolean = True)
         Me.DeviceId = If(deviceId, String.Empty)
         Me.KeyId = If(keyId, String.Empty)
         Me.DeviceName = If(deviceName, String.Empty)
         Me.IsOnline = isOnline
         Me.LastSeen = If(lastSeen, String.Empty)
         Me.Program = If(program, String.Empty)
+        Me.Transport = transport
+        Me.DeclaresCommand = declaresCommand
     End Sub
 
     Public Overrides Function ToString() As String
@@ -71,12 +82,16 @@ Public NotInheritable Class ExternalControlEntry
     ''' <summary>True while the entry has a live control stream. Nothing is never.</summary>
     Public ReadOnly Property HasLiveStream As Func(Of Boolean)
 
+    ''' <summary>Which carrier this entry belongs to (Server by default; Drive for the Google Drive channel).</summary>
+    Public ReadOnly Property Transport As RemoteControlTransportKind
+
     Public Sub New(id As String, displayName As String,
                    controllers As Func(Of IReadOnlyList(Of ExternalControlController)),
                    readSettings As Func(Of RemoteControlSettings),
                    updateSettings As Func(Of Func(Of RemoteControlSettings, RemoteControlSettings), Boolean),
                    Optional needsSignIn As Func(Of Boolean) = Nothing,
-                   Optional hasLiveStream As Func(Of Boolean) = Nothing)
+                   Optional hasLiveStream As Func(Of Boolean) = Nothing,
+                   Optional transport As RemoteControlTransportKind = RemoteControlTransportKind.Server)
         Me.Id = If(id, String.Empty)
         Me.DisplayName = If(displayName, String.Empty)
         Me.Controllers = controllers
@@ -84,6 +99,7 @@ Public NotInheritable Class ExternalControlEntry
         Me.UpdateSettings = updateSettings
         Me.NeedsSignIn = needsSignIn
         Me.HasLiveStream = hasLiveStream
+        Me.Transport = transport
     End Sub
 
     Public Overrides Function ToString() As String

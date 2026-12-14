@@ -338,7 +338,8 @@ Public Class ExchangePublisherSealedTests
                     ' the lock is lifted: the folders go out, sealed
                     kit.PinLocked = False
                     Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.PublishedNow().Count = 2))
-                    Assert.Equal(ExchangePublishBlock.None, kit.Publisher.Snapshot.Block)
+                    ' ApplyCoreAsync rebuilds Snapshot right after publishing the last folder; wait for that rebuild too.
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() kit.Publisher.Snapshot.Block = ExchangePublishBlock.None))
                     Assert.All(acc.PublishLog(), Sub(r)
                                                      Assert.Equal(0, MemberCount(r, "access"))
                                                      Assert.Equal(1, MemberCount(r, "sealedAccess"))

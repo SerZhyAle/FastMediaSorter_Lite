@@ -762,7 +762,9 @@ Partial Public Class Main_Form
         folder_List_Loaded_For = ""
         NoteFileListReplaced()
 #If Not NETFRAMEWORK Then
-        ' Not the scan of any folder: there is nothing for a watcher to keep current (U-04).
+        ' Not the scan of any folder: there is nothing for a watcher to keep current (U-04),
+        ' and any background resolve for an earlier open is now obsolete.
+        CancelBackgroundFolderResolve()
         StopFolderWatcher()
 #End If
     End Sub
@@ -797,7 +799,9 @@ Partial Public Class Main_Form
         file_List_Generation += 1
 #If Not NETFRAMEWORK Then
         ' A new list is a new folder or a re-read one: the pictures the user paged past in the
-        ' old one are not the ones that will be asked for (014 U-01).
+        ' old one are not the ones that will be asked for (014 U-01), and queued preload targets
+        ' for the old list are obsolete.
+        CancelBackgroundBufferPreload()
         media_Cache.Clear()
 #End If
     End Sub
@@ -1199,6 +1203,10 @@ Partial Public Class Main_Form
             ' way, opens at 100 % or takes this folder's remembered scale. It runs BEFORE
             ' the perspective draw below so the bars are built for the final geometry.
             ApplyNewImageScaleMode()
+
+            ' The first picture of the launch is painted here and now, ahead of its bars
+            ' (FMSWIN-0782). Nothing for every later one.
+            PaintFirstPicture()
 #End If
 
             ' A new photo just went up, so dynamic perspective grows its halo here (and
@@ -1830,7 +1838,8 @@ Partial Public Class Main_Form
                     ' Counting the folder in the background is meaningless here: an archive
                     ' knows exactly how many entries it has, and the count would come from
                     ' walking a directory that only holds what has been viewed (§3.3).
-                    If archive_Session IsNot Nothing Then new_Args.CountFolder = False
+                    If archive_Session IsNot Nothing OrElse ShouldSuppressBgWorkerFolderCount() Then new_Args.CountFolder = False
+                    If ShouldDeferNextDecodeToPreloadBuffer(next_File_After_Current) Then new_Args.NextFile = ""
                     ' The resource and the files to fetch ahead, for the same reason (006
                     ' PV-6). Both Nothing/empty for a plain folder, which costs nothing.
                     new_Args.Resource = ActiveResourceSession()
@@ -1925,6 +1934,9 @@ Partial Public Class Main_Form
         UpdateContentWindowTitle()
 #End If
         OnMediaDisplayed()
+#If Not NETFRAMEWORK Then
+        ScheduleBackgroundPreload()
+#End If
 #If Not NETFRAMEWORK Then
         Catch ex As Exception
             AppFileLogger.LogException("Resource: updating media display", ex)

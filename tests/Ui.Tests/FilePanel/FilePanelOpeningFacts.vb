@@ -9,6 +9,7 @@ Imports System.Diagnostics
 Imports System.IO
 Imports System.Linq
 Imports System.Windows
+Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Media
 Imports Sza.UiKit.Controls
@@ -182,7 +183,8 @@ Namespace FilePanel
                     ListTestHost.WaitFor(ctx.Panel.CaptureSelectionAsync(pane, True), win.Dispatcher)
                     Assert.Contains(held, pane.CurrentStatusSummary())
                     ctx.Panel.ClearStatus()
-                    Assert.Contains(held, ctx.Panel.Status().Text)
+                    Assert.Equal("", ctx.Panel.Status().Text)
+                    Assert.Contains(held, pane.CurrentStatusSummary())
                 End Sub)
         End Sub
 
@@ -222,13 +224,15 @@ Namespace FilePanel
                             WaitUntil(win, Function()
                                                view = Descendants(Of FilePanelPaneView)(win).FirstOrDefault()
                                                Return view?.List IsNot Nothing AndAlso view.List.Selection.Keys.Count = 1 AndAlso
-                                                      Says(win, one)
+                                                      PaneSays(view, one)
                                            End Function)
+                            Assert.True(String.IsNullOrEmpty(win.StatusBandControl?.Text))
 
                             view.List.Selection.[Select](files.SnapshotFileList().Rows.Take(3).Select(Function(r) r.Identity).ToArray())
 
                             Dim three As String = fmsl.Localization.TF("Выбрано: {0} из {1}", 3, 40)
-                            WaitUntil(win, Function() Says(win, three))
+                            WaitUntil(win, Function() PaneSays(view, three))
+                            Assert.True(String.IsNullOrEmpty(win.StatusBandControl?.Text))
                         Finally
                             ctx.Panel.EndSession()
                             win.Close()
@@ -237,8 +241,11 @@ Namespace FilePanel
                 End Sub)
         End Sub
 
-        Private Shared Function Says(win As KitWindow, start As String) As Boolean
-            Dim line As String = win.StatusBandControl?.Text
+        Private Shared Function PaneSays(view As FilePanelPaneView, start As String) As Boolean
+            If view Is Nothing Then Return False
+            Dim statusId As String = "files.pane." & view.Pane.Id & ".status"
+            Dim line As String = Descendants(Of TextBlock)(view).
+                FirstOrDefault(Function(t) AutomationProperties.GetAutomationId(t) = statusId)?.Text
             Return line IsNot Nothing AndAlso line.StartsWith(start, StringComparison.Ordinal)
         End Function
 

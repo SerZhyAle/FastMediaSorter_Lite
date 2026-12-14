@@ -25,6 +25,7 @@ Namespace Shell
             AddHandler _saveTimer.Tick, AddressOf OnSaveTimerTick
             Mover = AddressOf ShellNative.MoveWindow
             Reader = AddressOf ShellNative.WindowRect
+            IsHeldByWindows = AddressOf ShellNative.IsMaximizedOrMinimized
         End Sub
 
         Friend Property SaveDelay As TimeSpan
@@ -39,6 +40,7 @@ Namespace Shell
 
         Friend Property Mover As Action(Of IntPtr, Int32Rect)
         Friend Property Reader As Func(Of IntPtr, Int32Rect)
+        Friend Property IsHeldByWindows As Func(Of IntPtr, Boolean)
 
         Friend Sub ApplyAtSourceInitialized()
             Dim hwnd As IntPtr = New WindowInteropHelper(_window).Handle
@@ -157,7 +159,7 @@ Namespace Shell
         Private Sub CaptureNormalRect()
             If _window.WindowState <> WindowState.Normal Then Return
             Dim hwnd As IntPtr = New WindowInteropHelper(_window).Handle
-            If hwnd = IntPtr.Zero Then Return
+            If hwnd = IntPtr.Zero OrElse IsHeldByWindows.Invoke(hwnd) Then Return
             Dim rect As Int32Rect = Reader.Invoke(hwnd)
             If Not rect.IsEmpty AndAlso rect.Width > 0 AndAlso rect.Height > 0 Then
                 _lastNormalRect = rect

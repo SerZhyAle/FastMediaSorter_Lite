@@ -119,19 +119,19 @@ Partial Public NotInheritable Class Localization
             "यह मोड समर्थित नहीं है", "এই মোডটি সমর্থিত নয়",
             "یہ موڈ تعاون یافتہ نہیں ہے", "不支持此模式")
 
-        Add("Устройство передало локальный адрес (loopback), недоступный с ПК",
-            "The device sent a local loopback address unreachable from the PC",
-            "Пристрій передав локальну адресу (loopback), недоступну з ПК",
-            "Das Gerät hat eine lokale Loopback-Adresse gesendet, die vom PC aus nicht erreichbar ist",
-            "Il dispositivo ha inviato un indirizzo di loopback locale non raggiungibile dal PC",
-            "El dispositivo envió una dirección local de bucle invertido (loopback) inaccesible desde la PC",
-            "L'appareil a envoyé une adresse de bouclage locale (loopback) inaccessible depuis le PC",
-            "O dispositivo enviou um endereço de loopback local inacessível a partir do PC",
-            "أرسل الجهاز عنوان استرجاع محليًا لا يمكن الوصول إليه من الكمبيوتر",
-            "उपकरण ने एक स्थानीय लूपबैक पता भेजा जो पीसी से पहुंच योग्य नहीं है",
-            "ডিভাইসটি একটি স্থানীয় লুপব্যাক ঠিকানা পাঠিয়েছে যা পিসি থেকে অপ্রাপ্য",
-            "ڈیوائس نے ایک مقامی لوپ بیک پتہ بھیجا جو پی سی سے ناقابل رسائی ہے",
-            "设备发送了从电脑无法访问的本地回环地址 (loopback)")
+        Add("Устройство передало внутренний адрес, недоступный с ПК. Проверьте, что оба устройства в одной сети Wi-Fi, и попробуйте снова.",
+            "The device sent an internal address unreachable from this PC. Make sure both devices are on the same Wi-Fi network and try again.",
+            "Пристрій передав внутрішню адресу, недоступну з ПК. Перевірте, що обидва пристрої в одній мережі Wi-Fi, і спробуйте ще раз.",
+            "Das Gerät hat eine interne Adresse gesendet, die von diesem PC aus nicht erreichbar ist. Prüfen Sie, ob beide Geräte im selben WLAN sind, und versuchen Sie es erneut.",
+            "Il dispositivo ha inviato un indirizzo interno non raggiungibile da questo PC. Assicurati che entrambi i dispositivi siano sulla stessa rete Wi-Fi e riprova.",
+            "El dispositivo envió una dirección interna inaccesible desde este PC. Asegúrate de que ambos dispositivos estén en la misma red Wi-Fi e inténtalo de nuevo.",
+            "L'appareil a envoyé une adresse interne inaccessible depuis ce PC. Vérifiez que les deux appareils sont sur le même réseau Wi-Fi et réessayez.",
+            "O dispositivo enviou um endereço interno inacessível a partir deste PC. Verifique se ambos os dispositivos estão na mesma rede Wi-Fi e tente novamente.",
+            "أرسل الجهاز عنوانًا داخليًا لا يمكن الوصول إليه من هذا الكمبيوتر. تأكد من أن الجهازين على شبكة Wi-Fi نفسها وأعد المحاولة.",
+            "डिवाइस ने एक आंतरिक पता भेजा जो इस पीसी से उपलब्ध नहीं है। सुनिश्चित करें कि दोनों डिवाइस एक ही Wi-Fi नेटवर्क पर हैं और फिर कोशिश करें।",
+            "ডিভাইসটি একটি অভ্যন্তরীণ ঠিকানা পাঠিয়েছে যা এই পিসি থেকে পাওয়া যায় না। দুটি ডিভাইস একই Wi-Fi নেটওয়ার্কে আছে কি না দেখে আবার চেষ্টা করুন।",
+            "آلے نے ایک اندرونی پتہ بھیجا جو اس پی سی سے قابلِ رسائی نہیں ہے۔ یقینی بنائیں کہ دونوں آلات ایک ہی Wi-Fi نیٹ ورک پر ہیں اور دوبارہ کوشش کریں۔",
+            "设备发送了此电脑无法访问的内部地址。请确保两台设备在同一个 Wi-Fi 网络中，然后重试。")
 
         Add("Превышен максимальный размер дескриптора (64 КБ)",
             "Maximum descriptor size exceeded (64 KiB)", "Перевищено максимальний розмір дескриптора (64 КБ)",
@@ -251,19 +251,19 @@ Partial Public NotInheritable Class Localization
             "फिर से कनेक्ट करें", "আবার সংযোগ করুন",
             "دوبارہ منسلک کریں", "重新连接")
 
-        Add("Адреса в списке - последние известные: устройство могло перестать вещать или сменить порт.",
-            "Addresses in the list are the last known ones: the device may have stopped broadcasting or changed its port.",
-            "Адреси в списку - останні відомі: пристрій міг припинити мовлення або змінити порт.",
-            "Die Adressen in der Liste sind die zuletzt bekannten: Das Gerät hat möglicherweise aufgehört zu senden oder den Port gewechselt.",
-            "Gli indirizzi nell'elenco sono gli ultimi noti: il dispositivo potrebbe aver smesso di trasmettere o aver cambiato porta.",
-            "Las direcciones de la lista son las últimas conocidas: el dispositivo puede haber dejado de emitir o haber cambiado de puerto.",
-            "Les adresses de la liste sont les dernières connues : l'appareil a pu cesser d'émettre ou changer de port.",
-            "Os endereços da lista são os últimos conhecidos: o dispositivo pode ter parado de transmitir ou mudado de porta.",
-            "العناوين في القائمة هي آخر عناوين معروفة: ربما توقف الجهاز عن البث أو غيّر المنفذ.",
-            "सूची के पते अंतिम ज्ञात पते हैं: उपकरण ने प्रसारण बंद कर दिया हो या पोर्ट बदल लिया हो सकता है।",
-            "তালিকার ঠিকানাগুলি সর্বশেষ জানা ঠিকানা: ডিভাইসটি সম্প্রচার বন্ধ করে থাকতে পারে বা পোর্ট বদলাতে পারে।",
-            "فہرست میں موجود پتے آخری معلوم پتے ہیں: ہو سکتا ہے ڈیوائس نے نشریات بند کر دی ہوں یا پورٹ بدل لیا ہو۔",
-            "列表中的地址是最后已知的地址：设备可能已停止广播或更换了端口。")
+        Add("Адреса в списке - последние известные: устройство могло остановить или перезапустить трансляцию.",
+            "Addresses in the list are the last known ones: the device may have stopped or restarted the broadcast.",
+            "Адреси в списку - останні відомі: пристрій міг зупинити або перезапустити трансляцію.",
+            "Die Adressen in der Liste sind die zuletzt bekannten: Das Gerät hat die Übertragung möglicherweise beendet oder neu gestartet.",
+            "Gli indirizzi nell'elenco sono gli ultimi noti: il dispositivo potrebbe aver fermato o riavviato la trasmissione.",
+            "Las direcciones de la lista son las últimas conocidas: el dispositivo puede haber detenido o reiniciado la emisión.",
+            "Les adresses de la liste sont les dernières connues : l'appareil a peut-être arrêté ou redémarré la diffusion.",
+            "Os endereços da lista são os últimos conhecidos: o dispositivo pode ter parado ou reiniciado a transmissão.",
+            "العناوين في القائمة هي آخر عناوين معروفة: ربما أوقف الجهاز البث أو أعاد تشغيله.",
+            "सूची के पते अंतिम ज्ञात पते हैं: डिवाइस ने प्रसारण बंद किया या फिर से शुरू किया हो सकता है।",
+            "তালিকার ঠিকানাগুলো সর্বশেষ জানা ঠিকানা: ডিভাইসটি সম্প্রচার বন্ধ বা আবার চালু করে থাকতে পারে।",
+            "فہرست میں موجود پتے آخری معلوم پتے ہیں: ہو سکتا ہے آلے نے نشریات بند کر دی ہوں یا دوبارہ شروع کی ہوں۔",
+            "列表中的地址是最近一次已知的：设备可能已停止或重新开始了广播。")
 
         Add("Трансляция ещё не началась. Проверяю каждые 30 с..",
             "The broadcast has not started yet. Checking every 30 s..", "Трансляція ще не почалася. Перевіряю кожні 30 с..",
@@ -328,13 +328,13 @@ Partial Public NotInheritable Class Localization
             "فون اور گھڑیاں آواز نشر کرتے وقت ‎.fmsbcast فائلیں بھیجتی ہیں۔ اگر ان فائلوں کا ابھی کوئی ڈیفالٹ پروگرام نہیں ہے تو انہیں یہ پروگرام کھولے گا؛ یہ کسی اور کی اندراج کو کبھی تبدیل نہیں کرتا بلکہ صرف «اس کے ساتھ کھولیں» مینو میں ظاہر ہوتا ہے۔",
             ".fmsbcast 文件由手机和手表在广播声音时发送。如果这些文件还没有默认程序，将由本程序打开；它绝不会替换其他程序的设置，只会出现在「打开方式」菜单中。")
 
-        Add("Устройство ответило: HTTP {0}",
-            "The device answered: HTTP {0}", "Пристрій відповів: HTTP {0}",
-            "Das Gerät antwortete: HTTP {0}", "Il dispositivo ha risposto: HTTP {0}",
-            "El dispositivo respondió: HTTP {0}", "L'appareil a répondu : HTTP {0}",
-            "O dispositivo respondeu: HTTP {0}", "رد الجهاز: HTTP {0}",
-            "उपकरण ने उत्तर दिया: HTTP {0}", "ডিভাইস উত্তর দিয়েছে: HTTP {0}",
-            "ڈیوائس نے جواب دیا: HTTP {0}", "设备返回：HTTP {0}")
+        Add("Устройство не смогло отдать трансляцию (код ответа {0}).",
+            "The device could not send the broadcast (response code {0}).", "Пристрій не зміг віддати трансляцію (код відповіді {0}).",
+            "Das Gerät konnte die Übertragung nicht senden (Antwortcode {0}).", "Il dispositivo non è riuscito a inviare la trasmissione (codice di risposta {0}).",
+            "El dispositivo no pudo enviar la emisión (código de respuesta {0}).", "L'appareil n'a pas pu envoyer la diffusion (code de réponse {0}).",
+            "O dispositivo não conseguiu enviar a transmissão (código de resposta {0}).", "تعذّر على الجهاز إرسال البث (رمز الاستجابة {0}).",
+            "डिवाइस प्रसारण नहीं भेज सका (उत्तर कोड {0})।", "ডিভাইসটি সম্প্রচার পাঠাতে পারেনি (উত্তর কোড {0})।",
+            "آلہ نشریات نہیں بھیج سکا (جواب کوڈ {0})۔", "设备无法发送广播（响应代码 {0}）。")
 
         Add("Принять входящую трансляцию?", "Accept the incoming broadcast?", "Прийняти вхідну трансляцію?",
             "Eingehende Übertragung annehmen?", "Accettare la trasmissione in arrivo?", "¿Aceptar la transmisión entrante?",

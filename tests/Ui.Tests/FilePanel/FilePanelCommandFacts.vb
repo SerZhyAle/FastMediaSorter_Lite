@@ -21,7 +21,7 @@ Namespace FilePanel
     Public Class FilePanelCommandFacts
 
         Private Shared ReadOnly CommandIds As String() = {
-            "cmd.back", "cmd.forward", "cmd.up", "cmd.refresh", "cmd.open", "cmd.copy", "cmd.cut", "cmd.paste", "cmd.rename",
+            "cmd.back", "cmd.forward", "cmd.up", "cmd.refresh", "cmd.open", "cmd.compare", "cmd.copy", "cmd.cut", "cmd.paste", "cmd.rename",
             "cmd.delete", "cmd.delete_permanently", "cmd.new_folder", "cmd.undo", "cmd.to_other", "cmd.to_folder.move", "cmd.to_folder.copy",
             "cmd.move_to", "cmd.copy_to", "cmd.zip", "cmd.extract", "cmd.reveal", "cmd.properties", "cmd.select_all",
             "cmd.view", "cmd.settings"
@@ -324,6 +324,36 @@ Namespace FilePanel
             End Try
             Assert.True(ViewerKitHost.MaySavePlacement("PicturePanel"))
         End Sub
+
+        <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "files")>
+        Public Async Function Compare_command_requires_two_local_still_images_and_preserves_selection() As Task
+            Using SceneLanguage.Apply("ru")
+                Dim ctx As ViewerPageContext = ViewerFixture.Context("default")
+                Dim pane As PaneModel = ctx.Panel.PaneA
+                Dim rows As IReadOnlyList(Of PanelFileRow) = Await pane.LoadAsync(CancellationToken.None)
+                Dim host = DirectCast(ctx.Files, FakeViewerFileHost)
+
+                ' Single selection -> disabled with reason.
+                ctx.Panel.OnSelectionChanged(pane, {rows(0).Identity}, {CObj(rows(0))})
+                Dim cmd As KitCommand = ctx.Panel.WindowCommands().First(Function(c) c.Id = "cmd.compare")
+                Assert.False(cmd.CanRun.Invoke(ctx.Panel.ActiveContext()))
+                Assert.False(String.IsNullOrWhiteSpace(cmd.DisabledReason.Invoke(ctx.Panel.ActiveContext())))
+
+                ' Two still images -> enabled and passes both paths to host while keeping selection intact.
+                ctx.Panel.OnSelectionChanged(pane, {rows(0).Identity, rows(1).Identity}, {CObj(rows(0)), CObj(rows(1))})
+                Assert.True(cmd.CanRun.Invoke(ctx.Panel.ActiveContext()))
+                Await ctx.Panel.InvokeAsync("cmd.compare")
+                Dim callPair = Assert.Single(host.CompareCalls)
+                Assert.Equal(rows(0).Path, callPair.Item1)
+                Assert.Equal(rows(1).Path, callPair.Item2)
+                Assert.Equal({rows(0).Identity, rows(1).Identity}, pane.SelectionKeys)
+
+                ' Image + video -> disabled.
+                Dim videoRow As PanelFileRow = rows.First(Function(r) r.Kind = MediaKind.Video)
+                ctx.Panel.OnSelectionChanged(pane, {rows(0).Identity, videoRow.Identity}, {CObj(rows(0)), CObj(videoRow)})
+                Assert.False(cmd.CanRun.Invoke(ctx.Panel.ActiveContext()))
+            End Using
+        End Function
 
         ''' <summary>The application's own state mapping over a store in memory.</summary>
         Private NotInheritable Class ScratchKitHost

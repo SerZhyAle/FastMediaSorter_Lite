@@ -28,7 +28,7 @@ Friend NotInheritable Class FirstStepsGroup
             .HeaderCommands = New KitCommand() {HideCommand(ctx)},
             .Rows = New SettingBase() {
                 StepRow("step.server-features", Localization.T("Включить функции сервера"),
-                        Localization.T("Телефон не видит папки на компьютере, пока сервер не включён. Кнопка запросит права администратора один раз и добавит одно правило брандмауэра Windows для этой программы."),
+                        Localization.T("Телефон не видит папки на компьютере, пока общий доступ не включён. Windows один раз запросит подтверждение, чтобы разрешить телефону подключаться к этому компьютеру."),
                         done:=serverOn,
                         visible:=Function() sharingDrawn() AndAlso Not isPackaged(),
                         command:=StepCommand("step-server-features-act", Localization.T("Включить функции сервера.."),

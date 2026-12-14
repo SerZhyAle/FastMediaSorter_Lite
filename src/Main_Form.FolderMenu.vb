@@ -33,6 +33,8 @@ Partial Public Class Main_Form
     Private folder_Menu_Schedule_Window_Item As ToolStripMenuItem
     Private folder_Menu_Resources_Item As ToolStripMenuItem
     Private folder_Menu_StreamCatalog_Item As ToolStripMenuItem
+    Private folder_Menu_Save_Checkpoint As ToolStripMenuItem
+    Private folder_Menu_Checkpoints As ToolStripMenuItem
 
     ''' <summary>Builds the folder-box command data used by the painted ChromeMenu.
     ''' Called once from Form1_Load.</summary>
@@ -59,6 +61,12 @@ Partial Public Class Main_Form
             folder_Menu_Close_Archive_Item = New ToolStripMenuItem()
             AddHandler folder_Menu_Close_Archive_Item.Click, Sub() CloseArchiveAndReturn()
             folder_Context_Menu.Items.Add(folder_Menu_Close_Archive_Item)
+
+            folder_Menu_Save_Checkpoint = New ToolStripMenuItem() With {.Tag = New MenuRowInfo With {.ActionId = "saveSortingCheckpoint"}}
+            AddHandler folder_Menu_Save_Checkpoint.Click, Sub() SaveCurrentSortingCheckpoint()
+            folder_Context_Menu.Items.Add(folder_Menu_Save_Checkpoint)
+            folder_Menu_Checkpoints = New ToolStripMenuItem()
+            folder_Context_Menu.Items.Add(folder_Menu_Checkpoints)
 
             ' Servers and network shares that are not a drive letter (007): the last few used, then the
             ' manager. The submenu is rebuilt on every Opening, so it can never list a removed resource.
@@ -111,9 +119,15 @@ Partial Public Class Main_Form
         folder_Menu_Schedule_Window_Item.Visible = scheduling
         folder_Menu_Broadcast_Item.Visible = plainFolder AndAlso sharing
         folder_Menu_StreamCatalog_Item.Visible = plainFolder
+        folder_Menu_Save_Checkpoint.Enabled = CurrentCheckpointFolder() IsNot Nothing
+        PopulateSortingCheckpointMenu(folder_Menu_Checkpoints)
     End Sub
 
     Friend Sub LocalizeFolderMenu()
+        If folder_Menu_Checkpoints IsNot Nothing Then
+            folder_Menu_Save_Checkpoint.Text = Localization.T("Сохранить точку сортировки")
+            folder_Menu_Checkpoints.Text = Localization.T("Точки сортировки")
+        End If
         If folder_Menu_Select_Item IsNot Nothing Then
             folder_Menu_Select_Item.Text = Localization.T("Выбрать папку..")
             folder_Menu_Select_Item.ToolTipText = Localization.T("Открыть другую папку с медиафайлами")

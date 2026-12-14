@@ -166,5 +166,11 @@ Partial Public Class Main_Form
         AddMenuItem(target, Localization.T("Предыдущий файл (B)"), Sub() ReadShowMediaFile(Mode_Prev), actionId:="prevFile")
     End Sub
 
+    ''' <summary>"Help": the visible route to the card F1 shows, in every menu this window opens
+    ''' (CONTEXT-HELP 0.9 section 14 item T).</summary>
+    Private Sub AddHelpItem(target As ToolStripItemCollection)
+        AddMenuItem(target, Localization.T("Справка"), Sub() ShowFirstRunHelp(), actionId:="help")
+    End Sub
+
 End Class
 #End If

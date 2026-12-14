@@ -71,8 +71,12 @@ public sealed class TsProbeResult
     public double FirstKeyframeMs = -1;
     public long Bytes;
     public double ElapsedMs;
+    public int VideoFrameCount;
+    public int AudioPacketCount;
+    public int ContinuityErrors;
     public List<double> KeyframeArrivalMs = new List<double>();
     public List<double> KeyframePtsMs = new List<double>();
+    public List<double> AudioPtsMs = new List<double>();
     public string Error = "";
 }
 
@@ -111,7 +115,8 @@ public static class TsProbe
                         var buf = new byte[64 * 1024];
                         var carry = new byte[188];
                         int carryLen = 0;
-                        int pmtPid = -1, videoPid = -1;
+                        int pmtPid = -1, videoPid = -1, audioPid = -1;
+                        int lastVideoCc = -1, lastAudioCc = -1;
                         while (clock.Elapsed.TotalMilliseconds < stopAfterMs
                                && (stopAfterKeyframes <= 0 || result.KeyframeArrivalMs.Count < stopAfterKeyframes))
                         {
@@ -133,7 +138,7 @@ public static class TsProbe
                                     Buffer.BlockCopy(buf, pos, carry, carryLen, take);
                                     carryLen += take; pos += take;
                                     if (carryLen < 188) break;
-                                    Packet(carry, 0, now, result, ref pmtPid, ref videoPid);
+                                    Packet(carry, 0, now, result, ref pmtPid, ref videoPid, ref audioPid, ref lastVideoCc, ref lastAudioCc);
                                     carryLen = 0;
                                     continue;
                                 }
@@ -144,7 +149,7 @@ public static class TsProbe
                                     carryLen = n - pos; pos = n;
                                     break;
                                 }
-                                Packet(buf, pos, now, result, ref pmtPid, ref videoPid);
+                                Packet(buf, pos, now, result, ref pmtPid, ref videoPid, ref audioPid, ref lastVideoCc, ref lastAudioCc);
                                 pos += 188;
                             }
                         }
@@ -157,17 +162,23 @@ public static class TsProbe
         return result;
     }
 
-    static void Packet(byte[] b, int o, double now, TsProbeResult r, ref int pmtPid, ref int videoPid)
+    static void Packet(byte[] b, int o, double now, TsProbeResult r, ref int pmtPid, ref int videoPid, ref int audioPid, ref int lastVideoCc, ref int lastAudioCc)
     {
         int pid = ((b[o + 1] & 0x1F) << 8) | b[o + 2];
         bool pusi = (b[o + 1] & 0x40) != 0;
         int afc = (b[o + 3] >> 4) & 0x3;
+        int cc = b[o + 3] & 0x0F;
         int payload = o + 4;
         bool randomAccess = false;
+        bool discontinuity = false;
         if ((afc & 0x2) != 0)
         {
             int afLen = b[o + 4];
-            if (afLen > 0 && (b[o + 5] & 0x40) != 0) randomAccess = true;
+            if (afLen > 0)
+            {
+                if ((b[o + 5] & 0x80) != 0) discontinuity = true;
+                if ((b[o + 5] & 0x40) != 0) randomAccess = true;
+            }
             payload = o + 5 + afLen;
         }
         if ((afc & 0x1) == 0 || payload >= o + 188) return;
@@ -189,7 +200,7 @@ public static class TsProbe
             }
             return;
         }
-        if (pmtPid >= 0 && pid == pmtPid && pusi && videoPid < 0)
+        if (pmtPid >= 0 && pid == pmtPid && pusi && (videoPid < 0 || audioPid < 0))
         {
             int p = payload + 1 + b[payload];
             if (p + 12 < o + 188 && b[p] == 2)
@@ -203,14 +214,19 @@ public static class TsProbe
                     int streamType = b[q];
                     int espid = ((b[q + 1] & 0x1F) << 8) | b[q + 2];
                     int esInfo = ((b[q + 3] & 0x0F) << 8) | b[q + 4];
-                    if (streamType == 0x1B || streamType == 0x24) { videoPid = espid; break; }
+                    if ((streamType == 0x1B || streamType == 0x24) && videoPid < 0) videoPid = espid;
+                    else if (streamType == 0x0F && audioPid < 0) audioPid = espid;
                     q += 5 + esInfo;
                 }
             }
             return;
         }
-        if (videoPid >= 0 && pid == videoPid && pusi)
+        if (videoPid >= 0 && pid == videoPid)
         {
+            if (lastVideoCc >= 0 && !discontinuity && ((lastVideoCc + 1) & 0x0F) != cc) r.ContinuityErrors++;
+            lastVideoCc = cc;
+            if (!pusi) return;
+            r.VideoFrameCount++;
             bool idr = randomAccess;
             if (!idr)
             {
@@ -231,6 +247,21 @@ public static class TsProbe
                 long pts = ((long)(b[t] & 0x0E) << 29) | ((long)b[t + 1] << 22) | ((long)(b[t + 2] & 0xFE) << 14)
                          | ((long)b[t + 3] << 7) | ((long)(b[t + 4] & 0xFE) >> 1);
                 r.KeyframePtsMs.Add(pts / 90.0);
+            }
+            return;
+        }
+        if (audioPid >= 0 && pid == audioPid)
+        {
+            if (lastAudioCc >= 0 && !discontinuity && ((lastAudioCc + 1) & 0x0F) != cc) r.ContinuityErrors++;
+            lastAudioCc = cc;
+            if (!pusi) return;
+            r.AudioPacketCount++;
+            if (b[payload] == 0 && b[payload + 1] == 0 && b[payload + 2] == 1 && (b[payload + 7] & 0x80) != 0 && payload + 14 < o + 188)
+            {
+                int t = payload + 9;
+                long pts = ((long)(b[t] & 0x0E) << 29) | ((long)b[t + 1] << 22) | ((long)(b[t + 2] & 0xFE) << 14)
+                         | ((long)b[t + 3] << 7) | ((long)(b[t + 4] & 0xFE) >> 1);
+                r.AudioPtsMs.Add(pts / 90.0);
             }
         }
     }
@@ -330,23 +361,28 @@ $steady = $task.GetAwaiter().GetResult()
 
 $keyArrival = Get-Stats (Get-Spacing $steady.KeyframeArrivalMs)
 $keyPts = Get-Stats (Get-Spacing $steady.KeyframePtsMs)
+$audioPtsGap = Get-Stats (Get-Spacing $steady.AudioPtsMs)
 $cpuStats = Get-Stats $cpuSamples.ToArray()
+$elapsedSec = if ($steady.ElapsedMs -gt 0) { $steady.ElapsedMs / 1000.0 } else { 0.0 }
+$videoFps = if ($elapsedSec -gt 0) { [Math]::Round($steady.VideoFrameCount / $elapsedSec, 1) } else { 0.0 }
+$nonKeyFrames = [Math]::Max(0, $steady.VideoFrameCount - $steady.KeyframeArrivalMs.Count)
 $bitrateKbps = if ($steady.ElapsedMs -gt 0) { [Math]::Round(($steady.Bytes * 8.0) / $steady.ElapsedMs, 0) } else { 0 }
 
 function Format-Ms($s) { if ($s) { "median $($s.Median) / p95 $($s.P95) / max $($s.Max)" } else { 'n/a' } }
 $joinByte = Get-Stats $firstByte.ToArray()
 $joinKey = Get-Stats $firstKey.ToArray()
 $cpuOne = if ($cpuStats) { "avg of samples: median $($cpuStats.Median) % / p95 $($cpuStats.P95) % / max $($cpuStats.Max) % of one core; of the machine: median $([Math]::Round($cpuStats.Median / $cores, 1)) %" } elseif ($ProcessName -and -not $treeSeen) { "process '$ProcessName' not found" } else { 'n/a' }
+$audioSummary = if ($steady.AudioPacketCount -gt 0) { "$($steady.AudioPacketCount) PES (max PTS gap $($audioPtsGap.Max) ms)" } else { 'none' }
 
 $lines = @(
-    "| $stamp | $Candidate | $Source | joins: first byte $(Format-Ms $joinByte) ms; first keyframe $(Format-Ms $joinKey) ms | keyframe spacing (arrival) $(Format-Ms $keyArrival) ms; (PTS) $(Format-Ms $keyPts) ms | $bitrateKbps kbit/s | $cpuOne | latency: by hand | packaging: by hand |"
+    "| $stamp | $Candidate | $Source | joins: first byte $(Format-Ms $joinByte) ms; first keyframe $(Format-Ms $joinKey) ms | $videoFps fps ($($steady.VideoFrameCount) frames, $nonKeyFrames non-key); keyframe spacing (arrival) $(Format-Ms $keyArrival) ms; (PTS) $(Format-Ms $keyPts) ms; audio $audioSummary; cc drops $($steady.ContinuityErrors) | $bitrateKbps kbit/s | $cpuOne | latency: by hand | packaging: by hand |"
 )
 
 Write-Host ''
 Write-Host "Targets for reading the row (not a verdict): first keyframe within keyframeIntervalMs (default 2000) + 1000 ms;"
-Write-Host "keyframe spacing joinable at least every 2000 ms (target 1000 ms); producer-to-picture latency <= 1000 ms (by hand)."
+Write-Host "delivered video near target fps (25 fps, non-keyframes present, 0 cc drops); keyframe spacing joinable at least every 2000 ms (target 1000 ms); producer-to-picture latency <= 1000 ms (by hand)."
 if ($steady.Error) { Write-Host "Steady run ended early: $($steady.Error)" }
-Write-Host ("Steady run: {0:N0} s, {1:N0} keyframes, {2:N1} MB" -f ($steady.ElapsedMs / 1000), $steady.KeyframeArrivalMs.Count, ($steady.Bytes / 1MB))
+Write-Host ("Steady run: {0:N1} s, {1:N0} video frames ({2:N1} fps, {3:N0} keyframes, {4:N0} non-key), {5:N0} audio PES (max PTS gap {6} ms), {7:N0} cc drops, {8:N1} MB" -f $elapsedSec, $steady.VideoFrameCount, $videoFps, $steady.KeyframeArrivalMs.Count, $nonKeyFrames, $steady.AudioPacketCount, $(if ($audioPtsGap) { $audioPtsGap.Max } else { 'n/a' }), $steady.ContinuityErrors, ($steady.Bytes / 1MB))
 Write-Host ''
 Write-Host '| Date | Candidate | Source | Time to first picture | Real keyframe interval | Bitrate | Producer-tree CPU | Latency | Packaging |'
 Write-Host '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'

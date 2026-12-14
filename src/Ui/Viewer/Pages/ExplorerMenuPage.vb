@@ -154,7 +154,7 @@ Friend NotInheritable Class ExplorerMenuPage
                     availability:=Function() If(shareInstalled AndAlso schedulingInstalled,
                                                 Availability.Ready,
                                                 Availability.Restricted(Localization.T("Для создания расписания установите компонент планировщика Share Manager.")))),
-                MenuOpBool(ctx, "explorer_menu_share_folder", Localization.T("Открыть доступ к папке (SFTP / Android)"),
+                MenuOpBool(ctx, "explorer_menu_share_folder", Localization.T("Открыть доступ к папке для телефона"),
                     Localization.T("Открывает диалог подтверждения доступа для выбранной папки в Share Manager."),
                     "ExplorerMenuShareFolder",
                     Function(p) p.ExplorerMenuShareFolder, Sub(p, v) p.ExplorerMenuShareFolder = v,

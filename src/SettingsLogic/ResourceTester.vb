@@ -34,8 +34,8 @@ End Class
 
 ''' <summary>
 ''' Tests a resource the only honest way: a share of this computer by looking at its folder, an SFTP server by asking
-''' every address it has, a network share by opening it and reading its top folder, a Google Drive resource by one
-''' listing. Everything that reaches the outside (the connection, the probe, the listing, the folder check, the
+''' every address it has (by opening it through the exchange server when it has none), a network share by opening it and
+''' reading its top folder, a Google Drive resource by one listing. Everything that reaches the outside (the connection, the probe, the listing, the folder check, the
 ''' credential store) is a constructor argument, so the facts drive the same code the pages run; nothing here names a
 ''' form.
 ''' </summary>
@@ -49,7 +49,8 @@ Friend NotInheritable Class ResourceTester
     Private ReadOnly passwordMissingSource As Func(Of String)
 
     ''' <param name="secretStore">Where a stored password is read from; Nothing = the machine's DPAPI store.</param>
-    ''' <param name="connectOverride">Nothing = <see cref="ResourceConnect.ConnectAsync"/> without a trust prompt.</param>
+    ''' <param name="connectOverride">Nothing = <see cref="ResourceConnect.ConnectAsync"/> without a trust prompt, with the
+    ''' resource's own way through the exchange server.</param>
     ''' <param name="sftpProbeOverride">Nothing = <see cref="ResourceProbe.ProbeSftpAsync"/>.</param>
     ''' <param name="driveListingOverride">Nothing = one real listing of the folder through Google Drive.</param>
     ''' <param name="classifyFolderOverride">Nothing = <see cref="WorkerShares.ClassifyFolder"/>.</param>
@@ -65,7 +66,8 @@ Friend NotInheritable Class ResourceTester
         secrets = If(secretStore, New RegistryResourceSecretStore())
         connect = connectOverride
         If connect Is Nothing Then
-            connect = Function(d As ResourceDescriptor, password As String, ct As CancellationToken) ResourceConnect.ConnectAsync(d, password, Nothing, Nothing, Nothing, ct)
+            connect = Function(d As ResourceDescriptor, password As String, ct As CancellationToken) ResourceConnect.ConnectAsync(d, password, Nothing, Nothing, Nothing, ct,
+                tunnelSource:=ExchangeTunnelSources.For(d, secrets, Function(fingerprint As String, c As CancellationToken) False, Function(fingerprint As String) False))
         End If
         probeSftp = sftpProbeOverride
         If probeSftp Is Nothing Then
@@ -108,7 +110,7 @@ Friend NotInheritable Class ResourceTester
             If ct.IsCancellationRequested Then Return Nothing
             Return If(failure Is Nothing, New TestVerdict(ExchangeResourceText.DriveAnswered(), True),
                       New TestVerdict(ResourceMessages.ForFailure(failure), False))
-        ElseIf current.Kind = ResourceKind.Sftp Then
+        ElseIf current.Kind = ResourceKind.Sftp AndAlso ResourceConnect.CandidatesOf(current).Count > 0 Then
             ' Every address is asked, in the producer's order: a stale LAN address next to a live
             ' port forward is the ordinary state of an imported resource, and saying only the
             ' first verdict would call a working resource broken. The overall severity is the
@@ -155,7 +157,8 @@ Friend NotInheritable Class ResourceTester
     End Class
 
     ''' <summary>A share is tested the only honest way: by opening it and reading its top folder, with the typed
-    ''' password (else the stored credential), then letting go of the connection.</summary>
+    ''' password (else the stored credential), then letting go of the connection. An SFTP resource without a direct
+    ''' address is tested the same way: there is no address to ask, only the way through the exchange server.</summary>
     Private Async Function TestShareAsync(current As ResourceDescriptor, typedPassword As String, ct As CancellationToken) As Task(Of TestVerdict)
         Dim secret As String
         If Not String.IsNullOrEmpty(typedPassword) Then

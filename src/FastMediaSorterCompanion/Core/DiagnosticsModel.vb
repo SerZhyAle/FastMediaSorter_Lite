@@ -127,6 +127,7 @@ Friend NotInheritable Class DiagnosticReadings
     Friend Property AccountConfigured As Boolean
     ''' <summary>Nothing = not read.</summary>
     Friend Property AccountState As ExchangeAgentState?
+    Friend Property ExchangeSharingLive As Boolean
 
     ' Local exchange server
     Friend Property ExchangeServerInstalled As Boolean
@@ -211,7 +212,7 @@ Friend Module DiagnosticsModel
     Friend Function PartTitle(part As DiagnosticPart) As String
         Select Case part
             Case DiagnosticPart.Background : Return Localization.T("Работа в фоне")
-            Case DiagnosticPart.Sftp : Return Localization.T("Папки для телефона (SFTP)")
+            Case DiagnosticPart.Sftp : Return Localization.T("Папки для телефона")
             Case DiagnosticPart.Schedules : Return Localization.T("Операции по расписанию")
             Case DiagnosticPart.ExchangeAccount : Return Localization.T("Учётная запись обмена")
             Case Else : Return Localization.T("Сервер обмена на этом ПК")
@@ -241,7 +242,7 @@ Friend Module DiagnosticsModel
             Case DiagnosticAction.EnableServerFeatures : Return Localization.T("Включить функции сервера..")
             Case DiagnosticAction.WorkerDetails : Return Localization.T("Подробнее..")
             Case DiagnosticAction.RevealNetworkPort : Return Localization.T("Настройки сети..")
-            Case DiagnosticAction.PortRepair : Return Localization.T("Открыть порт..")
+            Case DiagnosticAction.PortRepair : Return Localization.T("Разрешить доступ..")
             Case DiagnosticAction.InternetInstructions : Return Localization.T("Инструкция по пробросу порта")
             Case DiagnosticAction.ResumeSchedule : Return Localization.T("Возобновить")
             Case DiagnosticAction.ScheduledJournal : Return Localization.T("Журнал")
@@ -447,8 +448,11 @@ Friend Module DiagnosticsModel
                 lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.Works, firewallTitle,
                                     Localization.T("Брандмауэр пропускает подключения к серверу."), DiagnosticAction.None))
             Case PortVerdict.Blocked
+                Dim blockedMsg As String = If(r.ExchangeSharingLive,
+                    Localization.T("Брандмауэр закрывает порт: устройства в этой сети не подключатся напрямую; устройства учётной записи подключаются через сервер обмена."),
+                    Localization.T("Брандмауэр закрывает порт: устройства в этой сети не подключатся напрямую."))
                 lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.Fails, firewallTitle,
-                                    Localization.T("Брандмауэр блокирует подключения к серверу: с телефона сервер не откроется."),
+                                    blockedMsg,
                                     DiagnosticAction.PortRepair))
             Case Else
                 lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.NotChecked, firewallTitle,

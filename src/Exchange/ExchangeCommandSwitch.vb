@@ -2,8 +2,8 @@
 Option Strict On
 
 ' FMSWIN-0373 P5. REMOTE-CONTROL 0.6 rule 8: ONE switch per PROGRAM, "Listen to commands from my other devices". Off on install and
-' after every reset; changed only by the person, in the program's own settings window; never by a command, a remote request, an
-' imported or exported settings file, or the server.
+' after every reset; changed only by the person: in the program's own settings window or, for the Share Manager, with its local command
+' `setup listen on --yes` (FMSWIN-0747, canon:CANONR-0402); never by a remote request, an imported or exported settings file, or the server.
 '
 ' What holds that here:
 '   - The switch is its own registry value per program, in the product hive the other values share (HKCU\Software\VB and VBA Program
@@ -12,7 +12,8 @@ Option Strict On
 '   - It is NOT a member of ModernViewerPreferences, so no .fmscfg export carries it and no import can set it (the typed import
 '     ignores a name it does not own), and it is NOT on LogPackage.SafeSettingNames, so a log package neither shows nor counts it as
 '     a value (tests: ExchangeCommandDeclarationTests). The viewer's value is in ProfileResetScope.ResetNames: a profile reset turns it off.
-'   - There is exactly ONE writer, ExchangeRegistryCommandSwitch.SetByPerson, and only the program's own settings UI calls it. The
+'   - There is exactly ONE writer, ExchangeRegistryCommandSwitch.SetByPerson, and only the program's own settings UI and
+'     ShareManagerSetupCli (the local command) call it. The
 '     decision core, the target, the verb runners and the exchange library only READ IsOn (a test scans the sources for a second call).
 '   - Dormant rule (204 section 2): reading opens the key read-only and creates nothing; an absent value is "off".
 '
@@ -71,7 +72,7 @@ Friend NotInheritable Class ExchangeRegistryCommandSwitch
         End Get
     End Property
 
-    ''' <summary>The one writer, for the program's own settings window and for nothing else. Stores the person's choice and, when it
+    ''' <summary>The one writer, for the program's own settings window and the person's local setup command. Stores the person's choice and, when it
     ''' differs from what was stored, tells <see cref="Changed"/>. Turning an already-off switch off writes nothing, so it creates no value.
     ''' Returns False only when the choice could not be stored (the switch is then unchanged).</summary>
     Friend Function SetByPerson(value As Boolean) As Boolean

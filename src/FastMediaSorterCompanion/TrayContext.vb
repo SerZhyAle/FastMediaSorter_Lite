@@ -88,6 +88,7 @@ Partial Friend NotInheritable Class TrayContext
         ' Drive sign-in is stored (ticket 269 P2: then the agent only serves the Drive listing, with no connection): with none of
         ' these, no agent is even constructed - no connection, no pipe, no registry value, no file.
         RegisterRemoteCommandHost()     ' FMSWIN-0373 P5: the host of remote commands, registered BEFORE the agent can receive one (TrayContext.RemoteCommand.vb)
+        ExchangeDeviceHost.FilesReceivedHandler = AddressOf OnExchangeFilesReceived
         ExchangeDeviceHost.StartIfConfigured()
         ' The Google Drive channel (spec 203 section 5.10). Same dormant rule: with the gate shut, or with no stored sign-in, nothing is
         ' constructed and nothing is asked of Google; with a stored sign-in the poller starts and tells the page if Google lost it.
@@ -139,10 +140,19 @@ Partial Friend NotInheritable Class TrayContext
     ''' W1 is hidden. Icon, tooltip and rows follow ManagerSnapshotService (10-F) through LiveBroadcastHost.StateChanged.</summary>
     Private Sub OnLiveOnAirChanged(change As LiveOnAirChange)
         If change <> LiveOnAirChange.SourceEnded Then Return
-        If _uiSync IsNot Nothing AndAlso SynchronizationContext.Current IsNot _uiSync Then
-            _uiSync.Post(Sub(state) OnLiveOnAirChanged(change), Nothing)
+        DispatchSourceEndedNotice(_uiSync, AddressOf ShowLiveSourceEndedNotice)
+    End Sub
+
+    Friend Shared Sub DispatchSourceEndedNotice(uiContext As SynchronizationContext, showNotice As Action)
+        If uiContext IsNot Nothing AndAlso SynchronizationContext.Current IsNot uiContext Then
+            ' A modal WPF frame can install a different context on the same thread.
+            uiContext.Post(Sub(state) showNotice(), Nothing)
             Return
         End If
+        showNotice()
+    End Sub
+
+    Private Sub ShowLiveSourceEndedNotice()
         If _disposed Then Return
         Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
         Dim w1Shown As Boolean = (w IsNot Nothing AndAlso w.IsVisible)
@@ -308,7 +318,7 @@ Partial Friend NotInheritable Class TrayContext
             Dim liveOffered As Boolean = LiveBroadcastHost.Offered()
             Dim live As LiveProducerState = If(liveOffered, LiveBroadcastHost.Controller().State, Nothing)
             Dim liveRunning As Boolean = live IsNot Nothing AndAlso live.Running
-            Dim liveSource As String = If(live IsNot Nothing, If(live.SourceName, ""), "")
+            Dim liveSource As String = If(live IsNot Nothing, live.DisplayTitle(), "")
             Dim clipboardOffered As Boolean = _clipboard.IsOffered()
             Dim clipboardRunning As Boolean = _clipboard.IsRunning
             Dim scheduledOffered As Boolean = ScheduledHost.IsOffered()
@@ -430,22 +440,55 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    ''' <summary>«Выход» (structure/sm-shell.md 7.6): asks exit-busy only while a broadcast, an operation or a clipboard exchange runs.</summary>
-    Private Sub OnExitClicked()
+    Private _exitPromptOpen As Boolean
+
+    Private Async Function IsWorkerServingNowAsync() As Task(Of Boolean)
+        If Not WorkerProcess.IsAvailable() OrElse Not ServerFeatures.IsEnabled() Then Return False
         Try
+            Dim st As WorkerStatus = Await ShareController.GetStatusAsync()
+            Return st IsNot Nothing AndAlso st.Running
+        Catch
+            Return False
+        End Try
+    End Function
+
+    Private Async Function StopSharingForExitAsync() As Task(Of Boolean)
+        Try
+            Await ShareController.StopServerAsync()
+        Catch
+        End Try
+        _sharingNow = False
+        Return Not Await IsWorkerServingNowAsync()
+    End Function
+
+    ''' <summary>«Выход» (structure/sm-shell.md 7.6): asks when a broadcast, operation, clipboard exchange, or share worker runs.</summary>
+    Private Async Sub OnExitClicked()
+        If _exitPromptOpen OrElse _disposed Then Return
+        _exitPromptOpen = True
+        Try
+            Dim workerRunning As Boolean = Await IsWorkerServingNowAsync()
+            If _disposed Then Return
             Dim items As IReadOnlyList(Of String) = ShellDialogs.BusyItems(_clipboard.IsRunning)
-            If items.Count > 0 Then
+            If workerRunning OrElse items.Count > 0 Then
                 KitWindows.EnsureApp()
                 Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
                 Dim owner As IntPtr = If(w IsNot Nothing AndAlso w.IsVisible,
                                          New System.Windows.Interop.WindowInteropHelper(w).Handle, IntPtr.Zero)
-                Dim outcome As Sza.UiKit.Model.DialogOutcome = Sza.UiKit.Dialogs.KitDialogs.Show(owner, ShellDialogs.ExitBusy(items))
-                If outcome Is Nothing OrElse Not String.Equals(outcome.AnswerId, "exit", StringComparison.Ordinal) Then Return
+                Dim outcome As Sza.UiKit.Model.DialogOutcome = Sza.UiKit.Dialogs.KitDialogs.Show(owner, ShellDialogs.ExitBusy(items, workerRunning))
+                If outcome Is Nothing Then Return
+                If String.Equals(outcome.AnswerId, "exit-stop", StringComparison.Ordinal) Then
+                    Await StopSharingForExitAsync()
+                    If Not _disposed Then StopLiveThenExit()
+                    Return
+                End If
+                If Not String.Equals(outcome.AnswerId, "exit", StringComparison.Ordinal) Then Return
             End If
         Catch ex As Exception
             AppFileLogger.LogException("Tray: exit-busy question", ex)
+        Finally
+            _exitPromptOpen = False
         End Try
-        StopLiveThenExit()
+        If Not _disposed Then StopLiveThenExit()
     End Sub
 
     ''' <summary>
@@ -499,6 +542,12 @@ Partial Friend NotInheritable Class TrayContext
     End Sub
 
     Private Async Sub LandAsync(req As LandingRequest, Optional folder As String = "")
+        Await LandNowAsync(req, folder)
+    End Sub
+
+    ''' <summary>The landing itself, for a caller that goes on only once the window is on screen: a command is answered then
+    ''' (APP-COMMANDS 0.4, conformance case C24).</summary>
+    Private Async Function LandNowAsync(req As LandingRequest, Optional folder As String = "") As Task
         If _disposed OrElse req Is Nothing Then Return
         Try
             If NeedsWorkerStatusForLanding(req) AndAlso ManagerSnapshotService.Instance.LastWorkerStatus Is Nothing Then
@@ -509,7 +558,7 @@ Partial Friend NotInheritable Class TrayContext
         Catch ex As Exception
             AppFileLogger.LogException("Companion landing", ex)
         End Try
-    End Sub
+    End Function
 
     ''' <summary>True when resolving or rendering <paramref name="req"/> depends on live worker status
     ''' (broadcasts/disks availability, sharing pages on W1).</summary>
@@ -551,6 +600,8 @@ Partial Friend NotInheritable Class TrayContext
                 ShowScheduledOperations(landing.DialogArg, landing.NodeId, landing.Dialog = LandingDialog.ScheduledBackupEditor)
             Case LandingWindow.W3
                 ShowExchangeServerKit(landing.NodeId)
+            Case LandingWindow.W4
+                ShowExternalControlKit(openedFromSwitchOn:=False)
         End Select
         If landing.WriteLanded Then FirstStepsModel.WriteLanded()
         If Not dialogShown AndAlso landing.Dialog <> LandingDialog.None AndAlso landing.Window <> LandingWindow.W2 Then
@@ -608,6 +659,7 @@ Partial Friend NotInheritable Class TrayContext
             .Installed = parts.InstalledIds(),
             .GateOpen = ServerFeatures.IsEnabled(),
             .SignedIn = s.Part("exchange-account").Mark = OverviewMark.Working,
+            .DriveSignedIn = DriveChannelHosts.IsSignedInNow(),
             .LiveOffered = LiveBroadcastHost.Offered(),
             .BroadcastsDrawn = s.BroadcastsOffered,
             .BroadcastsReason = s.BroadcastsReason,
@@ -942,6 +994,35 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
+    Private Sub OnExchangeFilesReceived(sender As Object, e As ExchangeFilesReceivedEventArgs)
+        If _disposed OrElse e Is Nothing OrElse e.FilePaths Is Nothing OrElse e.FilePaths.Count = 0 Then Return
+        If _uiSync IsNot Nothing Then
+            _uiSync.Post(Sub() ShowFilesReceivedNotification(e), Nothing)
+        Else
+            ShowFilesReceivedNotification(e)
+        End If
+    End Sub
+
+    Private Sub ShowFilesReceivedNotification(e As ExchangeFilesReceivedEventArgs)
+        If _disposed OrElse e Is Nothing OrElse e.FilePaths Is Nothing OrElse e.FilePaths.Count = 0 Then Return
+        Dim deviceLabel As String = If(String.IsNullOrWhiteSpace(e.SourceDeviceName), Localization.T("Другое устройство"), e.SourceDeviceName)
+        Dim text As String
+        If e.FilePaths.Count = 1 Then
+            text = Localization.TF("Получен файл с устройства {0}: {1}", deviceLabel, IO.Path.GetFileName(e.FilePaths(0)))
+        Else
+            text = Localization.TF("Получено файлов с устройства {0}: {1}", deviceLabel, e.FilePaths.Count)
+        End If
+        Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+        If w IsNot Nothing AndAlso w.IsVisible Then
+            ManagerPageContext.LiveSession?.Notify(text, Sza.UiKit.Model.Tone.Neutral)
+            Return
+        End If
+        Try
+            _notifyIcon.ShowBalloonTip(8000, ProductNames.ShareManager, If(text.Length > 250, text.Substring(0, 250), text), ToolTipIcon.Info)
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+        End Try
+    End Sub
+
     ''' <summary>The add-resource and camera landings in the new main window (ticket FMSWIN-0466).</summary>
     Private Async Sub BeginKitAddResource(camera As Boolean)
         Try
@@ -988,6 +1069,9 @@ Partial Friend NotInheritable Class TrayContext
     ''' <summary>The message loop is running: ensure worker status when needed, then resolve and apply the cold-start landing.</summary>
     Private Async Sub OnFirstIdle(sender As Object, e As EventArgs)
         RemoveHandler Application.Idle, AddressOf OnFirstIdle
+        ' APP-COMMANDS item AC (FMSWIN-0720): the tray, the message window and the loop are up, so a command waiting
+        ' for this manager may send its request.
+        AppCommandsLib.ColdStartHandOff.AnnounceListening()
         Dim req As LandingRequest = _pendingStartupRequest
         Dim folder As String = _pendingStartupFolder
         Dim welcomeDue As Boolean = _pendingStartupWelcomeDue
@@ -1088,6 +1172,14 @@ Partial Friend NotInheritable Class TrayContext
 
     ' --- scheduled file operations (ticket 222, 7.3) ---------------------------------------------------
 
+    ''' <summary>Opens the standalone External control window (FMSWIN-0778, REMOTE-CONTROL 0.21, WINDOW.md section 3).</summary>
+    Private Sub ShowExternalControlKit(openedFromSwitchOn As Boolean)
+        If openedFromSwitchOn Then ExternalControlLauncher.MarkOpenedFromSwitchOn()
+        Dim targetRow As String = If(openedFromSwitchOn, ExternalControlKeys.T3, Nothing)
+        Dim window As Sza.UiKit.Shell.KitWindow = KitWindows.Open(Nothing, ManagerUiCatalog.ExternalControl(ManagerPageContext.Current), ExternalControlPage.WindowId, targetRow)
+        If window IsNot Nothing Then ForceToForeground(window)
+    End Sub
+
     ''' <summary>Opens the standalone Scheduled operations window (L0297), on top of whoever woke us.</summary>
     Private Sub ShowScheduledOperations(folder As String, Optional pageId As String = "scheduled", Optional initialBackup As Boolean = False)
         Dim targetPage As String = If(String.IsNullOrEmpty(pageId), "scheduled", pageId)
@@ -1136,6 +1228,10 @@ Partial Friend NotInheritable Class TrayContext
         End Try
         Try
             KitWindows.Find("scheduled-manager")?.Close()
+        Catch
+        End Try
+        Try
+            KitWindows.Find(ExternalControlPage.WindowId)?.Close()
         Catch
         End Try
         Try
@@ -1212,6 +1308,7 @@ Partial Friend NotInheritable Class TrayContext
             Catch
             End Try
             Try
+                ExchangeDeviceHost.FilesReceivedHandler = Nothing
                 RemoveHandler _clipboard.StateChanged, AddressOf OnClipboardStateChanged
                 RemoveHandler _clipboard.Finished, AddressOf OnClipboardFinished
             Catch

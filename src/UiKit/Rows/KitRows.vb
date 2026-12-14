@@ -123,7 +123,9 @@ Namespace Controls
             Return True
         End Function
 
-        Friend Sub RefreshInPlace()
+        ''' <summary>Re-reads the current setting values while keeping the existing row controls in place.</summary>
+        ''' <remarks>Call on the dispatcher that owns this control.</remarks>
+        Public Sub RefreshInPlace()
             EnsureBuilt()
             _stack.Refresh()
         End Sub
@@ -146,6 +148,7 @@ Namespace Controls
             }
             If _frameDraft IsNot Nothing Then
                 _scope.Drafts = New DraftSession(_frameDraft, _scope)
+                _scope.ShowPendingLine = False
             End If
             _stack = New GroupStack(_groupsInput, _scope, Nothing)
             _stack.Refresh()

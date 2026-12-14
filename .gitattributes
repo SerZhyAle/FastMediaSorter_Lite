@@ -63,6 +63,10 @@ tests/Lite.Tests/TestData/user-playlist-vectors/** -text
 tests/Lite.Tests/TestData/stream-facets/** -text
 tests/Companion.Tests/TestData/broadcast/** -text
 
+# FMSWIN-0828: real-encoder ADTS goldens (FFmpeg 9.0.1), digest-pinned in their PROVENANCE.txt; a
+# CRLF checkout would break every frame-walk test that reads them.
+tests/Lite.Tests/TestData/live-adts/** -text
+
 # A PDF has no NUL in its first 8000 bytes often enough for text=auto to call it text, and a CRLF checkout then
 # corrupts it (48-pages.pdf grew from 14756 to 15305 bytes).
 *.pdf binary

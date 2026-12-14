@@ -171,6 +171,11 @@ Partial Public Class Main_Form
                 Return CommandResponse.Done(request.RequestId,
                     Localization.TF("Приложение {0} {1} запущено и готово.", ProductNames.Compact, Application.ProductVersion), data)
             Case "show"
+                Dim page As String = parsed.Value("page")
+                If String.Equals(page, "external-control", StringComparison.Ordinal) Then
+                    OpenExternalControl(openedFromSwitchOn:=False)
+                    Return CommandResponse.Done(request.RequestId, Localization.T("Окно показано."))
+                End If
                 RestoreMainWindow()
                 Return CommandResponse.Done(request.RequestId, Localization.T("Окно показано."))
             Case "quit"
@@ -197,6 +202,16 @@ Partial Public Class Main_Form
                 Return ExecuteScreenshot(request, parsed)
             Case "settings open"
                 Return ExecuteSettingsOpen(request.RequestId, parsed.Positionals(0), parsed.Value("row"))
+            Case "exchange status"
+                Return ViewerExchangeObserve.ExchangeStatusResponse(request.RequestId, running:=True, receivingBroadcast:=IsLiveBroadcastRunning())
+            Case "resource list"
+                Return ViewerExchangeObserve.ResourceListResponse(request.RequestId)
+            Case "page status"
+                Return ViewerPageCommands.BuildPageStatusResponse(
+                    request.RequestId, GetModernPreferences().HtmlViewerEnabled, HtmlRuntimeService.PlatformOutcome(),
+                    Function() HtmlRuntimeService.Detect().Status)
+            Case "page open"
+                Return ExecutePageOpen(request, parsed, finish)
             Case Else
                 Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
         End Select
@@ -211,7 +226,7 @@ Partial Public Class Main_Form
             Async Function()
                 Dim response As CommandResponse = Nothing
                 Try
-                    response = Await DeviceVerbs.RunAsync(parsed, ProductNames.Compact, CancellationToken.None).ConfigureAwait(False)
+                    response = Await DeviceVerbs.RunAsync(parsed, request.RequestId, ProductNames.Compact, CancellationToken.None).ConfigureAwait(False)
                 Catch ex As Exception
                     AppFileLogger.LogException("App command: a device verb", ex)
                     response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
@@ -222,6 +237,7 @@ Partial Public Class Main_Form
                 Catch ex As Exception
                     AppFileLogger.LogException("App command: answering a device verb", ex)
                 End Try
+                DeviceVerbs.AfterAnswer()
             End Function)
     End Sub
 
@@ -231,6 +247,13 @@ Partial Public Class Main_Form
     ' silent landing on the first page.
     ' ---------------------------------------------------------------------------------------------
     Private Function ExecuteSettingsOpen(requestId As String, node As String, row As String) As CommandResponse
+        If String.Equals(node, "external-control", StringComparison.OrdinalIgnoreCase) OrElse
+           String.Equals(node, "resources/external-control", StringComparison.OrdinalIgnoreCase) Then
+            OpenExternalControl(openedFromSwitchOn:=False)
+            Dim ecData As New fmsl.AppCommands.JsonObject()
+            ecData.Add("node", "external-control")
+            Return CommandResponse.Done(requestId, Localization.T("Окно показано."), ecData)
+        End If
         Dim spec As Sza.UiKit.Model.WindowSpec = ViewerUiCatalog.Settings(SettingsContext())
         Dim parts As Sza.UiKit.Host.IInstalledParts = KitHost.Current.Parts
         Dim catalog As Sza.UiKit.Model.KitCatalog = KitHostProgram.CreateCatalog(KitHost.Current)
@@ -476,24 +499,86 @@ Partial Public Class Main_Form
         Return CommandResponse.Done(requestId, Localization.T("Окно импорта показано."))
     End Function
 
-    ''' <summary>A cold <c>phone-code receive</c> or <c>settings open</c> made this process the viewer: once its window is
-    ''' up, the file is taken or the page opened as a running copy does it. Called from Main_Form_Shown.</summary>
-    Private Sub RunColdAppCommand()
-        Dim coldRow As String = Nothing
-        Dim coldNode As String = ViewerCommandClient.TakeColdSettingsNode(coldRow)
-        If coldNode IsNot Nothing Then
-            Dim opened As CommandResponse = ExecuteSettingsOpen(Guid.NewGuid().ToString("D"), coldNode, coldRow)
-            If opened.ExitCode <> CommandExit.Done Then
-                AppFileLogger.WriteLine("App command: settings open at start - " & opened.Status & "/" & opened.Reason)
+    ' ---------------------------------------------------------------------------------------------
+    ' page open --in <folder> (OCR-INVOCATION 1.3 Part 2 section 4): show a finished converter
+    ' result in the viewer without modifying the folder or losing navigation back to the prior file.
+    ' ---------------------------------------------------------------------------------------------
+    Private Function ExecutePageOpen(request As CommandRequest, parsed As ParsedCommand,
+                                     finish As Action(Of CommandResponse)) As CommandResponse
+        Dim folderPath As String = Nothing
+        If Not ViewerPageCommands.ResolveFolderArgument(request.WorkingDir, parsed.Value("in"), folderPath) Then
+            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
+                AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                                                                  .Detail = CommandLineParser.DetailBadValue, .Token = "--in"}))
+        End If
+        Dim availabilityRefusal As CommandResponse = ViewerPageCommands.RefusalForAvailability(
+            request.RequestId, GetModernPreferences().HtmlViewerEnabled, HtmlRuntimeService.PlatformOutcome(),
+            Function() HtmlRuntimeService.Detect().Status)
+        If availabilityRefusal IsNot Nothing Then Return availabilityRefusal
+
+        Dim previousFile As String = ""
+        If document_Result_View IsNot Nothing AndAlso document_Result_View.IsExternal Then
+            previousFile = document_Result_View.PreviousFilePath
+        ElseIf document_Result_View IsNot Nothing Then
+            previousFile = document_Result_View.SourcePath
+        ElseIf Not is_Stream_On_Screen Then
+            previousFile = If(Current_File_Name, "")
+        End If
+
+        RunPageOpenAsync(request.RequestId, folderPath, previousFile, finish)
+        Return Nothing
+    End Function
+
+    Private Async Sub RunPageOpenAsync(requestId As String, folderPath As String, previousFile As String,
+                                         finish As Action(Of CommandResponse))
+        Dim replied As Boolean = False
+        Dim replyOnce As Action(Of CommandResponse) =
+            Sub(response As CommandResponse)
+                If replied Then Return
+                replied = True
+                finish?.Invoke(response)
+            End Sub
+        Try
+            Dim result As DocHtmlResult = Await Task.Run(Function() DocHtmlResultReader.ReadStandaloneOutputDirectory(folderPath)).ConfigureAwait(True)
+            If IsDisposed OrElse Disposing Then Return
+            Dim resultRefusal As CommandResponse = ViewerPageCommands.RefusalForResult(requestId, result)
+            If resultRefusal IsNot Nothing Then
+                Dim detail As String = DocHtmlResultReader.LogDetail(result)
+                If detail.Length > 0 Then AppFileLogger.WriteLine("App command page open refused: " & detail)
+                replyOnce(resultRefusal)
+                Return
             End If
-            Return
-        End If
-        Dim file As String = ViewerCommandClient.TakeColdPhoneCodeFile()
-        If file Is Nothing Then Return
-        Dim response As CommandResponse = StartPhoneCodeReceive(Guid.NewGuid().ToString("D"), file)
-        If response.ExitCode <> CommandExit.Done Then
-            AppFileLogger.WriteLine("App command: phone-code receive at start - " & response.Status & "/" & response.Reason)
-        End If
+            Dim availabilityRefusal As CommandResponse = ViewerPageCommands.RefusalForAvailability(
+                requestId, GetModernPreferences().HtmlViewerEnabled, HtmlRuntimeService.PlatformOutcome(),
+                Function() HtmlRuntimeService.Detect().Status)
+            If availabilityRefusal IsNot Nothing Then
+                replyOnce(availabilityRefusal)
+                Return
+            End If
+
+            Dim view As New DocumentResultView With {
+                .SourcePath = result.SourcePath,
+                .FileName = ViewerPageCommands.DisplayNameForResult(result),
+                .JobRoot = "",
+                .EntryPath = result.EntryPath,
+                .PagePath = If(String.IsNullOrEmpty(result.PagePath), result.EntryPath, result.PagePath),
+                .ResultFolder = result.OutputDirectory,
+                .IsExternal = True,
+                .PreviousFilePath = previousFile
+            }
+            RestoreMainWindow()
+            Dim shown = Await ShowDocumentResultInViewerCoreAsync(view, interactiveOnEmpty:=False)
+            If IsDisposed OrElse Disposing Then Return
+            If shown.Shown Then
+                replyOnce(ViewerPageCommands.PageOpenDoneResponse(requestId))
+            Else
+                replyOnce(ViewerPageCommands.RefusalForOutcome(requestId, shown.Outcome))
+            End If
+        Catch ex As Exception
+            AppFileLogger.LogException("App command: page open", ex)
+            replyOnce(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                                                AppCommandsText.ForReason(CommandReasons.OperationFailed)))
+        End Try
     End Sub
 
 End Class

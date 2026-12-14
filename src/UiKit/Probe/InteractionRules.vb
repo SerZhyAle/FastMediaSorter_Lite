@@ -305,7 +305,8 @@ Namespace Probe
         Private Shared Function IsStructuralContainer(fe As FrameworkElement) As Boolean
             If TypeOf fe Is Shell.ShellView OrElse TypeOf fe Is Shell.PageHeader OrElse
                TypeOf fe Is Shell.StatusBand OrElse TypeOf fe Is Rows.GroupBlock OrElse
-               TypeOf fe Is Rows.SettingRow OrElse TypeOf fe Is UserControl Then
+               TypeOf fe Is Rows.SettingRow OrElse TypeOf fe Is Rows.ChoiceTableView OrElse
+               TypeOf fe Is UserControl Then
                 Return True
             End If
             If Object.ReferenceEquals(fe.GetType(), GetType(ContentControl)) Then Return True
@@ -315,8 +316,8 @@ Namespace Probe
         Friend Shared Function IsKitWrapper(fe As FrameworkElement) As Boolean
             Return TypeOf fe Is Shell.ShellView OrElse TypeOf fe Is Shell.PageHeader OrElse
                    TypeOf fe Is Shell.StatusBand OrElse TypeOf fe Is Rows.GroupBlock OrElse
-                   TypeOf fe Is Rows.SettingRow OrElse TypeOf fe Is Rows.NumberBox OrElse
-                   TypeOf fe Is Lists.NoteLine
+                   TypeOf fe Is Rows.SettingRow OrElse TypeOf fe Is Rows.ChoiceTableView OrElse
+                   TypeOf fe Is Rows.NumberBox OrElse TypeOf fe Is Lists.NoteLine
         End Function
 
         Private Shared Function IsExpectedTabControl(fe As FrameworkElement) As Boolean

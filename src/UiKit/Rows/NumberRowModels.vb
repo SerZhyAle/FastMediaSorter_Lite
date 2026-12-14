@@ -7,15 +7,28 @@ Namespace Rows
         Inherits ValueRowModel(Of Integer)
         Implements IEditCommit
 
+        Private _source As NumberSetting
         Private _edited As Decimal?
 
         Public Sub New(setting As NumberSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As NumberSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As NumberSetting = TryCast(setting, NumberSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+        End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
@@ -61,15 +74,28 @@ Namespace Rows
         Inherits ValueRowModel(Of Decimal)
         Implements IEditCommit
 
+        Private _source As DecimalSetting
         Private _edited As Decimal?
 
         Public Sub New(setting As DecimalSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As DecimalSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As DecimalSetting = TryCast(setting, DecimalSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+        End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
@@ -116,17 +142,30 @@ Namespace Rows
         Inherits ValueRowModel(Of Integer?)
         Implements IEditCommit
 
+        Private _source As OptionalNumberSetting
         Private _edited As Decimal?
         Private _lastShown As Integer
 
         Public Sub New(setting As OptionalNumberSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             _lastShown = setting.ValueWhenTicked
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As OptionalNumberSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As OptionalNumberSetting = TryCast(setting, OptionalNumberSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+        End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
@@ -200,16 +239,29 @@ Namespace Rows
         Inherits ValueRowModel(Of Integer)
         Implements IEditCommit
 
+        Private _source As TimeSetting
         Private _hours As Decimal?
         Private _minutes As Decimal?
 
         Public Sub New(setting As TimeSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As TimeSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As TimeSetting = TryCast(setting, TimeSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+        End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
@@ -320,17 +372,35 @@ Namespace Rows
         Inherits ValueRowModel(Of Integer?)
         Implements IEditCommit
 
+        Private _source As DurationSetting
         Private _major As Decimal?
         Private _minor As Decimal?
         Private _lastTotal As Integer
 
         Public Sub New(setting As DurationSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As DurationSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As DurationSetting = TryCast(setting, DurationSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+            RaiseChanged(NameOf(MinorFactor))
+            RaiseChanged(NameOf(MinorMaximum))
+            RaiseChanged(NameOf(MajorMaximum))
+            RaiseChanged(NameOf(MajorUnit))
+            RaiseChanged(NameOf(MinorUnit))
+        End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
@@ -462,16 +532,31 @@ Namespace Rows
         Inherits ValueRowModel(Of NumberRange)
         Implements IEditCommit
 
+        Private _source As NumberRangeSetting
         Private _low As Decimal?
         Private _high As Decimal?
 
         Public Sub New(setting As NumberRangeSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As NumberRangeSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As NumberRangeSetting = TryCast(setting, NumberRangeSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+            RaiseChanged(NameOf(LowName))
+            RaiseChanged(NameOf(HighName))
+        End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get

@@ -52,6 +52,14 @@ Friend NotInheritable Class ManagerExchangeNode
     Friend ReadOnly Property ResourceId As String
     Friend ReadOnly Property Place As ManagerPlace
 
+    ''' <summary>Item FMSWIN-0826: a PIN-protected folder - the one whose attach refusal names the PIN and holds the
+    ''' PIN prompt instead of a generic connection failure.</summary>
+    Friend ReadOnly Property PinProtected As Boolean
+        Get
+            Return State = ManagerExchangeAvailability.Locked
+        End Get
+    End Property
+
     Friend ReadOnly Property StateText As String
         Get
             Select Case State
@@ -241,14 +249,18 @@ Friend NotInheritable Class ManagerExchangePlaces
         Return If(node Is Nothing, ManagerExchangeAvailability.SignInRequired, node.State)
     End Function
 
-    Friend Async Function AttachAsync(node As ManagerExchangeNode, pin As String, ct As CancellationToken) As Task(Of ExchangeAttachOutcome)
+    ''' <summary>Attaches one node's folder. The outcome is the typed refusal; the failure callback receives the
+    ''' connection's ResourceFailure when the outcome is ConnectionFailed (FMSWIN-0826), so the caller can name a
+    ''' rejected PIN instead of a generic connection failure.</summary>
+    Friend Async Function AttachAsync(node As ManagerExchangeNode, pin As String, ct As CancellationToken,
+                                      Optional reportFailure As Action(Of ResourceFailure) = Nothing) As Task(Of ExchangeAttachOutcome)
         Dim entry As ExchangeEntry = entries().FirstOrDefault(Function(e) e.Id = node.EntryId)
         If entry Is Nothing Then Return ExchangeAttachOutcome.SignInAgain
         Using connection As ManagerExchangeConnection = connect(entry)
             Dim directory As ExchangeAgentDirectoryResult = Await connection.Api.GetDirectoryAsync(-1, 7000, ct).ConfigureAwait(False)
             Dim record As ExchangeResourceRecord = directory.Snapshot?.Resources.FirstOrDefault(Function(r) r.DeviceId = node.DeviceId AndAlso r.ResourceId = node.ResourceId)
             If record Is Nothing Then Return ExchangeAttachOutcome.NoAccess
-            Return Await ExchangeSync.CreateFor(entry, connection.Api).AttachAsync(record, node.Title, ct, pin).ConfigureAwait(False)
+            Return Await ExchangeSync.CreateFor(entry, connection.Api).AttachAsync(record, node.Title, ct, pin, reportFailure).ConfigureAwait(False)
         End Using
     End Function
 

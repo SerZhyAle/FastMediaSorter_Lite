@@ -331,6 +331,7 @@ Namespace Lists
 
             Dim r = Row
             If r Is Nothing OrElse snap Is Nothing Then Return
+            RefreshRowToolTip(r, snap)
 
             If r.IsGroup Then
                 Children.Add(BuildGroupElement(r, snap))
@@ -380,6 +381,43 @@ Namespace Lists
                 End If
             Next
             InvalidateMeasure()
+        End Sub
+
+        ''' <summary>The whole text of one cell that may be cut: its value and its second line. Empty when nothing of
+        ''' it can be cut - an empty cell, or a wrapping column with no second line (APP-BEHAVIOUR rule 2, 0.16).</summary>
+        Friend Shared Function WholeCellText(column As ColumnInfo, cell As KitCell) As String
+            If cell Is Nothing Then Return ""
+            Dim lines As New List(Of String)()
+            If column.Trim <> ColumnTrim.Wrap AndAlso Not String.IsNullOrEmpty(cell.Text) Then lines.Add(cell.Text)
+            If Not String.IsNullOrEmpty(cell.Secondary) Then lines.Add(cell.Secondary)
+            Return String.Join(vbLf, lines)
+        End Function
+
+        ''' <summary>The same for a whole row, one cell per line. Nothing for a group row and for a row with nothing
+        ''' to cut.</summary>
+        Friend Shared Function WholeRowText(row As KitRow, columns As IEnumerable(Of ColumnInfo)) As String
+            If row.IsGroup Then Return Nothing
+            Dim text As String = String.Join(vbLf, columns.Select(Function(c) WholeCellText(c, row.Cell(c.Id))).
+                                                           Where(Function(t) t.Length > 0))
+            Return If(text.Length = 0, Nothing, text)
+        End Function
+
+        ''' <summary>The tooltip of a list item: what its row can cut in the presentation on screen.</summary>
+        Friend Shared Function RowToolTipOf(row As KitRow, snap As ListLayoutSnapshot) As String
+            If snap Is Nothing OrElse row.IsGroup Then Return Nothing
+            If snap.Presentation = ListPresentation.Tiles Then
+                Return If(snap.Source?.TileCaptionOf(row), row.Cells.FirstOrDefault()?.Text)
+            End If
+            Return WholeRowText(row, snap.VisibleColumns)
+        End Function
+
+        ' The row's tooltip sits on the list item, the element that holds the keyboard focus.
+        Private Sub RefreshRowToolTip(r As KitRow, snap As ListLayoutSnapshot)
+            Dim node As DependencyObject = VisualTreeHelper.GetParent(Me)
+            While node IsNot Nothing AndAlso Not TypeOf node Is KitListBoxItem
+                node = VisualTreeHelper.GetParent(node)
+            End While
+            If node IsNot Nothing Then DirectCast(node, KitListBoxItem).ToolTip = RowToolTipOf(r, snap)
         End Sub
 
         Private Function BuildTileElement(r As KitRow, snap As ListLayoutSnapshot) As FrameworkElement
@@ -592,13 +630,9 @@ Namespace Lists
             If hasGlyph Then Grid.SetColumn(textHost, 1)
 
             Dim displayPrimary As String = textVal
-            Dim trimmedMiddle As Boolean = False
             If col.Trim = ColumnTrim.Middle AndAlso Not String.IsNullOrEmpty(textVal) Then
                 Dim approxChars As Integer = Math.Max(8, CInt(Math.Floor(Math.Max(20.0, colWidth - snap.CellPadX * 2.0) / 7.0)))
-                If textVal.Length > approxChars Then
-                    displayPrimary = TrimMiddleText(textVal, approxChars)
-                    trimmedMiddle = Not String.Equals(displayPrimary, textVal, StringComparison.Ordinal)
-                End If
+                If textVal.Length > approxChars Then displayPrimary = TrimMiddleText(textVal, approxChars)
             End If
 
             ' A cell value with no right-to-left letter, or a marked value in a sentence, keeps its own order in a
@@ -621,11 +655,9 @@ Namespace Lists
             End If
             If col.Align = ColumnAlign.End Then Typography.SetNumeralAlignment(primaryTb, FontNumeralAlignment.Tabular)
             ApplyToneForeground(primaryTb, tone, r.IsMarked)
-            If col.Trim <> ColumnTrim.Wrap AndAlso Not String.IsNullOrEmpty(textVal) Then
-                If trimmedMiddle OrElse textVal.Length > 20 Then
-                    container.ToolTip = textVal
-                End If
-            End If
+            ' APP-BEHAVIOUR rule 2 (0.16): a cell that may be cut keeps its whole value in its tooltip.
+            Dim whole As String = WholeCellText(col, cell)
+            If whole.Length > 0 Then container.ToolTip = whole
             If Not String.IsNullOrEmpty(textVal) AndAlso hasGlyph AndAlso String.IsNullOrEmpty(displayPrimary) Then
                 AutomationProperties.SetName(container, textVal)
             End If
@@ -948,6 +980,10 @@ Namespace Lists
             End If
             AutomationProperties.SetName(container, name)
             AutomationProperties.SetAutomationId(container, row.Key)
+            ' APP-BEHAVIOUR rule 2 (0.16): cut user data is reachable without a pointer. The focused row answers
+            ' Ctrl+Shift+F10, the Windows key of a tooltip, and stays quiet while the keyboard only moves over rows.
+            container.ToolTip = KitRowPresenter.RowToolTipOf(row, snap)
+            ToolTipService.SetShowsToolTipOnKeyboardFocus(container, False)
             RaiseEvent ContainerPrepared(row)
         End Sub
 

@@ -17,6 +17,10 @@ type Limits struct {
 	TicketBytes           int64 // the sealed size of one packet
 	TicketsPerAccount     int   // unacknowledged packets of one account
 	TicketBytesPerAccount int64 // their sealed bytes together
+	// Targeted sealed file transfers (DEVICE-EXCHANGE 1.36 item HT): 0 refuses new sends without trimming stored items.
+	FileBytes           int64
+	FilesPerAccount     int
+	FileBytesPerAccount int64
 }
 
 // The defaults of the ticket limits (item GI): 210 MiB for one packet (the packet of items FC and FD is at most
@@ -25,6 +29,14 @@ const (
 	DefaultTicketBytes           int64 = 220200960
 	DefaultTicketsPerAccount           = 64
 	DefaultTicketBytesPerAccount int64 = 1 << 30
+)
+
+// The defaults of the file-transfer limits (DEVICE-EXCHANGE 1.36 item HT): 512 MiB per transfer, 64 stored
+// transfers per account, 2 GiB total stored sealed bytes per account.
+const (
+	DefaultFileBytes           int64 = 536870912
+	DefaultFilesPerAccount           = 64
+	DefaultFileBytesPerAccount int64 = 2147483648
 )
 
 // DefaultClipboardBytes is the clipboard limit a deployment starts with: 5 GiB, the one limit that is
@@ -109,6 +121,7 @@ func DefaultPolicy() Policy {
 		Devices: 64, Resources: 256, Broadcasts: 16, BroadcastsPerDevice: 4, ClipboardBytes: DefaultClipboardBytes,
 		Notes: DefaultNotesPerAccount, NotesBytes: DefaultNotesBytes,
 		TicketBytes: DefaultTicketBytes, TicketsPerAccount: DefaultTicketsPerAccount, TicketBytesPerAccount: DefaultTicketBytesPerAccount,
+		FileBytes: DefaultFileBytes, FilesPerAccount: DefaultFilesPerAccount, FileBytesPerAccount: DefaultFileBytesPerAccount,
 	}}
 }
 

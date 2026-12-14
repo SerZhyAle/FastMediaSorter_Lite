@@ -1,0 +1,270 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F11",
+  "title": "Tickets",
+  "note": "A ticket is a short task note, with or without a voice recording, a picture or a log, that the phone sends to the person's own computer, where a program (here the canon harness) files it into a project and gives back its key. The sender needs the account's sealed mode; the receiver is the one device of the account that declared the ticket inbox role; a guest is refused. Two routes carry it: the server of the account (worlds a and b) and the person's own Drive folder (world c, the first deployment). The server keeps a packet for 7 days and sees only its id, its size, its time, the sending device and its stage. The sender never reuses a packet id for other words.",
+  "scenarios": [
+    {
+      "id": "F11-01",
+      "title": "Send a task from the road to my project on the computer",
+      "kind": "happy",
+      "wish": "I have an idea on the road and I want it to be waiting in the right project on my computer when I get home, without opening anything.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "sender": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "receiver": { "program": "canon-harness", "nodes": ["MARK"], "note": "the ticket listener, with a registry of lab projects" },
+        "server": { "program": "fms-win-server", "nodes": ["W25"], "note": "read through the outer layer" }
+      },
+      "preconditions": [
+        "the phone is in lab-main on the server live; the harness is the account's ticket inbox and has put its list of projects",
+        "content ticket-text: one short text naming one lab project by its short name"
+      ],
+      "content": ["ticket-text"],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "find the way to write a task note on the phone and write it", "observe": "count screens; the list of projects is the one the computer put, shown by name, with no code" },
+        { "by": "sender", "via": "novice", "do": "pick the project and send", "observe": "the phone says in plain words that the note is sent, or that it is waiting for the computer" },
+        { "by": "receiver", "via": "outer", "do": "read the harness's inbox log of the packet", "observe": "the packet arrived, was filed into the project picked, and has a key" },
+        { "by": "sender", "via": "novice", "do": "look at the sent note on the phone", "observe": "the phone shows where it was filed, by project name and key, without the person pressing refresh" },
+        { "by": "server", "via": "outer", "do": "read what the server holds for the packet", "observe": "only the id, the size, the time, the sending device and the stage; no text" }
+      ],
+      "decide": [
+        "a task note is written, sent and read back filed in at most four screens without a technical word",
+        "the phone shows the project and key it was filed under within 60 seconds of the harness being online",
+        "the server holds no readable text of the note",
+        "the same note is not filed twice if the phone sends it again"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "bytes", "failure-words"],
+      "failures": [
+        { "case": "no computer of the account takes tickets yet", "expect": "the phone says in plain words that none of the computers takes tickets through the account yet and to turn on receiving tickets in the program on the computer; the note stays on the phone", "proves": ["DEVICE-EXCHANGE:GN", "DEVICE-EXCHANGE:FE"] },
+        { "case": "the server is busy and asks the phone to wait", "expect": "the phone says the note stays on it and will be sent again; the person does nothing", "proves": ["DEVICE-EXCHANGE:GN", "DEVICE-EXCHANGE:GS"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FC", "DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:GI", "DEVICE-EXCHANGE:GJ", "DEVICE-EXCHANGE:GK", "DEVICE-EXCHANGE:GL", "DEVICE-EXCHANGE:GM", "DEVICE-EXCHANGE:GR", "DEVICE-EXCHANGE:GO", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:DH"],
+      "gaps": [
+        "fms-a: the sender half of tickets is in the tree and not run (S4806); the registry closes the row only with its release run and the joint run with the FMS_Win transcripts",
+        "canon: canon:CANONR-0396 proved the spool reading and the ticket-inbox role end to end with watch-inbox.ps1 -Once in tools/tests/inbox-f11-lab-ready.tests.ps1 (7/7); what is left is the live run with a real phone (carried by the F11 lab run ticket) and the release-tier inbox-listener.tests.ps1",
+        "fms-web: the registry records that the page sends and receives no TICKET packet (FMSWEB-0068); a person with only a browser cannot file a ticket"
+      ],
+      "owners": ["fms-a", "canon", "fms-lite"]
+    },
+    {
+      "id": "F11-02",
+      "title": "Send a task when I have no server of my own",
+      "kind": "happy",
+      "wish": "I do not run anything at home and I still want a task from my phone to reach my project folder on the computer.",
+      "worlds": ["c"],
+      "roles": {
+        "sender": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "receiver": { "program": "canon-harness", "nodes": ["MARK"], "note": "watches the person's own Drive folder for tickets" }
+      },
+      "preconditions": [
+        "no exchange server; the phone and the harness both use the same cloud folder the person owns",
+        "the harness has put the project list in the folder"
+      ],
+      "content": ["ticket-text", "photos"],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "write a note with one picture and send it", "observe": "the phone says it is sent, in words; no folder name is asked of the person if it has been chosen before" },
+        { "by": "receiver", "via": "outer", "do": "watch the folder", "observe": "the packet appears in the new folder, moves to processing and ends in done with a result, or in failed with a reason" },
+        { "by": "sender", "via": "novice", "do": "look at the sent note", "observe": "it shows where it was filed, by project name and key" },
+        { "by": "sender", "via": "outer", "do": "read what the cloud folder shows to anyone who has it", "observe": "only the packet's id, sizes and times in the clear; the words and the picture are sealed" }
+      ],
+      "decide": [
+        "a note with a picture reaches the project through the person's own folder with no server",
+        "the phone reads the key back from the result",
+        "the person never sees the folder's layout or a refusal name"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "bytes", "failure-words"],
+      "failures": [
+        { "case": "the note holds more files than a ticket may", "expect": "the phone says in plain words that the note has too many files and how many to take out; nothing is sent in part", "proves": ["DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:GN"] },
+        { "case": "the cloud folder was removed from the account", "expect": "the phone says in plain words that it cannot find the folder and what to do; the note stays on the phone", "proves": ["DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:DO"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FC", "DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:DO", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:FE", "DEVICE-EXCHANGE:GN"],
+      "owners": ["fms-a", "canon"]
+    },
+    {
+      "id": "F11-03",
+      "title": "Record a task by voice and send it without typing",
+      "kind": "edge",
+      "wish": "I am driving and I cannot type; I want to say my task out loud and have it land in my project.",
+      "worlds": ["a", "c"],
+      "roles": {
+        "sender": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "receiver": { "program": "canon-harness", "nodes": ["MARK"] }
+      },
+      "preconditions": [
+        "the phone has a short voice recording of the task and no text (content ticket-voice)",
+        "the harness is the account's ticket inbox"
+      ],
+      "content": ["ticket-voice"],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "record a task by voice and send it with no text", "observe": "the phone does not ask for text; one press to send" },
+        { "by": "receiver", "via": "outer", "do": "read the harness's log of the packet", "observe": "accepted; the recording is attached to the ticket and the ticket has a key" },
+        { "by": "sender", "via": "novice", "do": "look at the sent note", "observe": "the phone shows where it went by project name and key" },
+        { "by": "sender", "via": "novice", "do": "send a note that has no text and no recording", "observe": "the phone does not send it and says in plain words that something is needed: some words or a recording" }
+      ],
+      "decide": [
+        "a voice-only note is accepted by the receiver and filed with the recording attached",
+        "an empty note is stopped on the phone with plain words and never reaches the receiver",
+        "the person is never asked to type"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "bytes", "failure-words"],
+      "failures": [
+        { "case": "an empty note is sent by the lab's helper past the phone's check", "expect": "the receiver refuses it as having no words and no recording; the phone shows the same plain words as for the empty note", "proves": ["DEVICE-EXCHANGE:HL", "DEVICE-EXCHANGE:GN"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:HL", "DEVICE-EXCHANGE:FC", "DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:GM", "DEVICE-EXCHANGE:GJ", "DEVICE-EXCHANGE:GN"],
+      "gaps": [
+        "streams-mob: the registry records item HL, the voice-only TICKET packet, as unbound there (no ticket role); a voice task cannot be sent from the Android player"
+      ],
+      "owners": ["fms-a", "canon"]
+    },
+    {
+      "id": "F11-04",
+      "title": "A task that does not say which project it is for",
+      "kind": "edge",
+      "wish": "I just want to send my thought and not choose a project; I want it to go to the right place or to a place where I can sort it out.",
+      "worlds": ["a"],
+      "roles": {
+        "sender": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "receiver": { "program": "canon-harness", "nodes": ["MARK"], "note": "its registry holds two lab projects with different short names" }
+      },
+      "preconditions": [
+        "the harness holds two lab projects and a triage project",
+        "the phone's list of projects is not used in this scenario: the person picks none"
+      ],
+      "content": ["ticket-text"],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "send a note whose words name exactly one project and pick no project", "observe": "sent without a question about the project" },
+        { "by": "sender", "via": "novice", "do": "send a note with words that name no project and pick none", "observe": "sent without a question" },
+        { "by": "sender", "via": "novice", "do": "send a note whose words name both projects and pick none", "observe": "sent without a question" },
+        { "by": "sender", "via": "novice", "do": "pick one project and send words that name the other", "observe": "sent" },
+        { "by": "receiver", "via": "outer", "do": "read where each of the four went and the reason the receiver wrote", "observe": "first in the named project with the hint recorded; second and third in triage; fourth in the picked project, not by the hint" },
+        { "by": "sender", "via": "novice", "do": "read the four sent notes on the phone", "observe": "each says where it went in words; the three that went to triage say so in plain words and that the person may move them" }
+      ],
+      "decide": [
+        "a note naming one project goes there; a note naming none or both goes to triage",
+        "a project picked by the person is never overridden by a word in the text",
+        "the receiver writes which hint placed a note",
+        "no question about the project is put to the person at the time of sending"
+      ],
+      "measures": ["actions", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "the hint is in the name of an attached file, not in the words", "expect": "the receiver reads the hint in the file name too and files the note in that project, writing that the hint was a file name", "proves": ["DEVICE-EXCHANGE:HM"] },
+        { "case": "the project named in the words is not in the registry any more", "expect": "the note goes to triage; the phone says so in plain words; nothing is lost", "proves": ["DEVICE-EXCHANGE:HM", "DEVICE-EXCHANGE:FC"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:HM", "DEVICE-EXCHANGE:FC", "DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:GM", "DEVICE-EXCHANGE:GR"],
+      "gaps": [
+        "canon: canon:CANONR-0396 proved the placement end to end with watch-inbox.ps1 -Once in tools/tests/inbox-f11-lab-ready.tests.ps1 (7/7); what is left is the live run with a real phone that picks no project (carried by the F11 lab run ticket)"
+      ],
+      "owners": ["canon", "fms-a"]
+    },
+    {
+      "id": "F11-05",
+      "title": "The computer was off for a long time, and a note is sent twice",
+      "kind": "edge",
+      "wish": "My computer was off for days and I sent my note twice because I was not sure; I do not want a pile of copies or an old note filed by mistake.",
+      "worlds": ["a"],
+      "roles": {
+        "sender": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "receiver": { "program": "canon-harness", "nodes": ["MARK"], "note": "stopped for the wait and started again" },
+        "server": { "program": "fms-win-server", "nodes": ["W25"] }
+      },
+      "preconditions": [
+        "the harness is stopped (outer) for the run",
+        "the note is made with the shortest lifetime the phone allows in the lab (a minute) so the wait fits the run"
+      ],
+      "content": ["ticket-text"],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "send a note while the computer is off and send the same note again at once", "observe": "the phone shows one sent note, waiting for the computer; no second note appears in its list" },
+        { "by": "server", "via": "outer", "do": "read the packets the server holds", "observe": "one packet for the two sends" },
+        { "by": "receiver", "via": "outer", "do": "wait past the note's lifetime, then start the harness", "observe": "the harness judges the packet as too old by its own clock when it opens the box; nothing is fetched; it answers the packet as not filed for that reason" },
+        { "by": "sender", "via": "novice", "do": "look at the sent note", "observe": "the phone says in plain words that the note waited too long and was not filed, and offers to send it again" },
+        { "by": "sender", "via": "novice", "do": "send it again as a new note", "observe": "a new note is filed with a key; the old one is not filed" },
+        { "by": "sender", "via": "outer", "do": "send a different text under the id of a note already decided", "observe": "the first decision stands; the new words are not filed under that id" }
+      ],
+      "decide": [
+        "two sends of one note give one packet and one result",
+        "a note past its lifetime is not filed and the person is told in plain words and offered a new send",
+        "the first decision for a packet id stands",
+        "nothing is filed twice at the end of the run"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the phone sends again after the receiver already filed the note", "expect": "the receiver removes the repeat and keeps the first verdict; the phone treats the repeat as delivered", "proves": ["DEVICE-EXCHANGE:GT", "DEVICE-EXCHANGE:GU"] },
+        { "case": "the server's keeping time for the packet has passed before the harness starts", "expect": "the packet is gone; the harness has nothing to fetch; the phone says the note was not filed and offers a new send, never silence", "proves": ["DEVICE-EXCHANGE:GQ", "DEVICE-EXCHANGE:GL"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:GQ", "DEVICE-EXCHANGE:GT", "DEVICE-EXCHANGE:GU", "DEVICE-EXCHANGE:GL", "DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:GK"],
+      "owners": ["fms-a", "canon", "fms-lite"]
+    },
+    {
+      "id": "F11-06",
+      "title": "Why my task was not taken",
+      "kind": "failure",
+      "wish": "When my note cannot be sent, I want to be told in simple words why and what to do, and I want my note not to be lost.",
+      "worlds": ["a"],
+      "roles": {
+        "sender": { "program": "fms-a-phone", "nodes": ["phone"], "note": "lab-spare on the server spare" },
+        "guest_sender": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "lab-guest on the server live" },
+        "server": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server spare, with the ticket count limit set low" },
+        "receiver": { "program": "canon-harness", "nodes": ["MARK"], "note": "off for the first steps, then on" }
+      },
+      "preconditions": [
+        "the server spare holds only lab-spare and its ticket count limit is lowered to a few tickets through its administration",
+        "the harness is off"
+      ],
+      "content": ["ticket-text"],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "send a note with no computer taking tickets", "observe": "the phone says in plain words that none of the computers takes tickets through the account yet and what to turn on; the note stays on the phone" },
+        { "by": "receiver", "via": "outer", "do": "turn the harness on as the ticket inbox", "observe": "the note waiting on the phone goes by itself; the person does nothing" },
+        { "by": "sender", "via": "novice", "do": "send notes until the count limit is passed while the harness is off again", "observe": "the first over the limit stays on the phone and the phone says the server holds no more notes for this account for now and that older ones must be filed or removed" },
+        { "by": "guest_sender", "via": "novice", "do": "send a note as the guest", "observe": "the phone says in plain words that sending notes is for members of the account only; the guest's note is not stored" },
+        { "by": "sender", "via": "novice", "do": "send a note with a very large recording", "observe": "the phone says in plain words that it is too big and how much to take out; nothing is sent in part" }
+      ],
+      "decide": [
+        "every refusal is a sentence the person understands, with the next step",
+        "no note is lost: each one either went, waits on the phone with a reason, or was stopped with a reason",
+        "the guest is refused before anything is stored",
+        "a note waiting on the phone is sent by itself when the cause is gone"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the ticket is refused because the sender holds no key of the account", "expect": "the phone says in plain words that notes need the device to be confirmed by another device first and names the way; it does not send in clear", "proves": ["DEVICE-EXCHANGE:GI", "DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:FB"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:GN", "DEVICE-EXCHANGE:GI", "DEVICE-EXCHANGE:GK", "DEVICE-EXCHANGE:GL", "DEVICE-EXCHANGE:GS", "DEVICE-EXCHANGE:FE", "DEVICE-EXCHANGE:DR", "DEVICE-EXCHANGE:CZ"],
+      "owners": ["fms-a", "fms-lite", "canon"]
+    },
+    {
+      "id": "F11-07",
+      "title": "How long a task takes to land, with a big recording",
+      "kind": "measure",
+      "wish": "I want my note to arrive quickly even with a long recording, and I do not want my phone's battery to pay for it.",
+      "worlds": ["a", "c"],
+      "roles": {
+        "sender": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "receiver": { "program": "canon-harness", "nodes": ["MARK"] }
+      },
+      "preconditions": [
+        "the harness is online as the ticket inbox",
+        "content ticket-voice and large-file: a recording of about 20 megabytes and a short note of a few words"
+      ],
+      "content": ["ticket-text", "ticket-voice", "large-file"],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "send the short note and record the press time and the time the key comes back on the phone", "observe": "five runs, the least and the greatest" },
+        { "by": "sender", "via": "novice", "do": "send the note with the large recording on Wi-Fi", "observe": "the phone shows progress in words; the press-to-key time is recorded" },
+        { "by": "sender", "via": "outer", "do": "read the bytes the phone sent and its battery before and after", "observe": "bytes sent are close to the size of the recording plus the small overhead of sealing; the battery drop is recorded" },
+        { "by": "sender", "via": "novice", "do": "send the same note on mobile data", "observe": "the same plain progress; the time is recorded" },
+        { "by": "sender", "via": "outer", "do": "send 100 small notes and then read their keys back in one go", "observe": "the phone asks again with fewer when the server says its answer is too big; all 100 keys show on the phone" }
+      ],
+      "decide": [
+        "the short note is read back filed within 60 seconds in all five runs and the greatest is reported",
+        "the large note shows progress and ends filed; the person is never left without a word",
+        "bytes sent are about the recording's size plus the sealing overhead",
+        "100 keys are all shown even when the server's answer must be split"
+      ],
+      "measures": ["wait", "bytes", "battery", "actions", "failure-words"],
+      "failures": [
+        { "case": "the connection is lost halfway through the large recording", "expect": "the phone says the note will go on when the connection returns; the person does nothing and no half note is filed", "proves": ["DEVICE-EXCHANGE:GK", "DEVICE-EXCHANGE:GN"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:GR", "DEVICE-EXCHANGE:GS", "DEVICE-EXCHANGE:GK", "DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:DE"],
+      "owners": ["fms-a", "canon"]
+    }
+  ]
+}

@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "product": "Share Manager - Fast Media Sorter & Sharing",
   "exe": "FastMediaSorterCompanion.exe",
-  "cliVersion": "1.7",
+  "cliVersion": "1.22",
   "commands": [
     {
       "name": "commands",
       "aliases": [],
       "forward": "never",
       "summary": "List the commands this program accepts.",
-      "synopsis": "commands [--json]",
+      "synopsis": "commands [--json] [--lang <tag>]",
       "args": [
         {
           "name": "json",
@@ -17,6 +17,12 @@
           "required": false,
           "default": false,
           "description": "print the manifest (docs/cli-commands.share-manager.json) instead of the readable list"
+        },
+        {
+          "name": "lang",
+          "kind": "string",
+          "required": false,
+          "description": "language tag (such as en, ru, uk) for localized remote command and argument titles; falls back to English"
         }
       ],
       "returns": [],
@@ -199,14 +205,25 @@
     {
       "name": "show",
       "aliases": [
-        "--show",
-        "/show",
+        {
+          "spelling": "",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--show",
+          "answers": false
+        },
+        {
+          "spelling": "/show",
+          "answers": false
+        },
         {
           "spelling": "::fms-show-window::",
           "answers": false
         }
       ],
-      "summary": "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running.",
+      "summary": "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward.",
       "synopsis": "show [--page <page>]",
       "args": [
         {
@@ -250,7 +267,7 @@
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -259,8 +276,12 @@
           "meaning": "the window is forward, on the page asked for"
         },
         {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
           "code": 2,
-          "meaning": "the running copy is older and must be restarted"
+          "meaning": "not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted"
         },
         {
           "code": 10,
@@ -292,10 +313,29 @@
     {
       "name": "quit",
       "aliases": [],
-      "summary": "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs.",
-      "synopsis": "quit",
-      "args": [],
-      "returns": [],
+      "summary": "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open.",
+      "synopsis": "quit [--stop-sharing]",
+      "args": [
+        {
+          "name": "stop-sharing",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "stop sharing folders before exiting so both the local share and the exchange account list show them closed"
+        }
+      ],
+      "returns": [
+        {
+          "name": "foldersOpen",
+          "kind": "bool",
+          "description": "true when shared folders remain open on the local network after the Share Manager exits"
+        },
+        {
+          "name": "sharingStopped",
+          "kind": "bool",
+          "description": "true when --stop-sharing stopped an active share before exiting"
+        }
+      ],
       "risk": "safe",
       "coldStart": "oneshot",
       "wait": "done",
@@ -317,6 +357,11 @@
           "shell": "cmd",
           "line": "start /wait FastMediaSorterCompanion.exe quit",
           "expect": "exit 0 and no Share Manager process is left"
+        },
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe quit --stop-sharing",
+          "expect": "exit 0, sharing stopped and no Share Manager process is left"
         }
       ],
       "since": "1.0",
@@ -328,18 +373,19 @@
     {
       "name": "start",
       "aliases": [
-        "",
         {
           "spelling": "--tray",
           "implies": [
             "--silent"
-          ]
+          ],
+          "answers": false
         },
         {
           "spelling": "/tray",
           "implies": [
             "--silent"
-          ]
+          ],
+          "answers": false
         },
         {
           "spelling": "::fms-plain-start::",
@@ -361,7 +407,7 @@
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 20000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -370,8 +416,12 @@
           "meaning": "running"
         },
         {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
           "code": 2,
-          "meaning": "the running copy is older and must be restarted"
+          "meaning": "not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted"
         },
         {
           "code": 11,
@@ -390,7 +440,10 @@
     {
       "name": "share add",
       "aliases": [
-        "<folder>"
+        {
+          "spelling": "<folder>",
+          "answers": false
+        }
       ],
       "summary": "Propose a folder to share; the person answers the proposal in the manager before anything is shared.",
       "synopsis": "share add <folder>",
@@ -407,12 +460,37 @@
           "name": "proposal",
           "kind": "string",
           "description": "queued, duplicate, already-shared or full: what became of the proposal"
+        },
+        {
+          "name": "folder",
+          "kind": "string",
+          "description": "canonical path of the shared folder when shared directly from a remote request"
+        },
+        {
+          "name": "shared",
+          "kind": "bool",
+          "description": "true when the folder is shared after a remote request"
+        },
+        {
+          "name": "writable",
+          "kind": "bool",
+          "description": "true when remote devices may modify files in the shared folder"
+        },
+        {
+          "name": "published",
+          "kind": "bool",
+          "description": "true when the folder is published to the exchange account"
+        },
+        {
+          "name": "visibility",
+          "kind": "string",
+          "description": "resulting visibility: published, local-only or publish-pending"
         }
       ],
       "risk": "leaves-machine",
       "coldStart": "start",
       "wait": "accepted",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -421,8 +499,16 @@
           "meaning": "proposed (queued, duplicate or already shared)"
         },
         {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
           "code": 10,
-          "meaning": "not an acceptable folder spelling"
+          "meaning": "not an acceptable folder spelling or a protected system/profile root folder"
         },
         {
           "code": 11,
@@ -440,13 +526,106 @@
           "expect": "exit 0 and C:\\temp\\p.json holds the proposal verdict"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "device",
+        "since": "1.11"
+      }
+    },
+    {
+      "name": "share remove",
+      "aliases": [],
+      "summary": "Stop sharing a folder and remove it from the Share Manager's list; files on disk are not touched.",
+      "synopsis": "share remove <target> [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "target",
+          "kind": "string",
+          "required": true,
+          "description": "shared folder name or full path"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "folder",
+          "kind": "string",
+          "description": "the shared folder path that was removed"
+        },
+        {
+          "name": "removed",
+          "kind": "bool",
+          "description": "true when removed from the shared list"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "removed from the shared list"
+        },
+        {
+          "code": 1,
+          "meaning": "removal failed or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "missing target or ambiguous folder name"
+        },
+        {
+          "code": 11,
+          "meaning": "no shared folder matches, or busy with an open window"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe share remove Photos",
+          "expect": "exit 0 and the folder is no longer shared"
+        }
+      ],
+      "since": "1.11",
+      "remote": {
+        "confirm": "device",
+        "since": "1.11"
+      }
     },
     {
       "name": "resource add",
       "aliases": [
-        "--add-resource",
-        "/add-resource",
+        {
+          "spelling": "--add-resource",
+          "answers": false
+        },
+        {
+          "spelling": "/add-resource",
+          "answers": false
+        },
         {
           "spelling": "::fms-add-resource::",
           "answers": false
@@ -455,13 +634,15 @@
           "spelling": "--add-resource-camera",
           "implies": [
             "--camera"
-          ]
+          ],
+          "answers": false
         },
         {
           "spelling": "/add-resource-camera",
           "implies": [
             "--camera"
-          ]
+          ],
+          "answers": false
         },
         {
           "spelling": "::fms-add-resource-camera::",
@@ -486,13 +667,21 @@
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 10000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         {
           "code": 0,
           "meaning": "the flow window is shown"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
         },
         {
           "code": 11,
@@ -534,13 +723,21 @@
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 10000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         {
           "code": 0,
           "meaning": "the window is shown"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
         },
         {
           "code": 10,
@@ -586,13 +783,21 @@
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 10000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         {
           "code": 0,
           "meaning": "the window is shown"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
         },
         {
           "code": 10,
@@ -614,6 +819,154 @@
       "remote": {
         "confirm": "grant",
         "since": "1.4"
+      }
+    },
+    {
+      "name": "broadcast list",
+      "aliases": [],
+      "summary": "List active HTTP broadcasts and any running live broadcast without secrets.",
+      "synopsis": "broadcast list [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "broadcasts",
+          "kind": "array",
+          "description": "one object per active broadcast: id, source (http or live), kind, title and (for HTTP) mediaKind, itemCount, expiresAt and expired; no token or host path"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 1,
+          "meaning": "the sharing worker did not answer"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'broadcast list --result C:\\temp\\bc.json' -Wait; (Get-Content C:\\temp\\bc.json -Raw | ConvertFrom-Json).broadcasts.Count",
+          "expect": "the number of active broadcasts"
+        }
+      ],
+      "since": "1.11",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.11"
+      }
+    },
+    {
+      "name": "broadcast stop",
+      "aliases": [],
+      "summary": "Stop an active HTTP broadcast or live broadcast by id.",
+      "synopsis": "broadcast stop <id> [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "id",
+          "kind": "string",
+          "required": true,
+          "description": "broadcast id as broadcast list returns it"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "id",
+          "kind": "string",
+          "description": "id of the stopped broadcast"
+        },
+        {
+          "name": "source",
+          "kind": "string",
+          "description": "http or live"
+        },
+        {
+          "name": "stopped",
+          "kind": "bool",
+          "description": "true when the broadcast was stopped"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "stopped"
+        },
+        {
+          "code": 1,
+          "meaning": "stopping failed or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "missing id or unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "no active broadcast has this id, or busy with an open window"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe broadcast stop bc-123",
+          "expect": "exit 0 and the broadcast is stopped"
+        }
+      ],
+      "since": "1.11",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.11"
       }
     },
     {
@@ -838,7 +1191,11 @@
           "expect": "the number of shared folders"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.11"
+      }
     },
     {
       "name": "schedule list",
@@ -864,7 +1221,7 @@
         {
           "name": "operations",
           "kind": "array",
-          "description": "one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), enabled (bool), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool) and skipLinks (bool); no folder, no file name, no error text"
+          "description": "one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), source (source folder or resource label), destination (destination folder or resource label, empty string when the action has none), enabled (bool), startTime (daily anchor time in 24-hour HH:mm local wall clock), intervalMinutes (int, repeat interval in minutes), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool) and skipLinks (bool); no file name, credential or error text"
         }
       ],
       "risk": "reads-user-data",
@@ -890,7 +1247,11 @@
           "expect": "an object with an operations array"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.11"
+      }
     },
     {
       "name": "exchange status",
@@ -921,12 +1282,32 @@
         {
           "name": "state",
           "kind": "string",
-          "description": "the last known state of the connection: not-configured, connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped; no server address, user name or key"
+          "description": "the last known state of the connection: not-configured, connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped; no account name, device id, key, token or certificate fingerprint"
         },
         {
           "name": "pendingRequests",
           "kind": "int",
           "description": "how many requests of other programs to share a folder wait for the person's answer in the manager"
+        },
+        {
+          "name": "connected",
+          "kind": "bool",
+          "description": "true while a live exchange server control stream is open (welcome received), else false (REMOTE-CONTROL 0.23 rule 29)"
+        },
+        {
+          "name": "server",
+          "kind": "string",
+          "description": "server endpoint as <host>:<port> (IPv6 in square brackets); when disconnected, the configured server it would connect to; empty when none"
+        },
+        {
+          "name": "since",
+          "kind": "string",
+          "description": "UTC ISO 8601 session start ending in Z; empty while disconnected or unknown"
+        },
+        {
+          "name": "functions",
+          "kind": "string",
+          "description": "comma-separated active function tokens without spaces (commands, share, broadcast, cast, clipboard, schedules); empty when none"
         }
       ],
       "risk": "safe",
@@ -945,10 +1326,1600 @@
         {
           "shell": "powershell",
           "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange status --result C:\\temp\\ex.json' -Wait; Get-Content C:\\temp\\ex.json -Raw | ConvertFrom-Json",
-          "expect": "an object with accountConfigured, state and pendingRequests"
+          "expect": "an object with accountConfigured, state, pendingRequests, connected, server, since and functions"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.11"
+      }
+    },
+    {
+      "name": "exchange devices",
+      "aliases": [],
+      "summary": "List the devices of this PC's exchange account from what the running manager already knows, with no extra network call; reports when the control stream is down.",
+      "synopsis": "exchange devices [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "the last known state of the connection: connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped"
+        },
+        {
+          "name": "streamOnline",
+          "kind": "bool",
+          "description": "true when the control stream is online and the directory is current"
+        },
+        {
+          "name": "devices",
+          "kind": "array",
+          "description": "one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null) and thisDevice (bool); no key, server or login"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account is set up, or the exchange is not part of this installation"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange devices --json' -Wait",
+          "expect": "the device list of this account as JSON"
+        }
+      ],
+      "since": "1.13"
+    },
+    {
+      "name": "exchange sign-in",
+      "aliases": [],
+      "summary": "Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published.",
+      "synopsis": "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "server",
+          "kind": "string",
+          "required": false,
+          "description": "address of the exchange server, host:port; needs --login"
+        },
+        {
+          "name": "connection-file",
+          "kind": "path",
+          "required": false,
+          "description": "a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account"
+        },
+        {
+          "name": "login",
+          "kind": "string",
+          "required": false,
+          "description": "account name; may be left out when the connection string carries it"
+        },
+        {
+          "name": "secret-file",
+          "kind": "path",
+          "required": true,
+          "description": "a UTF-8 file with the password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned"
+        },
+        {
+          "name": "code",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "the secret file holds a one-time code shown on another device of the account, not the password"
+        },
+        {
+          "name": "invitation-word-file",
+          "kind": "path",
+          "required": false,
+          "description": "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned"
+        },
+        {
+          "name": "fingerprint",
+          "kind": "string",
+          "required": false,
+          "description": "the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it"
+        },
+        {
+          "name": "device-name",
+          "kind": "string",
+          "required": false,
+          "description": "name of this device in the account; the computer's name when left out"
+        },
+        {
+          "name": "autostart",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "start the Share Manager when the user signs in to Windows, so the device stays connected"
+        },
+        {
+          "name": "replace",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "leave the account this device is signed in to now; without it a different server or login is refused"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "oneOf": [
+        [
+          "server",
+          "connection-file"
+        ]
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "signed-in, registered, already (this device is already in that account, nothing was sent) or untrusted (refused: the certificate is not the one named, or none was named)"
+        },
+        {
+          "name": "fingerprint",
+          "kind": "string",
+          "description": "only with untrusted: the certificate the server presented, for the caller to compare and pass in --fingerprint"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "signed in, registered, or already in that account"
+        },
+        {
+          "code": 1,
+          "meaning": "the server refused the sign-in, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option; also the answer when the certificate needs --fingerprint or another account needs --replace"
+        },
+        {
+          "code": 11,
+          "meaning": "a named file cannot be read, a question or a dialog is open in the running program, or the exchange is not part of this installation"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the server could not be reached"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange sign-in --server media.example.org:443 --login anna --secret-file C:\\temp\\pass.txt --autostart' -Wait -PassThru).ExitCode",
+          "expect": "0 when this device is in the account"
+        }
+      ],
+      "since": "1.9"
+    },
+    {
+      "name": "exchange sign-out",
+      "aliases": [],
+      "summary": "Sign this device out of its exchange account: the server forgets the device, this PC forgets the account.",
+      "synopsis": "exchange sign-out --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "description": "consent: signing in again needs the password"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "signed-out or none (no account was set up)"
+        },
+        {
+          "name": "serverTold",
+          "kind": "bool",
+          "description": "false when the server could not be told: the device stays in the account's list until another device removes it"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "no account is set up on this PC any more"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "no --yes given"
+        },
+        {
+          "code": 11,
+          "meaning": "a question or a dialog is open in the running program, or the exchange is not part of this installation"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange sign-out --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 when this PC holds no account"
+        }
+      ],
+      "since": "1.9"
+    },
+    {
+      "name": "exchange device-remove",
+      "aliases": [],
+      "summary": "Remove another device from this PC's exchange account. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.",
+      "synopsis": "exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "name or device id of another device in this account, as exchange devices lists it"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "description": "consent: the removed device loses access to the account until it signs in again"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "device-removed"
+        },
+        {
+          "name": "deviceId",
+          "kind": "string",
+          "description": "id of the removed device"
+        },
+        {
+          "name": "name",
+          "kind": "string",
+          "description": "name of the removed device"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the device was removed from the account"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option, no --yes given, this device was named, or the name matches more than one device"
+        },
+        {
+          "code": 11,
+          "meaning": "no exchange account is set up, the device was not found, a question or a dialog is open in the running program, or the exchange is not part of this installation"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down or the server did not accept the removal"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange device-remove --device Phone-1 --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 when Phone-1 is removed from the account"
+        }
+      ],
+      "since": "1.13"
+    },
+    {
+      "name": "exchange password-change",
+      "aliases": [],
+      "summary": "Change the exchange account password over this device's live control stream. Password rules are checked before anything is sent; this PC stays signed in and the account's other devices must sign in again.",
+      "synopsis": "exchange password-change --secret-file <path> --new-secret-file <path> --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "secret-file",
+          "kind": "path",
+          "required": true,
+          "description": "a UTF-8 file with the current password; read once, never logged and never returned"
+        },
+        {
+          "name": "new-secret-file",
+          "kind": "path",
+          "required": true,
+          "description": "a UTF-8 file with the new password; read once, never logged and never returned"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "description": "consent: the account's other devices will be signed out and must sign in again"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "password-changed"
+        },
+        {
+          "name": "otherDevicesSignInAgain",
+          "kind": "bool",
+          "description": "true: this PC stays signed in and the account's other devices must sign in again"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "password changed; other devices must sign in again"
+        },
+        {
+          "code": 1,
+          "meaning": "the server refused the password change, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option, no --yes given, or the new password fails the password policy"
+        },
+        {
+          "code": 11,
+          "meaning": "a named secret file cannot be read, no exchange account is set up, a question or a dialog is open in the running program, or the exchange is not part of this installation"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange password-change --secret-file C:\\temp\\old.txt --new-secret-file C:\\temp\\new.txt --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 when the password changed"
+        }
+      ],
+      "since": "1.13"
+    },
+    {
+      "name": "exchange account-delete",
+      "aliases": [],
+      "summary": "Permanently delete the exchange account this PC is signed in to and disconnect all its devices. Nothing is cleared locally unless the server confirmed the deletion; local files stay.",
+      "synopsis": "exchange account-delete --secret-file <path> --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "secret-file",
+          "kind": "path",
+          "required": true,
+          "description": "a UTF-8 file with the account password; read once, never logged and never returned"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "description": "consent: permanently delete the exchange account and disconnect all its devices"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "account-deleted or cleanup-incomplete (deleted on the server, local cleanup unfinished)"
+        },
+        {
+          "name": "localCleared",
+          "kind": "bool",
+          "description": "true when all local account data was cleared after server confirmation"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the server confirmed account deletion and local account state is cleared"
+        },
+        {
+          "code": 1,
+          "meaning": "the server refused the deletion, local cleanup did not finish after server confirmation, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option, or no --yes given"
+        },
+        {
+          "code": 11,
+          "meaning": "the secret file cannot be read, no exchange account is set up, a question or a dialog is open in the running program, or the exchange is not part of this installation"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down or the server did not confirm deletion; nothing was cleared locally"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange account-delete --secret-file C:\\temp\\pass.txt --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 when the account is deleted"
+        }
+      ],
+      "since": "1.13"
+    },
+    {
+      "name": "exchange pairing-code",
+      "aliases": [],
+      "summary": "Request a one-time pairing code for another device and write it to the file named by --out only; the code never appears in returned data, logs or screen text. Pass that file to exchange sign-in --code --secret-file on the other device.",
+      "synopsis": "exchange pairing-code --out <path> [--overwrite] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "file to write the one-time code to (UTF-8); its parent folder must already exist and an existing file is kept unless --overwrite is given"
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "replace the file named by --out when it already exists"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "pairing-code-written"
+        },
+        {
+          "name": "expiresAt",
+          "kind": "string",
+          "description": "UTC expiry time as the server reported it; never carries the code"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "one-time code written to --out"
+        },
+        {
+          "code": 1,
+          "meaning": "the server refused the request, writing --out failed, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing --out"
+        },
+        {
+          "code": 11,
+          "meaning": "no exchange account is set up, the folder of --out does not exist, the file exists without --overwrite (reason exists), a question or a dialog is open in the running program, or the exchange is not part of this installation"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 13,
+          "meaning": "no space on the target disk"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down or the server did not answer"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange pairing-code --out C:\\temp\\code.txt' -Wait -PassThru).ExitCode",
+          "expect": "0 and C:\\temp\\code.txt holds the one-time code"
+        }
+      ],
+      "since": "1.13"
+    },
+    {
+      "name": "file send",
+      "aliases": [],
+      "summary": "Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard.",
+      "synopsis": "file send --device <name-or-id> --file <path> [--file <path>..] [--wait] [--timeout <seconds>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "target device ID or display name (case-insensitive exact match or unambiguous substring)"
+        },
+        {
+          "name": "file",
+          "kind": "path",
+          "required": true,
+          "description": "local file to send (repeat --file for up to 100 files in one transfer; folders are refused)"
+        },
+        {
+          "name": "wait",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 300,
+          "description": "maximum wait time in seconds when --wait is given (1..86400; default 300)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "stored, delivered, cancelled or timed-out"
+        },
+        {
+          "name": "transferId",
+          "kind": "string",
+          "description": "unique 22-character transfer identifier"
+        },
+        {
+          "name": "targetDeviceId",
+          "kind": "string",
+          "description": "resolved recipient device identifier"
+        },
+        {
+          "name": "targetDeviceName",
+          "kind": "string",
+          "description": "resolved recipient device display name"
+        },
+        {
+          "name": "fileCount",
+          "kind": "int",
+          "description": "number of files sealed into the transfer"
+        },
+        {
+          "name": "clearBytes",
+          "kind": "int",
+          "description": "total plaintext bytes across the sent files"
+        },
+        {
+          "name": "sealedBytes",
+          "kind": "int",
+          "description": "total sealed wire bytes stored on the server"
+        },
+        {
+          "name": "storedAt",
+          "kind": "string",
+          "description": "UTC RFC 3339 timestamp when the server accepted the transfer"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "stored on the server (or delivered when --wait is given)"
+        },
+        {
+          "code": 1,
+          "meaning": "the server refused the transfer, the receiver is missing the file-inbox role or key, or the transfer was cancelled"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing --device, --file or --timeout, or more than 100 files"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, target device not found/ambiguous, or source file missing"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 13,
+          "meaning": "transfer exceeds server size or account quota limits"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down, the server does not support file transfers, or the server did not answer"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'file send --device Phone --file C:\\temp\\photo.jpg --wait --json' -Wait",
+          "expect": "seals and sends photo.jpg to Phone and waits for delivery"
+        }
+      ],
+      "since": "1.22"
+    },
+    {
+      "name": "file queue",
+      "aliases": [],
+      "summary": "List outgoing targeted file transfers sent by this device (stored by default, or all stages with --all).",
+      "synopsis": "file queue [--all] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "all",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "include delivered and cancelled transfers alongside stored ones"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "transfers",
+          "kind": "array",
+          "description": "outgoing transfer entries: transferId, targetDeviceId, targetDeviceName, stage, sealedBytes, clearBytes, fileNames, storedAt, updatedAt, expiresAt"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 15000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 1,
+          "meaning": "the server refused the request"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running or no exchange account is set up"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down or the server does not support file transfers"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'file queue --json' -Wait",
+          "expect": "lists pending outgoing transfers from this device"
+        }
+      ],
+      "since": "1.22"
+    },
+    {
+      "name": "file cancel",
+      "aliases": [],
+      "summary": "Cancel a queued outgoing file transfer and erase its sealed payload from the exchange server.",
+      "synopsis": "file cancel <transfer-id> [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "transfer-id",
+          "kind": "string",
+          "required": true,
+          "description": "22-character transfer identifier reported by file send or file queue"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "cancelled"
+        },
+        {
+          "name": "transferId",
+          "kind": "string",
+          "description": "cancelled transfer identifier"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 15000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "cancelled on the server"
+        },
+        {
+          "code": 1,
+          "meaning": "not permitted or protocol failure"
+        },
+        {
+          "code": 10,
+          "meaning": "missing or invalid <transfer-id>"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account is set up, or transfer was not found"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down or the server does not support file transfers"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'file cancel AbCdEfGhIjKlMnOpQrStUv --json' -Wait -PassThru).ExitCode",
+          "expect": "0 when the queued transfer was cancelled and erased"
+        }
+      ],
+      "since": "1.22"
+    },
+    {
+      "name": "setup allow-commands",
+      "aliases": [],
+      "summary": "Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed.",
+      "synopsis": "setup allow-commands on --yes | off [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "state",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "on",
+            "off"
+          ],
+          "description": "the state to set"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: from now on other programs may ask this program to work with files, the clipboard and the network; needed with on"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "allowCommands",
+          "kind": "bool",
+          "description": "the setting now"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "a question or a dialog is open in the running program"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup allow-commands on --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and commands of every class are admitted"
+        }
+      ],
+      "since": "1.10"
+    },
+    {
+      "name": "setup listen",
+      "aliases": [],
+      "summary": "Turn on or off whether this program accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant.",
+      "synopsis": "setup listen on --yes | off [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "state",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "on",
+            "off"
+          ],
+          "description": "the state to set"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: devices of the exchange account that hold a grant may ask this program for commands; needed with on"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "listening",
+          "kind": "bool",
+          "description": "the switch now"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "a question or a dialog is open in the running program"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup listen on --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and this device accepts commands from the devices it granted"
+        }
+      ],
+      "since": "1.10"
+    },
+    {
+      "name": "setup grant",
+      "aliases": [],
+      "summary": "Let one controller device of the exchange account or Google Drive ask this program for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted.",
+      "synopsis": "setup grant <device-id> [--transport server|drive] (--class <class> | --verb <name>) --consent ask|always --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device-id",
+          "kind": "string",
+          "required": true,
+          "description": "the device's id in the exchange account or on Google Drive, as setup status names it"
+        },
+        {
+          "name": "transport",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "server",
+            "drive"
+          ],
+          "description": "which carrier to target when the same device id exists on both (server or drive); omitted applies to the matching carrier(s)"
+        },
+        {
+          "name": "class",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "safe",
+            "reads-user-data",
+            "writes-user-data",
+            "leaves-machine",
+            "device-power",
+            "runs-code"
+          ],
+          "description": "the one class of commands to grant; mutually exclusive with --verb, there is no value for all of them"
+        },
+        {
+          "name": "verb",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "commands",
+            "version",
+            "status",
+            "show",
+            "quit",
+            "share add",
+            "share remove",
+            "schedule open",
+            "broadcast open",
+            "broadcast list",
+            "broadcast stop",
+            "share list",
+            "schedule list",
+            "exchange status",
+            "schedule add",
+            "schedule remove",
+            "schedule run",
+            "schedule history",
+            "device status",
+            "device volume-get",
+            "device volume-set",
+            "device media-control",
+            "device lock",
+            "device screen-off",
+            "device keep-awake",
+            "device brightness-set",
+            "device notify",
+            "device ring",
+            "device screenshot",
+            "device sleep",
+            "device hibernate",
+            "device power-cancel",
+            "device restart",
+            "device shutdown",
+            "device exec"
+          ],
+          "description": "the one remote verb to grant; mutually exclusive with --class"
+        },
+        {
+          "name": "consent",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "ask",
+            "always"
+          ],
+          "description": "ask: the person at this device answers every request; always: a request runs without a question (refused for confirm: device verbs)"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "description": "consent to the grant"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "oneOf": [
+        [
+          "class",
+          "verb"
+        ]
+      ],
+      "returns": [
+        {
+          "name": "deviceId",
+          "kind": "string",
+          "description": "the device"
+        },
+        {
+          "name": "class",
+          "kind": "string",
+          "description": "the class granted (present when --class was given)"
+        },
+        {
+          "name": "verb",
+          "kind": "string",
+          "description": "the verb granted (present when --verb was given)"
+        },
+        {
+          "name": "consent",
+          "kind": "string",
+          "description": "ask or always"
+        },
+        {
+          "name": "transport",
+          "kind": "string",
+          "description": "server or drive (comma-separated when both carriers matched)"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option, both or neither of --class and --verb, --consent always for a confirm: device verb, or no --yes given; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "neither an exchange account nor Google Drive is connected for the requested carrier, no matching device with a trusted key was found, or a question or a dialog is open in the running program"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup grant dev_example --class safe --consent always --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and the device may ask for safe commands; setup status names the device ids"
+        },
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup grant dev_example --verb \"share list\" --consent always --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and the device may ask for the single verb without affecting other commands"
+        }
+      ],
+      "since": "1.10"
+    },
+    {
+      "name": "setup revoke",
+      "aliases": [],
+      "summary": "Take every grant of one device back at once.",
+      "synopsis": "setup revoke <device-id> [--transport server|drive] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device-id",
+          "kind": "string",
+          "required": true,
+          "description": "the device's id in the exchange account or on Google Drive, as setup status names it"
+        },
+        {
+          "name": "transport",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "server",
+            "drive"
+          ],
+          "description": "which carrier to target when the same device id exists on both (server or drive); omitted applies to the matching carrier(s)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "deviceId",
+          "kind": "string",
+          "description": "the device"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "a question or a dialog is open in the running program"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup revoke dev_example' -Wait -PassThru).ExitCode",
+          "expect": "0 and the device holds no grant"
+        }
+      ],
+      "since": "1.10"
+    },
+    {
+      "name": "setup ticket-receive",
+      "aliases": [],
+      "summary": "Turn receiving sealed tickets from the person's phone on with an inbox folder, or off again. The person sees on the screen that it was changed; the device declares or withdraws the ticket-inbox role when connected.",
+      "synopsis": "setup ticket-receive on [--folder <path>] --yes | off [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "state",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "on",
+            "off"
+          ],
+          "description": "the state to set"
+        },
+        {
+          "name": "folder",
+          "kind": "path",
+          "required": false,
+          "description": "existing inbox folder for incoming tickets; required with on when no folder is configured yet, not allowed with off"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: this computer will receive sealed tickets from the person's phone into the inbox folder; needed with on"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "enabled",
+          "kind": "bool",
+          "description": "whether receiving tickets from the phone is switched on now"
+        },
+        {
+          "name": "folderExists",
+          "kind": "bool",
+          "description": "whether the configured ticket inbox folder exists now"
+        },
+        {
+          "name": "roleDeclared",
+          "kind": "bool",
+          "description": "whether the last successful enrollment declared the ticket-inbox role to the server"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "no --yes given with on, missing or invalid --folder, or --folder given with off; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "the inbox folder does not exist, or a question or a dialog is open in the running program"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup ticket-receive on --folder D:\\Tickets\\Inbox --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and ticket receiving is on for D:\\Tickets\\Inbox"
+        },
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup ticket-receive off' -Wait -PassThru).ExitCode",
+          "expect": "0 and ticket receiving is off"
+        }
+      ],
+      "since": "1.14"
+    },
+    {
+      "name": "setup status",
+      "aliases": [],
+      "summary": "Say how the switches and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.",
+      "synopsis": "setup status [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "allowCommands",
+          "kind": "bool",
+          "description": "whether commands of a class other than safe are admitted"
+        },
+        {
+          "name": "listening",
+          "kind": "bool",
+          "description": "whether this program accepts commands from the person's other devices"
+        },
+        {
+          "name": "ticketReceive",
+          "kind": "object",
+          "description": "ticket receiver state: enabled (bool), folderExists (bool, whether the configured inbox folder exists now) and roleDeclared (bool, whether the ticket-inbox role is declared to the server); no folder path"
+        },
+        {
+          "name": "devices",
+          "kind": "array",
+          "description": "one object per device that can be granted or holds a grant: deviceId, name, online (bool), transport (server or drive), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 11,
+          "meaning": "not running"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup status --result C:\\temp\\setup.json' -Wait; Get-Content C:\\temp\\setup.json -Raw | ConvertFrom-Json",
+          "expect": "an object with allowCommands, listening, ticketReceive and devices"
+        }
+      ],
+      "since": "1.10"
     },
     {
       "name": "schedule add",
@@ -1050,13 +3021,21 @@
       "risk": "writes-user-data",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 20000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
         {
           "code": 0,
           "meaning": "saved"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
         },
         {
           "code": 10,
@@ -1078,7 +3057,11 @@
           "expect": "exit 0 and C:\\temp\\add.json holds the operation id"
         }
       ],
-      "since": "1.2"
+      "since": "1.2",
+      "remote": {
+        "confirm": "device",
+        "since": "1.11"
+      }
     },
     {
       "name": "schedule remove",
@@ -1121,13 +3104,21 @@
       "risk": "writes-user-data",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 15000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": false,
       "exitCodes": [
         {
           "code": 0,
           "meaning": "removed"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
         },
         {
           "code": 10,
@@ -1149,7 +3140,11 @@
           "expect": "exit 0 and the operation definition is deleted while backup files remain"
         }
       ],
-      "since": "1.2"
+      "since": "1.2",
+      "remote": {
+        "confirm": "device",
+        "since": "1.11"
+      }
     },
     {
       "name": "schedule run",
@@ -1237,11 +3232,11 @@
         },
         {
           "code": 1,
-          "meaning": "the waited run failed"
+          "meaning": "the waited run failed, or the program could not be started"
         },
         {
           "code": 2,
-          "meaning": "not proven: the wait bound passed while the run may still be working"
+          "meaning": "not proven: the wait bound passed while the program or the run may still be working"
         },
         {
           "code": 10,
@@ -1275,7 +3270,11 @@
           "expect": "0 when every enabled operation finished without errors"
         }
       ],
-      "since": "1.2"
+      "since": "1.2",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.11"
+      }
     },
     {
       "name": "schedule history",
@@ -1348,7 +3347,11 @@
           "expect": "an object with an entries array"
         }
       ],
-      "since": "1.2"
+      "since": "1.2",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.11"
+      }
     },
     {
       "name": "device status",
@@ -1486,7 +3489,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device volume-get",
+          "expect": "exit 0 and the master volume level and mute state"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1564,7 +3573,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device volume-set --level 50",
+          "expect": "exit 0 and the master volume set to 50"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1621,14 +3636,14 @@
     {
       "name": "device lock",
       "aliases": [],
-      "summary": "Lock this device.",
+      "summary": "Lock this device after a countdown of 15 seconds.",
       "synopsis": "device lock",
       "args": [],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -1643,6 +3658,10 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
       "examples": [
@@ -1661,14 +3680,14 @@
     {
       "name": "device screen-off",
       "aliases": [],
-      "summary": "Turn the device's screens off.",
+      "summary": "Turn the device's screens off after a countdown of 15 seconds.",
       "synopsis": "device screen-off",
       "args": [],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -1683,9 +3702,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device screen-off",
+          "expect": "exit 0 and the screens turned off"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1739,7 +3768,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device keep-awake --enabled --minutes 30",
+          "expect": "exit 0 and the device kept awake for 30 minutes"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1780,7 +3815,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device brightness-set --level 70",
+          "expect": "exit 0 and supported screens set to 70 percent brightness"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1834,7 +3875,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device notify --title \"Backup done\"",
+          "expect": "exit 0 and the notice shown on this device"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1882,7 +3929,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device ring --seconds 10",
+          "expect": "exit 0 and the chime playing for 10 seconds"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1945,13 +3998,13 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -1967,9 +4020,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device sleep --delay-seconds 30",
+          "expect": "exit 0 and the device entering sleep after the delay and countdown"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -1986,13 +4049,13 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -2008,9 +4071,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device hibernate --delay-seconds 30",
+          "expect": "exit 0 and the device hibernating after the delay and countdown"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -2050,7 +4123,13 @@
           "meaning": "a value is missing or outside its range"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device power-cancel",
+          "expect": "exit 0 and any pending power countdown cancelled"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -2067,13 +4146,19 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
-      "returns": [],
+      "returns": [
+        {
+          "name": "returns",
+          "kind": "string",
+          "description": "by-itself when Windows will sign the user in again without a person and bring this program back; after-sign-in when someone must sign in on the device first"
+        }
+      ],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -2089,9 +4174,19 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
-      "examples": [],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe device restart --delay-seconds 30",
+          "expect": "exit 0 and the system restarting after the delay and countdown; a program with unsaved work still stops it"
+        }
+      ],
       "since": "1.6",
       "remote": {
         "confirm": "grant",
@@ -2108,13 +4203,13 @@
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
-          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+          "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
         }
       ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
-      "wait": "done",
+      "wait": "accepted",
       "timeoutMs": 600000,
       "interactive": false,
       "idempotent": false,
@@ -2130,6 +4225,10 @@
         {
           "code": 10,
           "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 16,
+          "meaning": "a person at the device or device power-cancel stopped it during its countdown; nothing ran"
         }
       ],
       "examples": [
@@ -2155,7 +4254,7 @@
           "name": "command",
           "kind": "string",
           "required": true,
-          "description": "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated."
+          "description": "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused."
         },
         {
           "name": "timeout",

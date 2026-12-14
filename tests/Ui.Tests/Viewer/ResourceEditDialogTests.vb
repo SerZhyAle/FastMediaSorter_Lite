@@ -163,4 +163,36 @@ Public NotInheritable Class ResourceEditDialogTests
         End Sub
     End Class
 
+    ''' <summary>FMSWIN-0773: a folder that opens through the exchange server has no address to show or to change; its name can be changed.</summary>
+    <Fact>
+    Public Async Function A_folder_without_an_address_shows_its_way_and_keeps_it_through_a_rename() As Task
+        Dim secrets As New InMemorySecrets()
+        secrets.Values("sec-away") = "p@ss-0773"
+        Dim existing As New ResourceDescriptor With {
+            .Id = "res-away", .Kind = ResourceKind.Sftp, .DisplayName = "Camera", .Port = 2022, .UserName = "fms", .RootPath = "/Camera",
+            .SecretHandle = "sec-away", .PinnedFingerprint = "SHA256:pin-1", .NoDirectAddress = True,
+            .Origin = ResourceOrigin.Exchange, .ExchangeResourceId = "EBESExQVFhcYGRobHB0eHw"}
+        existing.Host = ResourceAddressNames.StandInHost(existing)
+        Dim store As String = ResourceRegistry.Serialize(New List(Of ResourceDescriptor) From {existing})
+        Dim source As New ResourceListSource(readValue:=Function(k) store, writeValue:=Sub(k, v) store = v, secretStore:=secrets)
+
+        Dim saved As ResourceDescriptor = Nothing
+        Dim dlg = ResourceEditDialog.Create(source, existing, Nothing, Sub(d) saved = d)
+        Dim visible = dlg.Groups(0).Rows.Where(Function(r) r.VisibleWhen Is Nothing OrElse r.VisibleWhen.Invoke()).Select(Function(r) r.Id).ToList()
+        Assert.Contains("res_Name", visible)
+        Assert.Contains("res_Way", visible)
+        For Each hidden As String In {"res_Host", "res_Port", "res_User", "res_Folder"}
+            Assert.DoesNotContain(hidden, visible)
+        Next
+        Assert.Equal(ResourceMessages.DisplayAddress(existing), Assert.IsType(Of InfoSetting)(dlg.Groups(0).Rows.Single(Function(r) r.Id = "res_Way")).Value.Invoke())
+
+        dlg.Draft.SetValue("res_Name", "Trip")
+        Assert.True((Await dlg.Save.Invoke(dlg.Draft, CancellationToken.None)).IsApplied)
+        Assert.Equal("Trip", saved.DisplayName)
+        Assert.True(saved.NoDirectAddress)
+        Assert.Equal(existing.Host, saved.Host)
+        Assert.Equal(existing.ExchangeResourceId, saved.ExchangeResourceId)
+        Assert.Equal("sec-away", saved.SecretHandle)
+    End Function
+
 End Class

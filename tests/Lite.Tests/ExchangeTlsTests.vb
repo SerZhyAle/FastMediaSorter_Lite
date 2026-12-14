@@ -2,6 +2,8 @@
 Option Strict On
 
 Imports System.IO
+Imports System.Net.Sockets
+Imports System.Security.Authentication
 Imports System.Security.Cryptography
 Imports System.Security.Cryptography.X509Certificates
 Imports System.Threading
@@ -136,7 +138,7 @@ Public Class ExchangeTlsTests
             Using cts As CancellationTokenSource = ExchangeWireTestKit.Cts()
                 Dim ex As ExchangeConnectException = Await Assert.ThrowsAsync(Of ExchangeConnectException)(
                     Function() ExchangeTlsTransport.Instance.ConnectAsync("127.0.0.1", sink.Port, "", cts.Token))
-                Assert.True(ex.Failure = ExchangeConnectFailure.TlsFailed OrElse ex.Failure = ExchangeConnectFailure.Network, ex.Failure.ToString())
+                Assert.True(ex.Failure = ExchangeConnectFailure.Unanswered OrElse ex.Failure = ExchangeConnectFailure.TlsFailed OrElse ex.Failure = ExchangeConnectFailure.Network, ex.Failure.ToString())
             End Using
             Await Task.Delay(200)
             Dim bytes As Byte() = sink.Received()
@@ -201,6 +203,17 @@ Public Class ExchangeTlsTests
                 Assert.DoesNotContain("New Socket(", text)
             End If
         Next
+    End Sub
+
+    <Fact>
+    Public Sub IsDroppedHandshake_distinguishes_silent_drop_from_tls_alert()
+        Assert.True(ExchangeTlsTransport.IsDroppedHandshake(New EndOfStreamException()))
+        Assert.True(ExchangeTlsTransport.IsDroppedHandshake(New IOException("Unexpected EOF")))
+        Assert.True(ExchangeTlsTransport.IsDroppedHandshake(New AuthenticationException("auth", New EndOfStreamException())))
+        Assert.True(ExchangeTlsTransport.IsDroppedHandshake(New SocketException(CInt(SocketError.ConnectionReset))))
+        Assert.True(ExchangeTlsTransport.IsDroppedHandshake(New SocketException(CInt(SocketError.ConnectionAborted))))
+        Assert.False(ExchangeTlsTransport.IsDroppedHandshake(New AuthenticationException("alert", New System.ComponentModel.Win32Exception(&H80090326))))
+        Assert.False(ExchangeTlsTransport.IsDroppedHandshake(New SocketException(CInt(SocketError.ConnectionRefused))))
     End Sub
 
 End Class

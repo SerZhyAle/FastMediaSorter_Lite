@@ -36,6 +36,11 @@ Namespace Rows
         Private _liveRead As Task
         Private _liveReadAgain As Boolean
         Private _changeQueued As Integer
+        Private _pendingAnchorId As String
+        Private _pendingAnchorOffset As Double
+        Private _pendingAttempts As Integer
+        Private _pendingScroll As Boolean
+        Private ReadOnly _readers As New ReadGuard()
 
         Private Sub New(page As PageNode, content As SettingsPage)
             _page = page
@@ -196,15 +201,20 @@ Namespace Rows
             Loop While _liveReadAgain AndAlso Not _closed
         End Function
 
-        ''' <summary>Re-reads what is drawn, in place: the page strip, the group order, every row, then the header.</summary>
+        ''' <summary>Re-reads what is drawn, in place: the page strip, the group order, every row, then the header. It runs
+        ''' posted to the dispatcher, where a throwing reader would end the program, so each part is guarded
+        ''' (FMSWIN-0779).</summary>
         Private Sub ReadRows()
             _stale = False
             If _strip IsNot Nothing AndAlso _scope.Container IsNot Nothing Then
-                _strip.State = _scope.Container.Invoke()
+                _readers.Run("state of page " & _page.Id, Sub() _strip.State = _scope.Container.Invoke())
             End If
             If _content.GroupOrder IsNot Nothing Then
-                _stack.Reorder(ModelWalk.Groups(_content))
-                SyncGroupBlocks()
+                _readers.Run("group order of page " & _page.Id,
+                             Sub()
+                                 _stack.Reorder(ModelWalk.Groups(_content))
+                                 SyncGroupBlocks()
+                             End Sub)
             End If
             _stack.Refresh()
             RaiseStateChanged()
@@ -361,7 +371,9 @@ Namespace Rows
             End If
             If _scroll IsNot Nothing Then
                 RemoveHandler _scroll.SizeChanged, AddressOf OnScrollSizeChanged
+                RemoveHandler _scroll.ScrollChanged, AddressOf OnScrollLayoutChanged
             End If
+            _pendingScroll = False
             _groupBlocks.Clear()
             If _root IsNot Nothing Then
                 _root.Children.Clear()
@@ -390,6 +402,7 @@ Namespace Rows
                 .Content = _groupsPanel
             }
             AddHandler _scroll.SizeChanged, AddressOf OnScrollSizeChanged
+            AddHandler _scroll.ScrollChanged, AddressOf OnScrollLayoutChanged
             _root.Children.Add(_scroll)
 
             SyncGroupBlocks()
@@ -421,6 +434,40 @@ Namespace Rows
             If viewport > 0.0 Then
                 SettingRow.SetCaptionLimit(_groupsPanel, viewport * 0.4)
             End If
+        End Sub
+
+        ''' <summary>A restored scroll position is applied again while the viewport is still growing into its real
+        ''' size: right after a window opens the extent is not measured yet and one scroll call clamps to zero
+        ''' (WINDOWS-UI 3.3).</summary>
+        Private Sub OnScrollLayoutChanged(sender As Object, e As ScrollChangedEventArgs)
+            If Not _pendingScroll OrElse _closed Then Return
+            If e.ExtentHeightChange = 0.0 AndAlso e.ViewportHeightChange = 0.0 Then Return
+            ApplyPendingScroll()
+        End Sub
+
+        Private Sub ApplyPendingScroll()
+            If Not _pendingScroll OrElse _closed OrElse _groupsPanel Is Nothing OrElse _scroll Is Nothing Then Return
+            _pendingAttempts += 1
+            If _pendingAttempts > 12 Then
+                _pendingScroll = False
+                Return
+            End If
+            Dim sr As SettingRow = FindSettingRow(_groupsPanel, _pendingAnchorId)
+            If sr Is Nothing Then
+                _pendingScroll = False
+                Return
+            End If
+            Try
+                Dim factor As Double = Math.Max(0.5, If(_scope.Host.Metrics() IsNot Nothing, _scope.Host.Metrics().Factor, 1.0))
+                Dim topY As Double = sr.TranslatePoint(New Point(0.0, 0.0), _groupsPanel).Y
+                Dim targetOffset As Double = Math.Max(0.0, topY - (_pendingAnchorOffset * factor))
+                _scroll.ScrollToVerticalOffset(targetOffset)
+                If _scroll.ViewportHeight > 0.0 AndAlso _scroll.ExtentHeight > 0.0 AndAlso
+                   Math.Abs(_scroll.VerticalOffset - targetOffset) < 1.0 Then
+                    _pendingScroll = False
+                End If
+            Catch
+            End Try
         End Sub
 
         Private Function Remembered(groupId As String) As Boolean?
@@ -502,16 +549,11 @@ Namespace Rows
             _groupsPanel.UpdateLayout()
 
             If Not String.IsNullOrEmpty(anchorId) Then
-                Dim sr As SettingRow = FindSettingRow(_groupsPanel, anchorId)
-                If sr IsNot Nothing Then
-                    Try
-                        Dim factor As Double = Math.Max(0.5, If(_scope.Host.Metrics() IsNot Nothing, _scope.Host.Metrics().Factor, 1.0))
-                        Dim topY As Double = sr.TranslatePoint(New Point(0.0, 0.0), _groupsPanel).Y
-                        Dim targetOffset As Double = Math.Max(0.0, topY - (anchorOffset * factor))
-                        _scroll.ScrollToVerticalOffset(targetOffset)
-                    Catch
-                    End Try
-                End If
+                _pendingAnchorId = anchorId
+                _pendingAnchorOffset = anchorOffset
+                _pendingAttempts = 0
+                _pendingScroll = True
+                ApplyPendingScroll()
             End If
 
             If Not String.IsNullOrEmpty(focusId) AndAlso _root.IsKeyboardFocusWithin Then

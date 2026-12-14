@@ -66,6 +66,8 @@ Friend NotInheritable Class ExchangeWire
     ''' The Share Manager declares it only while receiving is switched on and the inbox folder exists
     ''' (<see cref="IExchangeTicketRoleFacts"/>). An entry enrolled before the role existed is never a receiver.</summary>
     Public Const RoleTicketInbox As String = "ticket-inbox"
+    ''' <summary>DEVICE-EXCHANGE 1.36 item HT (FMSWIN-0801): a device that receives targeted sealed file transfers declares it at `enroll`.</summary>
+    Public Const RoleFileInbox As String = "file-inbox"
 
     ' --- the features of `welcome` (7.2) ---
     Public Const FeatureDirectory As String = "directory"
@@ -77,6 +79,20 @@ Friend NotInheritable Class ExchangeWire
     Public Const FeatureClipboard As String = "clipboard"
     ''' <summary>Item GI: the server implements the ticket frames of item GK. A client uses them only beside `sealed` (item DP).</summary>
     Public Const FeatureTickets As String = "tickets"
+    ''' <summary>Item HT: the server implements targeted sealed file transfers. Listed only beside `sealed`.</summary>
+    Public Const FeatureFiles As String = "files"
+
+    ' --- targeted sealed file transfer constants (DEVICE-EXCHANGE 1.36 items HT-HV, FMSWIN-0801) ---
+    Public Const DefaultFileBytes As Long = 536870912L
+    Public Const DefaultFilesPerAccount As Integer = 64
+    Public Const DefaultFileBytesPerAccount As Long = 2147483648L
+    Public Const FileStageStored As String = "stored"
+    Public Const FileStageDelivered As String = "delivered"
+    Public Const FileStageCancelled As String = "cancelled"
+    Public Const MaxFileStateIds As Integer = 64
+    Public Const MaxFileTransferFiles As Integer = 100
+    Public Const MaxFileBoxBytes As Integer = 96 * 1024
+    Public Const MaxFileBoxPayloadBytes As Integer = 65536
     ''' <summary>Ticket L0296, DEVICE-EXCHANGE 1.12 item EO: the server keeps application settings standards.</summary>
     Public Const FeatureSettings As String = "settings"
     ''' <summary>Ticket FMSWIN-0520, DEVICE-EXCHANGE 1.28 item HA: the server keeps formatVersion 2 sealed settings standards (always alongside `settings` and `sealed`).</summary>
@@ -136,6 +152,10 @@ Friend Enum ExchangeRefusal
     VersionIncompatible = 21
     ''' <summary>Ticket L0336 / DEVICE-EXCHANGE 1.10 item DY: a tunnel `connect` by `broadcastId` for an ended broadcast.</summary>
     Ended = 22
+    ''' <summary>DEVICE-EXCHANGE 1.21 / 1.36: target device did not declare the inbox role or holds no key.</summary>
+    NoReceiver = 23
+    ''' <summary>DEVICE-EXCHANGE 1.21 / 1.36: transfer id already used or held for a different sender/target.</summary>
+    Duplicate = 24
 End Enum
 
 Friend NotInheritable Class ExchangeRefusals
@@ -148,7 +168,7 @@ Friend NotInheritable Class ExchangeRefusals
         "id-collision", "capacity", "port-unavailable", "unavailable", "rate-limited", "protection-unsupported",
         "not-permitted", "limit-reached", "invitation-invalid", "login-taken", "password-policy", "signed-out",
         "admin-disabled", "not-found", "invalid-payload", "app-id-mismatch", "version-incompatible",
-        "ended"}
+        "ended", "no-receiver", "duplicate"}
 
     ''' <summary>The enum of a wire reason; <see cref="ExchangeRefusal.Unknown"/> for anything else.</summary>
     Public Shared Function Parse(reason As String) As ExchangeRefusal
@@ -175,7 +195,7 @@ Friend NotInheritable Class ExchangeRefusals
                 ExchangeRefusal.LoginTaken, ExchangeRefusal.PasswordPolicy, ExchangeRefusal.SignedOut,
                 ExchangeRefusal.AdminDisabled, ExchangeRefusal.NotFound, ExchangeRefusal.InvalidPayload,
                 ExchangeRefusal.AppIdMismatch, ExchangeRefusal.VersionIncompatible,
-                ExchangeRefusal.Ended}
+                ExchangeRefusal.Ended, ExchangeRefusal.NoReceiver, ExchangeRefusal.Duplicate}
     End Function
 
 End Class

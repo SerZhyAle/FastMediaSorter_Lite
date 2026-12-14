@@ -46,11 +46,13 @@ Friend Module ResourceMessages
         If driveReason.Length > 0 Then Return ExchangeResourceText.DriveFailure(driveReason)
         Select Case failure.Kind
             Case ResourceFailureKind.Auth
+                ' the tunnel's refusal: this computer is signed out of the exchange server, and the folder's own password is not in question
+                If ExchangeTunnelRules.NeedsSignIn(failure) Then Return Localization.T("Чтобы открыть эту папку, войдите в сервер обмена ещё раз")
                 Return Localization.T("Сервер не принял логин или пароль")
             Case ResourceFailureKind.KeyMismatch
                 ' the tunnel's own stop (ticket 171): the EXCHANGE server's certificate, not the SSH key of the share
                 If String.Equals(failure.Detail, ExchangeTunnelRules.CertificateDetail, StringComparison.Ordinal) Then
-                    Return Localization.T("Сертификат сервера обмена изменился - подключение через сервер отменено")
+                    Return Localization.T("Сервер обмена изменился - подключение отменено. Попросите новую ссылку или проверьте настройки сервера.")
                 End If
                 Return Localization.T("Ключ сервера не совпал с запомненным - подключение отменено")
             Case ResourceFailureKind.Transport
@@ -121,9 +123,11 @@ Friend Module ResourceMessages
 
     ''' <summary>What the folder box and the list show for a resource: the address, never a secret. A path
     ''' or locator reads left to right whatever the UI language, so in Arabic and Urdu it carries the
-    ''' embedding of <see cref="Localization.LtrValue"/> (display only: nothing persists or compares this).</summary>
+    ''' embedding of <see cref="Localization.LtrValue"/> (display only: nothing persists or compares this).
+    ''' A resource with no direct address now says how it is reached: the name it is kept under is not one.</summary>
     Friend Function DisplayAddress(resource As ResourceDescriptor) As String
         If resource Is Nothing Then Return ""
+        If resource.NoDirectAddress Then Return Localization.T("через сервер обмена")
         Return Localization.LtrValue(ResourceLocator.Build(resource, resource.RootPath))
     End Function
 

@@ -94,7 +94,7 @@ Friend NotInheritable Class ResourceImportFlow
     Private Shared Function Summary(preview As ImportPreview) As String
         Dim sb As New StringBuilder()
         Dim plan As FmsConfigPlan = preview.Plan
-        sb.Append(Localization.TF("Ресурс «{0}», пользователь {1}", If(plan.ResourceName.Length > 0, plan.ResourceName, plan.Endpoints.First().Host), plan.UserName)).Append(vbLf).Append(vbLf)
+        sb.Append(Localization.TF("Ресурс «{0}», пользователь {1}", If(plan.ResourceName.Length > 0, plan.ResourceName, ResourceImport.AddressOfPlan(plan)), plan.UserName)).Append(vbLf).Append(vbLf)
         For Each item As ImportItem In preview.Items
             sb.Append("• ").Append(item.Root.VirtualPath)
             sb.Append("  ").Append(If(item.IsUpdate, Localization.T("(обновить)"), Localization.T("(новый)")))
@@ -108,7 +108,9 @@ Friend NotInheritable Class ResourceImportFlow
             sb.Append(Localization.T("Ключа сервера в файле нет: при первом подключении вы увидите его отпечаток и решите, доверять ли ему."))
         End If
         ' ticket 171 C4: an outsider link also names an exchange server; the person is told it is a second way in, never a way around the key
-        If plan.Tunnel IsNot Nothing Then
+        If plan.Tunnel IsNot Nothing AndAlso plan.Endpoints.Count = 0 Then
+            sb.Append(vbLf).Append(vbLf).Append(Localization.TF("Папка откроется через сервер обмена {0}. Ключ сервера проверяется и там.", plan.Tunnel.Host))
+        ElseIf plan.Tunnel IsNot Nothing Then
             sb.Append(vbLf).Append(vbLf).Append(Localization.TF("Если адреса недоступны, ресурс откроется через сервер обмена {0}. Ключ сервера проверяется и там.", plan.Tunnel.Host))
         End If
         Return sb.ToString()

@@ -134,7 +134,8 @@ Partial Public Class Main_Form
         Await OpenHtmlHostAsync(New OnlineHtmlDocumentSource(page), page, insecure, generation, "")
     End Sub
 
-    Private Async Function OpenHtmlHostAsync(source As IHtmlDocumentSource, page As Uri, insecure As Boolean, generation As Integer, filePath As String) As Task
+    Private Async Function OpenHtmlHostAsync(source As IHtmlDocumentSource, page As Uri, insecure As Boolean, generation As Integer, filePath As String,
+                                             Optional suppressFailureUi As Boolean = False) As Task(Of HtmlOutcome)
         Dim preferences = GetModernPreferences()
         html_View_Entry = LookupHtmlState(Nothing)
         html_View_Zoom = If(html_View_Entry IsNot Nothing AndAlso html_View_Entry.Zoom > 0, html_View_Entry.Zoom, preferences.HtmlZoom)
@@ -152,20 +153,23 @@ Partial Public Class Main_Form
             ' Never log an engine message: it can carry document text or a URL.
             outcome = HtmlRuntimeService.OutcomeOf(ex)
         End Try
-        If host IsNot html_View_Host OrElse generation <> media_Generation OrElse IsDisposed Then Return
+        If host IsNot html_View_Host OrElse generation <> media_Generation OrElse IsDisposed Then Return HtmlOutcome.Cancelled
         If outcome <> HtmlOutcome.Ok Then
-            If page Is Nothing Then
+            If suppressFailureUi Then
+                ReleaseHtmlView()
+            ElseIf page Is Nothing Then
                 FailHtmlView(filePath, outcome)
             Else
                 ReleaseHtmlView()
                 ShowContentPlaceholder("")
                 If outcome <> HtmlOutcome.RedirectNeedsApproval Then Notify(HtmlViewerText.Outcome(outcome), NotifyLevel.Warning)
             End If
-            Return
+            Return outcome
         End If
         ' Initial routing stays on the host canvas until the user enters the document (section 11.2).
         If Not html_View_Interaction Then ActiveControl = Nothing
         UpdateHtmlViewState()
+        Return HtmlOutcome.Ok
     End Function
 
     ' Any failure shows the source preview and names what is missing; nothing is installed.
@@ -219,7 +223,7 @@ Partial Public Class Main_Form
         Dim commands As New Dictionary(Of String, DocumentCommand)(StringComparer.Ordinal)
         commands(DocumentPanelRules.IdBack) = New DocumentCommand With {
             .Action = Sub() RunHtmlCommand(HtmlHostCommand.Back),
-            .IsEnabled = Function() IsHtmlViewShown() AndAlso html_View_Host.CanGoBack}
+            .IsEnabled = Function() IsHtmlViewShown() AndAlso (html_View_Host.CanGoBack OrElse CanReturnFromExternalPage())}
         commands(DocumentPanelRules.IdForward) = New DocumentCommand With {
             .Action = Sub() RunHtmlCommand(HtmlHostCommand.Forward),
             .IsEnabled = Function() IsHtmlViewShown() AndAlso html_View_Host.CanGoForward}
@@ -447,7 +451,11 @@ Partial Public Class Main_Form
             Case HtmlHostCommand.ZoomReset
                 host.SetZoom(100)
             Case HtmlHostCommand.Back
-                RunHtmlNavigation(host.BackAsync())
+                If host.CanGoBack Then
+                    RunHtmlNavigation(host.BackAsync())
+                ElseIf CanReturnFromExternalPage() Then
+                    ReturnToDocumentOriginal(document_Result_View)
+                End If
             Case HtmlHostCommand.Forward
                 RunHtmlNavigation(host.ForwardAsync())
             Case HtmlHostCommand.Reload

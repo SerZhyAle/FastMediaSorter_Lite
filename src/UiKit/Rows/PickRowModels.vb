@@ -43,7 +43,7 @@ Namespace Rows
         Inherits ValueRowModel(Of String)
         Implements IEditCommit
 
-        Private ReadOnly _pathSetting As PathSetting
+        Private _pathSetting As PathSetting
         Private _text As String = ""
 
         Public Sub New(setting As PathSetting, scope As RowScope)
@@ -59,6 +59,15 @@ Namespace Rows
                 Return _pathSetting
             End Get
         End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As PathSetting = TryCast(setting, PathSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _pathSetting) Then Return
+            _pathSetting = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+            RaiseChanged(NameOf(BrowseGlyph))
+        End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
@@ -198,7 +207,7 @@ Namespace Rows
     Friend NotInheritable Class SecretRowModel
         Inherits RowModel
 
-        Private ReadOnly _secret As SecretSetting
+        Private _secret As SecretSetting
         Private _hasValue As Boolean
 
         Public Sub New(setting As SecretSetting, scope As RowScope)
@@ -206,6 +215,16 @@ Namespace Rows
             _secret = setting
             ClearCommand = New DelegateUiCommand(Sub(p) ClearSecret(), Function(p) CanClear)
             InitializeModel()
+        End Sub
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As SecretSetting = TryCast(setting, SecretSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _secret) Then Return
+            _secret = fresh
+            Adopt(fresh)
+            RaiseChanged(NameOf(CanClear))
+            RaiseChanged(NameOf(ClearLabel))
+            ClearCommand.RaiseCanExecuteChanged()
         End Sub
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement

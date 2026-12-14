@@ -2,8 +2,9 @@
 .SYNOPSIS
     Fixture self-test of tools/Test-UiKitConsumption.ps1: proves a clean consumer tree passes,
     planted source references, missing or split package pins, kit source reaching the program
-    or the fallback, cleared or unregistered feeds, late or missing pack steps and a fork
-    reference fail, and missing inputs or kit-side projects exit 2 (ticket FMSWIN-0577).
+    or the fallback, cleared or unregistered feeds, late or missing pack steps, a fork
+    reference, and an InternalsVisibleTo grant to the independent consumer fail, and
+    missing inputs or kit-side projects exit 2 (tickets FMSWIN-0577 and FMSWIN-0784).
 
 .DESCRIPTION
     Writes throw-away repository trees under %TEMP% and runs tools/Test-UiKitConsumption.ps1
@@ -63,6 +64,14 @@ $uiTestsClean = @'
 </Project>
 '@
 
+$nativeConsumerClean = @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Sza.UiKit" Version="0.1.0" />
+  </ItemGroup>
+</Project>
+'@
+
 $net48Clean = @'
 <Project>
   <ItemGroup>
@@ -104,6 +113,7 @@ $clean = @{
     'src/Modern/FastMediaSorter.Modern.vbproj'        = $modernClean
     'src/FastMediaSorterCompanion/FastMediaSorterCompanion.vbproj' = $companionClean
     'tests/Ui.Tests/Ui.Tests.vbproj'                  = $uiTestsClean
+    'tests/UiKit.NativeConsumer/UiKit.NativeConsumer.vbproj' = $nativeConsumerClean
     'src/FastMediaSorter.vbproj'                       = $net48Clean
     'nuget.config'                                     = $nugetClean
     'build.ps1'                                        = $buildClean
@@ -145,7 +155,7 @@ function Invoke-Case([string]$name, [int]$expectedCode, [string[]]$expectedFragm
 try {
     # 1. Clean tree: the package everywhere, the feed registered and packed first, no fork.
     Invoke-Case 'clean consumer tree passes' 0 @(
-        'Test-UiKitConsumption: PASS (3 consumers pin Sza.UiKit 0.1.0 from the local feed'
+        'Test-UiKitConsumption: PASS (4 consumers pin Sza.UiKit 0.1.0 from the local feed'
     ) $clean
 
     # 2. Planted violations in one tree: source reference plus split pin and lost exclude in
@@ -199,6 +209,14 @@ jobs:
         'tests\Ui.Tests\Ui.Tests.vbproj: no PackageReference to Sza.UiKit'
     ) $badTests
 
+    # 4. The independent consumer cannot receive friend access to package internals.
+    $badConsumer = $clean.Clone()
+    $badConsumer['tests/UiKit.NativeConsumer/UiKit.NativeConsumer.vbproj'] = $nativeConsumerClean.
+        Replace('</ItemGroup>', '    <InternalsVisibleTo Include="UiKit.NativeConsumer" />' + "`n  </ItemGroup>")
+    Invoke-Case 'native consumer friend grant fails' 1 @(
+        'tests\UiKit.NativeConsumer\UiKit.NativeConsumer.vbproj: a consumer assembly must not receive an InternalsVisibleTo grant'
+    ) $badConsumer
+
     # 4. A required input is missing: nothing was inspected.
     $noConfig = $clean.Clone()
     $noConfig['nuget.config'] = $null
@@ -222,7 +240,7 @@ jobs:
     $pruned['bin/Debug/Fake.vbproj'] = "<Project>`n  $kitRef`n</Project>`n"
     $pruned['obj/Debug/Fake.vbproj'] = "<Project>`n  $kitRef`n</Project>`n"
     Invoke-Case 'pruned scratch and build folders are skipped' 0 @(
-        'Test-UiKitConsumption: PASS (3 consumers pin Sza.UiKit 0.1.0 from the local feed'
+        'Test-UiKitConsumption: PASS (4 consumers pin Sza.UiKit 0.1.0 from the local feed'
     ) $pruned
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

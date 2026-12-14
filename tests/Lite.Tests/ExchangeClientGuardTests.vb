@@ -61,7 +61,10 @@ Public Class ExchangeClientGuardTests
             "ExchangeDeviceAgent.vb", "TrayContext.vb", "ExchangeServerWizard.vb",
             "ExchangeLocalJoin.vb",   ' 2026-10-12: the local join enrols THIS PC's agent in the server that runs on it; every entry asks ExchangeFeatures first, and GetOrCreate reads the gate
             "ExchangeAccountOps.vb",  ' kit server admin checks whether this PC's account is already configured before local join
-            "ManagerPageContext.vb"}  ' kit account/drive page context bridges GetOrCreate and DriveSignInChanged behind the gate
+            "ManagerPageContext.vb",  ' kit account/drive page context bridges GetOrCreate and DriveSignInChanged behind the gate
+            "TrayContext.AppCommands.vb", ' CLI account sign-in/sign-out calls GetOrCreate and setup calls DriveSignInChanged; both read ExchangeFeatures.IsEnabled() first
+            "TrayContext.RemoteCommand.vb", ' tray startup/teardown only binds/clears NewCommandDevicesHandler; never constructs or starts an agent
+            "ExternalControlLauncher.vb"} ' DriveSignInChanged is called only when DriveChannelHosts.IsSignedInNow() is True and checks ExchangeFeatures.IsEnabled() first
         ' ticket 170: reading ExchangeDeviceHost.Current (the export and the producer rows) never constructs an agent, so it is not a use of the host
         Dim src As String = Path.Combine(Root(), "src")
         Dim users As New List(Of String)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -36,16 +37,31 @@ type streamInfo struct {
 	Purpose   string `json:"purpose"`
 }
 
-// step is one frame, one chunk or one HTTP exchange.
+// step is one frame, one chunk, one HTTP exchange, one close, or one server silence window.
 type step struct {
 	Stream    string     `json:"stream"`
 	Direction string     `json:"direction"` // "client->server" or "server->client"
 	JSON      string     `json:"json,omitempty"`
 	Hex       string     `json:"hex,omitempty"`
 	Note      string     `json:"note,omitempty"`
-	Closed    bool       `json:"closed,omitempty"` // the server closed the stream here, with nothing more to say
+	Closed    bool       `json:"closed,omitempty"`    // the side named in direction closed the stream here
+	SilenceMs int        `json:"silenceMs,omitempty"` // item EY: server stayed silent for this many ms (separate artifacts only)
+	Code      string     `json:"code,omitempty"`      // item EC: WebSocket close code or "abort" on a closed step (separate artifacts only)
+	WS        *wsStep    `json:"ws,omitempty"`        // item EC: WebSocket framing properties (separate artifacts only)
 	Chunk     *chunkStep `json:"chunk,omitempty"`
 	HTTP      *httpStep  `json:"http,omitempty"`
+}
+
+// wsStep records RFC 6455 framing properties in item EC negative WebSocket transcripts only.
+// Happy-path transcripts in frames-v2.json never set this field.
+type wsStep struct {
+	Opcode          int    `json:"opcode"`
+	Fin             bool   `json:"fin"`
+	Masked          bool   `json:"masked"`
+	RSV             int    `json:"rsv,omitempty"`
+	FragmentLengths []int  `json:"fragmentLengths,omitempty"`
+	PayloadBytes    uint64 `json:"payloadBytes,omitempty"`
+	FillHex         string `json:"fillHex,omitempty"`
 }
 
 // chunkStep is one chunk of an upload (the bytes after `upload-accepted`; never envelopes).
@@ -262,6 +278,32 @@ func (s *sess) expectClosed() {
 		failf("%s: the stream was not closed", s.id)
 	}
 	s.tr.add(step{Stream: s.id, Direction: s2c, Closed: true})
+}
+
+// clientClose closes the client side of the stream and records an item EY client-close step.
+func (s *sess) clientClose(note string) {
+	_ = s.c.Close()
+	s.tr.add(step{Stream: s.id, Direction: c2s, Closed: true, Note: note})
+}
+
+// expectSilence requires the server to send no byte and not close the stream for wait, then records
+// an item EY server-silence step.
+func (s *sess) expectSilence(wait time.Duration, note string) {
+	_ = s.c.SetReadDeadline(time.Now().Add(wait))
+	defer s.c.SetReadDeadline(time.Time{})
+	var b [1]byte
+	n, err := s.c.Read(b[:])
+	if n > 0 {
+		failf("%s: expected server silence for %v, received byte 0x%02x", s.id, wait, b[0])
+	}
+	if err == nil {
+		failf("%s: expected server silence for %v, read returned 0 without error", s.id, wait)
+	}
+	var ne net.Error
+	if !errors.As(err, &ne) || !ne.Timeout() {
+		failf("%s: expected server silence for %v, got %v", s.id, wait, err)
+	}
+	s.tr.add(step{Stream: s.id, Direction: s2c, SilenceMs: int(wait.Milliseconds()), Note: note})
 }
 
 // stopRecording ends the frame record: what follows on this stream is not envelopes.

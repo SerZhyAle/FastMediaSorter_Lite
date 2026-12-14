@@ -30,7 +30,7 @@ Friend NotInheritable Class ExchangeJoinText
     End Function
 
     Friend Shared Function PinNote() As String
-        Return Localization.T("Отпечаток сертификата взят из строки: он и есть доверенный, сравнивать его вручную не нужно.")
+        Return Localization.T("Код проверки сервера взят из строки подключения: вручную сверять его не нужно.")
     End Function
 
     Friend Shared Function PublishCheckbox() As String
@@ -105,9 +105,13 @@ Friend NotInheritable Class ExchangeJoinText
     End Function
 
     ''' <summary>A leaf that is not the one the string named: both fingerprints, nothing pinned, no password sent.</summary>
-    Friend Shared Function PinMismatch(expected As String, seen As String) As String
-        Return Localization.TF("Сертификат сервера не тот, что назван в строке подключения.{0}Ожидался: {1}{0}Предъявлен: {2}{0}{0}Пароль не отправлялся и ничего не запомнено.",
-                               vbLf, expected, seen)
+    Friend Shared Function PinMismatch(expected As String, seen As String, Optional isNotNamed As Boolean = True) As String
+        Dim lead As String = ConnectionDiagnosisLocalization.GetMessageText(
+            If(isNotNamed, ConnectionDiagnosisMessages.CertificateNotNamed.Code, ConnectionDiagnosisMessages.CertificateChanged.Code),
+            Localization.CurrentCode)
+        Return lead & vbLf &
+               Localization.TF("Ожидался код: {0}{1}Получен код: {2}{1}{1}Пароль не отправлялся и ничего не запомнено.",
+                               Localization.LtrValue(If(expected, "")), vbLf, Localization.LtrValue(If(seen, "")))
     End Function
 
     Friend Shared Function JoinLocalButton() As String
@@ -115,7 +119,7 @@ Friend NotInheritable Class ExchangeJoinText
     End Function
 
     Friend Shared Function JoinLocalDescription() As String
-        Return Localization.T("Подключает этот компьютер к локальному серверу обмена и публикует общие папки в один клик без ввода паролей и портов.")
+        Return Localization.T("Подключает этот компьютер к локальному серверу обмена и публикует общие папки в один клик, без ручной настройки.")
     End Function
 
     Friend Shared Function JoinLocalAccountsTitle() As String
@@ -141,7 +145,7 @@ Friend NotInheritable Class ExchangeJoinText
             Case ExchangeLocalJoinOutcome.ServerNotRunning
                 Return Localization.T("Локальный сервер обмена не запущен. Запустите сервер для подключения.")
             Case ExchangeLocalJoinOutcome.CertificateMismatch
-                Return Localization.T("Сертификат запущенного сервера не совпадает с локальной конфигурацией.")
+                Return Localization.T("Запущенный сервер не совпадает с локальной настройкой.")
             Case ExchangeLocalJoinOutcome.CodeRefused
                 Return Localization.T("Локальный сервер не выдал код сопряжения.")
             Case ExchangeLocalJoinOutcome.EnrollFailed

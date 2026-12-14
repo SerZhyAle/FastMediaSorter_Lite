@@ -73,6 +73,40 @@ Public Class PublishingPageTests
         End Using
     End Sub
 
+    ''' <summary>FMSWIN-0779: the choice is on and the producer still holds the snapshot of "off"; the state row used to
+    ''' ask the kit for a fault without a reason, which ended the program.</summary>
+    <Fact>
+    Public Sub State_row_waits_while_the_choice_is_applied_and_never_gives_an_empty_reason()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim fixture As New ExchangePublishingFixture With {
+                .Configured = True, .Online = True, .Publish = False, .Snapshot = ExchangePublishSnapshot.Empty}
+            ctx.CreatePublishingModel = Function() ExchangePublishingPageModel.ForFixture(fixture, Function(s) True)
+            Dim page = DirectCast(PublishingPage.Node(ctx).Content.Invoke(), SettingsPage)
+            Dim rows = page.Groups.Single(Function(g) g.Id = "publishing").Rows
+            Dim state = DirectCast(rows.Single(Function(r) r.Id = "px-state"), StateSetting)
+            Assert.Equal(PartState.Off, state.State.Invoke().State)
+
+            DirectCast(rows.Single(Function(r) r.Id = "px-publish"), BoolSetting).Write.Invoke(True)
+            Assert.True(state.VisibleWhen.Invoke())
+            Assert.Equal(PartState.Ready, state.State.Invoke().State)
+            Assert.Equal("Публикуется..", state.Text.Invoke())
+            Assert.Equal(Tone.Neutral, state.Tone.Invoke())
+            Assert.True(state.Busy.Invoke())
+
+            For Each block As ExchangePublishBlock In [Enum].GetValues(Of ExchangePublishBlock)()
+                For Each online As Boolean In {True, False}
+                    Dim snapshot As New ExchangePublishSnapshot(True, False, block, online, Array.Empty(Of ExchangePublishRow)(), "")
+                    Dim m As ExchangePublishModel = ExchangePublishModel.Build(True, online, True, False, snapshot)
+                    Dim answer As Availability = PublishingPage.PublishState(m)
+                    Dim works As Boolean = online AndAlso (block = ExchangePublishBlock.None OrElse block = ExchangePublishBlock.Off)
+                    Assert.Equal(If(works, PartState.Ready, PartState.Broken), answer.State)
+                    If Not works Then Assert.Equal(m.StateLine, answer.Reason)
+                Next
+            Next
+        End Using
+    End Sub
+
     <Fact>
     Public Sub Outside_link_commands_honour_the_outward_gate_while_removal_stays_available()
         Using SceneLanguage.Apply("ru")

@@ -201,11 +201,33 @@ Friend NotInheritable Class ExchangePublishingPageModel
         Return result
     End Function
 
+    ''' <summary>Published shares eligible for an outsider link (excludes encrypted-disk roots that the worker never grants).</summary>
+    Friend Function LinkableShares() As IReadOnlyList(Of ExchangePublishRow)
+        Return Linkable(CurrentSnapshot())
+    End Function
+
+    ''' <summary>Pure filter over a snapshot returning published shares eligible for outsider links.</summary>
+    Friend Shared Function Linkable(snapshot As ExchangePublishSnapshot) As IReadOnlyList(Of ExchangePublishRow)
+        Dim result As New List(Of ExchangePublishRow)()
+        If snapshot Is Nothing Then Return result
+        For Each row As ExchangePublishRow In snapshot.Rows
+            If row.State = ExchangePublishState.Published AndAlso Not row.ExternalRoot Then result.Add(row)
+        Next
+        Return result
+    End Function
+
     ''' <summary>The stored choice "publish my shares" (False without a producer).</summary>
     Friend Function PublishShares() As Boolean
         If _fixture IsNot Nothing Then Return _fixture.Publish
         Dim publisher As ExchangePublisher = CurrentPublisher()
         Return publisher IsNot Nothing AndAlso publisher.Settings.PublishShares()
+    End Function
+
+    ''' <summary>True when individual folders were explicitly published while global publishing is off.</summary>
+    Friend Function HasExplicitPublishedFolders() As Boolean
+        If _fixture IsNot Nothing Then Return _fixture.Snapshot IsNot Nothing AndAlso _fixture.Snapshot.Rows.Count > 0
+        Dim publisher As ExchangePublisher = CurrentPublisher()
+        Return publisher IsNot Nothing AndAlso publisher.Settings.HasAnyPublishedFolders()
     End Function
 
     ''' <summary>The stored choice "let other SFTP programs.." (False without a producer).</summary>
@@ -228,6 +250,7 @@ Friend NotInheritable Class ExchangePublishingPageModel
         Dim publisher As ExchangePublisher = CurrentPublisher()
         If publisher Is Nothing Then Return Task.CompletedTask
         publisher.Settings.SetPublishShares(value)
+        OnSourceChanged(Me, EventArgs.Empty)   ' the rows say "being applied" now, not at the producer's first answer
         Return ApplyChoiceAsync(publisher, ct)
     End Function
 
@@ -241,6 +264,7 @@ Friend NotInheritable Class ExchangePublishingPageModel
         Dim publisher As ExchangePublisher = CurrentPublisher()
         If publisher Is Nothing Then Return Task.CompletedTask
         publisher.Settings.SetThirdPartyPort(value)
+        OnSourceChanged(Me, EventArgs.Empty)
         Return ApplyChoiceAsync(publisher, ct)
     End Function
 

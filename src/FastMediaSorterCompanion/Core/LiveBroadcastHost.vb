@@ -119,10 +119,17 @@ Public Module LiveBroadcastHost
             _listeningTo = agent
         End SyncLock
         AddHandler agent.BroadcastStartRefused, AddressOf ForwardStartRefused
+        AddHandler agent.BroadcastKeyframeHintReceived, AddressOf OnRelayKeyframeHint
     End Sub
 
     Private Sub ForwardStartRefused(broadcastId As String, refusal As ExchangeRefusal)
         RaiseEvent ExchangeStartRefused(broadcastId, refusal)
+    End Sub
+
+    Private Sub OnRelayKeyframeHint(broadcastId As String)
+        Dim current As LiveBroadcastController = _controller
+        If current Is Nothing Then Return
+        current.RequestVideoKeyframeFor(broadcastId)
     End Sub
 
     ''' <summary>The producer's sealing port, answered by the current exchange agent (spec 234, DEVICE-EXCHANGE items DK and DL):

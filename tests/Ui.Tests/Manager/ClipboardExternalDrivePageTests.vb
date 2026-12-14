@@ -3,7 +3,10 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.Collections.Generic
 Imports System.Linq
+Imports System.Text
+Imports System.Text.Json
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
@@ -21,7 +24,8 @@ Public Class ClipboardExternalDrivePageTests
         Using SceneLanguage.Apply("ru")
             Dim readyCtx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Assert.True(ManagerUiCatalog.HasShareMainPage(readyCtx, "exchange-clipboard"))
-            Assert.True(ManagerUiCatalog.HasShareMainPage(readyCtx, "external-control"))
+            Assert.False(ManagerUiCatalog.HasShareMainPage(readyCtx, "external-control"))
+            Assert.True(ManagerUiCatalog.HasWindow("external-control"))
             Assert.True(ManagerUiCatalog.HasShareMainPage(readyCtx, "drive"))
 
             Assert.Equal(PartState.Ready, ClipboardPage.Node(readyCtx).Availability.Invoke().State)
@@ -30,12 +34,13 @@ Public Class ClipboardExternalDrivePageTests
 
             Dim offCtx As ManagerPageContext = ManagerFixture.Context("off", "sharing")
             Assert.Equal(PartState.Absent, ClipboardPage.Node(offCtx).Availability.Invoke().State)
-            Assert.Equal(PartState.Absent, ExternalControlPage.Node(offCtx).Availability.Invoke().State)
+            ' WINDOW.md 0.21 section 2 item 6: External control opens even when neither server nor Drive is configured.
+            Assert.Equal(PartState.Ready, ExternalControlPage.Node(offCtx).Availability.Invoke().State)
             Assert.Equal(PartState.Ready, DrivePage.Node(offCtx).Availability.Invoke().State)
 
             Dim driveOnlyCtx As ManagerPageContext = ManagerFixture.Context("clip-no-account", "sharing")
             Assert.Equal(PartState.Ready, ClipboardPage.Node(driveOnlyCtx).Availability.Invoke().State)
-            Assert.Equal(PartState.Absent, ExternalControlPage.Node(driveOnlyCtx).Availability.Invoke().State)
+            Assert.Equal(PartState.Ready, ExternalControlPage.Node(driveOnlyCtx).Availability.Invoke().State)
         End Using
     End Sub
 
@@ -84,35 +89,44 @@ Public Class ClipboardExternalDrivePageTests
             Dim ctx As ManagerPageContext = ManagerFixture.Context("ec-request", "sharing")
             Dim page = DirectCast(ExternalControlPage.Node(ctx).Content.Invoke(), SettingsPage)
 
-            Dim deviceGroup = page.Groups.Single(Function(g) g.Id = "ec-device")
-            Dim switchRow = DirectCast(deviceGroup.Rows.Single(Function(r) r.Id = "ec-switch"), BoolSetting)
+            Dim deviceGroup = page.Groups.Single(Function(g) g.Id = "t1")
+            Dim switchRow = DirectCast(deviceGroup.Rows.Single(Function(r) r.Id = "switch"), BoolSetting)
             Assert.True(switchRow.Read.Invoke())
             switchRow.Write.Invoke(False)
             Assert.False(switchRow.Read.Invoke())
             switchRow.Write.Invoke(True)
             Assert.True(switchRow.Read.Invoke())
 
-            Dim waitingGroup = page.Groups.Single(Function(g) g.Id = "ec-waiting")
+            Dim waitingGroup = page.Groups.Single(Function(g) g.Id = "t2")
             Dim pendingRows = waitingGroup.DynamicRows.Invoke()
             Dim requestRow = DirectCast(Assert.Single(pendingRows), ActionSetting)
+            Assert.Equal({"allow", "decline"}, requestRow.Commands.Select(Function(c) c.Id).ToArray())
             Dim session As New FixtureSession()
             Await requestRow.Commands(0).Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), session))
             Assert.Empty(waitingGroup.DynamicRows.Invoke())
 
-            Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "ec-controllers")
+            Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
             Dim ctrlRows = controllersGroup.DynamicRows.Invoke()
-            Dim tickRow = ctrlRows.OfType(Of BoolSetting)().First()
-            Assert.True(tickRow.Read.Invoke())
-            tickRow.Write.Invoke(False)
-            Assert.False(tickRow.Read.Invoke())
-            tickRow.Write.Invoke(True)
-            Assert.True(tickRow.Read.Invoke())
+            Dim picker = DirectCast(ctrlRows.Single(Function(r) r.Id = "t3-for"), ChoiceSetting)
+            Assert.NotEmpty(picker.Choices.Invoke())
 
-            Dim verbsList = DirectCast(page.Groups.Single(Function(g) g.Id = "ec-verbs").Rows.Single(Function(r) r.Id = "ec-verb-list"), ListSetting)
+            Dim bulkRow = DirectCast(ctrlRows.Single(Function(r) r.Id = "t3-bulk"), ActionSetting)
+            Dim allowCmd = bulkRow.Commands.Single(Function(c) c.Id = "bulk-always")
+            Dim ctx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), session)
+            Assert.True(allowCmd.CanRun.Invoke(ctx))
+            Dim bulkDlg = allowCmd.Confirm.Invoke(ctx)
+            Assert.NotNull(bulkDlg)
+            Assert.Equal("dlg-ec-bulk-always", bulkDlg.Id)
+            Assert.True(bulkDlg.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
+            Await allowCmd.Run.Invoke(ctx)
+            Assert.False(allowCmd.CanRun.Invoke(ctx))
+            Assert.Single(controllersGroup.DynamicRows.Invoke().Where(Function(r) r.Id = "bulk-done"))
+
+            Dim verbsList = DirectCast(page.Groups.Single(Function(g) g.Id = "t4").Rows.Single(Function(r) r.Id = "t4-list"), ListSetting)
             Dim verbsLoaded = Await verbsList.List.CreateSource().LoadAsync(CancellationToken.None)
             Assert.NotEmpty(verbsLoaded)
 
-            Dim logList = DirectCast(page.Groups.Single(Function(g) g.Id = "ec-recent").Rows.Single(Function(r) r.Id = "ec-log-list"), ListSetting)
+            Dim logList = DirectCast(page.Groups.Single(Function(g) g.Id = "t5").Rows.Single(Function(r) r.Id = "t5-list"), ListSetting)
             Dim logLoaded = Await logList.List.CreateSource().LoadAsync(CancellationToken.None)
             Assert.Equal(12, logLoaded.Count)
 
@@ -120,6 +134,32 @@ Public Class ClipboardExternalDrivePageTests
             Assert.Equal("dlg-ec-always", alwaysDlg.Id)
             Assert.Equal(AnswerRole.Cancel, alwaysDlg.Answers(0).Role)
             Assert.True(alwaysDlg.Answers(0).IsDefault)
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function External_control_page_supports_drive_only_t1_state_and_via_gd_controllers() As Task
+        Using SceneLanguage.Apply("en")
+            Dim driveOnlyCtx As ManagerPageContext = ManagerFixture.Context("clip-no-account", "sharing")
+            Dim page = DirectCast(ExternalControlPage.Node(driveOnlyCtx).Content.Invoke(), SettingsPage)
+
+            Dim deviceGroup = page.Groups.Single(Function(g) g.Id = "t1")
+            Dim dynRows = deviceGroup.DynamicRows.Invoke()
+            Dim stateRow = DirectCast(dynRows.Single(Function(r) r.Id = ExternalControlKeys.StateReady), InfoSetting)
+            Assert.Equal(ExternalControlWords.Text(ExternalControlKeys.StateReady), stateRow.Value.Invoke())
+            Assert.DoesNotContain(dynRows, Function(r) r.Id = "ec-server")
+            Assert.Contains(dynRows, Function(r) r.Id = "ec-drive")
+
+            Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
+            Dim ctrlRows = controllersGroup.DynamicRows.Invoke()
+            Dim picker = DirectCast(ctrlRows.Single(Function(r) r.Id = "t3-for"), ChoiceSetting)
+            Assert.Contains(picker.Choices.Invoke(), Function(c) c.Caption.Contains("via GD"))
+            Dim table = DirectCast(ctrlRows.Single(Function(r) r.Id = "t3-table"), ChoiceTableSetting)
+            Dim safeGroup = table.Read.Invoke().Groups.Single(Function(g) g.Id = ExternalControlKeys.ClassSafe)
+            Await table.SelectCell.Invoke(New ChoiceTableSelection(True, safeGroup.Id, Nothing, ExternalControlAccessModel.ColAskId, Nothing))
+            Dim entries = driveOnlyCtx.ExternalControlPorts().Entries.Invoke()
+            Dim settings = entries.Single().ReadSettings.Invoke()
+            Assert.NotNull(settings.Controller(ExchangeDeviceAgent.DriveCommandEntryId, "dev-pixel-drive"))
         End Using
     End Function
 
@@ -183,5 +223,84 @@ Public Class ClipboardExternalDrivePageTests
             Next
         End Using
     End Sub
+
+    <Fact>
+    Public Async Function External_control_page_supports_dual_role_views_and_switch_routes_to_this_device() As Task
+        Using SceneLanguage.Apply("en")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("ec-request", "sharing")
+            Dim basePorts = ctx.ExternalControlPorts()
+            Dim savedView As String = Nothing
+            Dim targetDev As New RemoteControlTargetDevice("dev-remote", "Viewer PC", "FastMediaSorter", RemoteControlTransportKind.Server, True, "", "KEM-R")
+            Dim manifestJson As String = "{""product"":""FastMediaSorter"",""exe"":""FastMediaSorter_LITE.exe"",""cliVersion"":""1.10"",""commands"":[" &
+                "{""name"":""commands"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.2"",""access"":""always""},""args"":[{""name"":""lang"",""kind"":""string"",""required"":false}]}," &
+                "{""name"":""device brightness-set"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""}}," &
+                "{""name"":""schedule list"",""risk"":""reads-user-data"",""remote"":{""confirm"":""grant"",""since"":""1.11"",""access"":""always""}}," &
+                "{""name"":""schedule run"",""risk"":""writes-user-data"",""remote"":{""confirm"":""grant"",""since"":""1.11"",""access"":""ask""}}" &
+                "]}"
+            Dim carrier As New StubManagerCarrier(
+                Function(verb)
+                    If verb = "commands" Then Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done(manifestJson))
+                    If verb = "schedule list" Then Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done("{""operations"":[{""id"":""op-1"",""name"":""Sync""}]}"))
+                    Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done(Nothing))
+                End Function)
+            basePorts.Controller = New ExternalControlControllerHost With {
+                .Devices = Function() New RemoteControlTargetDevice() {targetDev},
+                .CarrierOf = Function(d) carrier,
+                .CurrentLanguage = Function() "en"}
+            basePorts.LoadLastView = Function() savedView
+            basePorts.SaveLastView = Sub(v) savedView = v
+            basePorts.OpenedFromSwitchOn = Function() False
+            ctx.ReadExternalControlPorts = Function() basePorts
+
+            Dim page = DirectCast(ExternalControlPage.Node(ctx).Content.Invoke(), SettingsPage)
+            Assert.Equal({"ec-view", "t2", "c1", "c2", "not-allowed-there", "c3", "t1", "t3", "t4", "t5"},
+                         page.Groups.Select(Function(g) g.Id).ToArray())
+
+            Dim waitingGroup = page.Groups.Single(Function(g) g.Id = "t2")
+            Assert.Null(waitingGroup.VisibleWhen)
+            Dim c1Group = page.Groups.Single(Function(g) g.Id = "c1")
+            Dim c2Group = page.Groups.Single(Function(g) g.Id = "c2")
+            Dim c3Group = page.Groups.Single(Function(g) g.Id = "c3")
+            Dim deviceGroup = page.Groups.Single(Function(g) g.Id = "t1")
+            Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
+
+            Assert.True(c1Group.VisibleWhen.Invoke())
+            Assert.False(deviceGroup.VisibleWhen.Invoke())
+            Assert.False(c3Group.InitiallyOpen)
+
+            Assert.True(basePorts.Controller.Pick("dev-remote"))
+            Await basePorts.Controller.LoadCommandsAsync(CancellationToken.None)
+            Dim c2Rows = c2Group.DynamicRows.Invoke()
+            Assert.IsType(Of SliderSetting)(c2Rows.Single(Function(r) r.Id = "do.device-brightness-set"))
+            Await basePorts.Controller.SendWithArgsAsync(basePorts.Controller.OfferedManifest().Verbs.Single(Function(v) v.Name = "schedule list"), Nothing, CancellationToken.None)
+            Dim afterSchedule = c2Group.DynamicRows.Invoke()
+            Dim schedRow = Assert.IsType(Of ActionSetting)(afterSchedule.Single(Function(r) r.Id = "list-row.schedule-list.1"))
+            Assert.Contains(schedRow.Commands, Function(c) c.Id = "do.schedule-run.1")
+
+            ' Turning switch ON switches view to ThisDevice and opens T3.
+            Dim swRow = DirectCast(deviceGroup.Rows.Single(Function(r) r.Id = "switch"), BoolSetting)
+            swRow.Write.Invoke(True)
+            Assert.True(deviceGroup.VisibleWhen.Invoke())
+            Assert.Equal(CType(True, Boolean?), controllersGroup.OpenWhen.Invoke())
+        End Using
+    End Function
+
+    Private NotInheritable Class StubManagerCarrier
+        Implements IRemoteCommandCarrier
+
+        Private ReadOnly _respond As Func(Of String, RemoteControlCarrierReply)
+
+        Public Sub New(respond As Func(Of String, RemoteControlCarrierReply))
+            _respond = respond
+        End Sub
+
+        Public Function AskAsync(target As RemoteControlTargetDevice, requestId As String, clear As Byte(), ttlSeconds As Integer,
+                                 ct As CancellationToken) As Task(Of RemoteControlCarrierReply) Implements IRemoteCommandCarrier.AskAsync
+            Using doc As JsonDocument = JsonDocument.Parse(Encoding.UTF8.GetString(clear))
+                Return Task.FromResult(_respond.Invoke(doc.RootElement.GetProperty("verb").GetString()))
+            End Using
+        End Function
+
+    End Class
 
 End Class

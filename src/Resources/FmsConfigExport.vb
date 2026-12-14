@@ -159,6 +159,7 @@ Friend Module FmsConfigExport
     Friend Function AccessPathsOf(descriptor As ResourceDescriptor) As List(Of FmsEndpoint)
         Dim result As New List(Of FmsEndpoint)()
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        If descriptor.NoDirectAddress Then Return result ' its host is a name of this computer only, never an address to hand on
         If descriptor.Endpoints IsNot Nothing AndAlso descriptor.Endpoints.Count > 0 Then
             For Each stored As ResourceEndpoint In descriptor.Endpoints.
                     Where(Function(e) EndpointRank(If(e.Kind, "")) >= 0).

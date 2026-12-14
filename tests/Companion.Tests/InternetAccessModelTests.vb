@@ -71,8 +71,16 @@ Public Class InternetAccessModelTests
         Return New WorkerReachability With {.LanAddress = "192.168.1.20", .ExternalHost = "203.0.113.5"}
     End Function
 
-    Private Shared Function ModelOf(reach As WorkerReachability, Optional verdict As PortVerdict = PortVerdict.Open) As InternetAccessModel
-        Dim model As InternetAccessModel = New Outside With {.Verdict = verdict}.Model()
+    Private Shared Function ModelOf(reach As WorkerReachability, Optional verdict As PortVerdict = PortVerdict.Open,
+                                    Optional viaExchange As Boolean = False) As InternetAccessModel
+        Dim model As New InternetAccessModel(
+            Function() Task.FromResult(Of WorkerStatus)(Nothing),
+            Function(port) verdict,
+            Function() "192.168.1.1",
+            Function() "192.168.1.99",
+            Function() New RouterIdentity With {.Vendor = "Acme", .Model = "R1"},
+            Function(ms, ct) Task.CompletedTask,
+            Function() viaExchange)
         model.Apply(Server(reach))
         Return model
     End Function
@@ -152,13 +160,48 @@ Public Class InternetAccessModelTests
 
     <Theory>
     <InlineData(PortVerdict.Open, "Port 2222 is open in Windows Firewall")>
-    <InlineData(PortVerdict.Blocked, "Windows Firewall blocks port 2222 - phones cannot connect.")>
+    <InlineData(PortVerdict.Blocked, "Windows Firewall blocks port 2222 - devices on this network will not connect directly.")>
     <InlineData(PortVerdict.Unknown, "Windows Firewall could not be checked - test the connection from the phone.")>
     <InlineData(PortVerdict.NotChecked, "not checked")>
     Public Sub The_firewall_row_says_the_cached_verdict(verdict As PortVerdict, english As String)
         Dim model As InternetAccessModel = ModelOf(WifiOnly(), verdict)
 
         InLanguage("en", Sub() Assert.Equal(english, model.FirewallText()))
+    End Sub
+
+    <Fact>
+    Public Sub Firewall_line_distinguishes_with_and_without_a_live_exchange_account()
+        Dim withoutAccount As InternetAccessModel = ModelOf(WifiOnly(), PortVerdict.Blocked, viaExchange:=False)
+        Dim withAccount As InternetAccessModel = ModelOf(WifiOnly(), PortVerdict.Blocked, viaExchange:=True)
+
+        InLanguage("ru", Sub()
+                             Assert.Contains("устройства в этой сети не подключатся напрямую", withoutAccount.FirewallText())
+                             Assert.DoesNotContain("сервер обмена", withoutAccount.FirewallText())
+                             Assert.Contains("устройства учётной записи подключаются через сервер обмена", withAccount.FirewallText())
+                             Assert.DoesNotContain("сервер обмена", withoutAccount.SummaryText())
+                             Assert.Contains("сервер обмена", withAccount.SummaryText())
+                             Assert.DoesNotContain("сервер обмена", ShareText.PortBlockedLine(61522, False))
+                             Assert.Contains("сервер обмена", ShareText.PortBlockedLine(61522, True))
+                         End Sub)
+
+        InLanguage("en", Sub()
+                             Assert.Contains("devices on this network will not connect directly", withoutAccount.FirewallText())
+                             Assert.DoesNotContain("exchange server", withoutAccount.FirewallText())
+                             Assert.Contains("exchange server", withAccount.FirewallText())
+                             Assert.DoesNotContain("exchange server", withoutAccount.SummaryText())
+                             Assert.Contains("exchange server", withAccount.SummaryText())
+                             Assert.DoesNotContain("exchange server", ShareText.PortBlockedLine(61522, False))
+                             Assert.Contains("exchange server", ShareText.PortBlockedLine(61522, True))
+                         End Sub)
+
+        Dim readingsNoAcc As New DiagnosticReadings With {.SftpInstalled = True, .ServerFeaturesOn = True, .WorkerAvailable = True, .WorkerAnswered = True, .SftpRunning = True, .Port = 61522, .PortVerdict = PortVerdict.Blocked, .ExchangeSharingLive = False}
+        Dim readingsWithAcc As New DiagnosticReadings With {.SftpInstalled = True, .ServerFeaturesOn = True, .WorkerAvailable = True, .WorkerAnswered = True, .SftpRunning = True, .Port = 61522, .PortVerdict = PortVerdict.Blocked, .ExchangeSharingLive = True}
+        InLanguage("en", Sub()
+                             Dim lineOff As DiagnosticLine = DiagnosticsModel.Checks(readingsNoAcc).Find(Function(l) l.Check = DiagnosticCheck.Firewall)
+                             Dim lineOn As DiagnosticLine = DiagnosticsModel.Checks(readingsWithAcc).Find(Function(l) l.Check = DiagnosticCheck.Firewall)
+                             Assert.DoesNotContain("exchange server", lineOff.Reason)
+                             Assert.Contains("exchange server", lineOn.Reason)
+                         End Sub)
     End Sub
 
     <Fact>

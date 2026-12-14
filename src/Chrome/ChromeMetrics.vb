@@ -78,12 +78,13 @@ Friend NotInheritable Class ChromeMetrics
 
     ''' <summary>The panel's width at the floor: the padding, the pin's slot, the move handle's slot (L0281 T-5: the
     ''' window commands are movable, so the panel carries a handle slot of its own beside the pin, apart from the
-    ''' commands), the drag grip, the three commands and their gaps. The window's minimum tracking size is built
-    ''' from it (<c>WM_GETMINMAXINFO</c>), so the extra slot never lets the panel outgrow the window.</summary>
+    ''' commands), the drag grip, the four commands (Full screen, Minimize, Maximize / Restore, Close; FMSWIN-0763)
+    ''' and their gaps. The window's minimum tracking size is built from it (<c>WM_GETMINMAXINFO</c>), so the extra
+    ''' slot never lets the panel outgrow the window.</summary>
     Public Shared Function WindowControlsLogicalWidth() As Integer
         Dim button As Integer = Math.Max(ItemHeight, MinTarget)
         Dim pad As Integer = PanelPadding + WindowControlsExtraPadding
-        Return 2 * pad + (MinTarget + Gap) + (MinTarget + Gap) + 4 * button + 3 * Gap
+        Return 2 * pad + (MinTarget + Gap) + (MinTarget + Gap) + 5 * button + 4 * Gap
     End Function
 
     Public Shared Function WindowControlsLogicalHeight() As Integer

@@ -23,7 +23,7 @@ func (d *Dir) DeviceEnrolled(info DeviceInfo) {
 	t := d.begin(h)
 	if old := h.devices[info.ID]; old != nil {
 		oldSink := old.sink
-		d.offlineLocked(t, h, old)
+		d.offlineLocked(t, h, old, time.Time{})
 		t.afterUnlock(func() {
 			if oldSink != nil {
 				oldSink.Close()
@@ -106,6 +106,13 @@ func (d *Dir) NoteOfflineReason(account, deviceID string, sink Sink, reason stri
 // stay in the directory as offline and lose their access, shareId and port lease; its broadcasts
 // END; one transaction, one revision, one changed.
 func (d *Dir) Offline(account, deviceID string, sink Sink) {
+	d.OfflineAt(account, deviceID, sink, time.Time{})
+}
+
+// OfflineAt is Offline with the time the device was last heard on the stream (its last frame or
+// keepalive): the record's lastSeen is that time, not the moment the window ran out. A zero time, or
+// one after now, means now.
+func (d *Dir) OfflineAt(account, deviceID string, sink Sink, heard time.Time) {
 	d.mu.Lock()
 	h := d.hubs[account]
 	var s *devState
@@ -117,20 +124,24 @@ func (d *Dir) Offline(account, deviceID string, sink Sink) {
 		return
 	}
 	t := d.begin(h)
-	d.offlineLocked(t, h, s)
+	d.offlineLocked(t, h, s, heard)
 	t.upsertDevice(s)
 	t.finish()
 }
 
 // offlineLocked is the whole of "a device went offline", shared by Offline, a rotated token, and the
 // first half of a revoke.
-func (d *Dir) offlineLocked(t *tx, h *hub, s *devState) {
+func (d *Dir) offlineLocked(t *tx, h *hub, s *devState, heard time.Time) {
 	wasOnline := s.online
 	s.sink, s.online = nil, false
 	delete(h.subs, s.info.ID)
 	if wasOnline {
 		now := d.now()
-		s.info.LastSeen, s.updated = now, now
+		seen := now
+		if !heard.IsZero() && heard.Before(now) {
+			seen = heard
+		}
+		s.info.LastSeen, s.updated = seen, now
 	}
 	for _, r := range sortedRes(h) {
 		if r.device != s.info.ID {
@@ -369,6 +380,12 @@ func (d *Dir) Publish(account, deviceID string, raw json.RawMessage) (PublishRes
 			d.mu.Unlock()
 			return PublishResult{}, ErrIDCollision
 		}
+		if d.grants != nil {
+			if _, held := d.grants.GrantByShareID(shareID); held {
+				d.mu.Unlock()
+				return PublishResult{}, ErrIDCollision
+			}
+		}
 	}
 	if lim := d.capsFor(account).ResourcesPerAccount; existing == nil && lim > 0 && len(h.resources) >= lim {
 		d.mu.Unlock()
@@ -511,6 +528,11 @@ func parseVerifiers(v *[]wire.ListenerVerifier) (list []wire.Verifier, keep bool
 // (nil): no pair to check. A list, an empty one included, is held in memory with the broadcast and replaces
 // anything an earlier start of the same id held.
 func (d *Dir) BroadcastStartWith(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier) (string, error) {
+	return d.BroadcastStartWithHint(account, deviceID, raw, maxListeners, verifiers, nil)
+}
+
+// BroadcastStartWithHint is BroadcastStartWith plus the broadcaster's relay keyframe-hint opt-in (item HR).
+func (d *Dir) BroadcastStartWithHint(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint *bool) (string, error) {
 	rec, id, err := parseBroadcast(raw)
 	if err != nil {
 		return "", err
@@ -556,7 +578,7 @@ func (d *Dir) BroadcastStartWith(account, deviceID string, raw json.RawMessage, 
 	if !rec.Has("startedAt") {
 		rec.SetTime("startedAt", now)
 	}
-	cand := &broState{id: id, device: deviceID, rec: rec, updated: now, verifiers: held}
+	cand := &broState{id: id, device: deviceID, rec: rec, keyframeHint: keyframeHint != nil && *keyframeHint, updated: now, verifiers: held}
 	if maxListeners != nil {
 		cand.maxListeners = *maxListeners
 	}
@@ -587,6 +609,12 @@ func (d *Dir) BroadcastUpdate(account, deviceID string, raw json.RawMessage, max
 // (nil): the held list is unchanged. A list, an empty one included, replaces it wholesale - this is how one pair
 // is revoked alone, and how a link without a password opens the broadcast.
 func (d *Dir) BroadcastUpdateWith(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier) error {
+	return d.BroadcastUpdateWithHint(account, deviceID, raw, maxListeners, verifiers, nil)
+}
+
+// BroadcastUpdateWithHint is BroadcastUpdateWith plus optional keyframe-hint override (item HR): nil keeps the
+// held value; non-nil sets it.
+func (d *Dir) BroadcastUpdateWithHint(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint *bool) error {
 	rec, id, err := parseBroadcast(raw)
 	if err != nil {
 		return err
@@ -614,7 +642,10 @@ func (d *Dir) BroadcastUpdateWith(account, deviceID string, raw json.RawMessage,
 			rec.SetStr("startedAt", s)
 		}
 	}
-	cand := &broState{id: id, device: deviceID, rec: rec, maxListeners: b.maxListeners, updated: d.now(), verifiers: b.verifiers}
+	cand := &broState{id: id, device: deviceID, rec: rec, maxListeners: b.maxListeners, keyframeHint: b.keyframeHint, updated: d.now(), verifiers: b.verifiers}
+	if keyframeHint != nil {
+		cand.keyframeHint = *keyframeHint
+	}
 	if !keep {
 		cand.verifiers = replacement
 	}
@@ -760,12 +791,22 @@ type Target struct {
 	DeviceID     string
 	ResourceID   string
 	ShareID      string
+	GrantID      string
 	BroadcastID  string
 	Ctrl         Sink
 	MaxListeners int
+	KeyframeHint bool
 	// Verifiers is a broadcast's listener verifiers (item BF), set by ResolveBroadcast only: empty means the
 	// relay checks nobody. The slice is never edited, only replaced, so a reader may keep it.
 	Verifiers []wire.Verifier
+}
+
+// HasResourceShareID reports whether any live resource holds shareID on its resource record.
+func (d *Dir) HasResourceShareID(shareID string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	_, ok := d.shareIdx[shareID]
+	return ok
 }
 
 // ResolveResource finds the resource inside ONE account, with its producer online.
@@ -791,16 +832,25 @@ func (d *Dir) resolveResourceLocked(account, resourceID string) (Target, bool) {
 	return Target{Account: account, DeviceID: r.device, ResourceID: r.id, ShareID: r.shareID, Ctrl: dev.sink}, true
 }
 
-// ResolveShare finds a resource by its outsider capability, wherever it lives. The caller never
-// reveals the account.
+// ResolveShare finds a resource by its outsider capability, wherever it lives (either a resource's
+// own shareId or a link grant's shareId, item BE). The caller never reveals the account.
 func (d *Dir) ResolveShare(shareID string) (Target, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	r, ok := d.shareIdx[shareID]
-	if !ok {
-		return Target{}, false
+	if r, ok := d.shareIdx[shareID]; ok {
+		return d.resolveResourceLocked(r.account, r.id)
 	}
-	return d.resolveResourceLocked(r.account, r.id)
+	if d.grants != nil {
+		if lg, ok := d.grants.GrantByShareID(shareID); ok {
+			t, found := d.resolveResourceLocked(lg.Owner, lg.Target)
+			if found {
+				t.ShareID = shareID
+				t.GrantID = lg.ID
+				return t, true
+			}
+		}
+	}
+	return Target{}, false
 }
 
 // ResolveBroadcast finds a live broadcast by its id, wherever it lives.
@@ -823,7 +873,7 @@ func (d *Dir) ResolveBroadcast(broadcastID string) (Target, bool) {
 	if dev == nil || dev.sink == nil {
 		return Target{}, false
 	}
-	return Target{Account: r.account, DeviceID: b.device, BroadcastID: b.id, Ctrl: dev.sink, MaxListeners: b.maxListeners, Verifiers: b.verifiers}, true
+	return Target{Account: r.account, DeviceID: b.device, BroadcastID: b.id, Ctrl: dev.sink, MaxListeners: b.maxListeners, KeyframeHint: b.keyframeHint, Verifiers: b.verifiers}, true
 }
 
 // --- lookups for cast (7.8, ticket 166) ---

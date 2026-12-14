@@ -95,8 +95,9 @@
                     <StackPanel Orientation="Vertical">
                         <RadioButton Style="{DynamicResource Kit.RadioButton}"
                                      GroupName="{Binding GroupName}"
+                                     IsEnabled="{Binding IsEnabled}"
                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                     AutomationProperties.AutomationId="{Binding Id}"
+                                     AutomationProperties.AutomationId="{Binding AutomationId}"
                                      AutomationProperties.HelpText="{Binding Description}">
                             <RadioButton.Content>
                                 <Binding Path="Text" />
@@ -910,6 +911,12 @@
         </StackPanel>
     </DataTemplate>
     <!-- 03-I end: LevelMeter -->
+
+    <!-- 03-I begin: ChoiceTable -->
+    <DataTemplate DataType="{x:Type rows:ChoiceTableRowModel}">
+        <rows:ChoiceTableView Model="{Binding}" />
+    </DataTemplate>
+    <!-- 03-I end: ChoiceTable -->
 
     <!-- 03-I begin: Custom -->
     <DataTemplate DataType="{x:Type rows:CustomRowModel}">

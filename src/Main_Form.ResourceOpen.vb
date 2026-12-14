@@ -70,6 +70,10 @@ Partial Public Class Main_Form
         Dim added As ExchangeEntry = ExchangeConnectFlowUi.Run(Me, initialText, Nothing)
         If added Is Nothing Then Return
         lbl_Status.Text = ExchangeEntryText.Added(added.DisplayName)
+        If ExchangeViewerCommands.ShouldAskFirstSignIn(added.Id) Then
+            Dim qOutcome As Sza.UiKit.Model.DialogOutcome = KitDialogHost.Show(Me, ExternalControlDialogs.FirstSignInQuestion())
+            ExchangeViewerCommands.ApplyFirstSignInChoice(added.Id, qOutcome IsNot Nothing AndAlso String.Equals(qOutcome.AnswerId, "yes", StringComparison.Ordinal))
+        End If
         ShowResourceManager()
     End Sub
 
@@ -204,6 +208,11 @@ Partial Public Class Main_Form
             ConnectAndEnterResource(saved, remotePath)
             Return
         End If
+        If ResourceAddressNames.IsStandIn(host) Then
+            ' The name of a folder that had no address and is not in the list any more: there is nothing to fill a new resource with.
+            lbl_Status.Text = Localization.T("Адрес ресурса не распознан")
+            Return
+        End If
         ' An address nobody has set up: the form for a new resource opens with it filled in, because a
         ' password has to come from somewhere and a typed address cannot carry one.
         ShowResourceManager(New ResourceDescriptor With {
@@ -242,7 +251,8 @@ Partial Public Class Main_Form
     ''' </summary>
     ''' <param name="startPath">The folder to open when it is not the resource's own root (an address that
     ''' pointed into it); empty for the root.</param>
-    Friend Async Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, startPath As String)
+    Friend Async Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, startPath As String,
+                                              Optional notifyFailure As Action(Of String) = Nothing)
         If descriptor Is Nothing Then Return
         LeaveArchive()
         LeaveResource()
@@ -252,7 +262,7 @@ Partial Public Class Main_Form
         ' local way - no credential, no dial - and the server's own read-only rule keeps
         ' living on its phone side, in the Share Manager.
         If WorkerShares.IsManaged(descriptor) AndAlso Not descriptor.PinRequired Then
-            OpenManagedShareFolder(descriptor)
+            OpenManagedShareFolder(descriptor, notifyFailure)
             Return
         End If
 
@@ -260,7 +270,7 @@ Partial Public Class Main_Form
         ' what asks the other device (ticket 269 P3.3).
         If descriptor.Kind = ResourceKind.Drive Then
             RememberAfterSuccess(descriptor, Nothing, False, False)
-            EnterResource(CloneForOpen(descriptor, startPath), New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName))
+            EnterResource(CloneForOpen(descriptor, startPath), New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName), notifyFailure)
             Return
         End If
 
@@ -341,7 +351,8 @@ Partial Public Class Main_Form
                 End If
 
                 ' A refused password is asked for again - once per answer, never in a loop of its own.
-                If outcome.Failure.Kind = ResourceFailureKind.Auth Then
+                ' A sign-in the exchange server refused is not the folder's password: asking for that one again would not cure it.
+                If outcome.Failure.Kind = ResourceFailureKind.Auth AndAlso Not ExchangeTunnelRules.NeedsSignIn(outcome.Failure) Then
                     If descriptor.PinRequired Then
                         ResourcePinMemory.Forget(descriptor)
                         If Not String.IsNullOrEmpty(descriptor.PinSecretHandle) Then
@@ -355,8 +366,8 @@ Partial Public Class Main_Form
                     resource_Session_Passwords.Remove(descriptor.Id)
                     Continue Do
                 End If
-                If Await TryOpenThroughDrive(descriptor, outcome.Failure, cancel) Then Return
-                ReportConnectFailure(descriptor, outcome)
+                If Await TryOpenThroughDrive(descriptor, outcome.Failure, cancel, notifyFailure) Then Return
+                ReportConnectFailure(descriptor, outcome, notifyFailure)
                 Return
             Loop
 
@@ -365,10 +376,14 @@ Partial Public Class Main_Form
             If resource_Connect_Cancel Is cancel Then resource_Connect_Cancel = Nothing
 
             Dim opened As ResourceDescriptor = CloneForOpen(descriptor, startPath)
-            EnterResource(opened, outcome.Provider)
+            EnterResource(opened, outcome.Provider, notifyFailure)
         Catch ex As Exception
             AppFileLogger.LogException("Resource: connecting to " & descriptor.DisplayName, ex)
-            If resource_Connect_Cancel Is cancel AndAlso Not IsDisposed Then lbl_Status.Text = Localization.T("Не удалось открыть ресурс")
+            If resource_Connect_Cancel Is cancel AndAlso Not cancel.IsCancellationRequested AndAlso Not IsDisposed Then
+                lbl_Status.Text = Localization.T("Не удалось открыть ресурс")
+                Dim message As String = Localization.TF("«{0}»: {1}", descriptor.DisplayName, FailureText.Describe(ex))
+                ResourceUiRules.NotifySettingsOpenFailure(notifyFailure, message, ResourceFailure.FromException(ex))
+            End If
         Finally
             If resource_Connect_Cancel Is cancel Then resource_Connect_Cancel = Nothing
             cancel.Dispose()
@@ -381,18 +396,22 @@ Partial Public Class Main_Form
     ''' itself stays the Share Manager's. "Not there" and "not for this user" are said
     ''' apart - a service-held FileDO disk is mounted with FileDO's private SYSTEM-only
     ''' DACL, which is a refusal, not an absence.</summary>
-    Private Sub OpenManagedShareFolder(descriptor As ResourceDescriptor)
+    Private Sub OpenManagedShareFolder(descriptor As ResourceDescriptor, notifyFailure As Action(Of String))
         Dim path As String = If(descriptor.RootPath, "").Trim()
+        Dim message As String
         Select Case WorkerShares.ClassifyFolder(path)
             Case WorkerShares.FolderPresence.Present
                 Current_Folder_Path = path
                 cmbox_Media_Folder.Text = path
                 ReadShowMediaFile(Mode_FolderAndFile)
+                Return
             Case WorkerShares.FolderPresence.Denied
-                lbl_Status.Text = Localization.TF("«{0}»: нет доступа к папке на этом компьютере - она смонтирована службой. Проверьте общую папку в Share Manager", descriptor.DisplayName)
+                message = Localization.TF("«{0}»: нет доступа к папке на этом компьютере - она смонтирована службой. Проверьте общую папку в Share Manager", descriptor.DisplayName)
             Case Else
-                lbl_Status.Text = Localization.TF("«{0}»: папки нет на диске - проверьте общую папку в Share Manager", descriptor.DisplayName)
+                message = Localization.TF("«{0}»: папки нет на диске - проверьте общую папку в Share Manager", descriptor.DisplayName)
         End Select
+        lbl_Status.Text = message
+        notifyFailure?.Invoke(message)
     End Sub
 
     ''' <summary>Esc while a connection is being dialled: the attempt is cancelled and the window stays (the
@@ -458,7 +477,8 @@ Partial Public Class Main_Form
     ''' answer and not a dead road - the same folder is asked for through Drive and opens read-only for this visit. The stored record stays as
     ''' it is, so the next open tries the live roads again; a typed password was not proved and is not remembered. False leaves the failure of
     ''' the live roads as the one to report: the folder is not listed on Drive, or nobody is signed in there.</summary>
-    Private Async Function TryOpenThroughDrive(descriptor As ResourceDescriptor, failure As ResourceFailure, cancel As CancellationTokenSource) As Task(Of Boolean)
+    Private Async Function TryOpenThroughDrive(descriptor As ResourceDescriptor, failure As ResourceFailure, cancel As CancellationTokenSource,
+                                               notifyFailure As Action(Of String)) As Task(Of Boolean)
         If Not ResourceOrigin.IsExchange(descriptor) OrElse descriptor.PinRequired OrElse Not ExchangeFeatures.IsEnabled() Then Return False
         If failure Is Nothing OrElse Not failure.IsRetryable OrElse String.IsNullOrEmpty(descriptor.ExchangeResourceId) Then Return False
         Dim provider As New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName)
@@ -469,7 +489,7 @@ Partial Public Class Main_Form
         opened.Kind = ResourceKind.Drive
         opened.RootPath = "/"
         opened.ReadOnlyHint = True
-        EnterResource(opened, provider)
+        EnterResource(opened, provider, notifyFailure)
         Return True
     End Function
 
@@ -490,10 +510,10 @@ Partial Public Class Main_Form
     Private Function AskExchangeTrust(descriptor As ResourceDescriptor, fingerprint As String) As Boolean
         If IsDisposed OrElse Not IsHandleCreated Then Return False
         Dim answer As Object = Me.Invoke(New Func(Of Object)(
-            Function() CObj(AskDialogs.Choose(Me, AskSpecs.TrustCertificate(ExchangeResourceText.CertificateTitle(),
-                                                                            ExchangeResourceText.CertificateQuestion(If(descriptor.TunnelHost, ""), fingerprint),
-                                                                            "q.resource-cert")))))
-        Return CInt(answer) = AskSpecs.TrustAccept
+            Function() CObj(ViewerDialogDoors.ConfirmTrust(Me, ExchangeResourceText.CertificateTitle(),
+                                                           ExchangeResourceText.CertificateQuestion(If(descriptor.TunnelHost, ""), fingerprint),
+                                                           fingerprint, "q.resource-cert"))))
+        Return CBool(answer)
     End Function
 
     ''' <summary>Stores the exchange certificate the user accepted for this link, BEFORE the tunnel connects. False means it was not stored, and the
@@ -530,7 +550,8 @@ Partial Public Class Main_Form
     ''' <summary>Says why it did not open. A host key that is not the pinned one gets a dialog with BOTH
     ''' fingerprints - it is the one failure that may be an attack and must not scroll past in a status line;
     ''' everything else is one sentence in the status line.</summary>
-    Private Sub ReportConnectFailure(descriptor As ResourceDescriptor, outcome As ConnectOutcome)
+    Private Sub ReportConnectFailure(descriptor As ResourceDescriptor, outcome As ConnectOutcome,
+                                    Optional notifyFailure As Action(Of String) = Nothing)
         Dim refusal As HostKeyDecision = outcome.HostKeyRefusal
         If outcome.Failure.Kind = ResourceFailureKind.KeyMismatch AndAlso refusal IsNot Nothing Then
             lbl_Status.Text = ResourceMessages.ForFailure(outcome.Failure)
@@ -545,7 +566,9 @@ Partial Public Class Main_Form
             lbl_Status.Text = Localization.T("Подключение отменено")
             Return
         End If
-        lbl_Status.Text = Localization.TF("«{0}»: {1}", descriptor.DisplayName, ResourceMessages.ForFailure(outcome.Failure))
+        Dim message As String = Localization.TF("«{0}»: {1}", descriptor.DisplayName, ResourceMessages.ForFailure(outcome.Failure))
+        lbl_Status.Text = message
+        ResourceUiRules.NotifySettingsOpenFailure(notifyFailure, message, outcome.Failure)
 
         ' Spec 232 T-2: launch connection diagnosis on connection failure
         Dim msg As ConnectionDiagnosisMessage = ConnectionDiagnosisMessages.UnreachableServer
@@ -556,6 +579,13 @@ Partial Public Class Main_Form
         End If
         Dim host As String = If(descriptor IsNot Nothing, descriptor.Host, "")
         Dim port As Integer = If(descriptor IsNot Nothing, descriptor.Port, 0)
+        If descriptor IsNot Nothing AndAlso descriptor.NoDirectAddress Then
+            ' The folder has no address of its own now; the only server on its way is the exchange server.
+            Dim server As ExchangeServerAddress = ExchangeTunnelSources.ServerOf(descriptor)
+            If server Is Nothing Then Return
+            host = server.Host
+            port = server.Port
+        End If
         Dim ctx As New ConnectionDiagnosisContext(host, port, ConnectionDiagnosisTarget.Server, msg)
         Dim ignoredTask = Connection_Diagnosis_Dialog.RunAndShowAsync(Me, ctx)
     End Sub

@@ -301,10 +301,10 @@ Partial Public NotInheritable Class Localization
             "فائل کا سائز کیش کی حد سے زیادہ ہے۔", "文件大小超出缓存限制。")
 
         Add("Загрузка: {0}...",
-            "Downloading: {0}...", "Завантаження: {0}...", "Wird heruntergeladen: {0}...",
-            "Download in corso: {0}...", "Descargando: {0}...", "Téléchargement : {0}...",
-            "Baixando: {0}...", "جارٍ التنزيل: {0}...", "डाउनलोड हो रहा है: {0}...",
-            "ডাউনলোড হচ্ছে: {0}...", "ڈاؤن لوڈ ہو رہا ہے: {0}...", "正在下载：{0}...")
+            "Downloading: {0}..", "Завантаження: {0}..", "Wird heruntergeladen: {0}..",
+            "Download in corso: {0}..", "Descargando: {0}..", "Téléchargement : {0}..",
+            "Baixando: {0}..", "جارٍ التنزيل: {0}..", "डाउनलोड हो रहा है: {0}..",
+            "ডাউনলোড হচ্ছে: {0}..", "ڈاؤن لوڈ ہو رہا ہے: {0}..", "正在下载：{0}..")
 
         Add("Ошибка загрузки файла.",
             "File download error.", "Помилка завантаження файлу.", "Fehler beim Herunterladen der Datei.",

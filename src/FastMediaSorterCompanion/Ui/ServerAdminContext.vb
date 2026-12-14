@@ -120,6 +120,7 @@ Friend NotInheritable Class ServerAdminContext
 
     ''' <summary>Known external host from the Share Manager status (used for endpoint suggestion without external lookup).</summary>
     Friend Property ExternalHostHint As Func(Of String)
+    Friend Property LookupOutsideHost As Func(Of CancellationToken, Task(Of String))
 
     ''' <summary>Test hook of ManagerFixture only; never set by product code.</summary>
     Friend Shared Property ForceRemoteAdminForFixture As Boolean
@@ -342,6 +343,25 @@ Friend NotInheritable Class ServerAdminContext
         Catch
         End Try
         Return ExchangeNetworkSettings.SuggestEndpoint(ext, lan, port)
+    End Function
+
+    Friend Function SuggestHomeEndpoint(port As Integer) As String
+        Dim lan As String = ""
+        Try
+            lan = NetworkInfo.LocalIPv4()
+        Catch
+        End Try
+        Return ExchangeNetworkSettings.SuggestEndpoint("", lan, port)
+    End Function
+
+    Friend Async Function SuggestOutsideEndpointAsync(port As Integer, ct As CancellationToken) As Task(Of String)
+        Dim ext As String = If(ExternalHostHint IsNot Nothing, ExternalHostHint.Invoke(), "")
+        Dim fromHint As String = ExchangeNetworkSettings.SuggestEndpoint(ext, "", port)
+        If fromHint.Length > 0 Then Return fromHint
+        Dim lookedUp As String = If(LookupOutsideHost IsNot Nothing,
+                                    Await LookupOutsideHost.Invoke(ct).ConfigureAwait(False),
+                                    Await ExchangeVisibilityCheck.LookupOutsideHostAsync(ct).ConfigureAwait(False))
+        Return ExchangeNetworkSettings.SuggestEndpoint(lookedUp, "", port)
     End Function
 
     Friend Sub SaveSettingsIfLive()

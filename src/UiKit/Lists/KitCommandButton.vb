@@ -66,9 +66,11 @@ Namespace Controls
             Dim targetHeight As Double = Math.Max(metrics.TargetMin, metrics.ControlHeight)
             MinHeight = targetHeight
             If command.HideCaption Then
-                Width = targetHeight
+                Dim minGlyphWidth As Double = If(look = CommandLook.Flat, metrics.Glyph + (10.0 * metrics.Factor), targetHeight)
+                Dim btnWidth As Double = Math.Max(targetHeight, minGlyphWidth)
+                Width = btnWidth
                 Height = targetHeight
-                MinWidth = targetHeight
+                MinWidth = btnWidth
                 Padding = New Thickness(0)
             Else
                 MinWidth = metrics.TargetMin
@@ -76,6 +78,9 @@ Namespace Controls
                 Padding = New Thickness(pad, 0, pad, 0)
             End If
             SetResourceReference(StyleProperty, StyleKey(command.Rank, look))
+            If command.Rank = CommandRank.Primary Then
+                BorderThickness = New Thickness(metrics.Hair2)
+            End If
             AutomationProperties.SetAutomationId(Me, command.Id)
             ToolTipService.SetShowOnDisabled(Me, True)
             AddHandler Click, AddressOf OnClickCommand

@@ -153,6 +153,10 @@ Friend NotInheritable Class LiveBroadcastPageModel
     End Function
 
     Friend Function ListenersText() As String
+        Dim st As LiveProducerState = _readState()
+        If st IsNot Nothing AndAlso Not String.IsNullOrEmpty(st.RelayUrl) Then
+            Return Localization.TF("{0} (зрители через сервер не учитываются)", _onAir.Listeners)
+        End If
         Return _onAir.Listeners.ToString(CultureInfo.CurrentCulture)
     End Function
 
@@ -212,13 +216,13 @@ Friend NotInheritable Class LiveBroadcastPageModel
         Dim limit As String = If(_session.MaxListeners <= 0,
                                  Localization.T("без ограничений"),
                                  _session.MaxListeners.ToString(CultureInfo.CurrentCulture))
-        Return Localization.TF("Порт {0}; через сервер: {1}", _session.AudioPort, limit)
+        Return Localization.TF("В вашей сети; через сервер: {0}", limit)
     End Function
 
     Private Function SourceDisplayName() As String
         If Not String.IsNullOrEmpty(_onAir.SourceName) Then Return _onAir.SourceName
         Dim st As LiveProducerState = _readState()
-        If st IsNot Nothing AndAlso Not String.IsNullOrEmpty(st.SourceName) Then Return st.SourceName
+        If st IsNot Nothing AndAlso Not String.IsNullOrEmpty(st.DisplayTitle()) Then Return st.DisplayTitle()
         Return SourceSummary()
     End Function
 

@@ -15,7 +15,8 @@ import (
 // What is generated: three JSON files and the provenance that names them.
 const (
 	framesFileName     = "frames-v2.json"
-	recordsFileName    = "records-v1.json"
+	recordsFileName    = "fmsw-records-v1.json"
+	protectionFileName = "fmsw-protection-v1.json"
 	provenanceFileName = "PROVENANCE.txt"
 	// connFileName (connection-string-v1.json) is declared in connstr.go
 
@@ -286,7 +287,7 @@ func generate(commit string) (files map[string][]byte, err error) {
 	if files[connFileName], err = render(connVectors()); err != nil {
 		return nil, err
 	}
-	if files["protection-v1.json"], err = render(map[string]any{
+	if files[protectionFileName], err = render(map[string]any{
 		"contract": contractID, "contractVersion": contractVersion,
 		"sections": "17 AG-AL", "producer": producerName,
 		"transcripts": []*transcript{scenarioProtection()},
@@ -364,4 +365,4 @@ func mustClose(r *rig) {
 }
 
 // hashedFiles are the generated vector files PROVENANCE.txt names a hash for, in the order it lists them.
-var hashedFiles = []string{framesFileName, recordsFileName, connFileName, "protection-v1.json"}
+var hashedFiles = []string{framesFileName, recordsFileName, connFileName, protectionFileName}

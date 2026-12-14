@@ -369,7 +369,7 @@ Namespace AppCommands
             Select Case reason
                 Case Busy : Return CommandStatus.Busy
                 Case TargetMissing, Timeout, Cancelled, OperationFailed, NoSpace, IoError, Network, ResponseTooLarge, Exists : Return CommandStatus.Failed
-                Case UnknownVerb, BadArgument, TooLarge, Schema, SwitchOff, Elevation, NotRunning : Return CommandStatus.Refused
+                Case UnknownVerb, BadArgument, TooLarge, Schema, SwitchOff, Elevation, NotRunning, PowerCancelled : Return CommandStatus.Refused
                 Case Else : Return CommandStatus.Failed
             End Select
         End Function
@@ -383,7 +383,7 @@ Namespace AppCommands
                 Case NoSpace : Return CommandExit.Resources
                 Case IoError : Return CommandExit.Hardware
                 Case Network : Return CommandExit.Network
-                Case Cancelled : Return CommandExit.Stopped
+                Case Cancelled, PowerCancelled : Return CommandExit.Stopped
                 Case Else : Return CommandExit.Failed
             End Select
         End Function
@@ -441,6 +441,9 @@ Namespace AppCommands
         ''' <summary>Rule 8: completion when a verb states none, and the most any verb may state.</summary>
         Friend Const DefaultCompletionMs As Integer = 10000
         Friend Const MaxCompletionMs As Integer = 600000
+        ''' <summary>The least completion bound of a verb of cold start <c>start</c>: 0.4 item AC.3 makes one bound cover the
+        ''' start of the program, the wait until it listens and the command.</summary>
+        Friend Const ColdStartMs As Integer = 30000
         ''' <summary>The largest secret a <c>--secret-file</c> may hold.</summary>
         Friend Const MaxSecretBytes As Integer = 32 * 1024
     End Module
@@ -470,6 +473,16 @@ Namespace AppCommands
         ''' verb out of the remote catalogue, the value is still never written to a log line, an event or an answer, and
         ''' the local-only strips still apply. Written to the manifest only when true.</summary>
         Friend Property RemoteData As Boolean
+        ''' <summary>REMOTE-CONTROL 0.20 rule 7: optional localized plain-word field title for remote <c>commands [--lang]</c>
+        ''' answers; never set on the static table and written only when non-empty.</summary>
+        Friend Property Title As String
+
+        Friend Function WithTitle(titleValue As String) As CommandArg
+            Return New CommandArg With {
+                .Name = Name, .Kind = Kind, .Required = Required, .DefaultValue = DefaultValue,
+                .Values = Values, .Description = Description, .Positional = Positional,
+                .Sensitive = Sensitive, .RemoteData = RemoteData, .Title = titleValue}
+        End Function
 
         Friend Function ToJson() As JsonObject
             Dim o As New JsonObject()
@@ -480,6 +493,7 @@ Namespace AppCommands
             If Values IsNot Nothing AndAlso Values.Length > 0 Then o.Add("values", ToObjects(Values))
             If Sensitive Then o.Add("sensitive", True)
             If RemoteData Then o.Add("remoteData", True)
+            If Not String.IsNullOrEmpty(Title) Then o.Add("title", Title)
             o.Add("description", Description)
             Return o
         End Function
@@ -566,6 +580,15 @@ Namespace AppCommands
         Friend Property Confirm As String
         ''' <summary>Written only when set.</summary>
         Friend Property Since As String
+        ''' <summary>REMOTE-CONTROL 0.17 rules 7 and 22: live runtime return state for <c>device restart</c> (<c>by-itself</c>
+        ''' or <c>after-sign-in</c>). Written only when set on the live remote manifest copy, never on the static table.</summary>
+        Friend Property Returns As String
+        ''' <summary>REMOTE-CONTROL 0.20 rule 7: short verb-first caption (&lt;= 40 chars) for remote <c>commands [--lang]</c>
+        ''' answers; written only when set on the live remote manifest copy.</summary>
+        Friend Property Title As String
+        ''' <summary>REMOTE-CONTROL 0.20 rule 7: live per-controller access level (<c>no-access</c>, <c>ask</c>, <c>always</c>);
+        ''' written only when set on the live remote manifest copy.</summary>
+        Friend Property Access As String
 
         Friend Shared Function Grant(since As String) As CommandRemote
             Return New CommandRemote With {.Confirm = ConfirmGrant, .Since = since}
@@ -575,10 +598,23 @@ Namespace AppCommands
             Return New CommandRemote With {.Confirm = ConfirmDevice, .Since = since}
         End Function
 
+        Friend Function WithReturns(returnsValue As String) As CommandRemote
+            Return WithMetadata(returnsValue, Title, Access)
+        End Function
+
+        Friend Function WithMetadata(returnsValue As String, titleValue As String, accessValue As String) As CommandRemote
+            Return New CommandRemote With {
+                .Confirm = Confirm, .Since = Since,
+                .Returns = returnsValue, .Title = titleValue, .Access = accessValue}
+        End Function
+
         Friend Function ToJson() As JsonObject
             Dim o As New JsonObject()
             o.Add("confirm", Confirm)
             If Not String.IsNullOrEmpty(Since) Then o.Add("since", Since)
+            If Not String.IsNullOrEmpty(Returns) Then o.Add("returns", Returns)
+            If Not String.IsNullOrEmpty(Title) Then o.Add("title", Title)
+            If Not String.IsNullOrEmpty(Access) Then o.Add("access", Access)
             Return o
         End Function
     End Class
@@ -1197,6 +1233,9 @@ Namespace AppCommands
         ''' the remote answer carries <c>truncated: true</c>. The local command line prints it only through the data it
         ''' already carries.</summary>
         Friend Property Truncated As Boolean
+        ''' <summary>Optional safe English diagnostic sentence for a remote <c>failed</c> answer (never a localized
+        ''' string or file path); when Nothing, <c>RemoteCommandAnswers</c> keeps its fixed fallback sentence.</summary>
+        Friend Property RemoteMessage As String
 
         Friend Shared Function Done(requestId As String, message As String, Optional data As JsonObject = Nothing) As CommandResponse
             Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Done, .ExitCode = CommandExit.Done,
@@ -1586,7 +1625,7 @@ Namespace AppCommands
             sb.Append(h2).Append(" Risk classes and the setting").Append(lf).Append(lf)
             sb.Append("A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) ")
             sb.Append("is refused with exit 12 while the setting **").Append(settingLabel).Append("** (").Append(settingPlace)
-            sb.Append(") is off. It is off until the person turns it on, and no command changes it.").Append(lf).Append(lf)
+            sb.Append(") is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it.").Append(lf).Append(lf)
 
             Dim anyRemote As Boolean = False
             For Each c As CommandSpec In manifest.Commands

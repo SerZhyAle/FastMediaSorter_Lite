@@ -957,6 +957,37 @@ Public Class TicketReceiverTests
         Assert.Equal("1", port.Values(TicketReceiveSettings.EnabledValueName))
     End Sub
 
+    <Fact>
+    Public Sub Settings_InboxFolderExists_And_Apply_Writes_Atomically_With_One_Event()
+        Dim port As New MemoryPort()
+        Dim existing As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"C:\InboxA"}
+        Dim settings As New TicketReceiveSettings(port, Function(f As String) existing.Contains(f))
+        Dim raised As Integer = 0
+        AddHandler settings.Changed, Sub(s As Object, e As EventArgs) raised += 1
+
+        Assert.False(settings.InboxFolderExists())
+        Dim changed As Boolean = False
+        Assert.True(settings.Apply(True, "C:\InboxA", changed))
+        Assert.True(changed)
+        Assert.Equal(1, raised)
+        Assert.True(settings.IsEnabled())
+        Assert.True(settings.InboxFolderExists())
+        Assert.True(settings.IsActive())
+
+        ' Turning off keeps InboxFolderExists True while IsActive becomes False.
+        Assert.True(settings.Apply(False, Nothing, changed))
+        Assert.True(changed)
+        Assert.Equal(2, raised)
+        Assert.False(settings.IsEnabled())
+        Assert.True(settings.InboxFolderExists())
+        Assert.False(settings.IsActive())
+
+        ' Repeating unchanged Apply raises no event.
+        Assert.True(settings.Apply(False, Nothing, changed))
+        Assert.False(changed)
+        Assert.Equal(2, raised)
+    End Sub
+
     ' ------------------------------------------------------------------ the state
 
     <Fact>

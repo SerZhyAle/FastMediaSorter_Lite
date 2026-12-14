@@ -14,6 +14,7 @@ Imports Microsoft.Win32
 ''' <summary>IKitHost over the services both modern programs share. One instance per process.</summary>
 Friend MustInherit Class KitHost
     Implements IKitHost
+    Implements IKitPaletteBridge
 
     Private Const ViewGroupPrefix As String = "@view:"
 
@@ -464,6 +465,14 @@ Friend MustInherit Class KitHost
         If Not SettingsNavIconPalette.TryGetInk(name, ThemeService.IsDark, ink) Then Return Nothing
         Return System.Windows.Media.Color.FromArgb(ink.A, ink.R, ink.G, ink.B)
     End Function
+
+    Public Function PaletteKeyMap() As IReadOnlyDictionary(Of String, String) Implements IKitPaletteBridge.PaletteKeyMap
+        Return Nothing
+    End Function
+
+    Public Sub PopulateExtraResources(palette As KitPalette, target As System.Windows.ResourceDictionary) Implements IKitPaletteBridge.PopulateExtraResources
+        FmsEditorPalette.Populate(palette, target)
+    End Sub
 
     Protected Sub OnScaleChanged()
         RaiseEvent ScaleChanged(Me, EventArgs.Empty)

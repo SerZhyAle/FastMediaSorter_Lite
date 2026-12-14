@@ -9,55 +9,56 @@ import (
 
 // Envelope types of DEVICE-EXCHANGE 7.2-7.8, in the order of ticket 161 section 4.
 const (
-	TypeEnroll           = "enroll"
-	TypeEnrolled         = "enrolled"
-	TypeHello            = "hello"
-	TypeWelcome          = "welcome"
-	TypeRefused          = "refused"
-	TypeKeepalive        = "keepalive"
-	TypeBye              = "bye"
-	TypeList             = "list"
-	TypeDirectory        = "directory"
-	TypeSubscribe        = "subscribe"
-	TypeChanged          = "changed"
-	TypePublish          = "publish"
-	TypePublished        = "published"
-	TypeUnpublish        = "unpublish"
-	TypeBroadcastStart   = "broadcast-start"
-	TypeBroadcastStarted = "broadcast-started"
-	TypeBroadcastUpdate  = "broadcast-update"
-	TypeBroadcastEnd     = "broadcast-end"
-	TypePairingRequest   = "pairing-request"
-	TypePairingCode      = "pairing-code"
-	TypeRevoke           = "revoke"
-	TypeConnect          = "connect"
-	TypeConnected        = "connected"
-	TypeOpen             = "open"
-	TypeAttach           = "attach"
-	TypeUpload           = "upload"
-	TypeUploadAccepted   = "upload-accepted"
-	TypeCast             = "cast"
-	TypeCastOffer        = "cast-offer"
-	TypeCastAnswer       = "cast-answer"
-	TypeCastResult       = "cast-result"
-	TypeCastStop         = "cast-stop"
-	TypeClipboardPut     = "clipboard-put"
-	TypeClipboardReady   = "clipboard-ready"
-	TypeClipboardStored  = "clipboard-stored"
-	TypeClipboardInfo    = "clipboard-info"
-	TypeClipboardState   = "clipboard-state"
-	TypeClipboardGet     = "clipboard-get"
-	TypeClipboardValue   = "clipboard-value"
-	TypeClipboardEmpty   = "clipboard-empty"
-	TypeRegister         = "register"
-	TypePasswordChange   = "password-change"
-	TypePasswordChanged  = "password-changed"
-	TypeAccountDelete    = "account-delete"
-	TypeAccountDeleted   = "account-deleted"
-	TypeAdminAuth        = "admin-auth"
-	TypeAdminAuthOK      = "admin-auth-ok"
-	TypeAdminRequest     = "admin-request"
-	TypeAdminReply       = "admin-reply"
+	TypeEnroll                = "enroll"
+	TypeEnrolled              = "enrolled"
+	TypeHello                 = "hello"
+	TypeWelcome               = "welcome"
+	TypeRefused               = "refused"
+	TypeKeepalive             = "keepalive"
+	TypeBye                   = "bye"
+	TypeList                  = "list"
+	TypeDirectory             = "directory"
+	TypeSubscribe             = "subscribe"
+	TypeChanged               = "changed"
+	TypePublish               = "publish"
+	TypePublished             = "published"
+	TypeUnpublish             = "unpublish"
+	TypeBroadcastStart        = "broadcast-start"
+	TypeBroadcastStarted      = "broadcast-started"
+	TypeBroadcastUpdate       = "broadcast-update"
+	TypeBroadcastEnd          = "broadcast-end"
+	TypeBroadcastKeyframeHint = "broadcast-keyframe-hint"
+	TypePairingRequest        = "pairing-request"
+	TypePairingCode           = "pairing-code"
+	TypeRevoke                = "revoke"
+	TypeConnect               = "connect"
+	TypeConnected             = "connected"
+	TypeOpen                  = "open"
+	TypeAttach                = "attach"
+	TypeUpload                = "upload"
+	TypeUploadAccepted        = "upload-accepted"
+	TypeCast                  = "cast"
+	TypeCastOffer             = "cast-offer"
+	TypeCastAnswer            = "cast-answer"
+	TypeCastResult            = "cast-result"
+	TypeCastStop              = "cast-stop"
+	TypeClipboardPut          = "clipboard-put"
+	TypeClipboardReady        = "clipboard-ready"
+	TypeClipboardStored       = "clipboard-stored"
+	TypeClipboardInfo         = "clipboard-info"
+	TypeClipboardState        = "clipboard-state"
+	TypeClipboardGet          = "clipboard-get"
+	TypeClipboardValue        = "clipboard-value"
+	TypeClipboardEmpty        = "clipboard-empty"
+	TypeRegister              = "register"
+	TypePasswordChange        = "password-change"
+	TypePasswordChanged       = "password-changed"
+	TypeAccountDelete         = "account-delete"
+	TypeAccountDeleted        = "account-deleted"
+	TypeAdminAuth             = "admin-auth"
+	TypeAdminAuthOK           = "admin-auth-ok"
+	TypeAdminRequest          = "admin-request"
+	TypeAdminReply            = "admin-reply"
 )
 
 // Head is the first two members of every envelope. It is embedded first in every typed envelope, so
@@ -126,12 +127,15 @@ func (*Enroll) TypeName() string { return TypeEnroll }
 
 // WelcomeBody is the members `welcome` and `enrolled` share (7.2).
 type WelcomeBody struct {
-	Account          string   `json:"account"`
-	AccountKind      string   `json:"accountKind"`
-	PublicEndpoint   string   `json:"publicEndpoint"`
-	KeepaliveSeconds int      `json:"keepaliveSeconds"`
-	Features         []string `json:"features"`
-	ServerVersion    string   `json:"serverVersion"`
+	Account             string   `json:"account"`
+	AccountKind         string   `json:"accountKind"`
+	PublicEndpoint      string   `json:"publicEndpoint"`
+	KeepaliveSeconds    int      `json:"keepaliveSeconds"`
+	Features            []string `json:"features"`
+	ServerVersion       string   `json:"serverVersion"`
+	FileBytes           *int64   `json:"fileBytes,omitempty"`
+	FilesPerAccount     *int     `json:"filesPerAccount,omitempty"`
+	FileBytesPerAccount *int64   `json:"fileBytesPerAccount,omitempty"`
 }
 
 // Enrolled answers an `enroll`: the device token, once, and every member of `welcome`.
@@ -288,6 +292,7 @@ type BroadcastStart struct {
 	Broadcast    json.RawMessage     `json:"broadcast"`
 	MaxListeners *int                `json:"maxListeners,omitempty"`
 	Verifiers    *[]ListenerVerifier `json:"verifiers,omitempty"`
+	KeyframeHint *bool               `json:"keyframeHint,omitempty"`
 }
 
 // TypeName is "broadcast-start".
@@ -304,12 +309,13 @@ func (*BroadcastStarted) TypeName() string { return TypeBroadcastStarted }
 
 // BroadcastUpdate replaces a live broadcast record and, when present, its listener cap (item M) and its
 // listener verifiers (item BF, item DV): absent leaves the held list unchanged, present - an empty list
-// included - replaces it wholesale.
+// included - replaces it wholesale. keyframeHint, when present, replaces the broadcaster's relay hint opt-in.
 type BroadcastUpdate struct {
 	Head
 	Broadcast    json.RawMessage     `json:"broadcast"`
 	MaxListeners *int                `json:"maxListeners,omitempty"`
 	Verifiers    *[]ListenerVerifier `json:"verifiers,omitempty"`
+	KeyframeHint *bool               `json:"keyframeHint,omitempty"`
 }
 
 // TypeName is "broadcast-update".
@@ -323,6 +329,16 @@ type BroadcastEnd struct {
 
 // TypeName is "broadcast-end".
 func (*BroadcastEnd) TypeName() string { return TypeBroadcastEnd }
+
+// BroadcastKeyframeHint tells the broadcaster's control stream that a relay listener was admitted
+// (DEVICE-EXCHANGE item HR, LIVE-BROADCAST item AC): carries broadcastId only.
+type BroadcastKeyframeHint struct {
+	Head
+	BroadcastID string `json:"broadcastId"`
+}
+
+// TypeName is "broadcast-keyframe-hint".
+func (*BroadcastKeyframeHint) TypeName() string { return TypeBroadcastKeyframeHint }
 
 // PairingRequest asks for a one-time pairing code.
 type PairingRequest struct{ Head }
@@ -376,6 +392,7 @@ type Open struct {
 	TunnelID    string `json:"tunnelId"`
 	ResourceID  string `json:"resourceId,omitempty"`
 	ShareID     string `json:"shareId,omitempty"`
+	GrantID     string `json:"grantId,omitempty"`
 	BroadcastID string `json:"broadcastId,omitempty"`
 	Scheme      string `json:"scheme,omitempty"`
 }

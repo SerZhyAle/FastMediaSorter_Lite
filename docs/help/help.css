@@ -112,6 +112,10 @@ html[data-theme="light"] .shot .on-dark { display:none; }
   width:1.5rem; height:1.5rem; border-radius:50%; display:grid; place-items:center;
   background:color-mix(in srgb, var(--acc) 18%, transparent); color:var(--acc);
   font-family:var(--font-heading); font-weight:800; font-size:.78rem; }
+:where(html[data-theme="light"]) .order li::before { color:var(--acc-strong); }
+@media (prefers-color-scheme: light) {
+  :where(html:not([data-theme])) .order li::before { color:var(--acc-strong); }
+}
 .order .ref { display:inline-grid; place-items:center; width:1.35rem; height:1.35rem; border-radius:50%;
   background:var(--gold); color:var(--gold-ink); font-size:.7rem; font-weight:800; font-family:var(--font-heading);
   vertical-align:.05em; text-decoration:none; }

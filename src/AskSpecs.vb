@@ -40,6 +40,24 @@ End Structure
 
 Friend NotInheritable Class AskSpecs
 
+    Friend Shared Function ClearSortingCheckpoints() As AskSpec
+        Dim buttons = {New AskButton(Localization.T("Удалить"), destructive:=True), New AskButton(Localization.T("Отмена"))}
+        Return New AskSpec(Localization.T("Точки сортировки"), Localization.T("Удалить все точки сортировки?"),
+                           AskIcon.Warning, buttons, 1, 1)
+    End Function
+
+    Friend Shared Function MissingSortingCheckpoint(filePath As String, folder As String, folderExists As Boolean) As AskSpec
+        Dim message = If(folderExists, Localization.TF("Файл не найден: {0}", Localization.LtrValue(System.IO.Path.GetFileName(filePath))),
+                         Localization.T("Папка не найдена"))
+        Dim buttons As New System.Collections.Generic.List(Of AskButton)()
+        If folderExists Then buttons.Add(New AskButton(Localization.T("Открыть папку с первого файла")))
+        buttons.Add(New AskButton(Localization.T("Удалить"), destructive:=True))
+        Dim cancelIndex = buttons.Count
+        buttons.Add(New AskButton(Localization.T("Отмена")))
+        Return New AskSpec(Localization.T("Точки сортировки"), message, AskIcon.Warning, buttons,
+                           cancelIndex, cancelIndex, Localization.LtrValue(folder))
+    End Function
+
     Private Sub New()
     End Sub
 
@@ -649,6 +667,40 @@ Friend NotInheritable Class AskSpecs
             detail:=Localization.T("Страницы, открытые в браузере, сами не удаляются. Очистка удалит все готовые страницы doc-html-translate; исходные документы не меняются."))
     End Function
 
+    Friend Const DocumentResultOpenBrowser As Integer = 0
+    Friend Const DocumentResultEmptyCancel As Integer = 1
+
+    ''' <summary>FMSWIN-0764: a converter result whose sanitized page has no text and no picture cannot be shown in the
+    ''' script-free host; offer to open the result in the system browser instead.</summary>
+    Friend Shared Function DocumentResultEmptyPage(fileName As String) As AskSpec
+        Return New AskSpec(
+            Localization.T("Обработать в doc-html-translate"),
+            Localization.TF("Страница для «{0}» оказалась пустой и не может быть показана в просмотрщике.", fileName),
+            AskIcon.Warning,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Открыть в браузере"), role:=ButtonGlyphRole.Affirmative, glyphId:="nav.open-external"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=DocumentResultOpenBrowser, cancelIndex:=DocumentResultEmptyCancel,
+            detail:=Localization.T("Просмотрщик не выполняет сценарии страницы. Вы можете открыть результат в системном браузере."))
+    End Function
+
+    Friend Const DocumentConvertShowHereEnable As Integer = 0
+    Friend Const DocumentConvertShowHereDecline As Integer = 1
+
+    ''' <summary>FMSWIN-0765: one-step offer that turns on converter integration, built-in HTML viewing, and viewer
+    ''' result destination together. Declining leaves all three switches untouched.</summary>
+    Friend Shared Function DocumentConvertShowHere(fileName As String) As AskSpec
+        Return New AskSpec(
+            Localization.T("Преобразовать и показать здесь"),
+            Localization.TF("Преобразовать «{0}» через doc-html-translate и показать страницу прямо в просмотрщике?", fileName),
+            AskIcon.Question,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Включить и показать"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.convert"),
+                New AskButton(Localization.T("Не включать"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=DocumentConvertShowHereEnable, cancelIndex:=DocumentConvertShowHereDecline,
+            detail:=Localization.T("Будут включены обработка документов в doc-html-translate, встроенный просмотр HTML и показ готовых страниц в просмотрщике. Настройки можно изменить отдельно в «Настройки > Документы»."))
+    End Function
+
     ''' <summary>q.slow-transfer (structure/v-dialogs.md 1.5.1, decision V2): one spec for the batch and the file
     ''' manager. «Отмена» is the default and the answer of Esc: the transfer costs traffic.</summary>
     Friend Const SlowTransferGo As Integer = 0
@@ -899,6 +951,8 @@ Friend NotInheritable Class AskSpecs
             DocumentConverterMissing(False, ""),
             DocumentJobRunning("book.epub"),
             DocumentResultsFull(1100, 1024),
+            DocumentResultEmptyPage("book.epub"),
+            DocumentConvertShowHere("book.epub"),
             CloseWithUnfinishedFileOperations(2),
             SlowTransfer("120 MB"),
             ExternalLink("https://example.org/page", "q.html-external-link"),

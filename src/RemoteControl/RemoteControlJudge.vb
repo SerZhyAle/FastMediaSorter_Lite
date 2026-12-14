@@ -181,7 +181,9 @@ Public Module RemoteControlJudge
         Dim verb As RemoteControlVerbInfo = If(catalogue Is Nothing, Nothing, catalogue.TryGet(request.Verb))
         If verb Is Nothing Then Return RemoteControlDecision.Refused(RemoteControlRefusal.UnknownVerb, True, request)
 
-        If Not grant.IsGranted(verb.Risk) Then Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, True, request)
+        Dim catVerbs As IEnumerable(Of RemoteControlVerbInfo) = CatalogueVerbs(catalogue)
+        Dim level As RemoteControlGrantLevel = grant.LevelFor(verb, catVerbs)
+        If level = RemoteControlGrantLevel.NoAccess Then Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, True, request)
 
         For Each arg As RemoteControlArg In request.Args
             If Not verb.AllowsArg(arg.Name) Then Return RemoteControlDecision.Refused(RemoteControlRefusal.BadArgument, True, request)
@@ -198,8 +200,38 @@ Public Module RemoteControlJudge
         End If
 
         If consentGiven Then Return RemoteControlDecision.RunIt(verb, grant, request)
-        If verb.Confirm = RemoteControlConfirm.Device OrElse grant.ConsentFor(verb.Risk) = RemoteControlConsent.Ask Then Return RemoteControlDecision.Ask(verb, grant, request)
+        If verb.Confirm = RemoteControlConfirm.Device OrElse level = RemoteControlGrantLevel.Ask Then Return RemoteControlDecision.Ask(verb, grant, request)
         Return RemoteControlDecision.RunIt(verb, grant, request)
+    End Function
+
+    ''' <summary>Rules 8 and 9 once more for a request that has already been let through and then waited (the countdown of rule
+    ''' 22): the switch is still on, the controller is still ticked under the same key and still holds the class. Nothing else is
+    ''' judged - the time window and the consent belong to the turn the request had.</summary>
+    Public Function StillPermitted(settings As RemoteControlSettings, inbound As RemoteControlInbound, risk As RemoteControlRisk) As Boolean
+        If settings Is Nothing Then Throw New ArgumentNullException(NameOf(settings))
+        If inbound Is Nothing Then Throw New ArgumentNullException(NameOf(inbound))
+        If Not settings.ListeningOn Then Return False
+        Dim grant As RemoteControlGrant = settings.Controller(inbound.EntryId, inbound.Controller.DeviceId)
+        Return grant IsNot Nothing AndAlso Not String.IsNullOrEmpty(inbound.Controller.KeyId) AndAlso
+               String.Equals(grant.KeyId, inbound.Controller.KeyId, StringComparison.Ordinal) AndAlso grant.IsGranted(risk)
+    End Function
+
+    ''' <summary>Rule 9 (0.19): per-command version of <see cref="StillPermitted"/> for a waiting power command.</summary>
+    Public Function StillPermitted(settings As RemoteControlSettings, inbound As RemoteControlInbound,
+                                   verb As RemoteControlVerbInfo, Optional catalogue As IRemoteControlVerbCatalogue = Nothing) As Boolean
+        If settings Is Nothing Then Throw New ArgumentNullException(NameOf(settings))
+        If inbound Is Nothing Then Throw New ArgumentNullException(NameOf(inbound))
+        If verb Is Nothing OrElse Not settings.ListeningOn Then Return False
+        Dim grant As RemoteControlGrant = settings.Controller(inbound.EntryId, inbound.Controller.DeviceId)
+        Return grant IsNot Nothing AndAlso Not String.IsNullOrEmpty(inbound.Controller.KeyId) AndAlso
+               String.Equals(grant.KeyId, inbound.Controller.KeyId, StringComparison.Ordinal) AndAlso
+               grant.LevelFor(verb, CatalogueVerbs(catalogue)) <> RemoteControlGrantLevel.NoAccess
+    End Function
+
+    Private Function CatalogueVerbs(catalogue As IRemoteControlVerbCatalogue) As IEnumerable(Of RemoteControlVerbInfo)
+        Dim concrete As RemoteControlVerbCatalogue = TryCast(catalogue, RemoteControlVerbCatalogue)
+        If concrete IsNot Nothing Then Return concrete.Verbs()
+        Return Nothing
     End Function
 
 End Module

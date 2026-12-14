@@ -44,6 +44,10 @@ Friend Class TsAnalysis
     Public Property PmtFound As Boolean
     Public Property VideoPidFound As Boolean
     Public Property AudioPidFound As Boolean
+    ''' <summary>Total video PES-start packets seen on the H.264 PID (keyframes and non-keyframes).</summary>
+    Public Property VideoFrameCount As Integer
+    ''' <summary>Total audio PES-start packets seen on the AAC PID.</summary>
+    Public Property AudioPacketCount As Integer
     ''' <summary>Packet-aligned offsets of IDR join points, in order.</summary>
     Public ReadOnly Property JoinPointOffsets As New List(Of Integer)()
 End Class
@@ -73,6 +77,16 @@ Friend NotInheritable Class TsChunker
         Dim state As New TsChunkerState()
         For off As Integer = 0 To data.Length - 1 Step LiveProducerContract.TsPacketSize
             Dim e As TsChunkEvent = state.Scan(data, off)
+            Dim pid As Integer = ((data(off + 1) And &H1F) << 8) Or data(off + 2)
+            Dim payloadUnitStart As Boolean = (data(off + 1) And &H40) <> 0
+            Dim hasPayload As Boolean = ((data(off + 3) >> 4) And &H1) <> 0
+            If payloadUnitStart AndAlso hasPayload Then
+                If state.VideoPid >= 0 AndAlso pid = state.VideoPid Then
+                    a.VideoFrameCount += 1
+                ElseIf state.AudioPid >= 0 AndAlso pid = state.AudioPid Then
+                    a.AudioPacketCount += 1
+                End If
+            End If
             If e Is Nothing Then Continue For
             Select Case e.EventKind
                 Case TsChunkEvent.Kind.PatPacket : a.PatFound = True
@@ -219,7 +233,7 @@ Friend Class TsChunkerState
         End If
 
         If _videoPidValue >= 0 AndAlso pid = _videoPidValue AndAlso payloadUnitStart Then
-            If PesPayloadHasIdrNal(data, payload, packetOffset + LiveProducerContract.TsPacketSize) Then
+            If HasRandomAccessIndicator(data, packetOffset) OrElse PesPayloadHasIdrNal(data, payload, packetOffset + LiveProducerContract.TsPacketSize) Then
                 Return New TsChunkEvent With {.EventKind = TsChunkEvent.Kind.JoinPoint, .PacketOffset = packetOffset, .PacketCopy = PacketCopy(data, packetOffset)}
             End If
         End If
@@ -261,6 +275,18 @@ Friend Class TsChunkerState
         End Select
     End Function
 
+    ''' <summary>True when the MPEG-TS adaptation field carries the <c>random_access_indicator</c>
+    ''' flag (ISO/IEC 13818-1, bit 6 of the adaptation flags byte). FFmpeg's mpegts muxer sets this on
+    ''' every video keyframe PES-start packet, including keyframes whose x264 SEI banner or SPS/PPS
+    ''' push the IDR NAL unit past byte 188 into a continuation packet.</summary>
+    Private Shared Function HasRandomAccessIndicator(data As Byte(), packetOffset As Integer) As Boolean
+        Dim adaptation As Integer = (data(packetOffset + 3) >> 4) And &H3
+        If adaptation <> 2 AndAlso adaptation <> 3 Then Return False
+        Dim length As Integer = data(packetOffset + 4)
+        If length <= 0 OrElse packetOffset + 5 >= data.Length Then Return False
+        Return (data(packetOffset + 5) And &H40) <> 0
+    End Function
+
     Private Sub ReadPatForPmtPid(data As Byte(), payload As Integer)
         ' payload_unit_start: one pointer_field byte, then the section. table_id 0, section_length in
         ' bytes 2-3 (low 12 bits), then program loop of (program_number 2, pid flags 2).
@@ -271,7 +297,9 @@ Friend Class TsChunkerState
         Dim cursor As Integer = section + 8                     ' after section_length, tsid, version
         Dim [end] As Integer = section + 3 + sectionLength - 4  ' last 4 bytes are the CRC
         While cursor + 4 <= [end]
-            Dim program As Integer = (data(cursor) << 8) Or data(cursor + 1)
+            ' FMSWIN-0828: widened to Integer - a VB shift of a Byte stays a Byte, so a program number
+            ' of 256 or more read as its low byte alone and a program whose low byte is 0 read as 0.
+            Dim program As Integer = (CInt(data(cursor)) << 8) Or data(cursor + 1)
             Dim candidate As Integer = ((data(cursor + 2) And &H1F) << 8) Or data(cursor + 3)
             If program <> 0 AndAlso candidate > 0 Then
                 _pmtPid = candidate

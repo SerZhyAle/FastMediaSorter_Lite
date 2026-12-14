@@ -93,7 +93,7 @@ Partial Public Class Main_Form
 
     ' The arithmetic of the bars - which axis, the fitted rectangle, the sampled edge, the spread and
     ' the uniform-or-perspective decision, the trimmed mean, the smoothing, the bands and the seam -
-    ' lives once in LetterboxFillMath (LETTERBOX-BARS 0.2 rules 1-7, held to the catalog's vectors by
+    ' lives once in LetterboxFillMath (LETTERBOX-BARS 0.4 rules 1-7, held to the catalog's vectors by
     ' LetterboxFillConformanceTests). This file keeps only the GDI+ glue that paints what it returns.
 
     Private Function GetEdgeSampleDepth(scale As Double, sourceSize As Integer) As Integer
@@ -157,7 +157,22 @@ Partial Public Class Main_Form
         Return sampler.GetDisplayedHorizontalEdgeColors(targetWidth, imageRect, isTopEdge)
     End Function
 
-    Private Function PaintVerticalPerspectiveBackground(g As Graphics, edgeColors As List(Of Color), targetRect As Rectangle) As Boolean
+    ''' <summary>LETTERBOX-BARS rule 4: the mode each of the two bars is painted in, from the sampled
+    ''' colours of both edges. On the mainline the two bars of a frame share one mode (0.4); the x86
+    ''' fallback keeps each bar's own mode, as it shipped (maintenance policy, a registry exception).</summary>
+    Private Shared Sub ResolveBandModes(nearColors As List(Of Color), farColors As List(Of Color),
+                                        ByRef nearMode As LetterboxFillMath.LetterboxBandMode,
+                                        ByRef farMode As LetterboxFillMath.LetterboxBandMode)
+        nearMode = LetterboxFillMath.ModeOf(LetterboxFillMath.SteppedColors(nearColors))
+        farMode = LetterboxFillMath.ModeOf(LetterboxFillMath.SteppedColors(farColors))
+
+#If Not NETFRAMEWORK Then
+        nearMode = LetterboxFillMath.FrameModeOf(nearMode, farMode)
+        farMode = nearMode
+#End If
+    End Sub
+
+    Private Function PaintVerticalPerspectiveBackground(g As Graphics, edgeColors As List(Of Color), targetRect As Rectangle, mode As LetterboxFillMath.LetterboxBandMode) As Boolean
         If targetRect.Width <= 0 OrElse
             targetRect.Height <= 0 OrElse
             edgeColors.Count = 0 Then
@@ -165,12 +180,10 @@ Partial Public Class Main_Form
             Return False
         End If
 
-        ' LETTERBOX-BARS rule 4: sampled colours, spread, uniform or perspective.
-        Dim sampledColors As List(Of Color) = LetterboxFillMath.SteppedColors(edgeColors)
-
-        If LetterboxFillMath.ModeOf(sampledColors) = LetterboxFillMath.LetterboxBandMode.Uniform Then
-            ' Rule 5: one colour, the trimmed mean of the same samples.
-            Using brush As New SolidBrush(LetterboxFillMath.TrimmedMeanColor(sampledColors))
+        ' LETTERBOX-BARS rule 4: the mode was decided for the whole frame (ResolveBandModes).
+        If mode = LetterboxFillMath.LetterboxBandMode.Uniform Then
+            ' Rule 5: one colour, the trimmed mean of this edge's samples.
+            Using brush As New SolidBrush(LetterboxFillMath.TrimmedMeanColor(LetterboxFillMath.SteppedColors(edgeColors)))
                 g.FillRectangle(brush, targetRect)
             End Using
         Else
@@ -188,7 +201,7 @@ Partial Public Class Main_Form
         Return True
     End Function
 
-    Private Function PaintHorizontalPerspectiveBackground(g As Graphics, edgeColors As List(Of Color), targetRect As Rectangle) As Boolean
+    Private Function PaintHorizontalPerspectiveBackground(g As Graphics, edgeColors As List(Of Color), targetRect As Rectangle, mode As LetterboxFillMath.LetterboxBandMode) As Boolean
         If targetRect.Width <= 0 OrElse
             targetRect.Height <= 0 OrElse
             edgeColors.Count = 0 Then
@@ -196,11 +209,9 @@ Partial Public Class Main_Form
             Return False
         End If
 
-        ' LETTERBOX-BARS rules 4-6, the same three steps as the vertical painter (transposed).
-        Dim sampledColors As List(Of Color) = LetterboxFillMath.SteppedColors(edgeColors)
-
-        If LetterboxFillMath.ModeOf(sampledColors) = LetterboxFillMath.LetterboxBandMode.Uniform Then
-            Using brush As New SolidBrush(LetterboxFillMath.TrimmedMeanColor(sampledColors))
+        ' LETTERBOX-BARS rules 4-6, the same steps as the vertical painter (transposed).
+        If mode = LetterboxFillMath.LetterboxBandMode.Uniform Then
+            Using brush As New SolidBrush(LetterboxFillMath.TrimmedMeanColor(LetterboxFillMath.SteppedColors(edgeColors)))
                 g.FillRectangle(brush, targetRect)
             End Using
         Else
@@ -245,6 +256,30 @@ Partial Public Class Main_Form
         Next
     End Sub
 
+    ''' <summary>
+    ''' LETTERBOX-BARS 0.3 section 2 ("Animated images"): true for a multi-frame GIF (including
+    ''' transcoded animated WebP/APNG/JXL) and for a staged first-frame animation preview.
+    ''' Single-frame GIFs and flattened single-frame rotations return False.
+    ''' </summary>
+    Private Function IsAnimatedPerspectiveImage(picture As Image) As Boolean
+        If picture Is Nothing Then Return False
+#If Not NETFRAMEWORK Then
+        If AnimationStaging.InfoOf(picture) IsNot Nothing OrElse IsAnimationPreviewShown Then Return True
+#End If
+        Try
+            If picture.RawFormat.Equals(System.Drawing.Imaging.ImageFormat.Gif) Then
+                Dim dimensions As Guid() = picture.FrameDimensionsList
+                If dimensions IsNot Nothing AndAlso dimensions.Length > 0 Then
+                    Dim dimension As New System.Drawing.Imaging.FrameDimension(dimensions(0))
+                    Return picture.GetFrameCount(dimension) > 1
+                End If
+            End If
+        Catch
+            Return ReferenceEquals(picture, gif_Restart_Image_Ref)
+        End Try
+        Return False
+    End Function
+
     ''' <param name="animate">True when a NEW photo asked for this draw. Only matters to
     ''' dynamic perspective (modern build), where it decides whether the halo grows out
     ''' of the photo or is simply already there - a resize or zoom redraw must not
@@ -254,7 +289,12 @@ Partial Public Class Main_Form
         '  Dim sw As New Stopwatch()
         '   sw.Start()
 
-        If animate Then perspective_Animate_Pending = True
+        If animate Then
+            perspective_Animate_Pending = True
+#If Not NETFRAMEWORK Then
+            first_Photo_Bars_Asked = True
+#End If
+        End If
 
         Dim perspective_Applies As Boolean =
             Is_Pespective AndAlso
@@ -331,8 +371,16 @@ Partial Public Class Main_Form
 
             If has_Drawable_Bitmap Then
 
-                Dim bH = active_Bitmap.Height - 1
-                Dim bW = active_Bitmap.Width - 1
+                Dim is_Animated_Image As Boolean = IsAnimatedPerspectiveImage(active_Bitmap)
+                Dim source_Bitmap As Bitmap = active_Bitmap
+                If is_Animated_Image AndAlso
+                   gif_First_Frame_Snapshot IsNot Nothing AndAlso
+                   ReferenceEquals(active_Bitmap, gif_Restart_Image_Ref) Then
+                    source_Bitmap = gif_First_Frame_Snapshot
+                End If
+
+                Dim bH = source_Bitmap.Height - 1
+                Dim bW = source_Bitmap.Width - 1
 
                 'Try
 
@@ -360,7 +408,7 @@ Partial Public Class Main_Form
                                 g_bg.Clear(Color.FromArgb(255, Me.BackColor.R, Me.BackColor.G, Me.BackColor.B))
                             End Using
 
-                            Using displayedBitmap As Bitmap = CreateDisplayedImageBitmap(active_Bitmap, imageRect.Size, Me.BackColor),
+                            Using displayedBitmap As Bitmap = CreateDisplayedImageBitmap(source_Bitmap, imageRect.Size, Me.BackColor),
                                   edgeSampler As EdgeSampler = EdgeSampler.TryCreate(displayedBitmap)
                                 Using g As Graphics = Graphics.FromImage(Perspective_Bitmap)
                                     g.CompositingMode = Drawing2D.CompositingMode.SourceCopy
@@ -376,8 +424,11 @@ Partial Public Class Main_Form
                                         Dim leftRect As New Rectangle(bands.NearBarStart, 0, bands.NearBarLength, targetHeight)
                                         Dim rightRect As New Rectangle(bands.FarBarStart, 0, bands.FarBarLength, targetHeight)
 
-                                        Dim didDrawLeft As Boolean = PaintVerticalPerspectiveBackground(g, leftColors, leftRect)
-                                        Dim didDrawRight As Boolean = PaintVerticalPerspectiveBackground(g, rightColors, rightRect)
+                                        Dim leftMode, rightMode As LetterboxFillMath.LetterboxBandMode
+                                        ResolveBandModes(leftColors, rightColors, leftMode, rightMode)
+
+                                        Dim didDrawLeft As Boolean = PaintVerticalPerspectiveBackground(g, leftColors, leftRect, leftMode)
+                                        Dim didDrawRight As Boolean = PaintVerticalPerspectiveBackground(g, rightColors, rightRect, rightMode)
 
                                         If bands.NearSeamLength > 0 Then
                                             PaintVerticalSeamBand(g, leftColors, targetHeight, bands.NearSeamStart, bands.NearSeamLength)
@@ -398,8 +449,11 @@ Partial Public Class Main_Form
                                         Dim topRect As New Rectangle(0, bands.NearBarStart, targetWidth, bands.NearBarLength)
                                         Dim bottomRect As New Rectangle(0, bands.FarBarStart, targetWidth, bands.FarBarLength)
 
-                                        Dim didDrawTop As Boolean = PaintHorizontalPerspectiveBackground(g, topColors, topRect)
-                                        Dim didDrawBottom As Boolean = PaintHorizontalPerspectiveBackground(g, bottomColors, bottomRect)
+                                        Dim topMode, bottomMode As LetterboxFillMath.LetterboxBandMode
+                                        ResolveBandModes(topColors, bottomColors, topMode, bottomMode)
+
+                                        Dim didDrawTop As Boolean = PaintHorizontalPerspectiveBackground(g, topColors, topRect, topMode)
+                                        Dim didDrawBottom As Boolean = PaintHorizontalPerspectiveBackground(g, bottomColors, bottomRect, bottomMode)
 
                                         If bands.NearSeamLength > 0 Then
                                             PaintHorizontalSeamBand(g, topColors, targetWidth, bands.NearSeamStart, bands.NearSeamLength)
@@ -426,7 +480,8 @@ Partial Public Class Main_Form
                                                                         imageRect,
                                                                         active_PictureBox_Index,
                                                                         bars_Axis = LetterboxFillMath.LetterboxAxis.Pillarbox,
-                                                                        animate_This_Draw)
+                                                                        animate_This_Draw,
+                                                                        is_Animated_Image)
 #End If
                                 If Not halo_Took_Over Then
                                     If active_PictureBox_Index = 1 Then

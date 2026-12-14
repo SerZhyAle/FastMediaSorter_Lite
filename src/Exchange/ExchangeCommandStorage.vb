@@ -30,6 +30,7 @@ Friend NotInheritable Class ExchangeCommandFiles
 
     Public Const SettingsFileName As String = "remote-command-grants.json"
     Public Const RingFileName As String = "remote-command-ring.dat"
+    Public Const DriveRingFileName As String = "remote-command-drive-ring.dat"
     Public Const LogFileName As String = "remote-commands.log"
     Public Const RotatedLogFileName As String = "remote-commands.log.1"
 
@@ -123,18 +124,22 @@ Friend NotInheritable Class ExchangeCommandRingFile
     Friend Const MaxBytes As Integer = 16777216
 
     Private ReadOnly _folder As String
+    Private ReadOnly _fileName As String
     Private ReadOnly _cipher As IExchangeSecretCipher
 
     ''' <param name="cipher">Nothing protects with DPAPI (current user); a test passes its own.</param>
-    Public Sub New(folder As String, Optional cipher As IExchangeSecretCipher = Nothing)
+    Public Sub New(folder As String, Optional cipher As IExchangeSecretCipher = Nothing,
+                   Optional fileName As String = ExchangeCommandFiles.RingFileName)
         If String.IsNullOrWhiteSpace(folder) Then Throw New ArgumentException("folder", NameOf(folder))
+        If String.IsNullOrWhiteSpace(fileName) Then Throw New ArgumentException("fileName", NameOf(fileName))
         _folder = folder
+        _fileName = fileName
         _cipher = If(cipher, ExchangeDpapiCipher.Instance)
     End Sub
 
     Public ReadOnly Property FilePath As String
         Get
-            Return Path.Combine(_folder, ExchangeCommandFiles.RingFileName)
+            Return Path.Combine(_folder, _fileName)
         End Get
     End Property
 
@@ -159,7 +164,7 @@ Friend NotInheritable Class ExchangeCommandRingFile
             If plain.Length > MaxBytes Then Throw New IOException("The ring is larger than this program keeps.")
             Dim blob As Byte() = _cipher.Protect(plain)
             If blob Is Nothing OrElse blob.Length = 0 OrElse blob.Length > MaxBytes Then Throw New IOException("The ring cannot be protected.")
-            ExchangeCommandFiles.WriteAtomic(_folder, ExchangeCommandFiles.RingFileName, blob)
+            ExchangeCommandFiles.WriteAtomic(_folder, _fileName, blob)
         Catch ex As CryptographicException
             Throw New IOException("The ring cannot be protected.")
         Finally

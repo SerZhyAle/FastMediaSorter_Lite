@@ -15,8 +15,8 @@ import (
 //
 //	opening        enroll, hello, connect(shareId | broadcastId) are valid
 //	authenticated  after enrolled / welcome: the first envelope fixes the role -
-//	               attach, connect, upload, clipboard-put or clipboard-get make a DATA stream,
-//	               anything else the CONTROL stream
+//	               attach, connect, upload, clipboard-put, clipboard-get, ticket-put or ticket-get
+//	               make a DATA stream, anything else - or silence past FirstFrameTimeout - the CONTROL stream
 //	control        the device's messages and the server's pushes, envelopes only, for its whole life
 //	data           no envelope after the first one; after connected / upload-accepted /
 //	               clipboard-ready / clipboard-value the bytes are not envelopes
@@ -42,6 +42,12 @@ type Session struct {
 	Account   string        // the login the stream belongs to
 	DeviceID  string        // the authenticated device
 	Keepalive time.Duration // the accepted interval, echoed in welcome
+	// AuthedAt is when the stream authenticated on the backend's clock: the start of the
+	// keepalive window when a silent stream is promoted to the control stream.
+	AuthedAt time.Time
+	// AuthSeq is a monotonic per-engine authentication sequence number used to prevent an older
+	// silent stream from replacing a newer control stream when FirstFrameTimeout fires.
+	AuthSeq uint64
 	// DeviceName, Product and ProductVersion are what the server learned at authentication (spec
 	// 247): untrusted display text for the [AUDIT] log, never a proof of anything.
 	DeviceName     string
@@ -66,7 +72,8 @@ type Backend interface {
 	Enroll(st *Stream, e *wire.Enroll) Result
 	Register(st *Stream, e *wire.Register) Result
 	Hello(st *Stream, e *wire.Hello) Result
-	// Control serves a device's control stream until it ends; first is its first envelope.
+	// Control serves a device's control stream until it ends; first is its first envelope, or nil
+	// when an authenticated stream stayed silent past FirstFrameTimeout and was promoted.
 	Control(cs *ControlStream, first wire.Envelope)
 	// Attach, Connect, Upload, ClipboardPut and ClipboardGet serve a data stream. sess is nil for
 	// an outsider: a stream that never said hello, which may only connect by shareId or
@@ -84,6 +91,10 @@ type Backend interface {
 	// ticket FMSWIN-0389); they own the stream like the ones above.
 	TicketPut(st *Stream, sess *Session, e *wire.TicketPut)
 	TicketGet(st *Stream, sess *Session, e *wire.TicketGet)
+	// FilePut and FileGet are the data streams of targeted sealed file transfer (DEVICE-EXCHANGE 1.36 item HV,
+	// FMSWIN-0801); they own the stream like the ones above.
+	FilePut(st *Stream, sess *Session, e *wire.FilePut)
+	FileGet(st *Stream, sess *Session, e *wire.FileGet)
 	// Listen serves GET /v2/b/<broadcastId>/stream inside TLS and owns the stream like the three above.
 	Listen(st *Stream, broadcastID string)
 	// Sweep runs every SweepInterval with the server's clock: keepalive windows, tombstones, codes.
@@ -342,14 +353,23 @@ func (s *Server) serveStream(st *Stream, operatorOrigin bool) {
 	}
 	st.markAuthenticated()
 
-	// authenticated: the first envelope fixes what the stream is
+	// authenticated: the first envelope fixes what the stream is; an authenticated stream that
+	// brings no bytes within FirstFrameTimeout becomes the device's control stream rather than
+	// being closed (DEVICE-EXCHANGE 7.2 / PROPOSAL-2026-12-12-first-envelope-after-welcome).
 	_ = conn.SetReadDeadline(time.Now().Add(s.p.FirstFrameTimeout))
 	next, err := st.Recv()
+	_ = conn.SetReadDeadline(time.Time{})
 	if err != nil {
+		if !isTimeout(err) || st.fr.Partial() {
+			return
+		}
+		st.t0 = time.Now()
+		cs := newControl(st, res.Session)
+		defer cs.Close()
+		s.cfg.Backend.Control(cs, nil)
 		return
 	}
 	st.t0 = time.Now()
-	_ = conn.SetReadDeadline(time.Time{})
 	switch e := next.(type) {
 	case *wire.Attach:
 		owned = true
@@ -372,11 +392,23 @@ func (s *Server) serveStream(st *Stream, operatorOrigin bool) {
 	case *wire.TicketGet:
 		owned = true
 		s.cfg.Backend.TicketGet(st, res.Session, e)
+	case *wire.FilePut:
+		owned = true
+		s.cfg.Backend.FilePut(st, res.Session, e)
+	case *wire.FileGet:
+		owned = true
+		s.cfg.Backend.FileGet(st, res.Session, e)
 	default:
 		cs := newControl(st, res.Session)
 		defer cs.Close()
 		s.cfg.Backend.Control(cs, next)
 	}
+}
+
+// isTimeout reports whether err is a deadline timeout from the underlying connection.
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
 }
 
 // refuseVersion answers the legacy schemaVersion with the refusal of 7.1 and closes; any other
@@ -401,6 +433,9 @@ type ControlStream struct {
 	once sync.Once
 	// A removed device's control stream may now carry only its synchronous removal response.
 	finalReply atomic.Bool
+	// heard is the engine-clock time (UnixNano) of the last envelope read from the device on this
+	// stream; the presence record's lastSeen when the stream ends (DEVICE-EXCHANGE 7.3).
+	heard atomic.Int64
 	// wmu makes one frame one write: the writer goroutine and SendSync never interleave.
 	wmu sync.Mutex
 }

@@ -99,6 +99,36 @@ Namespace Lite.Tests
             Assert.Equal("Sport Live (mentions #EXT-X-VERSION in its title)", result.Rows(1).Name)
         End Sub
 
+        ''' <summary>FMSWIN-0838: rich metadata stays outside STREAM-BANK and ignored request headers are counted without exposing their values.</summary>
+        <Fact>
+        Public Sub Rich_header_directives_are_counted_but_not_written_to_the_catalog_report()
+            Dim path As String = WritePlaylist("rich-headers.m3u8",
+                "#EXTM3U",
+                "#EXTINF:-1 tvg-id=""news.hd.01"" group-title=""News, Live"",World News HD",
+                "#EXTVLCOPT:http-user-agent=private-agent",
+                "#EXTVLCOPT:http-referrer=https://private.example/ref",
+                "https://news.example/live",
+                "#EXTINF:-1 tvg-id=""music.jazz"" group-title=""Music"",Jazz Radio",
+                "#EXTVLCOPT:http-user-agent=" & ChrW(9),
+                "#EXTVLCOPT:http-referrer=https://private.example/jazz",
+                "https://jazz.example/live",
+                "#EXTINF:-1,Plain Fallback Station",
+                "https://plain.example/live")
+
+            Dim parsed = M3uPlaylistReader.ReadPath(path)
+            Assert.Equal(3, parsed.Rows.Count)
+            Assert.Equal(4, parsed.IgnoredHeaderValueCount)
+
+            Dim outputPath As String = System.IO.Path.Combine(testDir, "rich-headers.zip")
+            Dim built = StreamCatalogProducer.Build(path, outputPath)
+            Assert.True(built.Success, built.ErrorDescription)
+            Assert.Equal(4, built.Report.IgnoredHeaderValueCount)
+            Dim report = built.Report.FormatReportText()
+            Assert.Contains("Ignored playlist headers: 4", report, StringComparison.Ordinal)
+            Assert.DoesNotContain("private-agent", report, StringComparison.Ordinal)
+            Assert.DoesNotContain("private.example", report, StringComparison.Ordinal)
+        End Sub
+
         <Fact>
         Public Sub The_manifest_vector_is_refused_whole_with_zero_entries()
             Dim result = M3uPlaylistReader.ReadPath(Vector("hls-manifest-rejection.m3u8"))

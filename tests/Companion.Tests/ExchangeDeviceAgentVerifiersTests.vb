@@ -34,19 +34,25 @@ Public Class ExchangeDeviceAgentVerifiersTests
     End Function
 
     ''' <summary>A sealed broadcast with a LAN, a RELAY and a TUNNEL endpoint, the way the controller hands it to the agent.</summary>
-    Private Shared Function StateFor(linkKey As String, credentials As LiveCredentialPairs, linkPassword As String) As LiveProducerState
+    Private Shared Function StateFor(linkKey As String, credentials As LiveCredentialPairs, linkPassword As String, Optional mode As String = "AUDIO_ONLY") As LiveProducerState
+        Dim isVideo As Boolean = String.Equals(mode, "VIDEO_AUDIO", StringComparison.OrdinalIgnoreCase) OrElse
+                                 String.Equals(mode, "VIDEO_ONLY", StringComparison.OrdinalIgnoreCase)
         Dim input As New LiveDescriptorInput With {
-            .Url = "http://127.0.0.1:1/live.aac", .Mode = "AUDIO_ONLY", .Title = "t", .SourceId = "src", .AudioCodec = "aac",
-            .SampleRateHz = 44100, .Channels = 1, .AllowLanViewers = True,
+            .Url = If(isVideo, "http://127.0.0.1:1/live.ts", "http://127.0.0.1:1/live.aac"), .Mode = mode, .Title = "t", .SourceId = "src",
+            .AudioCodec = If(String.Equals(mode, "VIDEO_ONLY", StringComparison.OrdinalIgnoreCase), "", "aac"),
+            .VideoCodec = If(isVideo, "h264", ""),
+            .SampleRateHz = If(String.Equals(mode, "VIDEO_ONLY", StringComparison.OrdinalIgnoreCase), 0, 44100),
+            .Channels = If(String.Equals(mode, "VIDEO_ONLY", StringComparison.OrdinalIgnoreCase), 0, 1),
+            .AllowLanViewers = True,
             .RelayUrl = "https://relay.example:443/v2/b/" & BroadcastId & "/stream",
             .TunnelUrl = "fmsx://relay.example:443/b/" & BroadcastId & "/http",
             .CertFingerprint = "sha256:" & New String("a"c, 64),
-            .InnerUrl = "http://127.0.0.1:1/live.aac",
+            .InnerUrl = If(isVideo, "http://127.0.0.1:1/live.ts", "http://127.0.0.1:1/live.aac"),
             .AuthUser = If(linkPassword.Length > 0, LiveCredentialPairs.LinkUser, ""),
             .Sealed = True, .Outward = True, .RelayKey = linkKey
         }
         Return New LiveProducerState With {
-            .Running = True, .Mode = "AUDIO_ONLY", .Url = input.Url, .Port = 1, .ListenerAddress = "127.0.0.1", .SourceName = "src",
+            .Running = True, .Mode = mode, .Url = input.Url, .Port = 1, .ListenerAddress = "127.0.0.1", .SourceName = "src",
             .BroadcastId = BroadcastId, .Password = linkPassword, .AuthUser = input.AuthUser, .Credentials = credentials,
             .RelayUrl = input.RelayUrl, .TunnelUrl = input.TunnelUrl, .Sealed = True,
             .DescriptorJson = LiveProducerDescriptorWriter.BuildJson(input),
@@ -228,6 +234,44 @@ Public Class ExchangeDeviceAgentVerifiersTests
                         End Using
                         Assert.DoesNotContain(LinkPassword, opened.DataJson)
                     End Using
+                Finally
+                    agent.OnBroadcastStopped(BroadcastId)
+                End Try
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Video_broadcast_asks_keyframe_hint_and_dispatches_hint_only_for_active_video() As Task
+        Using acc As New ExchangeStubAccount(), rig As New ExchangeDeviceAgentTests.Rig()
+            Using agent As ExchangeDeviceAgent = Await OnlineAgentAsync(rig, acc)
+                Dim received As New List(Of String)()
+                AddHandler agent.BroadcastKeyframeHintReceived, Sub(id) received.Add(id)
+                Dim hub As LiveBroadcastHub = NewHub()
+
+                ' AUDIO_ONLY omits keyframeHint and ignores any server hint frame.
+                agent.OnBroadcastStarted(StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.Empty(), "", "AUDIO_ONLY"), hub, hub)
+                Try
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.BroadcastKeyframeHintsLog().Count >= 1))
+                    Assert.Equal("broadcast-start|absent", acc.BroadcastKeyframeHintsLog()(0))
+                    Await acc.PushAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastKeyframeHint).SetText("broadcastId", BroadcastId))
+                    Await Task.Delay(50)
+                    Assert.Empty(received)
+                Finally
+                    agent.OnBroadcastStopped(BroadcastId)
+                End Try
+
+                ' VIDEO_ONLY sends keyframeHint: true on broadcast-start and delivers matching hint id only.
+                Dim videoStartIndex As Integer = acc.BroadcastKeyframeHintsLog().Count
+                agent.OnBroadcastStarted(StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.Empty(), "", "VIDEO_ONLY"), hub, hub)
+                Try
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.BroadcastKeyframeHintsLog().Count > videoStartIndex))
+                    Assert.Equal("broadcast-start|true", acc.BroadcastKeyframeHintsLog()(videoStartIndex))
+
+                    Await acc.PushAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastKeyframeHint).SetText("broadcastId", "OTHER-BROADCAST"))
+                    Await acc.PushAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastKeyframeHint).SetText("broadcastId", BroadcastId))
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() received.Count = 1))
+                    Assert.Equal({BroadcastId}, received.ToArray())
                 Finally
                     agent.OnBroadcastStopped(BroadcastId)
                 End Try

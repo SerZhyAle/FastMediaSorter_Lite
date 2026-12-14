@@ -57,6 +57,15 @@ Namespace Model
             Return Resolve(row.Part, row.Availability, parts)
         End Function
 
+        Friend Shared Function CommandIsVisible(command As KitCommand) As Boolean
+            If command Is Nothing Then Return False
+            Try
+                Return command.Visible Is Nothing OrElse command.Visible.Invoke()
+            Catch
+                Return False
+            End Try
+        End Function
+
         Friend Shared Function StateOf(command As KitCommand, parts As IInstalledParts) As Availability
             If command Is Nothing Then Return Availability.Absent
             Return Resolve(command.Part, command.Availability, parts)

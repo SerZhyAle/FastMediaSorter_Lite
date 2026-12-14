@@ -112,6 +112,12 @@ Friend NotInheritable Class FmsSftpPlans
             Dim address As ExchangeServerAddress = Nothing
             If ExchangeServerAddress.TryParse(code.Exchange, address) Then plan.Tunnel = New FmsTunnelPath(address.Host, address.Port, code.ShareId)
         End If
+        ' ANYWHERE-ACCESS amendment M: a code may carry no address at all. Through the exchange server it opens; without that way the code is
+        ' good and the folder is out of reach, which is what the person is told.
+        If plan.Endpoints.Count = 0 AndAlso plan.Tunnel Is Nothing Then
+            Return New FmsConfigReadResult With {.Failure = FmsConfigFailure.NoUsableAccessPath,
+                                                 .Detail = Localization.T("По этому коду папка отсюда не открывается: до её устройства сейчас нет дороги. Попросите новый код, когда устройство будет в своей домашней сети.")}
+        End If
         plan.Roots.Add(New FmsRootPlan With {.VirtualPath = "/", .Label = "", .ReadOnlyRaw = False})
         Return New FmsConfigReadResult With {.Plan = plan}
     End Function

@@ -6,8 +6,8 @@ Imports Xunit
 <Collection(UiLanguageCollection.Name)>
 Public Class LocationLineTests
     <Theory>
-    <InlineData("network", Nothing, "Общий доступ › Папки для телефона (SFTP) › Сеть")>
-    <InlineData("network", "Сетевая политика", "Общий доступ › Папки для телефона (SFTP) › Сеть › Сетевая политика")>
+    <InlineData("network", Nothing, "Общий доступ › Папки для телефона › Сеть")>
+    <InlineData("network", "Сетевая политика", "Общий доступ › Папки для телефона › Сеть › Сетевая политика")>
     <InlineData("exchange", "Учётные записи", "Сервер обмена на этом ПК › Учётные записи")>
     <InlineData("scheduled", Nothing, "Операции по расписанию")>
     <InlineData("live", Nothing, "Общий доступ › Живая трансляция")>

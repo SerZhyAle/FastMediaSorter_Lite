@@ -54,11 +54,6 @@ Namespace Host
             "MarkBack",
             "DangerFrame",
             "RowAlternate",
-            "PhotoSurround",
-            "CropFrameInk",
-            "CropShade",
-            "CropOutlineLight",
-            "CropOutlineDark",
             "SuccessInk",
             "InfoInk",
             "WarningInk",
@@ -67,6 +62,34 @@ Namespace Host
             "StatusUnknownFill",
             "WarningGlyph"
         })
+
+        Private Shared ReadOnly _appStyleRoleMap As IReadOnlyDictionary(Of String, String) =
+            New ReadOnlyDictionary(Of String, String)(New Dictionary(Of String, String)(StringComparer.Ordinal) From {
+                {"surface.window", "SurfaceWindow"},
+                {"surface.raised", "SurfaceRaised"},
+                {"surface.sunken", "SurfaceSunken"},
+                {"surface.selected", "SurfaceSelected"},
+                {"surface.alternate", "RowAlternate"},
+                {"control", "Control"},
+                {"control.hover", "ControlHover"},
+                {"control.pressed", "ControlPressed"},
+                {"border", "Border"},
+                {"text.primary", "TextPrimary"},
+                {"text.muted", "TextMuted"},
+                {"text.disabled", "TextDisabled"},
+                {"accent", "Accent"},
+                {"accent.ink", "AccentInk"},
+                {"link", "Link"},
+                {"info", "Info"},
+                {"success", "Success"},
+                {"warning", "Warning"},
+                {"danger", "Danger"},
+                {"status.ok.fill", "SuccessTint"},
+                {"status.warning.fill", "WarningTint"},
+                {"status.error.fill", "DangerTint"},
+                {"status.unknown.fill", "StatusUnknownFill"},
+                {"status.ink", "StatusInk"}
+            })
 
         Private Shared ReadOnly FallbackDarkAccent As Color = Color.FromRgb(&H0, &H67, &HC0)
         Private Shared ReadOnly FallbackLightAccent As Color = Color.FromRgb(&H0, &H78, &HD7)
@@ -125,6 +148,31 @@ Namespace Host
             End Get
         End Property
 
+        ''' <summary>Maps canonical APP-STYLE dotted role names (such as "surface.window", "text.primary",
+        ''' "status.ok.fill") onto KitPalette base and derived role names.</summary>
+        Public Shared ReadOnly Property AppStyleRoleMap As IReadOnlyDictionary(Of String, String)
+            Get
+                Return _appStyleRoleMap
+            End Get
+        End Property
+
+        ''' <summary>Creates a KitPalette from canonical APP-STYLE dotted keys (or PascalCase BaseRoles keys)
+        ''' for the 18 base roles.</summary>
+        Public Shared Function FromAppStyle(isDark As Boolean, isHighContrast As Boolean,
+                                            appStyleColors As IReadOnlyDictionary(Of String, Color)) As KitPalette
+            If appStyleColors Is Nothing Then Throw New ArgumentNullException(NameOf(appStyleColors))
+            Dim base As New Dictionary(Of String, Color)(_baseRoles.Count, StringComparer.Ordinal)
+            For Each pair In appStyleColors
+                Dim canonical As String = Nothing
+                If _appStyleRoleMap.TryGetValue(pair.Key, canonical) Then
+                    base(canonical) = pair.Value
+                ElseIf _baseRoles.Contains(pair.Key) Then
+                    base(pair.Key) = pair.Value
+                End If
+            Next
+            Return New KitPalette(isDark, isHighContrast, base)
+        End Function
+
         ''' <summary>The base roles of a Windows contrast theme (APP-STYLE 0.13: in high contrast use
         ''' system window, window-text and disabled-text colours, with the state conveyed by glyph and
         ''' accessible word). The status literals of the light table never reach a contrast theme: the four
@@ -142,6 +190,19 @@ Namespace Host
             adjusted("Warning") = windowText
             adjusted("Danger") = windowText
             Return adjusted
+        End Function
+
+        Public Function HasRole(role As String) As Boolean
+            If String.IsNullOrEmpty(role) Then Return False
+            Return _colors.ContainsKey(role)
+        End Function
+
+        Public Function TryGetColor(role As String, ByRef color As Color) As Boolean
+            If String.IsNullOrEmpty(role) Then
+                color = Nothing
+                Return False
+            End If
+            Return _colors.TryGetValue(role, color)
         End Function
 
         Public Function ColorOf(role As String) As Color
@@ -216,11 +277,6 @@ Namespace Host
                 _colors("MarkBack") = surfaceSelected
                 _colors("DangerFrame") = textPrimary
                 _colors("RowAlternate") = surfaceWindow
-                _colors("PhotoSurround") = surfaceWindow
-                _colors("CropFrameInk") = border
-                _colors("CropShade") = surfaceWindow
-                _colors("CropOutlineLight") = textPrimary
-                _colors("CropOutlineDark") = surfaceWindow
                 ' The status roles of APP-STYLE 0.13 in a contrast theme: system colours only, the state
                 ' told by glyph and accessible word. The inks are the window-text role and the unknown
                 ' fill is the window surface, so no product status literal reaches a contrast theme.
@@ -251,11 +307,6 @@ Namespace Host
             _colors("MarkBack") = Blend(warning, surfaceRaised, 0.45)
             _colors("DangerFrame") = Blend(danger, border, 0.6)
             _colors("RowAlternate") = If(_isDark, Blend(surfaceWindow, surfaceRaised, 0.55), Blend(surfaceSunken, surfaceRaised, 0.35))
-            _colors("PhotoSurround") = Color.FromRgb(32, 32, 32)
-            _colors("CropFrameInk") = Color.FromRgb(90, 90, 90)
-            _colors("CropShade") = Color.FromArgb(120, 0, 0, 0)
-            _colors("CropOutlineLight") = Colors.White
-            _colors("CropOutlineDark") = Colors.Black
 
             ' The APP-STYLE 0.13 unknown fill (status.unknown.fill): a neutral muted tint. No unknown
             ' state surface ships yet; the role is declared because the product has state-filled surfaces.

@@ -19,7 +19,8 @@ Partial Public Class Main_Form
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
         ExchangeViewerCommands.Start(RemoteVerbCatalogue.Build(manifest), New ViewerRemoteCommandRunner(Me, manifest),
             New RemoteConsentPrompt(ProductNames.Compact, AddressOf PostRemoteCommand, Function() Me),
-            Sub(line) AppFileLogger.WriteLine(line))
+            Sub(line) AppFileLogger.WriteLine(line),
+            onNewDevices:=AddressOf OnNewRemoteCommandDevices)
         ' FMSWIN-0625: the device verbs' host - the program's notice surface and the power guard of rule 22.
         ' FMSWIN-0630: the received-files folder of `device screenshot` (rule 26), read at the moment the verb runs.
         _deviceVerbHost = New DeviceVerbHost(ProductNames.Compact, AddressOf PostRemoteCommand,
@@ -52,6 +53,22 @@ Partial Public Class Main_Form
         End Try
     End Sub
 
+    Private Sub OnNewRemoteCommandDevices(entryId As String, devices As IReadOnlyList(Of ExternalControlController))
+        If devices Is Nothing OrElse devices.Count = 0 Then Return
+        PostRemoteCommand(
+            Sub()
+                Dim host As ExchangeCommandHost = ExchangeViewerCommands.Current()
+                If host Is Nothing OrElse IsDisposed OrElse Disposing Then Return
+                For Each device As ExternalControlController In devices
+                    If IsDisposed OrElse Disposing Then Return
+                    Dim outcome As Sza.UiKit.Model.DialogOutcome = KitDialogHost.Show(
+                        Me, ExternalControlDialogs.NewDeviceJoinedQuestion(device.DeviceName))
+                    Dim accepted As Boolean = outcome IsNot Nothing AndAlso String.Equals(outcome.AnswerId, "yes", StringComparison.Ordinal)
+                    ExternalControlFirstSignIn.ApplyNewDeviceAnswer(accepted, Function(edit) host.UpdateSettings(entryId, edit), entryId, device)
+                Next
+            End Sub)
+    End Sub
+
     Private Sub CloseAfterRemoteQuit()
         If AppCommandBusy() OrElse BatchIsRunning OrElse
             (file_Op_Queue IsNot Nothing AndAlso file_Op_Queue.PendingCount > 0) Then Return
@@ -59,7 +76,7 @@ Partial Public Class Main_Form
     End Sub
 
     Private NotInheritable Class ViewerRemoteCommandRunner
-        Implements IRemoteControlVerbRunner, IRemoteControlAfterAnswer
+        Implements IRemoteControlVerbRunner, IRemoteControlAfterAnswer, IRemoteControlCommandsWithAccess, IRemoteControlEntryAwareRunner
 
         Private ReadOnly _window As Main_Form
         Private ReadOnly _manifest As CommandManifest
@@ -69,15 +86,41 @@ Partial Public Class Main_Form
             _manifest = manifest
         End Sub
 
-        Public Async Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef,
-                                       ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+        Public Function RunCommandsAsync(argsJson As String, controller As RemoteControlControllerRef,
+                                         accessOf As Func(Of String, String), ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlCommandsWithAccess.RunCommandsAsync
+            ct.ThrowIfCancellationRequested()
+            Dim words As New List(Of String)({"commands"})
+            If Not RemoteCommandAnswers.TryArgWords(argsJson, _manifest.Find("commands"), words) Then
+                Return Task.FromResult(RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument))
+            End If
+            Dim parsed As ParsedCommand = Nothing
+            Dim refusal As ParseRefusal = CommandLineParser.Parse(words, _manifest, parsed)
+            If refusal IsNot Nothing Then Return Task.FromResult(RemoteCommandAnswers.FromReason(refusal.Reason))
+            Return Task.FromResult(BuildCommandsAnswer(parsed.Value("lang"), accessOf))
+        End Function
+
+        Private Function BuildCommandsAnswer(langTag As String, accessOf As Func(Of String, String)) As RemoteControlAnswer
+            Return RemoteVerbCatalogue.CommandsAnswer(
+                _manifest, DeviceVerbs.CurrentRestartReturnToken(), langTag,
+                AddressOf ExternalControlWords.TargetVerbTitle,
+                AddressOf ExternalControlWords.TargetArgTitle,
+                accessOf)
+        End Function
+
+        Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                                 Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+            Return RunForEntryAsync(Nothing, verb, argsJson, controller, ct, stillPermitted)
+        End Function
+
+        Public Async Function RunForEntryAsync(entryId As String, verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                                               Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlEntryAwareRunner.RunForEntryAsync
             ct.ThrowIfCancellationRequested()
 #If REMOTE_CONFORMANCE_BUILD Then
             Dim conformance As RemoteControlAnswer = Nothing
             If RemoteConformanceVerbs.TryAnswer(verb, conformance) Then Return conformance
 #End If
             Select Case verb
-                Case "commands", "version", "status", "show", "quit"
+                Case "commands", "version", "status", "show", "quit", "exchange status", "resource list"
                 Case "open", "file current", "file next", "file previous", "file first", "file last", "file goto",
                      "slideshow start", "slideshow stop"
                     ' FMSWIN-0630 (REMOTE-CONTROL 0.12 rule 6): the viewer's own normal verbs marked remote - control of
@@ -89,15 +132,15 @@ Partial Public Class Main_Form
                     ' (rule 13).
                     If Not DeviceVerbRows.IsDeviceVerb(verb) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.UnknownVerb)
             End Select
-            Dim words As New List(Of String) From {verb}
-            If Not RemoteCommandAnswers.TryArgWords(argsJson, words) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
+            Dim words As New List(Of String)(verb.Split(New Char() {" "c}, StringSplitOptions.RemoveEmptyEntries))
+            If Not RemoteCommandAnswers.TryArgWords(argsJson, _manifest.Find(verb), words) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
             Dim parsed As ParsedCommand = Nothing
             Dim refusal As ParseRefusal = CommandLineParser.Parse(words, _manifest, parsed)
             If refusal IsNot Nothing Then Return RemoteCommandAnswers.FromReason(refusal.Reason)
 
             Select Case verb
                 Case "commands"
-                    Return RemoteVerbCatalogue.CommandsAnswer(_manifest)
+                    Return BuildCommandsAnswer(parsed.Value("lang"), Nothing)
                 Case "version"
                     Dim data As New fmsl.AppCommands.JsonObject()
                     data.Add("version", Application.ProductVersion)
@@ -105,25 +148,30 @@ Partial Public Class Main_Form
                     Return RemoteControlAnswer.Done(CommandJson.ToLine(data))
                 Case Else
                     If DeviceVerbRows.IsDeviceVerb(verb) Then
-                        Dim response As CommandResponse = Await DeviceVerbs.RunAsync(parsed, controller.DeviceName, ct).ConfigureAwait(False)
+                        Dim response As CommandResponse = Await DeviceVerbs.RunAsync(parsed, "remote", controller.DeviceName, ct, stillPermitted).ConfigureAwait(False)
                         Return RemoteCommandAnswers.FromResponse(response)
                     End If
             End Select
 
             If SingleInstanceProtocol.IsProcessElevated() Then Return RemoteCommandAnswers.FromReason(CommandReasons.Elevation)
             If Not _window.IsHandleCreated OrElse _window.IsDisposed Then Return RemoteCommandAnswers.FromReason(CommandReasons.NotRunning)
-            Dim answer As CommandResponse = Await _window.InvokeAsync(Of CommandResponse)(Function() RunWindowVerb(parsed), ct).ConfigureAwait(False)
+            Dim answer As CommandResponse = Await _window.InvokeAsync(Of CommandResponse)(Function() RunWindowVerb(parsed, entryId), ct).ConfigureAwait(False)
             Return RemoteCommandAnswers.FromResponse(answer)
         End Function
 
-        Private Function RunWindowVerb(parsed As ParsedCommand) As CommandResponse
+        Private Function RunWindowVerb(parsed As ParsedCommand, entryId As String) As CommandResponse
             Dim request As New CommandRequest With {.Command = parsed.Spec.Name, .RequestId = "remote"}
             If _window.AppCommandBusy() Then Return CommandResponse.ForReason(request.RequestId, CommandReasons.Busy, String.Empty)
+            If String.Equals(parsed.Spec.Name, "exchange status", StringComparison.Ordinal) Then
+                Return ViewerExchangeObserve.ExchangeStatusResponse(request.RequestId, running:=True, preferredEntryId:=entryId,
+                                                                    receivingBroadcast:=_window.IsLiveBroadcastRunning())
+            End If
             Dim closeAfter As Boolean
             Return _window.ExecuteAppCommand(request, parsed, closeAfter, Nothing)
         End Function
 
         Private Sub AfterAnswer(verb As String) Implements IRemoteControlAfterAnswer.AfterAnswer
+            If DeviceVerbRows.IsDeviceVerb(verb) Then DeviceVerbs.AfterAnswer()
             If String.Equals(verb, "quit", StringComparison.Ordinal) Then _window.PostRemoteCommand(AddressOf _window.CloseAfterRemoteQuit)
         End Sub
     End Class

@@ -1,6 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Collections.Generic
 Imports System.IO
 Imports System.Net.Security
 Imports System.Net.Sockets
@@ -49,6 +50,8 @@ Friend Enum ExchangeConnectFailure
     Cancelled = 5
     ''' <summary>The attempt ran out of time.</summary>
     TimedOut = 6
+    ''' <summary>The TCP connection was accepted and then closed or reset before the TLS handshake ended, with no alert (DEVICE-EXCHANGE 1.34 item HQ).</summary>
+    Unanswered = 7
 End Enum
 
 Friend NotInheritable Class ExchangeConnectException
@@ -196,6 +199,48 @@ Friend NotInheritable Class ExchangeServerAddress
 
 End Class
 
+''' <summary>Shared formatting helpers for the four REMOTE-CONTROL 0.23 rule 29 members of <c>exchange status</c>
+''' (<c>connected</c>, <c>server</c>, <c>since</c>, <c>functions</c>), used by both Windows programs.</summary>
+Friend Module ExchangeStatusFields
+
+    Friend Const FunctionCommands As String = "commands"
+    Friend Const FunctionShare As String = "share"
+    Friend Const FunctionBroadcast As String = "broadcast"
+    Friend Const FunctionReceive As String = "receive"
+    Friend Const FunctionCast As String = "cast"
+    Friend Const FunctionClipboard As String = "clipboard"
+    Friend Const FunctionNotes As String = "notes"
+    Friend Const FunctionSchedules As String = "schedules"
+    Friend Const FunctionSettingsStandard As String = "settings-standard"
+
+    ''' <summary>Normalizes a server endpoint to <c>&lt;host&gt;:&lt;port&gt;</c> (IPv6 in square brackets), or empty string when absent or unparseable.</summary>
+    Friend Function NormalizeServer(raw As String) As String
+        Dim address As ExchangeServerAddress = Nothing
+        If Not ExchangeServerAddress.TryParse(raw, address) Then Return String.Empty
+        Return address.ToString()
+    End Function
+
+    ''' <summary>UTC ISO 8601 session-start text ending in <c>Z</c>, or empty string while disconnected or unknown.</summary>
+    Friend Function FormatSinceUtc(connected As Boolean, connectedSinceUtc As DateTimeOffset?) As String
+        If Not connected OrElse Not connectedSinceUtc.HasValue Then Return String.Empty
+        Return connectedSinceUtc.Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Globalization.CultureInfo.InvariantCulture)
+    End Function
+
+    ''' <summary>Comma-separated active function tokens without spaces, deduplicated in order; empty string when none.</summary>
+    Friend Function FormatFunctions(tokens As IEnumerable(Of String)) As String
+        If tokens Is Nothing Then Return String.Empty
+        Dim list As New List(Of String)()
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each token As String In tokens
+            If String.IsNullOrWhiteSpace(token) Then Continue For
+            Dim cleaned As String = token.Trim()
+            If cleaned.Length > 0 AndAlso seen.Add(cleaned) Then list.Add(cleaned)
+        Next
+        Return String.Join(",", list)
+    End Function
+
+End Module
+
 ''' <summary>The TLS opening of the one port, over a real socket.</summary>
 Friend NotInheritable Class ExchangeTlsTransport
     Implements IExchangeTransport
@@ -225,11 +270,37 @@ Friend NotInheritable Class ExchangeTlsTransport
         Return OpenAsync(host, port, pin, False, ct, keyPin)
     End Function
 
+    ''' <summary>Item HQ: True when a failure during TLS handshake was a peer close or reset without a TLS alert.</summary>
+    Friend Shared Function IsDroppedHandshake(ex As Exception) As Boolean
+        Dim cur As Exception = ex
+        Dim sawDropped As Boolean = False
+        While cur IsNot Nothing
+            If TypeOf cur Is ComponentModel.Win32Exception Then Return False
+            If TypeOf cur Is EndOfStreamException Then
+                sawDropped = True
+            ElseIf TypeOf cur Is SocketException Then
+                Dim se As SocketException = DirectCast(cur, SocketException)
+                If se.SocketErrorCode = SocketError.ConnectionReset OrElse
+                   se.SocketErrorCode = SocketError.ConnectionAborted OrElse
+                   se.SocketErrorCode = SocketError.Shutdown Then
+                    sawDropped = True
+                Else
+                    Return False
+                End If
+            ElseIf TypeOf cur Is IOException Then
+                sawDropped = True
+            End If
+            cur = cur.InnerException
+        End While
+        Return sawDropped
+    End Function
+
     Private Shared Async Function OpenAsync(host As String, port As Integer, pin As String, acceptAny As Boolean, ct As CancellationToken, Optional keyPin As String = "") As Task(Of ExchangeTlsConnection)
         Dim target As String = If(host.StartsWith("[", StringComparison.Ordinal) AndAlso host.EndsWith("]", StringComparison.Ordinal), host.Substring(1, host.Length - 2), host)
         Dim fingerprint As String = ""
         Dim verdict As ExchangeTrustVerdict = ExchangeTrustVerdict.Unpinned
         Dim sawCertificate As Boolean = False
+        Dim tcpConnected As Boolean = False
         Dim presentedKey As String = ""
 
         Using timeout As New CancellationTokenSource(ConnectTimeout)
@@ -239,6 +310,7 @@ Friend NotInheritable Class ExchangeTlsTransport
                 Dim handedOver As Boolean = False
                 Try
                     Await socket.ConnectAsync(target, port, linked.Token).ConfigureAwait(False)
+                    tcpConnected = True
                     socket.NoDelay = True
                     Dim net As New NetworkStream(socket, True)
                     ssl = New SslStream(net, False, Function(sender As Object, cert As X509Certificate, chain As X509Chain, errors As SslPolicyErrors) As Boolean
@@ -272,10 +344,21 @@ Friend NotInheritable Class ExchangeTlsTransport
                     If sawCertificate AndAlso verdict = ExchangeTrustVerdict.Unpinned Then
                         Throw New ExchangeConnectException(ExchangeConnectFailure.Untrusted, fingerprint, "the certificate is not trusted and not pinned", ex)
                     End If
+                    If tcpConnected AndAlso IsDroppedHandshake(ex) Then
+                        Throw New ExchangeConnectException(ExchangeConnectFailure.Unanswered, fingerprint, "the peer closed the connection before the TLS handshake ended", ex)
+                    End If
                     Throw New ExchangeConnectException(ExchangeConnectFailure.TlsFailed, fingerprint, "the TLS handshake failed", ex)
                 Catch ex As IOException
+                    If tcpConnected AndAlso IsDroppedHandshake(ex) Then
+                        Throw New ExchangeConnectException(ExchangeConnectFailure.Unanswered, fingerprint, "the peer closed the connection before the TLS handshake ended", ex)
+                    End If
                     Throw New ExchangeConnectException(If(sawCertificate, ExchangeConnectFailure.TlsFailed, ExchangeConnectFailure.Network), fingerprint, "the connection failed", ex)
                 Catch ex As SocketException
+                    If tcpConnected AndAlso (ex.SocketErrorCode = SocketError.ConnectionReset OrElse
+                                             ex.SocketErrorCode = SocketError.ConnectionAborted OrElse
+                                             ex.SocketErrorCode = SocketError.Shutdown) Then
+                        Throw New ExchangeConnectException(ExchangeConnectFailure.Unanswered, fingerprint, "the peer reset the connection before the TLS handshake ended", ex)
+                    End If
                     Throw New ExchangeConnectException(ExchangeConnectFailure.Network, fingerprint, "the connection failed", ex)
                 Finally
                     ' On success the stream was handed over (ssl is Nothing) and owns the socket; on any failure both go.

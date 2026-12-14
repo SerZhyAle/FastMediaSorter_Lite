@@ -426,7 +426,7 @@ Namespace Lite.Tests
             Assert.True(File.Exists(reportFile))
 
             Dim reportText = File.ReadAllText(reportFile)
-            Assert.Contains("STREAM-BANK 2.12", reportText)
+            Assert.Contains("STREAM-BANK 2.17", reportText)
             Assert.Contains("FINAL VERDICT: PASS", reportText)
 
             ' Test Check
@@ -445,7 +445,7 @@ Namespace Lite.Tests
             Assert.Equal("stream-catalog.zip", StreamCatalogSchema.ArchiveFileName)
             Assert.Equal("streams.csv", StreamCatalogSchema.CatalogCsvEntryName)
             Assert.Equal("favicon-atlas.png", StreamCatalogSchema.FaviconAtlasEntryName)
-            Assert.Equal("STREAM-BANK 2.12", StreamCatalogSchema.ContractTag)
+            Assert.Equal("STREAM-BANK 2.17", StreamCatalogSchema.ContractTag)
 
             ' 19 columns exact order
             Dim expectedCols = New String() {

@@ -29,6 +29,19 @@ End Class
 
 Partial Public Class Main_Form
     Friend Event ManagerLocationChanged As EventHandler(Of ManagerLocationChangedEventArgs)
+    Friend Event ManagerPrepareProgress As EventHandler(Of BatchProgressEventArgs)
+
+    Private Sub ShowManagerPrepareProgress(foundFiles As Integer, Optional totalFiles As Integer = 0)
+        Dim text As String = If(totalFiles > 0,
+                                ManagerListingText.VerifyingFilesStatus(foundFiles, totalFiles),
+                                ManagerListingText.PreparingFilesStatus(foundFiles))
+        SayProgress(text)
+        RaiseEvent ManagerPrepareProgress(Me, New BatchProgressEventArgs(foundFiles, totalFiles, "", 0, 0))
+    End Sub
+
+    Private Sub FinishManagerPrepareProgress()
+        RaiseEvent ManagerPrepareProgress(Me, Nothing)
+    End Sub
 
     Friend Async Function StartManagerCommandAsync(owner As IWin32Window, request As ManagerCommandRequest,
                                                   Optional archiveOptions As ManagerArchiveOptions = Nothing) As Task(Of Boolean)
@@ -59,7 +72,9 @@ Partial Public Class Main_Form
                 request = job.Request
                 manager_Archive_Preparing = Nothing
             End If
-            Dim tree As ManagerTreePlan = Await Task.Run(Function() ManagerTreePlan.Capture(request))
+            ShowManagerPrepareProgress(0)
+            Dim prepareProgress As IProgress(Of Integer) = New Progress(Of Integer)(Sub(count) ShowManagerPrepareProgress(count))
+            Dim tree As ManagerTreePlan = Await Task.Run(Function() ManagerTreePlan.Capture(request, Sub(count) prepareProgress.Report(count)))
             Dim probe As Func(Of ManagerEndpointLease, String, StatResult) = Function(lease, path) lease.Directory.StatEntry(path)
             Dim decide As Func(Of ResourceEntry, DeleteDecision) =
                 Function(entry)
@@ -91,9 +106,8 @@ Partial Public Class Main_Form
             If transfer.NeedsWarning Then
                 If AskDialogs.Choose(owner, AskSpecs.SlowTransfer(transfer.BytesText())) <> AskSpecs.SlowTransferGo Then Return False
             End If
-            Dim manifestBytes As String = If(tree.Nodes.Any(Function(n) Not n.Entry.IsDirectory AndAlso n.Entry.Length < 0),
-                Localization.T("Объём передачи неизвестен"), tree.TotalBytes.ToString(Globalization.CultureInfo.CurrentCulture))
-            Dim manifest As String = Localization.TF("Файлов: {0}; папок: {1}; байт: {2}", tree.FileCount, tree.FolderCount, manifestBytes)
+            Dim hasUnknownBytes As Boolean = tree.Nodes.Any(Function(n) Not n.Entry.IsDirectory AndAlso n.Entry.Length < 0)
+            Dim manifest As String = ManagerListingText.ManifestText(tree.FileCount, tree.FolderCount, tree.TotalBytes, hasUnknownBytes)
             If transfer.RelaysThroughPc Then manifest &= Environment.NewLine & ManagerTransferPreflight.RelayText()
             If request.ArchiveJob IsNot Nothing AndAlso request.ArchiveJob.DeleteOriginals Then manifest = request.ArchiveJob.ManifestText
             If request.Kind = ManagerCommandKind.Delete OrElse request.Kind = ManagerCommandKind.DeletePermanently OrElse
@@ -106,16 +120,33 @@ Partial Public Class Main_Form
                 If ViewerBox.ShowNamed(owner, "AS-CONTINUE-SAFE", "q.manager-proceed", manifest, Localization.T("Файловый менеджер"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) <> DialogResult.OK Then Return False
             End If
             ' A prompt is an arbitrary delay: recapture the complete tree and all source versions.
-            Await Task.Run(Sub() RevalidateManagerManifest(request, tree))
+            ShowManagerPrepareProgress(0, tree.FileCount)
+            Dim verifyProgress As IProgress(Of Integer) = New Progress(Of Integer)(Sub(count) ShowManagerPrepareProgress(count, tree.FileCount))
+            Await Task.Run(Sub() RevalidateManagerManifest(request, tree, Sub(count) verifyProgress.Report(count)))
             If IsDisposed OrElse EnsureFileOpQueue().IsClosed Then Return False
             Dim context As ResourceOperationContext = Await Task.Run(Function() New ResourceOperationContext With {
                 .SourceCapabilities = request.Source.Capabilities, .DestinationCapabilities = request.Destination?.Capabilities})
             If ResourceBlocksFileOperations(ManagerCommandPlanner.Verb(request.Kind), context) Then Return False
-            Dim phaseProgress As New Progress(Of TransferPhase)(Sub(state)
-                If batch_Run?.ManagerRequest Is request Then SayProgress(ManagerTransferPhaseText(state, transfer.RelaysThroughPc))
-            End Sub)
+            Dim remoteDest As Boolean = request.Destination IsNot Nothing AndAlso request.Destination.Place.NeedsConnection
+            Dim phaseDivisor As Integer = If(remoteDest, 3, 1)
             For Each operation In plan.Operations
-                operation.ManagerOperation.TransferProgress = phaseProgress
+                Dim opRef As BatchOp = operation
+                Dim opPhaseProgress As New Progress(Of TransferPhase)(Sub(state)
+                    If batch_Run?.ManagerRequest Is request Then
+                        EnsureBatchRunner().ReportCurrentWaiting(opRef, state = TransferPhase.WaitingForConnection)
+                        SayProgress(ManagerTransferPhaseText(state, transfer.RelaysThroughPc))
+                    End If
+                End Sub)
+                operation.ManagerOperation.TransferProgress = opPhaseProgress
+                Dim uiBytes As IProgress(Of Tuple(Of Long, Double)) = New Progress(Of Tuple(Of Long, Double))(
+                    Sub(sample)
+                        If batch_Run?.ManagerRequest Is request Then
+                            EnsureBatchRunner().ReportCurrentBytes(opRef, sample.Item1, sample.Item2)
+                        End If
+                    End Sub)
+                operation.ManagerOperation.ByteProgress = New TransferProgressMeter(
+                    opRef.SizeBytes, phaseDivisor, 200L,
+                    Sub(bytesDone, speed) uiBytes.Report(Tuple.Create(bytesDone, speed)))
             Next
             Dim run As New BatchRunState With {.ManagerRequest = request, .ManagerTree = tree, .Entry = New BatchUndoEntry With {.IsManager = True}, .ListGeneration = file_List_Generation}
             ReleaseManagerMedia(run, plan.Operations)
@@ -131,16 +162,18 @@ Partial Public Class Main_Form
         Finally
             manager_Archive_Preparing = Nothing
             If archiveOptions IsNot Nothing Then FinishManagerArchiveProgress()
+            FinishManagerPrepareProgress()
             batch_Starting = False
             If Not started Then request.Dispose()
         End Try
     End Function
 
-    Private Shared Sub RevalidateManagerManifest(request As ManagerCommandRequest, original As ManagerTreePlan)
+    Private Shared Sub RevalidateManagerManifest(request As ManagerCommandRequest, original As ManagerTreePlan,
+                                                 Optional onProgress As Action(Of Integer) = Nothing)
         If Not ManagerCommandPlanner.Allows(request.Kind, request.Source.Capabilities, request.Entries, request.Origin, request.Destination?.Capabilities) Then
             Throw ManagerCommandPlanner.Failure(request.Origin.DirectoryPath, ManagerFailure.Permission)
         End If
-        Dim fresh As ManagerTreePlan = ManagerTreePlan.Capture(request)
+        Dim fresh As ManagerTreePlan = ManagerTreePlan.Capture(request, onProgress)
         original.RevalidateVersions(request, fresh)
     End Sub
 
@@ -152,6 +185,7 @@ Partial Public Class Main_Form
             Case TransferPhase.ReadBack : text = Localization.T("Проверка загруженного файла")
             Case TransferPhase.Publish : text = Localization.T("Публикация проверенного файла")
             Case TransferPhase.DeleteSource : text = Localization.T("Проверка удаления источника")
+            Case TransferPhase.WaitingForConnection : text = Localization.T("Ожидание связи..")
             Case Else : text = Localization.T("Файловый менеджер")
         End Select
         Return text & If(relay, Environment.NewLine & ManagerTransferPreflight.RelayText(), "")
@@ -342,7 +376,8 @@ Partial Public Class Main_Form
             report.NotReturnableCount = 0
         End If
         If run.ManagerTree IsNot Nothing Then
-            report.ManifestText = Localization.TF("Файлов: {0}; папок: {1}; байт: {2}", run.ManagerTree.FileCount, run.ManagerTree.FolderCount, run.ManagerTree.TotalBytes)
+            Dim hasUnknownBytes As Boolean = run.ManagerTree.Nodes.Any(Function(n) Not n.Entry.IsDirectory AndAlso n.Entry.Length < 0)
+            report.ManifestText = ManagerListingText.ManifestText(run.ManagerTree.FileCount, run.ManagerTree.FolderCount, run.ManagerTree.TotalBytes, hasUnknownBytes)
         End If
         If run.ManagerRequest?.ArchiveJob IsNot Nothing AndAlso run.ManagerRequest.ArchiveJob.DeleteOriginals Then report.ManifestText = run.ManagerRequest.ArchiveJob.ManifestText
         run.ManagerRequest?.Dispose()

@@ -3,7 +3,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Drawing
 
-' LETTERBOX-BARS 0.2 and LETTERBOX-HALO 0.2 - the pure math, once.
+' LETTERBOX-BARS 0.4 and LETTERBOX-HALO 0.2 - the pure math, once.
 '
 ' This product OWNS both contracts (catalog folder letterbox-fill/), so the numbers below are
 ' the contract's own and a change to any of them is an AMENDMENT IN THE CATALOG FIRST (a version
@@ -33,10 +33,13 @@ Friend NotInheritable Class LetterboxFillMath
     Private Sub New()
     End Sub
 
-    ''' <summary>The catalog version of BOTH contracts this file was written against (they move
-    ''' together in letterbox-fill/README.md). The vendored vectors name the same version, and the
-    ''' conformance test asserts it, so a regenerated catalog file cannot be re-vendored unnoticed.</summary>
-    Friend Const ContractVersion As String = "0.2"
+    ''' <summary>The catalog version of LETTERBOX-BARS this file was written against. The vendored
+    ''' vectors name the same version, and the conformance test asserts it, so a regenerated catalog
+    ''' file cannot be re-vendored unnoticed.</summary>
+    Friend Const BarsContractVersion As String = "0.4"
+
+    ''' <summary>The same for LETTERBOX-HALO; since 0.3 of the bars the two move apart.</summary>
+    Friend Const HaloContractVersion As String = "0.2"
 
     ' =========================================================================================
     ' LETTERBOX-BARS - constants
@@ -273,10 +276,25 @@ Friend NotInheritable Class LetterboxFillMath
         Return (reds(last) - reds(trim)) + (greens(last) - greens(trim)) + (blues(last) - blues(trim))
     End Function
 
-    ''' <summary>LETTERBOX-BARS rule 4. A band is uniform when its spread is below
-    ''' <see cref="SpreadThreshold"/>, perspective otherwise.</summary>
+    ''' <summary>LETTERBOX-BARS rule 4. The band's OWN mode: uniform when its spread is below
+    ''' <see cref="SpreadThreshold"/>, perspective otherwise. What is painted is
+    ''' <see cref="FrameModeOf"/> of the two.</summary>
     Friend Shared Function ModeOf(sampledColors As IReadOnlyList(Of Color)) As LetterboxBandMode
         Return If(EdgeSpread(sampledColors) < SpreadThreshold, LetterboxBandMode.Uniform, LetterboxBandMode.Perspective)
+    End Function
+
+    ''' <summary>
+    ''' LETTERBOX-BARS rule 4 (0.4, section 11). The one mode BOTH bands of a frame are painted in:
+    ''' perspective when either band's own mode is, uniform only when both are. Each band still uses
+    ''' its own edge colours. Without it a photo whose edges fall on different sides of the threshold
+    ''' gets one flat band, which reads as a missing one (FMSWIN-0792).
+    ''' </summary>
+    Friend Shared Function FrameModeOf(nearMode As LetterboxBandMode, farMode As LetterboxBandMode) As LetterboxBandMode
+        If nearMode = LetterboxBandMode.Perspective OrElse farMode = LetterboxBandMode.Perspective Then
+            Return LetterboxBandMode.Perspective
+        End If
+
+        Return LetterboxBandMode.Uniform
     End Function
 
     ''' <summary>
@@ -525,6 +543,15 @@ Friend NotInheritable Class LetterboxFillMath
         Loop While schedule(schedule.Count - 1) < 1.0 AndAlso schedule.Count < 10000
 
         Return schedule
+    End Function
+
+    ''' <summary>
+    ''' LETTERBOX-BARS 0.3 section 2 ("Animated images") and section 10: an animated image
+    ''' (GIF, animated WebP or APNG) may get bars from its first frame, and <c>LETTERBOX-HALO</c>
+    ''' does not apply to it.
+    ''' </summary>
+    Friend Shared Function HaloApplies(isDynamicPerspective As Boolean, isAnimatedImage As Boolean) As Boolean
+        Return isDynamicPerspective AndAlso Not isAnimatedImage
     End Function
 
     ''' <summary>

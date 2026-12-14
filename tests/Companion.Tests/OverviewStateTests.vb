@@ -100,7 +100,7 @@ Public Class OverviewStateTests
         inputs.SftpRunning = True
         Dim running As OverviewCard = Card(OverviewState.Build(inputs), OverviewPart.SftpFolders)
         Assert.Equal(OverviewMark.Working, running.Mark)
-        Assert.Equal(Localization.TF("работает · папок: {0} · порт {1}", 3, 2222), running.StateLine)
+        Assert.Equal(Localization.TF("работает · папок: {0}", 3), running.StateLine)
         Assert.Equal(OverviewAction.ShareFolders, running.Buttons(0).Action)
         Assert.Contains(running.Buttons, Function(b) b.Action = OverviewAction.SharingDetails)
     End Sub

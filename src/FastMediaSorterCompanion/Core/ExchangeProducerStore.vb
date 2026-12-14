@@ -25,19 +25,27 @@ Friend NotInheritable Class ExchangeProducerEntry
     Public ReadOnly ShareId As String
     ''' <summary>The link password, or "" when none (spec 228 rule 5).</summary>
     Public ReadOnly LinkPassword As String
+    ''' <summary>The link grant id (DEVICE-EXCHANGE item BE), or "" when no link grant is held.</summary>
+    Public ReadOnly LinkGrantId As String
+    ''' <summary>The worker per-grant login name for this link (WORKER-IPC 0.19), or "" when none.</summary>
+    Public ReadOnly LinkLogin As String
 
-    Public Sub New(resourceId As String, shareId As String, Optional linkPassword As String = "")
+    Public Sub New(resourceId As String, shareId As String, Optional linkPassword As String = "",
+                   Optional linkGrantId As String = "", Optional linkLogin As String = "")
         Me.ResourceId = resourceId
         Me.ShareId = If(shareId, "")
         Me.LinkPassword = If(linkPassword, "")
+        Me.LinkGrantId = If(linkGrantId, "")
+        Me.LinkLogin = If(linkLogin, "")
     End Sub
 
     Public Function WithShareId(newShareId As String) As ExchangeProducerEntry
-        Return New ExchangeProducerEntry(ResourceId, newShareId, LinkPassword)
+        Return New ExchangeProducerEntry(ResourceId, newShareId, LinkPassword, LinkGrantId, LinkLogin)
     End Function
 
-    Public Function WithLink(newShareId As String, newPassword As String) As ExchangeProducerEntry
-        Return New ExchangeProducerEntry(ResourceId, newShareId, newPassword)
+    Public Function WithLink(newShareId As String, newPassword As String,
+                             Optional newLinkGrantId As String = "", Optional newLinkLogin As String = "") As ExchangeProducerEntry
+        Return New ExchangeProducerEntry(ResourceId, newShareId, newPassword, newLinkGrantId, newLinkLogin)
     End Function
 
     Public Overrides Function ToString() As String
@@ -189,7 +197,13 @@ Friend NotInheritable Class ExchangeProducerStore
                         Dim pw As JsonElement = Nothing
                         Dim linkPassword As String = ""
                         If p.Value.TryGetProperty("linkPassword", pw) AndAlso pw.ValueKind = JsonValueKind.String Then linkPassword = pw.GetString()
-                        entries(p.Name) = New ExchangeProducerEntry(rid.GetString(), shareId, linkPassword)
+                        Dim lgid As JsonElement = Nothing
+                        Dim linkGrantId As String = ""
+                        If p.Value.TryGetProperty("linkGrantId", lgid) AndAlso lgid.ValueKind = JsonValueKind.String AndAlso ExchangeIds.IsValidId(lgid.GetString()) Then linkGrantId = lgid.GetString()
+                        Dim llogin As JsonElement = Nothing
+                        Dim linkLogin As String = ""
+                        If p.Value.TryGetProperty("linkLogin", llogin) AndAlso llogin.ValueKind = JsonValueKind.String Then linkLogin = llogin.GetString()
+                        entries(p.Name) = New ExchangeProducerEntry(rid.GetString(), shareId, linkPassword, linkGrantId, linkLogin)
                     Next
                 End If
                 Dim carrierName As String = ""
@@ -226,6 +240,8 @@ Friend NotInheritable Class ExchangeProducerStore
             o("resourceId") = pair.Value.ResourceId
             If pair.Value.ShareId.Length > 0 Then o("shareId") = pair.Value.ShareId
             If pair.Value.LinkPassword.Length > 0 Then o("linkPassword") = pair.Value.LinkPassword
+            If pair.Value.LinkGrantId.Length > 0 Then o("linkGrantId") = pair.Value.LinkGrantId
+            If pair.Value.LinkLogin.Length > 0 Then o("linkLogin") = pair.Value.LinkLogin
             shares(pair.Key) = o
         Next
         root("shares") = shares

@@ -69,6 +69,15 @@ Friend NotInheritable Class ExternalControlPorts
     ''' same host that fills the target ports above. Nothing: the window shows its target half alone.</summary>
     Public Property Controller As ExternalControlControllerHost
 
+    ''' <summary>WINDOW.md 0.20 section 4: remembered last active view key (<c>view-control</c> or <c>view-this</c>).</summary>
+    Public Property LoadLastView As Func(Of String)
+
+    ''' <summary>WINDOW.md 0.20 section 4: persists the last active view key locally (never exchanged).</summary>
+    Public Property SaveLastView As Action(Of String)
+
+    ''' <summary>WINDOW.md 0.20 section 2 item 5: True when opened by turning on the listening switch from Settings.</summary>
+    Public Property OpenedFromSwitchOn As Func(Of Boolean)
+
     Public Overrides Function ToString() As String
         Return NameOf(ExternalControlPorts)
     End Function
@@ -98,8 +107,21 @@ Friend NotInheritable Class ExternalControlControllerHost
     Private ReadOnly _answers As New Dictionary(Of String, RemoteControlSendOutcome)(StringComparer.Ordinal)
     Private ReadOnly _sent As New List(Of RemoteControlSentCommand)
     Private ReadOnly _statusLines As New Dictionary(Of String, String)(StringComparer.Ordinal)
+    Private ReadOnly _groupAsks As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+    Private ReadOnly _groupAnswers As New Dictionary(Of String, RemoteControlSendOutcome)(StringComparer.Ordinal)
+    Private ReadOnly _groupLastVerbs As New Dictionary(Of String, String)(StringComparer.Ordinal)
+    Private ReadOnly _listData As New Dictionary(Of String, String)(StringComparer.Ordinal)
+    Private ReadOnly _statusReady As New Dictionary(Of String, Boolean?)(StringComparer.Ordinal)
+    Private ReadOnly _exchangeStates As New Dictionary(Of String, String)(StringComparer.Ordinal)
+    Private ReadOnly _deviceReadings As New Dictionary(Of String, ExternalControlDeviceReadings)(StringComparer.Ordinal)
+    Private ReadOnly _brightnessValues As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+    Private ReadOnly _powerUntilUtc As New Dictionary(Of String, DateTimeOffset)(StringComparer.Ordinal)
+    Private ReadOnly _autoStateAsked As New HashSet(Of String)(StringComparer.Ordinal)
     Private _chosen As RemoteControlTargetDevice
     Private _manifest As RemoteControlOfferedManifest
+    Private _expandedVerb As String = String.Empty
+    Private _showMoreArgs As Boolean
+    Private _initialPickTried As Boolean
     Private _requestCounter As Long
     Private _asksRunning As Integer
 
@@ -115,6 +137,15 @@ Friend NotInheritable Class ExternalControlControllerHost
     ''' <summary>C2: the Drive polling delay to expect for a device reached via GD, in minutes (rule 24, `waiting-gd`);
     ''' Nothing hides the Drive delay (the viewer holds no Drive channel).</summary>
     Public Property DriveDelayMinutes As Func(Of RemoteControlTargetDevice, Integer?)
+
+    ''' <summary>Active UI language tag passed to <c>commands --lang &lt;tag&gt;</c> (REMOTE-CONTROL 0.20 rule 7).</summary>
+    Public Property CurrentLanguage As Func(Of String) = Function() Localization.CurrentCode
+
+    ''' <summary>Remembered C1 target device id (WINDOW.md 0.20 section 4 C1; never exchanged).</summary>
+    Public Property LoadLastTargetId As Func(Of String)
+
+    ''' <summary>Persists the picked C1 target device id locally (never exchanged).</summary>
+    Public Property SaveLastTargetId As Action(Of String)
 
     ''' <summary>A line of words, never an id, a key or an argument.</summary>
     Public Property Log As Action(Of String) = Sub(line As String) Return
@@ -143,6 +174,26 @@ Friend NotInheritable Class ExternalControlControllerHost
         End Try
     End Function
 
+    ''' <summary>Ensures an initial reachable C1 device (remembered or first reachable) is picked when the panel opens.</summary>
+    Public Function EnsureInitialTargetPicked() As RemoteControlTargetDevice
+        Dim existing As RemoteControlTargetDevice = ChosenDevice()
+        If existing IsNot Nothing Then Return existing
+        Dim shouldTry As Boolean = False
+        SyncLock _gate
+            If Not _initialPickTried Then
+                _initialPickTried = True
+                shouldTry = True
+            End If
+        End SyncLock
+        If Not shouldTry Then Return Nothing
+        Dim remembered As String = If(LoadLastTargetId Is Nothing, Nothing, LoadLastTargetId.Invoke())
+        Dim targetId As String = ExternalControlPanelModel.ResolveInitialTarget(DevicesNow(), remembered)
+        If Not String.IsNullOrEmpty(targetId) AndAlso Pick(targetId, savePick:=False) Then
+            Dim ignore As Task = LoadCommandsAsync(CancellationToken.None)
+        End If
+        Return ChosenDevice()
+    End Function
+
     ''' <summary>The device the person picked (C2); Nothing while none is picked.</summary>
     Public Function ChosenDevice() As RemoteControlTargetDevice
         SyncLock _gate
@@ -150,9 +201,13 @@ Friend NotInheritable Class ExternalControlControllerHost
         End SyncLock
     End Function
 
-    ''' <summary>Picks one device of <see cref="DevicesNow"/> for C2 (WINDOW.md C1: picking a row opens C2 for it). False when the
-    ''' device is no longer listed; the pick resets the fields and the answers of the device before it.</summary>
+    ''' <summary>Picks one reachable device of <see cref="DevicesNow"/> for C2 (WINDOW.md C1: unreachable devices cannot be picked).
+    ''' False when the device is no longer listed or is unreachable; the pick resets transient fields of the device before it.</summary>
     Public Function Pick(deviceId As String) As Boolean
+        Return Pick(deviceId, savePick:=True)
+    End Function
+
+    Private Function Pick(deviceId As String, savePick As Boolean) As Boolean
         Dim found As RemoteControlTargetDevice = Nothing
         For Each device As RemoteControlTargetDevice In DevicesNow()
             If String.Equals(device.DeviceId, If(deviceId, String.Empty), StringComparison.Ordinal) Then
@@ -160,12 +215,31 @@ Friend NotInheritable Class ExternalControlControllerHost
                 Exit For
             End If
         Next
+        If found IsNot Nothing AndAlso Not ExternalControlPanelModel.IsTargetReachable(found) Then
+            Return False
+        End If
+        Dim langTag As String = ResolveLangTag()
         SyncLock _gate
             _chosen = found
             _manifest = Nothing
+            _expandedVerb = String.Empty
+            _showMoreArgs = False
             _argTexts.Clear()
             _answers.Clear()
+            _groupAnswers.Clear()
+            _groupLastVerbs.Clear()
+            If found IsNot Nothing Then
+                Dim version As String = Nothing
+                Dim cached As RemoteControlOfferedManifest = Nothing
+                If _lastVersion.TryGetValue(found.DeviceId, version) AndAlso
+                   (_cache.TryGet(found.DeviceId, version, langTag, cached) OrElse _cache.TryGet(found.DeviceId, version, cached)) Then
+                    _manifest = cached
+                End If
+            End If
         End SyncLock
+        If savePick AndAlso found IsNot Nothing Then
+            SaveLastTargetId?.Invoke(found.DeviceId)
+        End If
         RaiseChanged()
         Return found IsNot Nothing
     End Function
@@ -178,27 +252,215 @@ Friend NotInheritable Class ExternalControlControllerHost
         End SyncLock
     End Function
 
-    ''' <summary>Asks the chosen device its remote `commands` (rule 14) unless the cache holds its answer at the cliVersion it last
-    ''' reported - a newer cliVersion never reuses the key, so a device that updated its command set is asked again. The ask is a
-    ''' send like any other (its record lands in C3); a failed ask leaves the last manifest standing.</summary>
-    Public Async Function LoadCommandsAsync(ct As CancellationToken) As Task
+    ''' <summary>Asks the chosen device its remote `commands` (rule 14, with <c>--lang</c> when advertised) unless cached for
+    ''' deviceId + cliVersion + language. Sends <c>status</c>, <c>exchange status</c>, and <c>device status</c> for C1 auto-state
+    ''' once loaded.</summary>
+    Public Async Function LoadCommandsAsync(ct As CancellationToken, Optional forceRefresh As Boolean = False) As Task
         Dim device As RemoteControlTargetDevice = ChosenDevice()
         If device Is Nothing Then Return
+        Dim langTag As String = ResolveLangTag()
+        Dim knownSupportsLang As Boolean = False
+        Dim cachedHit As RemoteControlOfferedManifest = Nothing
         SyncLock _gate
-            If _manifest IsNot Nothing Then Return
             Dim version As String = Nothing
-            Dim cached As RemoteControlOfferedManifest = Nothing
-            If _lastVersion.TryGetValue(device.DeviceId, version) AndAlso _cache.TryGet(device.DeviceId, version, cached) Then
-                _manifest = cached
+            If Not forceRefresh AndAlso _lastVersion.TryGetValue(device.DeviceId, version) Then
+                If _cache.TryGet(device.DeviceId, version, langTag, cachedHit) Then
+                    _manifest = cachedHit
+                ElseIf String.Equals(langTag, "en", StringComparison.OrdinalIgnoreCase) AndAlso _cache.TryGet(device.DeviceId, version, cachedHit) Then
+                    _manifest = cachedHit
+                End If
+            End If
+            Dim prior As RemoteControlOfferedManifest = Nothing
+            If _loaded.TryGetValue(device.DeviceId, prior) AndAlso prior IsNot Nothing Then
+                knownSupportsLang = prior.SupportsLang
             End If
         End SyncLock
-        If OfferedManifest() IsNot Nothing Then
+        If Not forceRefresh AndAlso cachedHit IsNot Nothing Then
             RaiseChanged()
+            Await LoadAutoStateIfNeededAsync(device, cachedHit, ct).ConfigureAwait(False)
             Return
         End If
-        Dim verb As New RemoteControlOfferedVerb(CommandsVerb, String.Empty, RemoteControlRisk.Safe, RemoteControlConfirm.Grant,
-                                                 Array.Empty(Of String)(), 0)
-        Await SendAsync(device, verb, ct).ConfigureAwait(False)
+        Dim initialVerb As New RemoteControlOfferedVerb(CommandsVerb, String.Empty, RemoteControlRisk.Safe, RemoteControlConfirm.Grant,
+                                                        If(knownSupportsLang, New String() {"lang"}, Array.Empty(Of String)()), 0)
+        Dim args As IReadOnlyDictionary(Of String, String) = If(knownSupportsLang,
+                                                                New Dictionary(Of String, String)(StringComparer.Ordinal) From {{"lang", langTag}},
+                                                                Nothing)
+        Await SendWithArgsAsync(device, initialVerb, args, ct, recordInC3:=False, refreshOnNotPermitted:=False).ConfigureAwait(False)
+        Dim loadedManifest As RemoteControlOfferedManifest = OfferedManifest()
+        If loadedManifest IsNot Nothing AndAlso Not knownSupportsLang AndAlso loadedManifest.SupportsLang AndAlso
+           Not String.Equals(langTag, "en", StringComparison.OrdinalIgnoreCase) Then
+            Dim langVerb As New RemoteControlOfferedVerb(CommandsVerb, String.Empty, RemoteControlRisk.Safe, RemoteControlConfirm.Grant,
+                                                         New String() {"lang"}, 0)
+            Dim langArgs As New Dictionary(Of String, String)(StringComparer.Ordinal) From {{"lang", langTag}}
+            Await SendWithArgsAsync(device, langVerb, langArgs, ct, recordInC3:=False, refreshOnNotPermitted:=False).ConfigureAwait(False)
+            loadedManifest = OfferedManifest()
+        End If
+        If loadedManifest IsNot Nothing Then
+            Await LoadAutoStateIfNeededAsync(device, loadedManifest, ct).ConfigureAwait(False)
+        End If
+    End Function
+
+    Private Function ResolveLangTag() As String
+        Dim raw As String = If(CurrentLanguage Is Nothing, Nothing, CurrentLanguage.Invoke())
+        Return If(String.IsNullOrWhiteSpace(raw), "en", raw.Trim().ToLowerInvariant())
+    End Function
+
+    Private Async Function LoadAutoStateIfNeededAsync(device As RemoteControlTargetDevice, manifest As RemoteControlOfferedManifest, ct As CancellationToken) As Task
+        If device Is Nothing OrElse manifest Is Nothing OrElse Not device.CanSeal Then Return
+        Dim shouldQuery As Boolean = False
+        SyncLock _gate
+            If _autoStateAsked.Add(device.DeviceId) Then shouldQuery = True
+        End SyncLock
+        If Not shouldQuery Then Return
+        For Each probeName As String In New String() {"status", "exchange status", StatusVerb, "device volume-get"}
+            Dim verb As RemoteControlOfferedVerb = FindOfferedVerb(manifest, probeName)
+            If verb Is Nothing Then Continue For
+            If Not verb.IsAllowedHere Then Continue For
+            If String.Equals(verb.RemoteAccess, "ask", StringComparison.Ordinal) OrElse verb.Confirm = RemoteControlConfirm.Device Then Continue For
+            If String.Equals(probeName, "device volume-get", StringComparison.Ordinal) Then
+                Dim alreadyVolume As Boolean = False
+                SyncLock _gate
+                    Dim r As ExternalControlDeviceReadings = Nothing
+                    If _deviceReadings.TryGetValue(device.DeviceId, r) AndAlso r IsNot Nothing AndAlso r.VolumePercent.HasValue Then
+                        alreadyVolume = True
+                    End If
+                End SyncLock
+                If alreadyVolume Then Continue For
+            End If
+            Await SendWithArgsAsync(device, verb, Nothing, ct, recordInC3:=False, refreshOnNotPermitted:=False).ConfigureAwait(False)
+        Next
+    End Function
+
+    Private Shared Function FindOfferedVerb(manifest As RemoteControlOfferedManifest, verbName As String) As RemoteControlOfferedVerb
+        If manifest Is Nothing OrElse manifest.Verbs Is Nothing Then Return Nothing
+        For Each v As RemoteControlOfferedVerb In manifest.Verbs
+            If v IsNot Nothing AndAlso String.Equals(v.Name, verbName, StringComparison.Ordinal) Then Return v
+        Next
+        Return Nothing
+    End Function
+
+    ''' <summary>The currently open <c>..</c> verb name in C2, or empty.</summary>
+    Public Function ExpandedVerb() As String
+        SyncLock _gate
+            Return _expandedVerb
+        End SyncLock
+    End Function
+
+    ''' <summary>Opens or closes an inline <c>..</c> form in C2 (one command open at a time; resets <see cref="ShowMoreArgs"/>).</summary>
+    Public Sub ToggleExpandedVerb(verbName As String)
+        Dim nextVerb As String = If(verbName, String.Empty)
+        SyncLock _gate
+            If String.Equals(_expandedVerb, nextVerb, StringComparison.Ordinal) Then
+                _expandedVerb = String.Empty
+            Else
+                _expandedVerb = nextVerb
+            End If
+            _showMoreArgs = False
+        End SyncLock
+        RaiseChanged()
+    End Sub
+
+    Public Function ShowMoreArgs() As Boolean
+        SyncLock _gate
+            Return _showMoreArgs
+        End SyncLock
+    End Function
+
+    Public Sub ToggleShowMoreArgs()
+        SyncLock _gate
+            _showMoreArgs = Not _showMoreArgs
+        End SyncLock
+        RaiseChanged()
+    End Sub
+
+    Public Function IsPowerCountdownActive(deviceId As String) As Boolean
+        SyncLock _gate
+            Dim untilUtc As DateTimeOffset
+            If Not _powerUntilUtc.TryGetValue(If(deviceId, String.Empty), untilUtc) Then Return False
+            If DateTimeOffset.UtcNow >= untilUtc Then
+                _powerUntilUtc.Remove(If(deviceId, String.Empty))
+                Return False
+            End If
+            Return True
+        End SyncLock
+    End Function
+
+    Public Function GroupAsksRunning(deviceId As String, kind As ExternalControlPanelGroupKind) As Integer
+        SyncLock _gate
+            Dim count As Integer = 0
+            _groupAsks.TryGetValue(GroupKey(deviceId, kind), count)
+            Return count
+        End SyncLock
+    End Function
+
+    Public Function GroupAnswerOf(deviceId As String, kind As ExternalControlPanelGroupKind) As RemoteControlSendOutcome
+        SyncLock _gate
+            Dim outcome As RemoteControlSendOutcome = Nothing
+            _groupAnswers.TryGetValue(GroupKey(deviceId, kind), outcome)
+            Return outcome
+        End SyncLock
+    End Function
+
+    Public Function GroupVerbOf(deviceId As String, kind As ExternalControlPanelGroupKind) As String
+        SyncLock _gate
+            Dim verb As String = Nothing
+            _groupLastVerbs.TryGetValue(GroupKey(deviceId, kind), verb)
+            Return If(verb, String.Empty)
+        End SyncLock
+    End Function
+
+    Public Function ListDataJson(deviceId As String, listVerb As String) As String
+        SyncLock _gate
+            Dim json As String = Nothing
+            _listData.TryGetValue(If(deviceId, String.Empty) & ControlChars.Lf & If(listVerb, String.Empty), json)
+            Return If(json, String.Empty)
+        End SyncLock
+    End Function
+
+    Public Function AutoStateLine(deviceId As String) As String
+        Dim statusReady As Boolean? = Nothing
+        Dim exState As String = String.Empty
+        Dim readings As ExternalControlDeviceReadings = Nothing
+        SyncLock _gate
+            Dim id As String = If(deviceId, String.Empty)
+            _statusReady.TryGetValue(id, statusReady)
+            _exchangeStates.TryGetValue(id, exState)
+            _deviceReadings.TryGetValue(id, readings)
+        End SyncLock
+        If readings Is Nothing Then
+            Return ExternalControlWords.FormatAutoStateLine(statusReady, exState, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing)
+        End If
+        Return ExternalControlWords.FormatAutoStateLine(statusReady, exState, readings.BatteryPercent, readings.Charging,
+                                                        readings.ScreenOn, readings.Locked, readings.VolumePercent,
+                                                        readings.Muted, readings.KeepAwake)
+    End Function
+
+    Public Function VolumePercent(deviceId As String) As Integer
+        SyncLock _gate
+            Dim r As ExternalControlDeviceReadings = Nothing
+            If _deviceReadings.TryGetValue(If(deviceId, String.Empty), r) AndAlso r IsNot Nothing AndAlso r.VolumePercent.HasValue Then
+                Return Math.Max(0, Math.Min(100, r.VolumePercent.Value))
+            End If
+            Return 50
+        End SyncLock
+    End Function
+
+    Public Function VolumeMuted(deviceId As String) As Boolean
+        SyncLock _gate
+            Dim r As ExternalControlDeviceReadings = Nothing
+            If _deviceReadings.TryGetValue(If(deviceId, String.Empty), r) AndAlso r IsNot Nothing AndAlso r.Muted.HasValue Then
+                Return r.Muted.Value
+            End If
+            Return False
+        End SyncLock
+    End Function
+
+    Public Function BrightnessPercent(deviceId As String) As Integer
+        SyncLock _gate
+            Dim v As Integer = 0
+            If _brightnessValues.TryGetValue(If(deviceId, String.Empty), v) Then Return Math.Max(0, Math.Min(100, v))
+            Return 70
+        End SyncLock
     End Function
 
     ''' <summary>The text of one argument field of C2 (empty until the person types).</summary>
@@ -253,23 +515,59 @@ Friend NotInheritable Class ExternalControlControllerHost
     Public Async Function SendAsync(verb As RemoteControlOfferedVerb, ct As CancellationToken) As Task
         Dim device As RemoteControlTargetDevice = ChosenDevice()
         If device Is Nothing OrElse verb Is Nothing Then Return
-        Await SendAsync(device, verb, ct).ConfigureAwait(False)
+        Await SendWithArgsAsync(device, verb, Nothing, ct, recordInC3:=True, refreshOnNotPermitted:=True).ConfigureAwait(False)
     End Function
 
-    Private Async Function SendAsync(device As RemoteControlTargetDevice, verb As RemoteControlOfferedVerb,
-                                      ct As CancellationToken) As Task
+    ''' <summary>Sends one offered verb with explicit argument values (sliders, inline row buttons, or inline forms).</summary>
+    Public Async Function SendWithArgsAsync(verb As RemoteControlOfferedVerb,
+                                            explicitArgs As IReadOnlyDictionary(Of String, String),
+                                            ct As CancellationToken,
+                                            Optional recordInC3 As Boolean = True) As Task
+        Dim device As RemoteControlTargetDevice = ChosenDevice()
+        If device Is Nothing OrElse verb Is Nothing Then Return
+        Await SendWithArgsAsync(device, verb, explicitArgs, ct, recordInC3:=recordInC3, refreshOnNotPermitted:=recordInC3).ConfigureAwait(False)
+    End Function
+
+    Private Async Function SendWithArgsAsync(device As RemoteControlTargetDevice,
+                                            verb As RemoteControlOfferedVerb,
+                                            explicitArgs As IReadOnlyDictionary(Of String, String),
+                                            ct As CancellationToken,
+                                            recordInC3 As Boolean,
+                                            refreshOnNotPermitted As Boolean) As Task
         Dim args As New List(Of RemoteControlArg)()
+        Dim explicitBrightness As Integer? = Nothing
         For Each argName As String In verb.ArgNames
-            Dim raw As String = ArgJson(ArgText(verb.Name, argName))
-            If raw.Length > 0 Then args.Add(New RemoteControlArg(argName, raw))
+            Dim rawValue As String = Nothing
+            If explicitArgs IsNot Nothing AndAlso explicitArgs.TryGetValue(argName, rawValue) Then
+                rawValue = If(rawValue, String.Empty)
+            ElseIf explicitArgs Is Nothing Then
+                rawValue = ArgText(verb.Name, argName)
+            Else
+                rawValue = String.Empty
+            End If
+            Dim raw As String = ArgJson(rawValue)
+            If raw.Length > 0 Then
+                args.Add(New RemoteControlArg(argName, raw))
+                If String.Equals(verb.Name, "device brightness-set", StringComparison.Ordinal) AndAlso
+                   String.Equals(argName, "level", StringComparison.Ordinal) Then
+                    Dim lvl As Integer
+                    If Integer.TryParse(rawValue.Trim(), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, lvl) Then
+                        explicitBrightness = lvl
+                    End If
+                End If
+            End If
         Next
         Dim isPower As Boolean = verb.Risk = RemoteControlRisk.DevicePower
         Dim effectiveWait As Integer = 0
         If isPower Then
             Dim delay As Integer = 0
-            If Integer.TryParse(ArgText(verb.Name, DelayArg), Globalization.NumberStyles.Integer,
+            Dim delayText As String = ArgText(verb.Name, DelayArg)
+            If explicitArgs IsNot Nothing Then explicitArgs.TryGetValue(DelayArg, delayText)
+            If Integer.TryParse(If(delayText, String.Empty), Globalization.NumberStyles.Integer,
                                 Globalization.CultureInfo.InvariantCulture, delay) Then
                 effectiveWait = RemoteControlWaits.EffectiveWaitSeconds(delay)
+            Else
+                effectiveWait = RemoteControlWaits.EffectiveWaitSeconds(0)
             End If
         End If
         Dim requestId As String = "c" & Interlocked.Increment(_requestCounter).ToString(Globalization.CultureInfo.InvariantCulture)
@@ -285,10 +583,27 @@ Friend NotInheritable Class ExternalControlControllerHost
             End Try
         End If
 
+        Dim grpKind As ExternalControlPanelGroupKind = ExternalControlPanelModel.ClassifyGroup(verb.Name)
+        Dim grpKey As String = GroupKey(device.DeviceId, grpKind)
+        Dim langRequested As String = String.Empty
+        If String.Equals(verb.Name, CommandsVerb, StringComparison.Ordinal) AndAlso explicitArgs IsNot Nothing Then
+            explicitArgs.TryGetValue("lang", langRequested)
+        End If
+
         Dim outcome As RemoteControlSendOutcome
         SyncLock _gate
             _asksRunning += 1
+            If recordInC3 Then
+                Dim n As Integer = 0
+                _groupAsks.TryGetValue(grpKey, n)
+                _groupAsks(grpKey) = n + 1
+                _groupLastVerbs(grpKey) = verb.Name
+            End If
+            If isPower AndAlso recordInC3 Then
+                _powerUntilUtc(device.DeviceId) = DateTimeOffset.UtcNow.AddSeconds(Math.Max(RemoteControlLimits.PowerCountdownSeconds, effectiveWait))
+            End If
         End SyncLock
+        If recordInC3 Then RaiseChanged()
         Try
             Dim ask As New RemoteControlAsk(device, verb.Name, args, requestId, DateTimeOffset.UtcNow,
                                              RemoteControlLimits.TtlDefaultSeconds, verb.TimeoutMs, isPower, effectiveWait)
@@ -311,20 +626,94 @@ Friend NotInheritable Class ExternalControlControllerHost
         Finally
             SyncLock _gate
                 _asksRunning -= 1
+                If recordInC3 Then
+                    Dim n As Integer = 0
+                    If _groupAsks.TryGetValue(grpKey, n) AndAlso n > 1 Then
+                        _groupAsks(grpKey) = n - 1
+                    Else
+                        _groupAsks.Remove(grpKey)
+                    End If
+                End If
             End SyncLock
         End Try
-        Record(device, verb.Name, outcome)
+        Record(device, verb.Name, grpKind, outcome, langRequested, explicitBrightness, recordInC3)
+
+        ' REMOTE-CONTROL 0.20 rule 14 & case W14: re-query `commands` when a command is refused `not-permitted`
+        ' so live `remote.access` updates and moves commands between groups and `not-allowed-there` without restart.
+        If refreshOnNotPermitted AndAlso Not String.Equals(verb.Name, CommandsVerb, StringComparison.Ordinal) AndAlso
+           outcome IsNot Nothing AndAlso outcome.Answer IsNot Nothing AndAlso
+           outcome.Answer.Status = RemoteControlStatus.Refused AndAlso
+           String.Equals(outcome.Answer.Reason, "not-permitted", StringComparison.Ordinal) Then
+            _cache.Forget(device.DeviceId)
+            Await LoadCommandsAsync(ct, forceRefresh:=True).ConfigureAwait(False)
+        End If
+
+        ' Refresh list output immediately after a row action (`broadcast stop`, `share remove`, `schedule remove`).
+        If recordInC3 AndAlso outcome IsNot Nothing AndAlso outcome.Answer IsNot Nothing AndAlso
+           outcome.Answer.Status = RemoteControlStatus.Done Then
+            Dim listRefreshVerb As String = ListVerbForRowAction(verb.Name)
+            If listRefreshVerb IsNot Nothing Then
+                Dim listVerbObj As RemoteControlOfferedVerb = FindOfferedVerb(OfferedManifest(), listRefreshVerb)
+                If listVerbObj IsNot Nothing AndAlso listVerbObj.IsAllowedHere Then
+                    Await SendWithArgsAsync(device, listVerbObj, Nothing, ct, recordInC3:=False, refreshOnNotPermitted:=False).ConfigureAwait(False)
+                End If
+            End If
+        End If
     End Function
 
-    Private Sub Record(device As RemoteControlTargetDevice, verb As String, outcome As RemoteControlSendOutcome)
+    Private Shared Function ListVerbForRowAction(verbName As String) As String
+        Select Case verbName
+            Case "broadcast stop" : Return "broadcast list"
+            Case "share remove" : Return "share list"
+            Case "schedule remove" : Return "schedule list"
+            Case Else : Return Nothing
+        End Select
+    End Function
+
+    Private Sub Record(device As RemoteControlTargetDevice, verb As String, grpKind As ExternalControlPanelGroupKind,
+                       outcome As RemoteControlSendOutcome, langRequested As String, explicitBrightness As Integer?, recordInC3 As Boolean)
         If device Is Nothing OrElse outcome Is Nothing Then Return
         SyncLock _gate
             _answers(device.DeviceId & ControlChars.Lf & If(verb, String.Empty)) = outcome
-            _sent.Insert(0, outcome.Sent)
-            If _sent.Count > SentLimit Then _sent.RemoveRange(SentLimit, _sent.Count - SentLimit)
-            If String.Equals(verb, StatusVerb, StringComparison.Ordinal) AndAlso outcome.Answer IsNot Nothing AndAlso
-               outcome.Answer.Status = RemoteControlStatus.Done Then
-                _statusLines(device.DeviceId) = ExternalControlWords.DataLine(outcome.Answer.DataJson)
+            If recordInC3 Then
+                Dim gk As String = GroupKey(device.DeviceId, grpKind)
+                _groupAnswers(gk) = outcome
+                _groupLastVerbs(gk) = If(verb, String.Empty)
+                _sent.Insert(0, outcome.Sent)
+                If _sent.Count > SentLimit Then _sent.RemoveRange(SentLimit, _sent.Count - SentLimit)
+            End If
+            If outcome.Answer IsNot Nothing Then
+                If outcome.Answer.Status = RemoteControlStatus.Done Then
+                    Select Case verb
+                        Case StatusVerb
+                            _statusLines(device.DeviceId) = ExternalControlWords.DataLine(outcome.Answer.DataJson)
+                            Dim parsed As ExternalControlDeviceReadings = ExternalControlPanelModel.ParseDeviceReadings(outcome.Answer.DataJson)
+                            _deviceReadings(device.DeviceId) = parsed
+                        Case "device volume-get", "device volume-set"
+                            Dim volParsed As ExternalControlDeviceReadings = ExternalControlPanelModel.ParseDeviceReadings(outcome.Answer.DataJson)
+                            Dim existing As ExternalControlDeviceReadings = Nothing
+                            If Not _deviceReadings.TryGetValue(device.DeviceId, existing) OrElse existing Is Nothing Then
+                                existing = New ExternalControlDeviceReadings()
+                                _deviceReadings(device.DeviceId) = existing
+                            End If
+                            If volParsed.VolumePercent.HasValue Then existing.VolumePercent = volParsed.VolumePercent
+                            If volParsed.Muted.HasValue Then existing.Muted = volParsed.Muted
+                        Case "device brightness-set"
+                            If explicitBrightness.HasValue Then _brightnessValues(device.DeviceId) = explicitBrightness.Value
+                        Case "status"
+                            _statusReady(device.DeviceId) = ExternalControlPanelModel.ParseStatusReady(outcome.Answer.DataJson)
+                        Case "exchange status"
+                            _exchangeStates(device.DeviceId) = ExternalControlPanelModel.ParseExchangeState(outcome.Answer.DataJson)
+                        Case "broadcast list", "share list", "schedule list"
+                            _listData(device.DeviceId & ControlChars.Lf & verb) = If(outcome.Answer.DataJson, String.Empty)
+                        Case "device power-cancel"
+                            _powerUntilUtc.Remove(device.DeviceId)
+                    End Select
+                ElseIf outcome.Answer.Status = RemoteControlStatus.Refused OrElse outcome.Answer.Status = RemoteControlStatus.Failed Then
+                    If grpKind = ExternalControlPanelGroupKind.Power Then
+                        _powerUntilUtc.Remove(device.DeviceId)
+                    End If
+                End If
             End If
             If String.Equals(verb, CommandsVerb, StringComparison.Ordinal) AndAlso outcome.Answer IsNot Nothing AndAlso
                outcome.Answer.Status = RemoteControlStatus.Done Then
@@ -333,12 +722,20 @@ Friend NotInheritable Class ExternalControlControllerHost
                     _manifest = parsed
                     _loaded(device.DeviceId) = parsed
                     _lastVersion(device.DeviceId) = parsed.CliVersion
-                    _cache.Store(device.DeviceId, parsed.CliVersion, parsed)
+                    If String.IsNullOrWhiteSpace(langRequested) Then
+                        _cache.Store(device.DeviceId, parsed.CliVersion, parsed)
+                    Else
+                        _cache.Store(device.DeviceId, parsed.CliVersion, langRequested, parsed)
+                    End If
                 End If
             End If
         End SyncLock
         RaiseChanged()
     End Sub
+
+    Private Shared Function GroupKey(deviceId As String, kind As ExternalControlPanelGroupKind) As String
+        Return If(deviceId, String.Empty) & ControlChars.Lf & CInt(kind).ToString(Globalization.CultureInfo.InvariantCulture)
+    End Function
 
     ''' <summary>One field's value as the clear payload carries it (rule 5: one JSON member per argument): a whole number or a
     ''' boolean as it was typed, anything else as a JSON string, an empty field as no member at all.</summary>

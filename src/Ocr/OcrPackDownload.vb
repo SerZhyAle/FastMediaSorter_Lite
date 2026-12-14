@@ -156,7 +156,7 @@ Friend Module OcrPackDownload
     ''' <summary>The taxonomy sentence of one failure, naming the language (A.7: source
     ''' unreachable, cancelled, corrupt, incompatible, write denied - each with its action).</summary>
     Public Function FailureText(kind As OcrPackFailure, code As String) As String
-        Dim name As String = OcrLanguageCatalog.NameFor(If(code, String.Empty))
+        Dim name As String = OcrLanguageCatalog.DescribeTesseractCodes({If(code, String.Empty)})
         Select Case kind
             Case OcrPackFailure.Unreachable
                 Return Localization.TF("Не удалось скачать языковой пакет OCR ({0}) - источник недоступен. Проверьте подключение к сети.", name)
@@ -179,7 +179,7 @@ Friend Module OcrPackDownload
             If String.IsNullOrWhiteSpace(code) Then Continue For
             Dim pin As OcrPackPins.PackPin = Nothing
             If Not OcrPackPins.TryGetPin(code, preferBest, pin) Then Continue For
-            items.Add(Localization.TF("{0} - {1} МБ", OcrLanguageCatalog.NameFor(code),
+            items.Add(Localization.TF("{0} - {1} МБ", OcrLanguageCatalog.DescribeTesseractCodes({code}),
                                        SizeMbRounded(pin.SizeBytes).ToString(Globalization.CultureInfo.InvariantCulture)))
         Next
         Return String.Join(", ", items)

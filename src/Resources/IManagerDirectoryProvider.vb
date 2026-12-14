@@ -48,8 +48,9 @@ Friend NotInheritable Class DirectoryListing
         End Get
     End Property
 
-    Friend Shared Function Listed(entries As IReadOnlyList(Of ResourceEntry), Optional truncated As Boolean = False) As DirectoryListing
-        Return New DirectoryListing(DirectoryOutcome.Listed, entries, truncated, Nothing)
+    Friend Shared Function Listed(entries As IReadOnlyList(Of ResourceEntry), Optional truncated As Boolean = False,
+                                  Optional failure As ResourceFailure = Nothing) As DirectoryListing
+        Return New DirectoryListing(DirectoryOutcome.Listed, entries, truncated, failure)
     End Function
 
     Friend Shared Function Missing() As DirectoryListing

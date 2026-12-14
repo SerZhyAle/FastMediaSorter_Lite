@@ -84,7 +84,7 @@ Friend NotInheritable Class StartupPage
                         .Glyph = "nav.open-external",
                         .CanRun = Function(c) st.ViewerPath.Length > 0}}},
             New BoolSetting("appCommands", Localization.T("Разрешить команды от других программ")) With {
-                .Description = Localization.T("Безопасные команды (commands, version, status, show, quit) работают всегда. Команды, затрагивающие файлы, экран, буфер обмена или сеть, выполняются только при включённой настройке; ни одна команда её не меняет."),
+                .Description = Localization.T("Безопасные команды (commands, version, status, show, quit) работают всегда. Команды, затрагивающие файлы, экран, буфер обмена или сеть, выполняются только при включённой настройке. Изменить её можно здесь или командой setup на этом компьютере."),
                 .Key = "AllowAppCommands",
                 .VisibleWhen = Function() Not hasViewer,
                 .Read = Function() st.AppCommandsAllowed,

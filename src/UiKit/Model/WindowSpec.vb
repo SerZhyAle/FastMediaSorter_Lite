@@ -19,6 +19,8 @@ Namespace Model
         Public ReadOnly Property Tree As Func(Of NavTree)
         Public Property Kind As WindowKind = WindowKind.Shell
         Public Property Modal As Boolean
+        ''' <summary>True lets Escape close this non-modal window (when no narrow drawer is open).</summary>
+        Public Property CloseOnEscape As Boolean
         Public Property DefaultWidth As Integer = 960
         Public Property DefaultHeight As Integer = 600
         Public Property MinWidth As Integer = 720

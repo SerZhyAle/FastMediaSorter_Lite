@@ -349,7 +349,8 @@ Public Class DefaultConnectionDiagnosisProbeProvider
                     Return ProbeOutcome.CouldNotCheck
 
                 Case ConnectionDiagnosisStep.Invitation
-                    If context.InitialMessage Is ConnectionDiagnosisMessages.InvitationInvalid Then
+                    If context.InitialMessage Is ConnectionDiagnosisMessages.InvitationInvalid OrElse
+                       context.InitialMessage Is ConnectionDiagnosisMessages.CertificateNotNamed Then
                         Return ProbeOutcome.Failed
                     End If
                     Return ProbeOutcome.CouldNotCheck

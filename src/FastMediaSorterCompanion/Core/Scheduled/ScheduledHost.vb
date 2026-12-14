@@ -25,6 +25,30 @@ Friend Module ScheduledHost
         Return InstallComponentSelection.Current.Scheduling
     End Function
 
+    ''' <summary>True when scheduling is offered and at least one stored operation is enabled (pure read, never starts the engine).</summary>
+    Friend Function HasEnabledOperations() As Boolean
+        If Not IsOffered() Then Return False
+        Dim existing As ScheduledEngine
+        SyncLock Gate
+            existing = _engine
+        End SyncLock
+        If existing IsNot Nothing Then
+            For Each item As ScheduledOperationState In existing.Snapshot()
+                If item IsNot Nothing AndAlso item.Operation IsNot Nothing AndAlso item.Operation.Enabled Then Return True
+            Next
+            Return False
+        End If
+        Try
+            Dim folder As String = ScheduledStore.DefaultFolder()
+            If Not System.IO.Directory.Exists(folder) Then Return False
+            For Each op As ScheduledOperation In New ScheduledStore(folder).LoadAll()
+                If op IsNot Nothing AndAlso op.Enabled Then Return True
+            Next
+        Catch ex As Exception When TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Return False
+    End Function
+
     Friend ReadOnly Property Engine As ScheduledEngine
         Get
             SyncLock Gate

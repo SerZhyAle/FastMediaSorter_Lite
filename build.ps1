@@ -199,7 +199,7 @@ function Stop-ShareWorker {
         } catch { }
     }
     foreach ($p in $ours) {
-        try { $p.Kill(); $p.WaitForExit(3000) } catch { }
+        try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
     }
     Start-Sleep -Milliseconds 300
 }
@@ -219,7 +219,7 @@ function Stop-Companion {
             continue
         }
         Write-Host "Stopping running FastMediaSorterCompanion so its exe can be replaced.."
-        try { $p.Kill(); $p.WaitForExit(3000) } catch { }
+        try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
     }
     Start-Sleep -Milliseconds 300
 }
@@ -250,7 +250,7 @@ function Stop-Exchange {
             continue
         }
         Write-Host "Stopping running fms-exchange-server so its exe can be replaced.."
-        try { $p.Kill(); $p.WaitForExit(3000) } catch { }
+        try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
     }
     Start-Sleep -Milliseconds 300
 }
@@ -495,7 +495,7 @@ function Stop-Viewers {
                 continue
             }
             Write-Host "Stopping running $name so its exe can be replaced.."
-            try { $p.Kill(); $p.WaitForExit(3000) } catch { }
+            try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
         }
     }
 }

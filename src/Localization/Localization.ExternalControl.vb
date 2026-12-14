@@ -37,6 +37,19 @@ Partial Public NotInheritable Class Localization
         Add("Ни один подключённый сервер обмена не передаёт команды.", "No connected exchange server carries commands.", "Жоден під'єднаний сервер обміну не передає команди.", "Kein verbundener Austauschserver überträgt Befehle.",
             "Nessun server di scambio collegato trasporta comandi.", "Ningún servidor de intercambio conectado transporta comandos.", "Aucun serveur d’échange connecté ne transporte de commandes.", "Nenhum servidor de troca conectado transporta comandos.",
             "لا يوجد خادم تبادل متصل ينقل الأوامر.", "कोई भी जुड़ा हुआ एक्सचेंज सर्वर कमांड नहीं ले जाता।", "সংযুক্ত কোনো এক্সচেঞ্জ সার্ভার কমান্ড বহন করে না।", "کوئی جڑا ہوا ایکسچینج سرور کمانڈز نہیں پہنچاتا۔", "没有已连接的交换服务器传递命令。")
+        Add("Не подключён ни сервер обмена, ни Google Drive для команд.",
+            "No exchange server or Google Drive is connected for commands.",
+            "Не під'єднано ні сервер обміну, ні Google Drive для команд.",
+            "Weder ein Austauschserver noch Google Drive ist für Befehle verbunden.",
+            "Nessun server di scambio o Google Drive è collegato per i comandi.",
+            "No hay ningún servidor de intercambio ni Google Drive conectado para comandos.",
+            "Aucun serveur d’échange ni Google Drive n’est connecté pour les commandes.",
+            "Nenhum servidor de troca ou Google Drive está conectado para comandos.",
+            "لا يوجد خادم تبادل أو Google Drive متصل للأوامر.",
+            "कमांड के लिए न तो कोई एक्सचेंज सर्वर और न ही Google Drive जुड़ा है।",
+            "কমান্ডের জন্য কোনো এক্সচেঞ্জ সার্ভার বা Google Drive সংযুক্ত নেই।",
+            "کمانڈز کے لیے کوئی ایکسچینج سرور یا Google Drive منسلک نہیں ہے۔",
+            "没有已连接的交换服务器或 Google Drive 用于命令。")
         Add("Открыть настройки обмена", "Open exchange settings", "Відкрити налаштування обміну", "Austauscheinstellungen öffnen",
             "Apri le impostazioni di scambio", "Abrir los ajustes de intercambio", "Ouvrir les paramètres d’échange", "Abrir as configurações de troca",
             "فتح إعدادات التبادل", "एक्सचेंज सेटिंग खोलें", "এক্সচেঞ্জ সেটিংস খুলুন", "ایکسچینج کی ترتیبات کھولیں", "打开交换设置")
@@ -49,6 +62,19 @@ Partial Public NotInheritable Class Localization
         Add("Включено. Сервер обмена сейчас недоступен.", "On. The exchange server cannot be reached right now.", "Увімкнено. Сервер обміну зараз недоступний.", "Ein. Der Austauschserver ist gerade nicht erreichbar.",
             "Attivo. Il server di scambio al momento non è raggiungibile.", "Activado. El servidor de intercambio no está disponible ahora.", "Activé. Le serveur d’échange est injoignable pour le moment.", "Ativado. O servidor de troca não pode ser alcançado agora.",
             "مفعّل. تعذّر الوصول إلى خادم التبادل الآن.", "चालू। एक्सचेंज सर्वर अभी उपलब्ध नहीं है।", "চালু। এক্সচেঞ্জ সার্ভারে এখন পৌঁছানো যাচ্ছে না।", "فعال۔ ایکسچینج سرور تک ابھی رسائی نہیں ہو سکتی۔", "已开启。目前无法连接到交换服务器。")
+        Add("Включено. Подключённый сервер обмена или Google Drive сейчас недоступны.",
+            "On. No connected exchange server or Google Drive can be reached right now.",
+            "Увімкнено. Під'єднаний сервер обміну або Google Drive зараз недоступні.",
+            "Ein. Weder ein verbundener Austauschserver noch Google Drive ist gerade erreichbar.",
+            "Attivo. Nessun server di scambio o Google Drive collegato è raggiungibile al momento.",
+            "Activado. No se puede acceder ahora a ningún servidor de intercambio conectado ni a Google Drive.",
+            "Activé. Aucun serveur d’échange connecté ni Google Drive n’est joignable pour le moment.",
+            "Ativado. Não é possível alcançar nenhum servidor de troca conectado nem o Google Drive agora.",
+            "مفعّل. يتعذّر الوصول إلى أي خادم تبادل متصل أو Google Drive الآن.",
+            "चालू। अभी किसी भी जुड़े एक्सचेंज सर्वर या Google Drive तक पहुँचा नहीं जा सकता।",
+            "চালু। সংযুক্ত কোনো এক্সচেঞ্জ সার্ভার বা Google Drive-এ এখন পৌঁছানো যাচ্ছে না।",
+            "فعال۔ ابھی کسی بھی منسلک ایکسچینج سرور یا Google Drive تک رسائی نہیں ہو سکتی۔",
+            "已开启。目前无法连接到任何已连接的交换服务器或 Google Drive。")
         Add("Включено. Разрешённые устройства могут отправлять команды.", "On. The devices you allow can send commands now.", "Увімкнено. Дозволені пристрої можуть надсилати команди.", "Ein. Die Geräte, die Sie erlauben, können jetzt Befehle senden.",
             "Attivo. I dispositivi che consenti possono ora inviare comandi.", "Activado. Los dispositivos que permitas ya pueden enviar comandos.", "Activé. Les appareils que vous autorisez peuvent maintenant envoyer des commandes.", "Ativado. Os dispositivos que você permitir já podem enviar comandos.",
             "مفعّل. يمكن للأجهزة التي تسمح بها إرسال الأوامر الآن.", "चालू। आपके अनुमति दिए गए डिवाइस अब कमांड भेज सकते हैं।", "চালু। আপনি যেসব ডিভাইসকে অনুমতি দিয়েছেন সেগুলো এখন কমান্ড পাঠাতে পারে।", "فعال۔ آپ کے اجازت یافتہ آلات اب کمانڈز بھیج سکتے ہیں۔", "已开启。您允许的设备现在可以发送命令。")
@@ -64,12 +90,78 @@ Partial Public NotInheritable Class Localization
         Add("Пока ни одно другое устройство вашего аккаунта не может отправлять команды. Войдите на нём в тот же аккаунт.", "No other device of your account can send commands yet. Sign in on it with the same account.", "Поки жоден інший пристрій вашого акаунта не може надсилати команди. Увійдіть на ньому в той самий акаунт.", "Noch kein anderes Gerät Ihres Kontos kann Befehle senden. Melden Sie sich dort mit demselben Konto an.",
             "Nessun altro dispositivo del tuo account può ancora inviare comandi. Accedi su di esso con lo stesso account.", "Todavía ningún otro dispositivo de tu cuenta puede enviar comandos. Inicia sesión en él con la misma cuenta.", "Aucun autre appareil de votre compte ne peut encore envoyer de commandes. Connectez-vous-y avec le même compte.", "Nenhum outro dispositivo da sua conta pode enviar comandos ainda. Entre nele com a mesma conta.",
             "لا يستطيع أي جهاز آخر في حسابك إرسال الأوامر بعد. سجّل الدخول عليه بالحساب نفسه.", "आपके खाते का कोई अन्य डिवाइस अभी कमांड नहीं भेज सकता। उस पर इसी खाते से साइन इन करें।", "আপনার অ্যাকাউন্টের অন্য কোনো ডিভাইস এখনও কমান্ড পাঠাতে পারে না। সেটিতে একই অ্যাকাউন্টে সাইন ইন করুন।", "آپ کے اکاؤنٹ کا کوئی دوسرا آلہ ابھی کمانڈز نہیں بھیج سکتا۔ اس پر اسی اکاؤنٹ سے سائن اِن کریں۔", "您账户中的其他设备目前都还无法发送命令。请在该设备上登录同一账户。")
+        Add("Пока ни одно другое устройство не может отправлять команды. Войдите на нём в тот же аккаунт обмена или аккаунт Google.",
+            "No other device can send commands yet. Sign in on it with the same exchange account or Google account.",
+            "Поки жоден інший пристрій не може надсилати команди. Увійдіть на ньому в той самий акаунт обміну або акаунт Google.",
+            "Noch kein anderes Gerät kann Befehle senden. Melden Sie sich dort mit demselben Austauschkonto oder Google-Konto an.",
+            "Nessun altro dispositivo può ancora inviare comandi. Accedi su di esso con lo stesso account di scambio o account Google.",
+            "Todavía ningún otro dispositivo puede enviar comandos. Inicia sesión en él con la misma cuenta de intercambio o cuenta de Google.",
+            "Aucun autre appareil ne peut encore envoyer de commandes. Connectez-vous-y avec le même compte d’échange ou compte Google.",
+            "Nenhum outro dispositivo pode enviar comandos ainda. Entre nele com a mesma conta de troca ou conta Google.",
+            "لا يستطيع أي جهاز آخر إرسال الأوامر بعد. سجّل الدخول عليه بحساب التبادل نفسه أو بحساب Google.",
+            "अभी कोई अन्य डिवाइस कमांड नहीं भेज सकता। उस पर उसी एक्सचेंज खाते या Google खाते से साइन इन करें।",
+            "এখনও অন্য কোনো ডিভাইস কমান্ড পাঠাতে পারে না। সেটিতে একই এক্সচেঞ্জ অ্যাকাউন্ট বা Google অ্যাকাউন্টে সাইন ইন করুন।",
+            "ابھی کوئی دوسرا آلہ کمانڈز نہیں بھیج سکتا۔ اس پر اسی ایکسچینج اکاؤنٹ یا Google اکاؤنٹ سے سائن اِن کریں۔",
+            "还没有其他设备可以发送命令。请在该设备上登录同一交换账户或 Google 账户。")
         Add("Не в сети с {0}", "Offline since {0}", "Не в мережі з {0}", "Offline seit {0}",
             "Offline dal {0}", "Sin conexión desde {0}", "Hors ligne depuis {0}", "Offline desde {0}",
             "غير متصل منذ {0}", "{0} से ऑफ़लाइन", "{0} থেকে অফলাইন", "{0} سے آف لائن", "自 {0} 起离线")
+        Add("Последний раз в сети: {0}", "Last seen {0}", "Востаннє в мережі: {0}", "Zuletzt gesehen: {0}",
+            "Ultimo accesso: {0}", "Visto por última vez: {0}", "Vu pour la dernière fois : {0}", "Visto por último: {0}",
+            "آخر ظهور: {0}", "आखिरी बार देखा गया: {0}", "সর্বশেষ দেখা গেছে: {0}", "آخری بار دیکھا گیا: {0}", "上次在线：{0}")
         Add("Разрешить это устройство", "Allow this device", "Дозволити цей пристрій", "Dieses Gerät erlauben",
             "Consenti questo dispositivo", "Permitir este dispositivo", "Autoriser cet appareil", "Permitir este dispositivo",
             "السماح بهذا الجهاز", "इस डिवाइस को अनुमति दें", "এই ডিভাইসকে অনুমতি দিন", "اس آلے کو اجازت دیں", "允许此设备")
+        ' The 0.19 T3 command access table rows (FMSWIN-0775, WINDOW.md 0.19 section 6).
+        ' `sum-none` ("нет доступа"), `col-command` ("Команда"), and `col-always` ("Всегда") live in the ExternalControl context block below.
+        Add("Настроить для", "Set up for", "Налаштувати для", "Einrichten für",
+            "Configura per", "Configurar para", "Configurer pour", "Configurar para",
+            "إعداد لـ", "इसके लिए सेटअप", "এর জন্য সেটআপ", "اس کے لیے سیٹ اپ", "为其设置")
+        Add("Все устройства ({0})", "All devices ({0})", "Усі пристрої ({0})", "Alle Geräte ({0})",
+            "Tutti i dispositivi ({0})", "Todos los dispositivos ({0})", "Tous les appareils ({0})", "Todos os dispositivos ({0})",
+            "جميع الأجهزة ({0})", "सभी डिवाइस ({0})", "সব ডিভাইস ({0})", "تمام آلات ({0})", "所有设备 ({0})")
+        Add("только безопасные", "safe only", "лише безпечні", "nur sichere",
+            "solo sicuri", "solo seguros", "sûres uniquement", "apenas seguros",
+            "الآمنة فقط", "केवल सुरक्षित", "শুধু নিরাপদ", "صرف محفوظ", "仅限安全")
+        Add("разрешено всё", "everything allowed", "дозволено все", "alles erlaubt",
+            "tutto consentito", "todo permitido", "tout autorisé", "tudo permitido",
+            "الكل مسموح", "सब कुछ अनुमत", "সব কিছু অনুমোদিত", "سب کچھ مجاز", "全部允许")
+        Add("настроено вручную", "set by hand", "налаштовано вручну", "von Hand eingestellt",
+            "impostato a mano", "configurado a mano", "réglé à la main", "definido manualmente",
+            "مضبوط يدويًا", "मैन्युअल रूप से सेट", "হাতে সেট করা", "دستی طور پر سیٹ", "手动设置")
+        Add("Нельзя", "Never", "Не можна", "Nie",
+            "Mai", "Nunca", "Jamais", "Nunca",
+            "أبدًا", "कभी नहीं", "কখনোই না", "کبھی نہیں", "从不")
+        Add("Спросить", "Ask", "Спитати", "Fragen",
+            "Chiedi", "Preguntar", "Demander", "Perguntar",
+            "اسأل", "पूछें", "জিজ্ঞাসা করুন", "پوچھیں", "询问")
+        Add("по-разному", "differs", "по-різному", "unterschiedlich",
+            "diverso", "difiere", "diffère", "difere",
+            "مختلف", "अलग-अलग", "ভিন্ন", "مختلف", "各不相同")
+        Add("Видеть, что программа включена и что она умеет", "See that this program is on and what it can do", "Бачити, що програма ввімкнена і що вона вміє", "Sehen, dass dieses Programm läuft und was es kann",
+            "Vedere che questo programma è attivo e cosa sa fare", "Ver que este programa está encendido y qué puede hacer", "Voir que ce programme est actif et ce qu’il sait faire", "Ver que este programa está ligado e o que ele pode fazer",
+            "معرفة أن هذا البرنامج يعمل وما يمكنه فعله", "देखना कि यह प्रोग्राम चालू है और यह क्या कर सकता है", "এই প্রোগ্রামটি চালু আছে এবং এটি কী করতে পারে তা দেখা", "دیکھنا کہ یہ پروگرام آن ہے اور یہ کیا کر سکتا ہے", "查看此程序已开启及其可执行的操作")
+        Add("Запретить всё", "Deny everything", "Заборонити все", "Alles verbieten",
+            "Nega tutto", "Denegar todo", "Tout refuser", "Negar tudo",
+            "رفض الكل", "सब कुछ अस्वीकार करें", "সব কিছু প্রত্যাখ্যান করুন", "سب کچھ مسترد کریں", "全部拒绝")
+        Add("Только безопасные", "Safe only", "Лише безпечні", "Nur sichere",
+            "Solo sicuri", "Solo seguros", "Sûres uniquement", "Apenas seguros",
+            "الآمنة فقط", "केवल सुरक्षित", "শুধু নিরাপদ", "صرف محفوظ", "仅限安全")
+        Add("Спрашивать обо всём", "Ask about everything", "Питати про все", "Bei allem fragen",
+            "Chiedi per tutto", "Preguntar por todo", "Demander pour tout", "Perguntar sobre tudo",
+            "اسأل عن كل شيء", "हर चीज़ के लिए पूछें", "সব কিছুর জন্য জিজ্ঞাসা করুন", "ہر چیز کے بارے میں پوچھیں", "全部询问")
+        Add("Разрешить всё", "Allow everything", "Дозволити все", "Alles erlauben",
+            "Consenti tutto", "Permitir todo", "Tout autoriser", "Permitir tudo",
+            "السماح بالكل", "सब कुछ अनुमति दें", "সব কিছুর অনুমতি দিন", "سب کچھ کی اجازت دیں", "全部允许")
+        Add("Так же для всех устройств", "Same for all devices", "Так само для всіх пристроїв", "Gleich für alle Geräte",
+            "Uguale per tutti i dispositivi", "Igual para todos los dispositivos", "Identique pour tous les appareils", "Igual para todos os dispositivos",
+            "نفس الشيء لجميع الأجهزة", "सभी डिवाइसों के लिए समान", "সব ডিভাইসের জন্য একই", "تمام آلات کے لیے یکساں", "所有设备均相同")
+        Add("Изменено: {0}", "Changed: {0}", "Змінено: {0}", "Geändert: {0}",
+            "Modificati: {0}", "Cambiados: {0}", "Modifiés : {0}", "Alterados: {0}",
+            "تم التغيير: {0}", "बदला गया: {0}", "পরিবর্তিত: {0}", "تبدیل شدہ: {0}", "已更改：{0}")
+        Add("Вернуть как было", "Put it back", "Повернути як було", "Zurücksetzen",
+            "Ripristina", "Deshacer", "Rétablir", "Desfazer",
+            "إرجاع كما كان", "वापस पहले जैसा करें", "আগের অবস্থায় ফেরান", "پہلے جیسا کریں", "恢复原样")
         Add("Команды, которые читают ваши данные", "Commands that read your data", "Команди, що читають ваші дані", "Befehle, die Ihre Daten lesen",
             "Comandi che leggono i tuoi dati", "Comandos que leen tus datos", "Commandes qui lisent vos données", "Comandos que leem seus dados",
             "أوامر تقرأ بياناتك", "कमांड जो आपका डेटा पढ़ते हैं", "যেসব কমান্ড আপনার ডেটা পড়ে", "وہ کمانڈز جو آپ کا ڈیٹا پڑھتی ہیں", "读取您数据的命令")
@@ -101,6 +193,9 @@ Partial Public NotInheritable Class Localization
         Add("{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.", "{0} will run commands of this kind on this device without asking you.", "{0} виконуватиме такі команди на цьому пристрої, не питаючи вас.", "{0} führt Befehle dieser Art auf diesem Gerät aus, ohne Sie zu fragen.",
             "{0} eseguirà comandi di questo tipo su questo dispositivo senza chiederti conferma.", "{0} ejecutará comandos de este tipo en este dispositivo sin preguntarte.", "{0} exécutera les commandes de ce type sur cet appareil sans vous demander.", "{0} executará comandos desse tipo neste dispositivo sem perguntar a você.",
             "سينفّذ {0} أوامر من هذا النوع على هذا الجهاز دون أن يسألك.", "{0} इस तरह की कमांड इस डिवाइस पर आपसे पूछे बिना चलाएगा।", "{0} আপনাকে জিজ্ঞাসা না করেই এই ডিভাইসে এই ধরনের কমান্ড চালাবে।", "{0} اس آلے پر اس قسم کی کمانڈز آپ سے پوچھے بغیر چلائے گا۔", "{0} 将在此设备上运行此类命令，而不会询问您。")
+        Add("{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.", "{0}: these commands will run on this device without asking you: {1}.", "{0}: такі команди виконуватимуться на цьому пристрої без запитання до вас: {1}.", "{0}: Diese Befehle werden auf diesem Gerät ausgeführt, ohne Sie zu fragen: {1}.",
+            "{0}: questi comandi verranno eseguiti su questo dispositivo senza chiederti conferma: {1}.", "{0}: estos comandos se ejecutarán en este dispositivo sin preguntarte: {1}.", "{0} : ces commandes s’exécuteront sur cet appareil sans vous demander : {1}.", "{0}: estes comandos serão executados neste dispositivo sem perguntar a você: {1}.",
+            "{0}: ستُنفَّذ هذه الأوامر على هذا الجهاز دون أن تسألك: {1}.", "{0}: ये कमांड आपसे पूछे बिना इस डिवाइस पर चलेंगे: {1}।", "{0}: এই কমান্ডগুলো আপনাকে জিজ্ঞাসা না করেই এই ডিভাইসে চলবে: {1}।", "{0}: یہ کمانڈز آپ سے پوچھے بغیر اس آلے پر چلیں گی: {1}۔", "{0}：这些命令将在不询问您的情况下在此设备上运行：{1}。")
         Add("Изменение не сохранено. Попробуйте ещё раз.", "This change was not saved. Try again.", "Зміну не збережено. Спробуйте ще раз.", "Diese Änderung wurde nicht gespeichert. Versuchen Sie es erneut.",
             "La modifica non è stata salvata. Riprova.", "No se guardó este cambio. Inténtalo de nuevo.", "Cette modification n’a pas été enregistrée. Réessayez.", "Esta alteração não foi salva. Tente novamente.",
             "لم يُحفظ هذا التغيير. حاول مرة أخرى.", "यह बदलाव सहेजा नहीं गया। फिर से कोशिश करें।", "এই পরিবর্তন সংরক্ষণ করা হয়নি। আবার চেষ্টা করুন।", "یہ تبدیلی محفوظ نہیں ہوئی۔ دوبارہ کوشش کریں۔", "此更改未保存。请重试。")
@@ -138,7 +233,7 @@ Partial Public NotInheritable Class Localization
         Add("Устройства, которыми можно управлять", "Devices you can control", "Пристрої, якими можна керувати", "Geräte, die Sie steuern können",
             "Dispositivi che puoi controllare", "Dispositivos que puedes controlar", "Appareils que vous pouvez contrôler", "Dispositivos que você pode controlar",
             "الأجهزة التي يمكنك التحكم فيها", "डिवाइस जिन्हें आप नियंत्रित कर सकते हैं", "যেসব ডিভাইস আপনি নিয়ন্ত্রণ করতে পারেন", "وہ آلات جنہیں آپ کنٹرول کر سکتے ہیں", "您可以控制的设备")
-        Add("Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Поки жоден пристрій вашого акаунту не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд.", "Noch kein Gerät Ihres Kontos akzeptiert Befehle. Öffnen Sie auf dem Gerät die externe Steuerung und aktivieren Sie den Empfang.",
+        Add("Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Поки жоден пристрій вашого акаунта не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд.", "Noch kein Gerät Ihres Kontos akzeptiert Befehle. Öffnen Sie auf dem Gerät die externe Steuerung und aktivieren Sie den Empfang.",
             "Nessun dispositivo del tuo account accetta ancora comandi. Apri il controllo esterno su quel dispositivo e attiva la ricezione.", "Todavía ningún dispositivo de tu cuenta acepta comandos. Abre el control externo en ese dispositivo y activa la recepción.", "Aucun appareil de votre compte n’accepte encore de commandes. Ouvrez le contrôle externe sur cet appareil et activez la réception.", "Nenhum dispositivo da sua conta aceita comandos ainda. Abra o controle externo nele e ative o recebimento.",
             "لا يقبل أي جهاز في حسابك الأوامر بعد. افتح التحكم الخارجي على ذلك الجهاز وفعّل استقبال الأوامر.", "आपके खाते का कोई डिवाइस अभी कमांड स्वीकार नहीं करता। उस डिवाइस पर बाहरी नियंत्रण खोलें और कमांड स्वीकार करना चालू करें।", "আপনার অ্যাকাউন্টের কোনো ডিভাইস এখনও কমান্ড গ্রহণ করে না। সেই ডিভাইসে বাহ্যিক নিয়ন্ত্রণ খুলুন এবং কমান্ড গ্রহণ চালু করুন।", "آپ کے اکاؤنٹ کا کوئی آلہ ابھی کمانڈز قبول نہیں کرتا۔ اس آلے پر بیرونی کنٹرول کھولیں اور کمانڈز وصول کرنا فعال کریں۔", "您的账户中还没有设备接受命令。请在该设备上打开外部控制并开启接收命令。")
         Add("Команды", "Commands", "Команди", "Befehle",
@@ -153,6 +248,69 @@ Partial Public NotInheritable Class Localization
         Add("Отправить эту команду?", "Send this command?", "Надіслати цю команду?", "Diesen Befehl senden?",
             "Inviare questo comando?", "¿Enviar este comando?", "Envoyer cette commande ?", "Enviar este comando?",
             "إرسال هذا الأمر؟", "यह कमांड भेजें?", "এই কমান্ড পাঠাবেন?", "یہ کمانڈ بھیجیں؟", "发送此命令？")
+        ' 0.17 rows (FMSWIN-0759, WINDOW.md 0.17 section 6): controller-side confirmation title with deviceName,
+        ' class lines without "this device", and the after-sign-in restart caution.
+        Add("{0}: {1}?", "{0}: {1}?", "{0}: {1}?", "{0}: {1}?",
+            "{0}: {1}?", "{0}: {1}?", "{0} : {1} ?", "{0}: {1}?",
+            "{0}: {1}؟", "{0}: {1}?", "{0}: {1}?", "{0}: {1}؟", "{0}：{1}？")
+        Add("Команды, которые отправляют ваши данные с устройства", "Commands that send your data off the device",
+            "Команди, що надсилають ваші дані з пристрою", "Befehle, die Ihre Daten vom Gerät senden",
+            "Comandi che inviano i tuoi dati fuori dal dispositivo", "Comandos que envían tus datos fuera del dispositivo",
+            "Commandes qui envoient vos données hors de l’appareil", "Comandos que enviam seus dados para fora do dispositivo",
+            "أوامر ترسل بياناتك خارج الجهاز", "कमांड जो आपका डेटा डिवाइस से बाहर भेजते हैं",
+            "যেসব কমান্ড আপনার ডেটা ডিভাইসের বাইরে পাঠায়", "وہ کمانڈز جو آپ کا ڈیٹا آلے سے باہر بھیجتی ہیں", "将数据发送到设备之外的命令")
+        Add("Команды, которые управляют питанием и экраном устройства", "Commands that control the device's power and screen",
+            "Команди, що керують живленням і екраном пристрою", "Befehle, die Energie und Bildschirm des Geräts steuern",
+            "Comandi che controllano alimentazione e schermo del dispositivo", "Comandos que controlan la energía y la pantalla del dispositivo",
+            "Commandes qui contrôlent l’alimentation et l’écran de l’appareil", "Comandos que controlam a energia e a tela do dispositivo",
+            "أوامر تتحكم في طاقة الجهاز وشاشته", "डिवाइस की पावर और स्क्रीन को नियंत्रित करने वाली कमांड",
+            "ডিভাইসের পাওয়ার ও স্ক্রিন নিয়ন্ত্রণ করা কমান্ড", "آلے کی بجلی اور اسکرین کو کنٹرول کرنے والی کمانڈز", "控制设备电源和屏幕的命令")
+        Add("Команды, которые выполняют ваш текст терминала на устройстве", "Commands that run your terminal text on the device",
+            "Команди, що виконують ваш текст терміналу на пристрої", "Befehle, die Ihren Terminaltext auf dem Gerät ausführen",
+            "Comandi che eseguono il testo del tuo terminale sul dispositivo", "Comandos que ejecutan el texto de tu terminal en el dispositivo",
+            "Commandes qui exécutent le texte de votre terminal sur l’appareil", "Comandos que executam o texto do seu terminal no dispositivo",
+            "أوامر تنفّذ نص الطرفية على الجهاز", "जो कमांड आपका टर्मिनल टेक्स्ट डिवाइस पर चलाती हैं",
+            "যেসব কমান্ড আপনার টার্মিনাল টেক্সট ডিভাইসে চালায়", "وہ کمانڈز جو آپ کا ٹرمنل متن آلے پر چلاتی ہیں", "在设备上运行您的终端文本的命令")
+        Add("После перезагрузки устройство будет недоступно, пока на нём кто-нибудь не войдёт в систему.",
+            "After the restart it is out of reach until somebody signs in on it.",
+            "Після перезавантаження пристрій буде недоступний, доки на ньому хтось не ввійде в систему.",
+            "Nach dem Neustart ist es nicht erreichbar, bis sich jemand darauf anmeldet.",
+            "Dopo il riavvio non sarà raggiungibile finché qualcuno non effettua l’accesso su di esso.",
+            "Después del reinicio no estará disponible hasta que alguien inicie sesión en él.",
+            "Après le redémarrage, il sera inaccessible jusqu’à ce que quelqu’un s’y connecte.",
+            "Após a reinicialização ele ficará inacessível até que alguém entre nele.",
+            "بعد إعادة التشغيل لن يكون متاحًا حتى يسجّل شخص الدخول عليه.",
+            "रीस्टार्ट के बाद यह तब तक पहुँच से बाहर रहेगा जब तक कोई उस पर साइन इन न करे।",
+            "রিস্টার্টের পর কেউ ডিভাইসটিতে সাইন ইন না করা পর্যন্ত এটি নাগালের বাইরে থাকবে।",
+            "دوبارہ شروع ہونے کے بعد یہ اس وقت تک قابلِ رسائی نہیں ہو گا جب تک کوئی اس پر سائن اِن نہ کرے۔",
+            "重启后该设备将无法访问，直到有人在上面登录。")
+        ' Controller C2 answer lines for `device restart` `accepted` with `data.returns` (FMSWIN-0759).
+        Add("Принято. Устройство вернётся в сеть само после перезагрузки.",
+            "Accepted. The device will return by itself after the restart.",
+            "Прийнято. Пристрій повернеться в мережу сам після перезавантаження.",
+            "Angenommen. Das Gerät kehrt nach dem Neustart selbstständig zurück.",
+            "Accettato. Il dispositivo tornerà online da solo dopo il riavvio.",
+            "Aceptado. El dispositivo volverá por sí solo tras el reinicio.",
+            "Accepté. L’appareil reviendra en ligne tout seul après le redémarrage.",
+            "Aceito. O dispositivo voltará sozinho após a reinicialização.",
+            "تم القبول. سيعود الجهاز تلقائيًا بعد إعادة التشغيل.",
+            "स्वीकार किया गया। रीस्टार्ट के बाद डिवाइस अपने आप वापस आ जाएगा।",
+            "গৃহীত হয়েছে। রিস্টার্টের পর ডিভাইসটি নিজে থেকেই ফিরে আসবে।",
+            "قبول کیا گیا۔ دوبارہ شروع ہونے کے بعد آلہ خود بخود واپس آ جائے گا۔",
+            "已接受。设备将在重启后自动重新上线。")
+        Add("Принято. После перезагрузки устройство будет недоступно, пока на нём кто-нибудь не войдёт в систему.",
+            "Accepted. After the restart the device is out of reach until somebody signs in on it.",
+            "Прийнято. Після перезавантаження пристрій буде недоступний, доки на ньому хтось не ввійде в систему.",
+            "Angenommen. Nach dem Neustart ist das Gerät nicht erreichbar, bis sich jemand darauf anmeldet.",
+            "Accettato. Dopo il riavvio il dispositivo non sarà raggiungibile finché qualcuno non effettua l’accesso su di esso.",
+            "Aceptado. Después del reinicio el dispositivo no estará disponible hasta que alguien inicie sesión en él.",
+            "Accepté. Après le redémarrage, l’appareil sera inaccessible jusqu’à ce que quelqu’un s’y connecte.",
+            "Aceito. Após a reinicialização o dispositivo ficará inacessível até que alguém entre nele.",
+            "تم القبول. بعد إعادة التشغيل لن يكون الجهاز متاحًا حتى يسجّل شخص الدخول عليه.",
+            "स्वीकार किया गया। रीस्टार्ट के बाद डिवाइस तब तक पहुँच से बाहर रहेगा जब तक कोई उस पर साइन इन न करे।",
+            "গৃহীত হয়েছে। রিস্টার্টের পর কেউ ডিভাইসটিতে সাইন ইন না করা পর্যন্ত এটি নাগালের বাইরে থাকবে।",
+            "قبول کیا گیا۔ دوبارہ شروع ہونے کے بعد آلہ اس وقت تک قابلِ رسائی نہیں ہو گا جب تک کوئی اس پر سائن اِن نہ کرے۔",
+            "已接受。重启后设备将无法访问，直到有人在上面登录。")
         Add("Отправленные команды", "Sent commands", "Надіслані команди", "Gesendete Befehle",
             "Comandi inviati", "Comandos enviados", "Commandes envoyées", "Comandos enviados",
             "الأوامر المُرسلة", "भेजी गई कमांड", "পাঠানো কমান্ড", "بھیجی گئی کمانڈز", "已发送的命令")
@@ -253,6 +411,16 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControl", "{0} просит {1}", "{0} asks to {1}", "{0} просить {1}", "{0} möchte {1}",
              "{0} chiede di {1}", "{0} pide {1}", "{0} demande de {1}", "{0} pede para {1}",
              "{0} يطلب {1}", "{0} {1} करने का अनुरोध करता है", "{0} {1} করতে বলছে", "{0} {1} کرنے کی درخواست کرتا ہے", "{0} 请求{1}")
+        ' The 0.19 context rows (FMSWIN-0775): `sum-none`, `col-command`, `col-always` collide with existing plain keys.
+        AddC("ExternalControl", "нет доступа", "no access", "немає доступу", "kein Zugriff",
+             "nessun accesso", "sin acceso", "aucun accès", "sem acesso",
+             "لا وصول", "पहुँच नहीं", "কোনো অ্যাক্সেস নেই", "رسائی نہیں", "无权限")
+        AddC("ExternalControl", "Команда", "Command", "Команда", "Befehl",
+             "Comando", "Comando", "Commande", "Comando",
+             "الأمر", "कमांड", "কমান্ড", "کمانڈ", "命令")
+        AddC("ExternalControl", "Всегда", "Always", "Завжди", "Immer",
+             "Sempre", "Siempre", "Toujours", "Sempre",
+             "دائمًا", "हमेशा", "সবসময়", "ہمیشہ", "始终")
         ' The outcome words of a log line (WINDOW.md section 6, "The outcome words"): lower case, the log's own tokens as their meaning.
         ' `timeout` is the controller's word (C3) and is read only through ExternalControlWords.OutcomeWord, never by a target.
         Add("выполнено", "done", "виконано", "erledigt",
@@ -294,6 +462,347 @@ Partial Public NotInheritable Class Localization
         Add("нет ответа вовремя", "no answer in time", "немає відповіді вчасно", "keine Antwort rechtzeitig",
             "nessuna risposta in tempo", "sin respuesta a tiempo", "pas de réponse à temps", "sem resposta a tempo",
             "لا جواب في الوقت", "समय पर उत्तर नहीं", "সময়মতো উত্তর নেই", "وقت پر جواب نہیں", "未及时回复")
+        ' The 0.20 control panel rows (FMSWIN-0776, WINDOW.md 0.20 section 6 + REMOTE-CONTROL 0.20 rule 7):
+        ' stored under context "ExternalControlPanel" so short words never collide across Viewer and Share Manager tables.
+        ' 12 new UI keys (EN/RU/UK verbatim from WINDOW.md section 6).
+        AddC("ExternalControlPanel", "Управлять другими", "Control others", "Керувати іншими", "Andere steuern",
+             "Controlla altri", "Controlar otros", "Contrôler d'autres", "Controlar outros",
+             "التحكم في الآخرين", "दूसरों को नियंत्रित करें", "অন্যদের নিয়ন্ত্রণ করুন", "دوسروں کو کنٹرول کریں", "控制其他设备")
+        AddC("ExternalControlPanel", "Кто управляет этим", "Who controls this one", "Хто керує цим", "Wer dieses steuert",
+             "Chi controlla questo", "Quién controla este", "Qui contrôle celui-ci", "Quem controla este",
+             "من يتحكم في هذا", "इसे कौन नियंत्रित करता है", "এটি কে নিয়ন্ত্রণ করে", "اسے کون کنٹرول کرتا ہے", "谁控制此设备")
+        AddC("ExternalControlPanel", "Звук", "Sound", "Звук", "Ton",
+             "Audio", "Sonido", "Son", "Som",
+             "الصوت", "ध्वनि", "শব্দ", "آواز", "声音")
+        AddC("ExternalControlPanel", "Экран", "Screen", "Екран", "Bildschirm",
+             "Schermo", "Pantalla", "Écran", "Tela",
+             "الشاشة", "स्क्रीन", "স্ক্রিন", "اسکرین", "屏幕")
+        AddC("ExternalControlPanel", "Питание", "Power", "Живлення", "Energie",
+             "Alimentazione", "Energía", "Alimentation", "Energia",
+             "الطاقة", "पावर", "পাওয়ার", "پاور", "电源")
+        AddC("ExternalControlPanel", "Найти и сообщить", "Find and notify", "Знайти й сповістити", "Suchen und melden",
+             "Trova e notifica", "Buscar y notificar", "Trouver et notifier", "Encontrar e notificar",
+             "البحث والإشعار", "खोजें और सूचित करें", "খুঁজুন ও জানান", "تلاش کریں اور مطلع کریں", "查找并通知")
+        AddC("ExternalControlPanel", "Трансляции", "Broadcasts", "Трансляції", "Übertragungen",
+             "Trasmissioni", "Transmisiones", "Diffusions", "Transmissões",
+             "البث", "प्रसारण", "সম্প্রচার", "نشریات", "广播")
+        AddC("ExternalControlPanel", "Общие папки", "Shared folders", "Спільні теки", "Freigegebene Ordner",
+             "Cartelle condivise", "Carpetas compartidas", "Dossiers partagés", "Pastas compartilhadas",
+             "المجلدات المشتركة", "साझा फ़ोल्डर", "শেয়ার করা ফোল্ডার", "شیئر کردہ فولڈرز", "共享文件夹")
+        AddC("ExternalControlPanel", "Расписание", "Schedule", "Розклад", "Zeitplan",
+             "Pianificazione", "Programación", "Planification", "Agendamento",
+             "الجدول", "अनुसूची", "সময়সূচি", "شیڈول", "计划")
+        AddC("ExternalControlPanel", "Терминал", "Terminal", "Термінал", "Terminal",
+             "Terminale", "Terminal", "Terminal", "Terminal",
+             "الطرفية", "टर्मिनल", "টার্মিনাল", "ٹرمینل", "终端")
+        AddC("ExternalControlPanel", "Ещё", "More", "Ще", "Mehr",
+             "Altro", "Más", "Plus", "Mais",
+             "المزيد", "अधिक", "আরও", "مزید", "更多")
+        AddC("ExternalControlPanel", "Не разрешено на том устройстве: {0}", "Not allowed on that device: {0}", "Не дозволено на тому пристрої: {0}", "Auf diesem Gerät nicht erlaubt: {0}",
+             "Non consentito su quel dispositivo: {0}", "No permitido en ese dispositivo: {0}", "Non autorisé sur cet appareil : {0}", "Não permitido nesse dispositivo: {0}",
+             "غير مسموح على ذلك الجهاز: {0}", "उस डिवाइस पर अनुमति नहीं: {0}", "সেই ডিভাইসে অনুমোদিত নয়: {0}", "اُس آلے پر اجازت نہیں: {0}", "该设备上不允许：{0}")
+        ' 28 standardized verb captions + media/volume/mute button captions (EN/RU/UK verbatim from WINDOW.md section 6).
+        AddC("ExternalControlPanel", "Назад, Пауза, Дальше, Стоп", "Previous, Pause, Next, Stop", "Назад, Пауза, Далі, Стоп", "Zurück, Pause, Weiter, Stopp",
+             "Precedente, Pausa, Successivo, Stop", "Anterior, Pausa, Siguiente, Detener", "Précédent, Pause, Suivant, Arrêter", "Anterior, Pausar, Próximo, Parar",
+             "السابق، إيقاف مؤقت، التالي، إيقاف", "पिछला, रोकें, अगला, बंद करें", "পূর্ববর্তী, বিরতি, পরবর্তী, থামুন", "پچھلا، توقف، اگلا، روکیں", "上一项、暂停、下一项、停止")
+        AddC("ExternalControlPanel", "Назад", "Previous", "Назад", "Zurück",
+             "Precedente", "Anterior", "Précédent", "Anterior",
+             "السابق", "पिछला", "পূর্ববর্তী", "پچھلا", "上一项")
+        AddC("ExternalControlPanel", "Пауза", "Pause", "Пауза", "Pause",
+             "Pausa", "Pausa", "Pause", "Pausar",
+             "إيقاف مؤقت", "रोकें", "বিরতি", "توقف", "暂停")
+        AddC("ExternalControlPanel", "Дальше", "Next", "Далі", "Weiter",
+             "Successivo", "Siguiente", "Suivant", "Próximo",
+             "التالي", "अगला", "পরবর্তী", "اگلا", "下一项")
+        AddC("ExternalControlPanel", "Стоп", "Stop", "Стоп", "Stopp",
+             "Stop", "Detener", "Arrêter", "Parar",
+             "إيقاف", "बंद करें", "থামুন", "روکیں", "停止")
+        AddC("ExternalControlPanel", "Громкость, Без звука", "Volume, Mute", "Гучність, Без звуку", "Lautstärke, Stumm",
+             "Volume, Muto", "Volumen, Silenciar", "Volume, Muet", "Volume, Mudo",
+             "الصوت، كتم الصوت", "आवाज़, म्यूट", "ভলিউম, মিউট", "آواز، خاموش", "音量、静音")
+        AddC("ExternalControlPanel", "Громкость", "Volume", "Гучність", "Lautstärke",
+             "Volume", "Volumen", "Volume", "Volume",
+             "مستوى الصوت", "आवाज़", "ভলিউম", "آواز", "音量")
+        AddC("ExternalControlPanel", "Без звука", "Mute", "Без звуку", "Stumm",
+             "Muto", "Silenciar", "Muet", "Mudo",
+             "كتم الصوت", "म्यूट", "মিউট", "خاموش", "静音")
+        AddC("ExternalControlPanel", "Яркость", "Brightness", "Яскравість", "Helligkeit",
+             "Luminosità", "Brillo", "Luminosité", "Brilho",
+             "السطوع", "चमक", "উজ্জ্বলতা", "چمک", "亮度")
+        AddC("ExternalControlPanel", "Выключить экран", "Turn the screen off", "Вимкнути екран", "Bildschirm ausschalten",
+             "Spegni lo schermo", "Apagar la pantalla", "Éteindre l'écran", "Desligar a tela",
+             "إطفاء الشاشة", "स्क्रीन बंद करें", "স্ক্রিন বন্ধ করুন", "اسکرین بند کریں", "关闭屏幕")
+        AddC("ExternalControlPanel", "Не давать уснуть", "Keep awake", "Не давати заснути", "Wach halten",
+             "Mantieni attivo", "Mantener activo", "Rester actif", "Manter ativo",
+             "إبقاء الجهاز نشطًا", "जागृत रखें", "সজাগ রাখুন", "بیدار رکھیں", "保持唤醒")
+        AddC("ExternalControlPanel", "Фонарик", "Flashlight", "Ліхтарик", "Taschenlampe",
+             "Torcia", "Linterna", "Lampe torche", "Lanterna",
+             "المصباح", "टॉर्च", "টর্চ", "ٹارچ", "手电筒")
+        AddC("ExternalControlPanel", "Отменить", "Cancel it", "Скасувати", "Abbrechen",
+             "Annulla", "Cancelar", "Annuler", "Cancelar",
+             "إلغاء", "रद्द करें", "বাতিল করুন", "منسوخ کریں", "取消")
+        AddC("ExternalControlPanel", "Заблокировать", "Lock", "Заблокувати", "Sperren",
+             "Blocca", "Bloquear", "Verrouiller", "Bloquear",
+             "قفل", "लॉक करें", "লক করুন", "لاک کریں", "锁定")
+        AddC("ExternalControlPanel", "Сон", "Sleep", "Сон", "Energie sparen",
+             "Sospensione", "Suspender", "Veille", "Suspender",
+             "سكون", "स्लीप", "স্লিপ", "سلیپ", "睡眠")
+        AddC("ExternalControlPanel", "Гибернация", "Hibernate", "Гібернація", "Ruhezustand",
+             "Ibernazione", "Hibernar", "Veille prolongée", "Hibernar",
+             "إسبات", "हाइबरनेट", "হাইবারনেট", "ہائبرنیٹ", "休眠")
+        AddC("ExternalControlPanel", "Перезагрузить", "Restart", "Перезавантажити", "Neu starten",
+             "Riavvia", "Reiniciar", "Redémarrer", "Reiniciar",
+             "إعادة التشغيل", "रीस्टार्ट करें", "রিস্টার্ট করুন", "دوبارہ شروع کریں", "重启")
+        AddC("ExternalControlPanel", "Выключить", "Shut down", "Вимкнути", "Herunterfahren",
+             "Arresta il sistema", "Apagar", "Arrêter", "Desligar",
+             "إيقاف التشغيل", "शट डाउन करें", "শাট ডাউন করুন", "بند کریں", "关机")
+        AddC("ExternalControlPanel", "Подать звонок", "Ring", "Подзвонити", "Klingeln",
+             "Fai squillare", "Hacer sonar", "Faire sonner", "Tocar",
+             "رنين", "रिंग करें", "রিং করুন", "گھنٹی بجائیں", "响铃")
+        AddC("ExternalControlPanel", "Показать сообщение", "Show a message", "Показати повідомлення", "Nachricht anzeigen",
+             "Mostra un messaggio", "Mostrar un mensaje", "Afficher un message", "Mostrar uma mensagem",
+             "إظهار رسالة", "संदेश दिखाएँ", "বার্তা দেখান", "پیغام دکھائیں", "显示消息")
+        AddC("ExternalControlPanel", "Снимок экрана", "Screenshot", "Знімок екрана", "Bildschirmfoto",
+             "Schermata", "Captura de pantalla", "Capture d'écran", "Captura de tela",
+             "لقطة شاشة", "स्क्रीनशॉट", "স্ক্রিনশট", "اسکرین شاٹ", "屏幕截图")
+        AddC("ExternalControlPanel", "Не беспокоить", "Do not disturb", "Не турбувати", "Nicht stören",
+             "Non disturbare", "No molestar", "Ne pas déranger", "Não perturbe",
+             "عدم الإزعاج", "परेशान न करें", "বিরক্ত করবেন না", "پریشان نہ کریں", "请勿打扰")
+        AddC("ExternalControlPanel", "Показать окно", "Show the window", "Показати вікно", "Fenster anzeigen",
+             "Mostra la finestra", "Mostrar la ventana", "Afficher la fenêtre", "Mostrar a janela",
+             "إظهار النافذة", "विंडो दिखाएँ", "উইন্ডো দেখান", "ونڈو دکھائیں", "显示窗口")
+        AddC("ExternalControlPanel", "Закрыть программу", "Close the program", "Закрити програму", "Programm schließen",
+             "Chiudi il programma", "Cerrar el programa", "Fermer le programme", "Fechar o programa",
+             "إغلاق البرنامج", "प्रोग्राम बंद करें", "প্রোগ্রাম বন্ধ করুন", "پروگرام بند کریں", "关闭程序")
+        AddC("ExternalControlPanel", "Показать", "Show", "Показати", "Anzeigen",
+             "Mostra", "Mostrar", "Afficher", "Mostrar",
+             "عرض", "दिखाएँ", "দেখান", "دکھائیں", "显示")
+        AddC("ExternalControlPanel", "Остановить", "Stop", "Зупинити", "Stoppen",
+             "Ferma", "Detener", "Arrêter", "Parar",
+             "إيقاف", "रोकें", "থামান", "روکیں", "停止")
+        AddC("ExternalControlPanel", "Открыть доступ", "Share a folder", "Відкрити доступ", "Ordner freigeben",
+             "Condividi una cartella", "Compartir una carpeta", "Partager un dossier", "Compartilhar uma pasta",
+             "مشاركة مجلد", "फ़ोल्डर साझा करें", "ফোল্ডার শেয়ার করুন", "فولڈر شیئر کریں", "共享文件夹")
+        AddC("ExternalControlPanel", "Закрыть доступ", "Stop sharing", "Закрити доступ", "Freigabe beenden",
+             "Interrompi condivisione", "Dejar de compartir", "Arrêter le partage", "Parar de compartilhar",
+             "إيقاف المشاركة", "साझा करना बंद करें", "শেয়ার করা বন্ধ করুন", "شیئرنگ بند کریں", "停止共享")
+        AddC("ExternalControlPanel", "История", "History", "Історія", "Verlauf",
+             "Cronologia", "Historial", "Historique", "Histórico",
+             "السجل", "इतिहास", "ইতিহাস", "تاریخچہ", "历史记录")
+        AddC("ExternalControlPanel", "Добавить", "Add", "Додати", "Hinzufügen",
+             "Aggiungi", "Añadir", "Ajouter", "Adicionar",
+             "إضافة", "जोड़ें", "যোগ করুন", "شامل کریں", "添加")
+        AddC("ExternalControlPanel", "Запустить", "Run now", "Запустити", "Jetzt ausführen",
+             "Esegui ora", "Ejecutar ahora", "Exécuter maintenant", "Executar agora",
+             "تشغيل الآن", "अभी चलाएँ", "এখনই চালান", "ابھی چلائیں", "立即运行")
+        AddC("ExternalControlPanel", "Удалить", "Remove", "Вилучити", "Entfernen",
+             "Rimuovi", "Eliminar", "Supprimer", "Remover",
+             "إزالة", "हटाएँ", "সরান", "ہٹائیں", "移除")
+        AddC("ExternalControlPanel", "Подключённые источники", "Connected sources", "Під'єднані джерела", "Verbundene Quellen",
+             "Origini connesse", "Orígenes conectados", "Sources connectées", "Fontes conectadas",
+             "المصادر المتصلة", "जुड़े स्रोत", "সংযুক্ত উৎস", "منسلک ذرائع", "已连接的来源")
+        AddC("ExternalControlPanel", "Выполнить команду", "Run a command", "Виконати команду", "Befehl ausführen",
+             "Esegui un comando", "Ejecutar un comando", "Exécuter une commande", "Executar um comando",
+             "تنفيذ أمر", "कमांड चलाएँ", "একটি কমান্ড চালান", "کمانڈ چلائیں", "运行命令")
+        ' 8 standardized argument field names (EN/RU/UK verbatim from WINDOW.md section 6).
+        AddC("ExternalControlPanel", "Заголовок", "Title", "Заголовок", "Titel",
+             "Titolo", "Título", "Titre", "Título",
+             "العنوان", "शीर्षक", "শিরোনাম", "عنوان", "标题")
+        AddC("ExternalControlPanel", "Текст", "Text", "Текст", "Text",
+             "Testo", "Texto", "Texte", "Texto",
+             "النص", "टेक्स्ट", "টেক্সট", "متن", "文本")
+        AddC("ExternalControlPanel", "Минут", "Minutes", "Хвилин", "Minuten",
+             "Minuti", "Minutos", "Minutes", "Minutos",
+             "دقائق", "मिनट", "মিনিট", "منٹ", "分钟")
+        AddC("ExternalControlPanel", "Секунд", "Seconds", "Секунд", "Sekunden",
+             "Secondi", "Segundos", "Secondes", "Segundos",
+             "ثوانٍ", "सेकंड", "সেকেন্ড", "سیکنڈ", "秒")
+        AddC("ExternalControlPanel", "Через, секунд", "In, seconds", "Через, секунд", "In, Sekunden",
+             "Tra, secondi", "En, segundos", "Dans, secondes", "Em, segundos",
+             "خلال، ثوانٍ", "इतने सेकंड में", "কত সেকেন্ডে", "کتنے سیکنڈ میں", "几秒后")
+        AddC("ExternalControlPanel", "Папка на том устройстве", "Folder on that device", "Тека на тому пристрої", "Ordner auf diesem Gerät",
+             "Cartella su quel dispositivo", "Carpeta en ese dispositivo", "Dossier sur cet appareil", "Pasta nesse dispositivo",
+             "مجلد على ذلك الجهاز", "उस डिवाइस पर फ़ोल्डर", "সেই ডিভাইসে ফোল্ডার", "اُس آلے پر فولڈر", "该设备上的文件夹")
+        AddC("ExternalControlPanel", "Для кого", "For whom", "Для кого", "Für wen",
+             "Per chi", "Para quién", "Pour qui", "Para quem",
+             "لمن", "किसके लिए", "কার জন্য", "کس کے لیے", "给谁")
+        AddC("ExternalControlPanel", "Команда", "Command", "Команда", "Befehl",
+             "Comando", "Comando", "Commande", "Comando",
+             "الأمر", "कमांड", "কমান্ড", "کمانڈ", "命令")
+        ' Non-standardized target remote.title captions (<= 40 chars, verb-first, no option names).
+        AddC("ExternalControlPanel", "Показать список команд", "List commands", "Показати список команд", "Befehle auflisten",
+             "Elenca comandi", "Listar comandos", "Lister les commandes", "Listar comandos",
+             "عرض الأوامر", "कमांड सूची दिखाएँ", "কমান্ড তালিকা দেখান", "کمانڈز کی فہرست دکھائیں", "列出命令")
+        AddC("ExternalControlPanel", "Показать версию", "Show version", "Показати версію", "Version anzeigen",
+             "Mostra versione", "Mostrar versión", "Afficher la version", "Mostrar versão",
+             "إظهار الإصدار", "संस्करण दिखाएँ", "সংস্করণ দেখান", "ورژن دکھائیں", "显示版本")
+        AddC("ExternalControlPanel", "Проверить состояние", "Check status", "Перевірити стан", "Status prüfen",
+             "Controlla stato", "Comprobar estado", "Vérifier l'état", "Verificar estado",
+             "فحص الحالة", "स्थिति जाँचें", "অবস্থা পরীক্ষা করুন", "حالت چیک کریں", "检查状态")
+        AddC("ExternalControlPanel", "Проверить состояние обмена", "Check exchange status", "Перевірити стан обміну", "Austauschstatus prüfen",
+             "Controlla stato scambio", "Comprobar estado de intercambio", "Vérifier l'état d'échange", "Verificar estado da troca",
+             "فحص حالة التبادل", "एक्सचेंज स्थिति जाँचें", "এক্সচেঞ্জ অবস্থা পরীক্ষা করুন", "ایکسچینج کی حالت چیک کریں", "检查交换状态")
+        AddC("ExternalControlPanel", "Проверить состояние устройства", "Check device status", "Перевірити стан пристрою", "Gerätestatus prüfen",
+             "Controlla stato dispositivo", "Comprobar estado del dispositivo", "Vérifier l'état de l'appareil", "Verificar estado do dispositivo",
+             "فحص حالة الجهاز", "डिवाइस स्थिति जाँचें", "ডিভাইসের অবস্থা পরীক্ষা করুন", "آلے کی حالت چیک کریں", "检查设备状态")
+        AddC("ExternalControlPanel", "Проверить громкость", "Check volume", "Перевірити гучність", "Lautstärke prüfen",
+             "Controlla volume", "Comprobar volumen", "Vérifier le volume", "Verificar volume",
+             "فحص مستوى الصوت", "आवाज़ जाँचें", "ভলিউম পরীক্ষা করুন", "آواز چیک کریں", "检查音量")
+        AddC("ExternalControlPanel", "Открыть файл или папку", "Open a file or folder", "Відкрити файл або теку", "Datei oder Ordner öffnen",
+             "Apri file o cartella", "Abrir archivo o carpeta", "Ouvrir un fichier ou dossier", "Abrir arquivo ou pasta",
+             "فتح ملف أو مجلد", "फ़ाइल या फ़ोल्डर खोलें", "ফাইল বা ফোল্ডার খুলুন", "فائل یا فولڈر کھولیں", "打开文件或文件夹")
+        AddC("ExternalControlPanel", "Показать текущий файл", "Show current file", "Показати поточний файл", "Aktuelle Datei zeigen",
+             "Mostra file corrente", "Mostrar archivo actual", "Afficher le fichier actuel", "Mostrar arquivo atual",
+             "عرض الملف الحالي", "वर्तमान फ़ाइल दिखाएँ", "বর্তমান ফাইল দেখান", "موجودہ فائل دکھائیں", "显示当前文件")
+        AddC("ExternalControlPanel", "Показать следующий файл", "Show next file", "Показати наступний файл", "Nächste Datei zeigen",
+             "Mostra file successivo", "Mostrar archivo siguiente", "Afficher le fichier suivant", "Mostrar próximo arquivo",
+             "عرض الملف التالي", "अगली फ़ाइल दिखाएँ", "পরবর্তী ফাইল দেখান", "اگلی فائل دکھائیں", "显示下一个文件")
+        AddC("ExternalControlPanel", "Показать предыдущий файл", "Show previous file", "Показати попередній файл", "Vorherige Datei zeigen",
+             "Mostra file precedente", "Mostrar archivo anterior", "Afficher le fichier précédent", "Mostrar arquivo anterior",
+             "عرض الملف السابق", "पिछली फ़ाइल दिखाएँ", "পূর্ববর্তী ফাইল দেখান", "پچھلی فائل دکھائیں", "显示上一个文件")
+        AddC("ExternalControlPanel", "Показать первый файл", "Show first file", "Показати перший файл", "Erste Datei zeigen",
+             "Mostra primo file", "Mostrar primer archivo", "Afficher le premier fichier", "Mostrar primeiro arquivo",
+             "عرض الملف الأول", "पहली फ़ाइल दिखाएँ", "প্রথম ফাইল দেখান", "پہلی فائل دکھائیں", "显示第一个文件")
+        AddC("ExternalControlPanel", "Показать последний файл", "Show last file", "Показати останній файл", "Letzte Datei zeigen",
+             "Mostra ultimo file", "Mostrar último archivo", "Afficher le dernier fichier", "Mostrar último arquivo",
+             "عرض الملف الأخير", "अंतिम फ़ाइल दिखाएँ", "শেষ ফাইল দেখান", "آخری فائل دکھائیں", "显示最后一个文件")
+        AddC("ExternalControlPanel", "Перейти к файлу", "Go to file", "Перейти до файлу", "Zur Datei gehen",
+             "Vai al file", "Ir al archivo", "Aller au fichier", "Ir para o arquivo",
+             "الانتقال إلى ملف", "फ़ाइल पर जाएँ", "ফাইলে যান", "فائل پر جائیں", "转到文件")
+        AddC("ExternalControlPanel", "Запустить слайд-шоу", "Start slideshow", "Запустити слайд-шоу", "Diashow starten",
+             "Avvia presentazione", "Iniciar presentación", "Démarrer le diaporama", "Iniciar apresentação",
+             "بدء عرض الشرائح", "स्लाइडशो शुरू करें", "স্লাইডশো শুরু করুন", "سلائیڈ شو شروع کریں", "开始幻灯片放映")
+        AddC("ExternalControlPanel", "Остановить слайд-шоу", "Stop slideshow", "Зупинити слайд-шоу", "Diashow stoppen",
+             "Ferma presentazione", "Detener presentación", "Arrêter le diaporama", "Parar apresentação",
+             "إيقاف عرض الشرائح", "स्लाइडशो रोकें", "স্লাইডশো থামান", "سلائیڈ شو روکیں", "停止幻灯片放映")
+        AddC("ExternalControlPanel", "Открыть трансляции", "Open broadcasts", "Відкрити трансляції", "Übertragungen öffnen",
+             "Apri trasmissioni", "Abrir transmisiones", "Ouvrir les diffusions", "Abrir transmissões",
+             "فتح البث", "प्रसारण खोलें", "সম্প্রচার খুলুন", "نشریات کھولیں", "打开广播")
+        AddC("ExternalControlPanel", "Открыть расписание", "Open schedule", "Відкрити розклад", "Zeitplan öffnen",
+             "Apri pianificazione", "Abrir programación", "Ouvrir la planification", "Abrir agendamento",
+             "فتح الجدول", "अनुसूची खोलें", "সময়সূচি খুলুন", "شیڈول کھولیں", "打开计划")
+        ' Non-standardized argument titles.
+        AddC("ExternalControlPanel", "Файл или папка", "File or folder", "Файл або тека", "Datei oder Ordner",
+             "File o cartella", "Archivo o carpeta", "Fichier ou dossier", "Arquivo ou pasta",
+             "ملف أو مجلد", "फ़ाइल या फ़ोल्डर", "ফাইল বা ফোল্ডার", "فائل یا فولڈر", "文件或文件夹")
+        AddC("ExternalControlPanel", "Элемент", "Item", "Елемент", "Element",
+             "Elemento", "Elemento", "Élément", "Item",
+             "عنصر", "आइटम", "আইটেম", "آئٹم", "项目")
+        AddC("ExternalControlPanel", "Не возвращаться", "Do not go back", "Не повертатися", "Nicht zurückkehren",
+             "Non tornare indietro", "No volver", "Ne pas revenir", "Não voltar",
+             "عدم الرجوع", "वापस न जाएँ", "ফিরে যাবেন না", "واپس نہ جائیں", "不返回")
+        AddC("ExternalControlPanel", "Номер файла", "File number", "Номер файлу", "Dateinummer",
+             "Numero file", "Número de archivo", "Numéro du fichier", "Número do arquivo",
+             "رقم الملف", "फ़ाइल संख्या", "ফাইল নম্বর", "فائل نمبر", "文件编号")
+        AddC("ExternalControlPanel", "Случайно", "Random order", "Випадково", "Zufällige Reihenfolge",
+             "Ordine casuale", "Orden aleatorio", "Ordre aléatoire", "Ordem aleatória",
+             "ترتيب عشوائي", "यादृच्छिक क्रम", "এলোমেলো ক্রম", "بے ترتیب ترتیب", "随机顺序")
+        AddC("ExternalControlPanel", "Интервал (мс)", "Interval (ms)", "Інтервал (мс)", "Intervall (ms)",
+             "Intervallo (ms)", "Intervalo (ms)", "Intervalle (ms)", "Intervalo (ms)",
+             "الفاصل (مللي ثانية)", "अंतराल (मि.से.)", "বিরতি (মি.সে.)", "وقفہ (ملی سیکنڈ)", "间隔（毫秒）")
+        AddC("ExternalControlPanel", "Страница", "Page", "Сторінка", "Seite",
+             "Pagina", "Página", "Page", "Página",
+             "الصفحة", "पृष्ठ", "পৃষ্ঠা", "صفحہ", "页面")
+        AddC("ExternalControlPanel", "Идентификатор", "Identifier", "Ідентифікатор", "Kennung",
+             "Identificatore", "Identificador", "Identifiant", "Identificador",
+             "المعرّف", "पहचानकर्ता", "পরিচয়কারী", "شناخت کنندہ", "标识符")
+        AddC("ExternalControlPanel", "Действие", "Action", "Дія", "Aktion",
+             "Azione", "Acción", "Action", "Ação",
+             "الإجراء", "कार्रवाई", "কাজ", "عمل", "操作")
+        AddC("ExternalControlPanel", "Источник", "Source", "Джерело", "Quelle",
+             "Origine", "Origen", "Source", "Origem",
+             "المصدر", "स्रोत", "উৎস", "ماخذ", "来源")
+        AddC("ExternalControlPanel", "Назначение", "Destination", "Призначення", "Ziel",
+             "Destinazione", "Destino", "Destination", "Destino",
+             "الوجهة", "गंतव्य", "গন্তব্য", "منزل", "目标")
+        AddC("ExternalControlPanel", "Каждый день в", "Daily at", "Щодня о", "Täglich um",
+             "Ogni giorno alle", "Cada día a las", "Tous les jours à", "Todos os dias às",
+             "يوميًا في", "रोज़ाना समय", "প্রতিদিন সময়", "روزانہ وقت", "每天时间")
+        AddC("ExternalControlPanel", "Хранить копий", "Copies to keep", "Зберігати копій", "Kopien behalten",
+             "Copie da conservare", "Copias a conservar", "Copies à garder", "Cópias a manter",
+             "النسخ المحفوظة", "रखने योग्य प्रतियाँ", "রাখার কপি", "رکھنے کی نقول", "保留副本数")
+        AddC("ExternalControlPanel", "Хранить дней", "Days to keep", "Зберігати днів", "Tage behalten",
+             "Giorni da conservare", "Días a conservar", "Jours à garder", "Dias a manter",
+             "أيام الحفظ", "रखने योग्य दिन", "রাখার দিন", "رکھنے کے دن", "保留天数")
+        AddC("ExternalControlPanel", "Хранить ежемесячно", "Keep monthly", "Зберігати щомісяця", "Monatlich behalten",
+             "Conserva mensili", "Conservar mensuales", "Garder mensuellement", "Manter mensais",
+             "الحفظ الشهري", "मासिक रखें", "মাসিক রাখুন", "ماہانہ رکھیں", "保留每月")
+        AddC("ExternalControlPanel", "Пропускать ссылки", "Skip links", "Пропускати посилання", "Links überspringen",
+             "Salta collegamenti", "Omitir enlaces", "Ignorer les liens", "Ignorar links",
+             "تخطي الروابط", "लिंक छोड़ें", "লিঙ্ক এড়িয়ে যান", "روابط نظرانداز کریں", "跳过链接")
+        AddC("ExternalControlPanel", "Название", "Name", "Назва", "Name",
+             "Nome", "Nombre", "Nom", "Nome",
+             "الاسم", "नाम", "নাম", "نام", "名称")
+        AddC("ExternalControlPanel", "Все", "All", "Усі", "Alle",
+             "Tutti", "Todos", "Tous", "Todos",
+             "الكل", "सभी", "সব", "سب", "全部")
+        AddC("ExternalControlPanel", "Ждать завершения", "Wait for result", "Чекати завершення", "Auf Ergebnis warten",
+             "Attendi risultato", "Esperar resultado", "Attendre le résultat", "Aguardar resultado",
+             "انتظار النتيجة", "परिणाम की प्रतीक्षा करें", "ফলাফলের অপেক্ষা করুন", "نتیجے کا انتظار کریں", "等待结果")
+        AddC("ExternalControlPanel", "Операция", "Operation", "Операція", "Vorgang",
+             "Operazione", "Operación", "Opération", "Operação",
+             "العملية", "कार्रवाई", "অপারেশন", "آپریشن", "操作")
+        AddC("ExternalControlPanel", "Последние", "Last entries", "Останні", "Letzte Einträge",
+             "Ultime voci", "Últimas entradas", "Dernières entrées", "Últimas entradas",
+             "الأخيرة", "अंतिम प्रविष्टियाँ", "সর্বশেষ এন্ট্রি", "آخری اندراجات", "最近条目")
+        AddC("ExternalControlPanel", "Со звуком", "With sound", "Зі звуком", "Mit Ton",
+             "Con suono", "Con sonido", "Avec son", "Com som",
+             "مع صوت", "ध्वनि के साथ", "শব্দসহ", "آواز کے ساتھ", "带声音")
+        AddC("ExternalControlPanel", "Включить", "Enabled", "Увімкнути", "Aktiviert",
+             "Attivo", "Activado", "Activé", "Ativado",
+             "مفعّل", "सक्षम", "সক্রিয়", "فعال", "启用")
+        AddC("ExternalControlPanel", "Тайм-аут (с)", "Timeout (s)", "Тайм-аут (с)", "Zeitlimit (s)",
+             "Timeout (s)", "Tiempo límite (s)", "Délai (s)", "Tempo limite (s)",
+             "المهلة (ث)", "समय-सीमा (से.)", "সময়সীমা (সে.)", "مہلت (سیکنڈ)", "超时（秒）")
+        AddC("ExternalControlPanel", "Уровень", "Level", "Рівень", "Pegel",
+             "Livello", "Nivel", "Niveau", "Nível",
+             "المستوى", "स्तर", "স্তর", "سطح", "级别")
+        AddC("ExternalControlPanel", "Изменение", "Change by", "Зміна", "Ändern um",
+             "Variazione", "Cambiar en", "Variation", "Alterar em",
+             "التغيير بمقدار", "बदलाव", "পরিবর্তন", "تبدیلی", "更改量")
+        AddC("ExternalControlPanel", "Поток", "Stream", "Потік", "Stream",
+             "Flusso", "Flujo", "Flux", "Fluxo",
+             "الدفق", "स्ट्रीम", "স্ট্রিম", "اسٹریم", "流")
+        AddC("ExternalControlPanel", "Язык", "Language", "Мова", "Sprache",
+             "Lingua", "Idioma", "Langue", "Idioma",
+             "اللغة", "भाषा", "ভাষা", "زبان", "语言")
+        ' C1 auto-state line and panel group helper captions.
+        AddC("ExternalControlPanel", "Не разрешено на том устройстве", "Not allowed on that device", "Не дозволено на тому пристрої", "Auf diesem Gerät nicht erlaubt",
+             "Non consentito su quel dispositivo", "No permitido en ese dispositivo", "Non autorisé sur cet appareil", "Não permitido nesse dispositivo",
+             "غير مسموح على ذلك الجهاز", "उस डिवाइस पर अनुमति नहीं", "সেই ডিভাইসে অনুমোদিত নয়", "اُس آلے پر اجازت نہیں", "该设备上不允许")
+        AddC("ExternalControlPanel", "Недоступные устройства", "Unavailable devices", "Недоступні пристрої", "Nicht verfügbare Geräte",
+             "Dispositivi non disponibili", "Dispositivos no disponibles", "Appareils indisponibles", "Dispositivos indisponíveis",
+             "أجهزة غير متاحة", "अनुपलब्ध डिवाइस", "অনুপলব্ধ ডিভাইস", "دستیاب نہ ہونے والے آلات", "不可用设备")
+        AddC("ExternalControlPanel", "Готово", "Ready", "Готово", "Bereit",
+             "Pronto", "Listo", "Prêt", "Pronto",
+             "جاهز", "तैयार", "প্রস্তুত", "تیار", "就绪")
+        AddC("ExternalControlPanel", "Заряд {0} %", "Battery {0}%", "Заряд {0}%", "Akku {0} %",
+             "Batteria {0}%", "Batería {0} %", "Batterie {0} %", "Bateria {0}%",
+             "البطارية {0}%", "बैटरी {0}%", "ব্যাটারি {0}%", "بیٹری {0}%", "电量 {0}%")
+        AddC("ExternalControlPanel", "Заряжается", "Charging", "Заряджається", "Wird geladen",
+             "In carica", "Cargando", "En charge", "Carregando",
+             "قيد الشحن", "चार्ज हो रहा है", "চার্জ হচ্ছে", "چارج ہو رہا ہے", "正在充电")
+        AddC("ExternalControlPanel", "Экран включён", "Screen on", "Екран увімкнено", "Bildschirm ein",
+             "Schermo acceso", "Pantalla encendida", "Écran allumé", "Tela ligada",
+             "الشاشة قيد التشغيل", "स्क्रीन चालू", "স্ক্রিন চালু", "اسکرین آن", "屏幕已开启")
+        AddC("ExternalControlPanel", "Экран выключен", "Screen off", "Екран вимкнено", "Bildschirm aus",
+             "Schermo spento", "Pantalla apagada", "Écran éteint", "Tela desligada",
+             "الشاشة مطفأة", "स्क्रीन बंद", "স্ক্রিন বন্ধ", "اسکرین بند", "屏幕已关闭")
+        AddC("ExternalControlPanel", "Заблокировано", "Locked", "Заблоковано", "Gesperrt",
+             "Bloccato", "Bloqueado", "Verrouillé", "Bloqueado",
+             "مقفول", "लॉक है", "লক করা", "لاک ہے", "已锁定")
+        AddC("ExternalControlPanel", "Громкость {0} %", "Volume {0}%", "Гучність {0}%", "Lautstärke {0} %",
+             "Volume {0}%", "Volumen {0} %", "Volume {0} %", "Volume {0}%",
+             "الصوت {0}%", "आवाज़ {0}%", "ভলিউম {0}%", "آواز {0}%", "音量 {0}%")
+        AddC("ExternalControlPanel", "Не спит", "Awake", "Не спить", "Wach",
+             "Attivo", "Activo", "Actif", "Ativo",
+             "نشط", "सक्रिय", "সক্রিয়", "بیدار", "保持唤醒")
+        AddC("ExternalControlPanel", "Закрыть общие папки", "Close shared folders", "Закрити спільні теки", "Freigegebene Ordner schließen",
+             "Chiudi cartelle condivise", "Cerrar carpetas compartidas", "Fermer les dossiers partagés", "Fechar pastas compartilhadas",
+             "إغلاق المجلدات المشتركة", "साझा फ़ोल्डर बंद करें", "শেয়ার করা ফোল্ডার বন্ধ করুন", "مشترکہ فولڈرز بند کریں", "关闭共享文件夹")
+        AddC("ExternalControlPanel", "подключено к {0}", "connected to {0}", "під'єднано до {0}", "verbunden mit {0}",
+             "connesso a {0}", "conectado a {0}", "connecté à {0}", "conectado a {0}",
+             "متصل بـ {0}", "{0} से जुड़ा है", "{0}-এর সাথে যুক্ত", "{0} سے منسلک", "已连接到 {0}")
     End Sub
 End Class
 #End If

@@ -26,6 +26,7 @@ func policyOf(l config.Limits) accounts.Policy {
 		Devices: l.DevicesPerAccount, Resources: l.ResourcesPerAccount, Broadcasts: l.BroadcastsPerAccount,
 		BroadcastsPerDevice: l.BroadcastsPerDevice, ClipboardBytes: l.ClipboardBytes, Notes: l.NotesPerAccount, NotesBytes: l.NotesMaxBytes,
 		TicketBytes: l.TicketBytes, TicketsPerAccount: l.TicketsPerAccount, TicketBytesPerAccount: l.TicketBytesPerAccount,
+		FileBytes: l.FileBytes, FilesPerAccount: l.FilesPerAccount, FileBytesPerAccount: l.FileBytesPerAccount,
 	}}
 }
 
@@ -50,6 +51,9 @@ func saveLimitsTo(path string) func(accounts.Policy) error {
 		current.Limits.TicketBytes = p.Defaults.TicketBytes
 		current.Limits.TicketsPerAccount = p.Defaults.TicketsPerAccount
 		current.Limits.TicketBytesPerAccount = p.Defaults.TicketBytesPerAccount
+		current.Limits.FileBytes = p.Defaults.FileBytes
+		current.Limits.FilesPerAccount = p.Defaults.FilesPerAccount
+		current.Limits.FileBytesPerAccount = p.Defaults.FileBytesPerAccount
 		if err := current.Validate(); err != nil {
 			return err
 		}

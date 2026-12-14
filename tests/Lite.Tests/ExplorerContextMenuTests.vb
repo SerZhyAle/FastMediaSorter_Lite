@@ -249,5 +249,25 @@ Public NotInheritable Class ExplorerContextMenuTests
         Next
     End Sub
 
+    <Fact>
+    Public Sub ConvertibleFormats_MatchContractCatalog_AndLaunchArgumentsAcceptComicsAndAzw3()
+        Assert.Equal(
+            DocHtmlFormats.ConvertibleDocumentExtensions.OrderBy(Function(s) s, StringComparer.OrdinalIgnoreCase).ToArray(),
+            ExplorerContextMenuCatalog.ConvertibleDocumentExtensions.OrderBy(Function(s) s, StringComparer.OrdinalIgnoreCase).ToArray())
+
+        For Each dropped As String In {".doc", ".docx", ".odt"}
+            Assert.DoesNotContain(dropped, ExplorerContextMenuCatalog.ConvertibleDocumentExtensions, StringComparer.OrdinalIgnoreCase)
+            Dim parsed As String = String.Empty
+            Assert.False(ExplorerLaunchArguments.TryParseConvertDocument(ExplorerLaunchArguments.ConvertDocumentCommandPrefix & "C:\Docs\sample" & dropped, parsed))
+        Next
+
+        For Each added As String In {".azw3", ".rtf", ".cbz", ".cbr", ".cb7", ".cbt"}
+            Assert.Contains(added, ExplorerContextMenuCatalog.ConvertibleDocumentExtensions, StringComparer.OrdinalIgnoreCase)
+            Dim parsed As String = String.Empty
+            Assert.True(ExplorerLaunchArguments.TryParseConvertDocument(ExplorerLaunchArguments.ConvertDocumentCommandPrefix & "C:\Docs\sample" & added, parsed))
+            Assert.Equal("C:\Docs\sample" & added, parsed)
+        Next
+    End Sub
+
 End Class
 #End If

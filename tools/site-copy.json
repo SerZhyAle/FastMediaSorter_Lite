@@ -534,6 +534,11 @@
         "url": "https://serzhyale.github.io/Filler_Android/"
       },
       {
+        "name": "KnC: Kryvavitsa and the Monster",
+        "type": "Turn-based survival puzzle",
+        "url": "https://knc.sza.od.ua/"
+      },
+      {
         "name": "SZA",
         "type": "Portfolio hub",
         "url": "https://sza.od.ua/"
@@ -557,6 +562,7 @@
         "DeviceInfo": "Android and Wear OS device information",
         "Tourist": "Android and Wear OS hiking kit",
         "Filler": "Android and Wear OS storage filler",
+        "KnC: Kryvavitsa and the Monster": "Turn-based survival puzzle",
         "SZA": "Portfolio hub"
       }
     },
@@ -575,6 +581,7 @@
         "DeviceInfo": "Сведения об устройстве для Android и Wear OS",
         "Tourist": "Туристический набор для Android и Wear OS",
         "Filler": "Android and Wear OS storage filler",
+        "KnC: Kryvavitsa and the Monster": "Пошаговая головоломка на выживание",
         "SZA": "Портфолио"
       }
     },
@@ -593,6 +600,7 @@
         "DeviceInfo": "Відомості про пристрій для Android і Wear OS",
         "Tourist": "Туристичний набір для Android і Wear OS",
         "Filler": "Android and Wear OS storage filler",
+        "KnC: Kryvavitsa and the Monster": "Покрокова головоломка на виживання",
         "SZA": "Портфоліо"
       }
     }

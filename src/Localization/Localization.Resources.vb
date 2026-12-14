@@ -42,7 +42,7 @@ Partial Public NotInheritable Class Localization
         Add("Введите PIN-код для «{0}»",
             "Enter the PIN for «{0}»",
             "Введіть PIN-код для «{0}»",
-            "PIN für «{0}« eingeben",
+            "PIN für «{0}» eingeben",
             "Inserisci il PIN per «{0}»",
             "Introduce el PIN de «{0}»",
             "Saisissez le code PIN de « {0} »",
@@ -51,7 +51,7 @@ Partial Public NotInheritable Class Localization
             "«{0}» का PIN दर्ज करें",
             "«{0}»-এর PIN লিখুন",
             "«{0}» کا PIN درج کریں",
-            "输入«{0}»的 PIN")
+            "输入「{0}」的 PIN")
 
         Add("Показать PIN-код",
             "Show PIN",
@@ -133,7 +133,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Мои устройства",
             "My devices", "Мої пристрої", "Meine Geräte", "I miei dispositivi",
-            "Mis dispositivos", "Mes appareils", "Meus dispositivos", "أجهزتي",
+            "Mis dispositivos", "Mes appareils", "Os meus dispositivos", "أجهزتي",
             "मेरे डिवाइस", "আমার ডিভাইন", "میرے آلات", "我的设备")
 
         Add("Управление ресурсами..",

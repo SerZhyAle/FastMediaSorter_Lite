@@ -153,6 +153,89 @@ Namespace FilePanel
         End Function
 
         <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "files")>
+        Public Sub Failed_manager_batch_report_stays_above_offline_source_reread_and_exchange_stop()
+            FilePanelThreadFacts.InPaneView(
+                Sub(ctx As ViewerPageContext, view As FilePanelPaneView, win As System.Windows.Window, folder As String)
+                    Dim host = DirectCast(ctx.Files, FakeViewerFileHost)
+                    Dim session As New FixtureSession()
+                    ctx.Panel.Attach(session)
+
+                    Dim descriptor As New ResourceDescriptor With {
+                        .Id = "phone", .DisplayName = "Phone", .Kind = ResourceKind.Sftp, .RootPath = "/root",
+                        .Origin = ResourceOrigin.Exchange, .ExchangeEntryId = "entry", .ExchangeDeviceId = "device", .ExchangeResourceId = "resource"
+                    }
+                    Dim place As ManagerPlace = ManagerPlace.ForResource(descriptor)
+                    Dim location As ManagerLocation = ManagerLocation.AtRoot(place)
+                    Dim provider As New ManagerFakeProvider()
+                    provider.PutFile("/root/big_2400mb.mp4")
+
+                    ctx.Panel.ResourceSource = Function() New List(Of ResourceDescriptor) From {descriptor}
+                    ctx.Panel.PlaceOpener = Function(p, cancel) ManagerOpenResult.Ok(provider)
+
+                    Dim pane As PaneModel = view.Pane
+                    ListTestHost.WaitFor(pane.NavigateAsync(ManagerIntent.Go, location), win.Dispatcher)
+                    Assert.Equal(1, pane.ListModel.Rows.Count)
+
+                    host.Running = True
+                    host.RaiseLocationChanged(location)
+                    Assert.True(pane.RereadPending)
+                    provider.FailedTree = "/root"
+
+                    Dim report As New BatchReport With {.Kind = BatchRunKind.Manager}
+                    report.Results.Add(New BatchItemResult With {
+                        .Path = "/root/big_2400mb.mp4",
+                        .State = BatchItemState.Failed,
+                        .Detail = Localization.T("Нет связи с ресурсом")
+                    })
+                    host.RaiseCompleted(report)
+
+                    Dim clock As System.Diagnostics.Stopwatch = System.Diagnostics.Stopwatch.StartNew()
+                    While Not ctx.Panel.IsPlaceFailed(place.Id) OrElse pane.IsListingBusy
+                        Assert.True(clock.ElapsedMilliseconds < 4000, "offline reread did not finish in time")
+                        ListTestHost.Pump(win.Dispatcher)
+                        Thread.Sleep(10)
+                    End While
+
+                    Dim offlineText As String = FilePanelController.ExchangeStateText(ManagerExchangeAvailability.Offline)
+                    pane.StopForState(offlineText)
+
+                    Dim line As StatusLine = ctx.Panel.Status()
+                    Assert.Equal(PanelReportLine.Compose(report), line.Text)
+                    Assert.Contains("big_2400mb.mp4", line.Text)
+                    Assert.Equal(Tone.Warning, line.Tone)
+                    Assert.Same(ctx.Panel.ReportCommand, line.Command)
+                    ListTestHost.WaitFor(line.Command.Run.Invoke(New CommandContext(Nothing, Nothing, Nothing)), win.Dispatcher)
+                    Assert.Same(report, Assert.Single(host.ShownReports))
+                    Assert.Contains(offlineText, FilePanelStatus.Pane(pane))
+
+                    ListTestHost.WaitFor(pane.ReturnToTriageAsync(), win.Dispatcher)
+                    Assert.Null(ctx.Panel.LastReport)
+                End Sub)
+        End Sub
+
+        <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "files")>
+        Public Async Function Operation_progress_shows_file_name_bytes_share_and_speed_when_total_bytes_known() As Task
+            Using SceneLanguage.Apply("ru")
+                Dim ctx As ViewerPageContext = ViewerFixture.Context("default")
+                Await SelectFirstRowAsync(ctx)
+                Dim host = DirectCast(ctx.Files, FakeViewerFileHost)
+                Dim session As New FixtureSession()
+                ctx.Panel.Attach(session)
+                host.Running = True
+
+                Await ctx.Panel.RunSlotAsync(ctx.Panel.PaneA, 1, True, session)
+                host.RaiseProgress(New BatchProgressEventArgs(1, 1, "big_2400mb.mp4", 338690048L, 2576980377L, 16934502.0))
+
+                Dim line As StatusLine = ctx.Panel.Status()
+                Assert.Contains("big_2400mb.mp4", line.Text)
+                Assert.Contains("323.0 MB / 2.4 GB", line.Text)
+                Assert.Contains("13%", line.Text)
+                Assert.Contains("16.1 MB/s", line.Text)
+                Assert.Equal(0.131, line.Fraction.Value, 2)
+            End Using
+        End Function
+
+        <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "files")>
         Public Async Function A_moved_file_leaves_the_viewer_list_and_an_undo_reads_the_list_again() As Task
             Dim ctx As ViewerPageContext = ViewerFixture.Context("default")
             Await SelectFirstRowAsync(ctx)

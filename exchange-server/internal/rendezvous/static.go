@@ -188,6 +188,17 @@ func staticPolicy(parts []string) (ctype string, ok bool) {
 	return ctype, ok
 }
 
+// StaticPathAllowed reports whether rawPath passes the static-file path and extension policy
+// without touching the filesystem (DEVICE-EXCHANGE item EC pure-function table).
+func StaticPathAllowed(rawPath string) bool {
+	parts, ok := staticParts(rawPath)
+	if !ok {
+		return false
+	}
+	_, ok = staticPolicy(parts)
+	return ok
+}
+
 // looksLikePrivateKey is true for a file whose first bytes are a PEM private key header
 // ("-----BEGIN PRIVATE KEY-----", "RSA PRIVATE KEY", "EC PRIVATE KEY", "ENCRYPTED PRIVATE KEY",
 // "OPENSSH PRIVATE KEY"), after an optional byte order mark and blank space.

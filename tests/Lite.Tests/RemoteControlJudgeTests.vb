@@ -243,5 +243,52 @@ Public Class RemoteControlJudgeTests
         Assert.False(rekeyed.IsGranted(RemoteControlRisk.LeavesMachine))
     End Sub
 
+    <Fact>
+    Public Sub R20_PerCommandGrant_PermitsGrantedVerb_AndRefusesUngrantedSiblingInSameClass()
+        Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = DirectCast(RemoteControlTestKit.Catalogue(), RemoteControlVerbCatalogue).Verbs()
+        Dim grant As RemoteControlGrant = RemoteControlGrant.EmptyController(RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Phone", catVerbs) _
+            .WithVerb(RemoteControlTestKit.Catalogue().TryGet("status"), RemoteControlGrantLevel.Always, catVerbs)
+        Dim settings As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True).WithController(RemoteControlTestKit.KitEntryId, grant)
+
+        Dim dStatus As RemoteControlDecision = RemoteControlTestKit.Judge(settings, RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("status")))
+        Assert.Equal(RemoteControlDecisionKind.Run, dStatus.Kind)
+
+        Dim dGo As RemoteControlDecision = RemoteControlTestKit.Judge(settings, RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("go")))
+        AssertRefused(dGo, RemoteControlRefusal.NotPermitted)
+    End Sub
+
+    <Fact>
+    Public Sub R20_StillPermitted_ChecksSpecificVerbGrantAndConsentWindow()
+        Dim cat As IRemoteControlVerbCatalogue = RemoteControlTestKit.Catalogue()
+        Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = DirectCast(cat, RemoteControlVerbCatalogue).Verbs()
+        Dim readVerb As RemoteControlVerbInfo = cat.TryGet("conformance read")
+        Dim grant As RemoteControlGrant = RemoteControlGrant.EmptyController(RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Phone", catVerbs) _
+            .WithVerb(readVerb, RemoteControlGrantLevel.Ask, catVerbs)
+        Dim settings As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True).WithController(RemoteControlTestKit.KitEntryId, grant)
+        Dim inbound As RemoteControlInbound = RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("conformance read"))
+
+        Assert.True(RemoteControlJudge.StillPermitted(settings, inbound, readVerb, cat))
+
+        Dim revoked As RemoteControlSettings = settings.WithControllerOrDrop(RemoteControlTestKit.KitEntryId,
+            grant.WithVerb(readVerb, RemoteControlGrantLevel.NoAccess, catVerbs))
+        Assert.False(RemoteControlJudge.StillPermitted(revoked, inbound, readVerb, cat))
+    End Sub
+
+    <Fact>
+    Public Sub R20_DeviceConfirmVerb_StillRequiresOnDeviceConsent_EvenIfStoredAlways()
+        Dim grant As RemoteControlGrant = RemoteControlGrant.WithVerbLevels(
+            RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Phone",
+            New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal) From {
+                {"conformance confirm", RemoteControlGrantLevel.Always}})
+        Dim settings As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True).WithController(RemoteControlTestKit.KitEntryId, grant)
+        Dim inbound As RemoteControlInbound = RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("conformance confirm"))
+
+        Dim pending As RemoteControlDecision = RemoteControlTestKit.Judge(settings, inbound, consentGiven:=False)
+        Assert.Equal(RemoteControlDecisionKind.NeedConsent, pending.Kind)
+
+        Dim approved As RemoteControlDecision = RemoteControlTestKit.Judge(settings, inbound, consentGiven:=True)
+        Assert.Equal(RemoteControlDecisionKind.Run, approved.Kind)
+    End Sub
+
 End Class
 #End If

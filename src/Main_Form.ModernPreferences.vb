@@ -112,6 +112,16 @@ Partial Public Class Main_Form
         UpdateCursorHideTimer()
         ' Mirrored rather than read: the decode cache is consulted from pool threads.
         DecodeCacheStore.BudgetMb = modern_Preferences.DecodeCacheMaxMb
+        ApplyMediaCacheLimits()
+        If previous IsNot Nothing AndAlso
+           (previous.BackgroundPreload <> modern_Preferences.BackgroundPreload OrElse
+            previous.BackgroundPreloadBufferSize <> modern_Preferences.BackgroundPreloadBufferSize) Then
+            If IsBackgroundPreloadEnabled() Then
+                ScheduleBackgroundPreload()
+            Else
+                CancelBackgroundPreload()
+            End If
+        End If
         ' And the OCR cache's, which was read once at start-up: lowering it from 250 to 20
         ' kept trimming to 250 for the rest of the session (audit 051 E-07).
         ApplyOcrCacheBudget()

@@ -63,6 +63,8 @@ Friend NotInheritable Class ExchangeAgentPorts
     ''' saves to. A test hands in its own.</summary>
     Public Property RemoteCacheRoot As Func(Of String) = Function() IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                                                                    "SZA", "FastMediaSorter", "remote-cache")
+    ''' <summary>This PC's Google Drive device id (or empty when Drive is not signed in). A test hands in its own.</summary>
+    Public Property DriveDeviceId As Func(Of String) = Function() DriveChannelHosts.DeviceIdNow()
     ''' <summary>The Share Manager's switch "Listen to commands from my other devices" (FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1). Read when an
     ''' `enroll` or `register` is built: on = the description asks to declare `command-v1` (the frame carries it only beside a key). Always off
     ''' unless the program wires its own switch: <see cref="ExchangeDeviceHost.ProductionPorts"/> wires <see cref="ExchangeCommandSwitches.ShareManager"/>,
@@ -80,6 +82,18 @@ Friend NotInheritable Class ExchangeAgentPorts
     ''' <see cref="ExchangeDeviceHost.ProductionPorts"/> wires <see cref="ExchangeTicketReceive.Settings"/>, the one object the settings window writes.
     ''' The agent listens to its <c>Changed</c> and re-declares the role `ticket-inbox` through the same re-enrolment road as `command-v1`.</summary>
     Public Property TicketReceive As ITicketReceiveSettings = ExchangeTicketReceive.Off
+    ''' <summary>WORKER-IPC 0.19: creates a per-grant login confined to one root on the share worker.</summary>
+    Public Property CreateGrantLogin As Func(Of String, String, String, Task(Of WorkerResponse)) =
+        Function(root, login, password) Task.Run(Function() WorkerProcess.CreateGrantLogin(root, login, password))
+    ''' <summary>WORKER-IPC 0.19: revokes a per-grant login on the share worker.</summary>
+    Public Property RevokeGrantLogin As Func(Of String, Task(Of WorkerResponse)) =
+        Function(login) Task.Run(Function() WorkerProcess.RevokeGrantLogin(login))
+
+    ''' <summary>FMSWIN-0726 (REMOTE-CONTROL 0.15 rule 8): notified when a directory snapshot reveals newly joined
+    ''' <c>e2e-v1</c> devices while listening is on.</summary>
+    Public Property OnNewCommandDevices As Action(Of IReadOnlyList(Of ExternalControlController)) = Nothing
+    ''' <summary>FMSWIN-0801: notified when verified incoming files have been placed in the received-files folder.</summary>
+    Public Property OnFilesReceived As Action(Of Object, ExchangeFilesReceivedEventArgs) = Nothing
 
     ''' <summary>The Drive sign-in question with every failure of the check read as "not signed in": the start of the Share Manager must
     ''' not fail because a profile folder cannot be read.</summary>
@@ -104,6 +118,7 @@ End Class
 Friend NotInheritable Class ExchangeProductionRoleFacts
     Implements IExchangeRoleFacts
     Implements IExchangeTicketRoleFacts
+    Implements IExchangeFileInboxRoleFacts
 
     Private ReadOnly _tickets As ITicketReceiveSettings
 
@@ -146,6 +161,11 @@ Friend NotInheritable Class ExchangeProductionRoleFacts
     Public Function TakesPartInClipboard() As Boolean Implements IExchangeRoleFacts.TakesPartInClipboard
         Return ExchangeFeatures.IsEnabled()
     End Function
+
+    ''' <summary>The Share Manager always declares `file-inbox` whenever the exchange client feature is enabled (FMSWIN-0801).</summary>
+    Public Function ReceivesFiles() As Boolean Implements IExchangeFileInboxRoleFacts.ReceivesFiles
+        Return ExchangeFeatures.IsEnabled()
+    End Function
 End Class
 
 Friend NotInheritable Class ExchangeProductVersion
@@ -182,6 +202,8 @@ Friend Enum ExchangeEnrollOutcome
     BadInput = 9
     ''' <summary>Enrolled, but the token could not be stored: nothing is configured here, and a new enrollment rotates the token.</summary>
     StoreFailed = 10
+    ''' <summary>The TCP connection was accepted and closed or reset before the TLS handshake ended, with no alert.</summary>
+    Unanswered = 11
 End Enum
 
 Friend NotInheritable Class ExchangeEnrollResult
@@ -267,10 +289,12 @@ Friend NotInheritable Class ExchangeDeviceStatus
     ''' <summary>The `publicEndpoint` of the last `welcome` ("" while there is no stream): the address the server says its clients should
     ''' use - ask 2 of the entries proposal, shown beside the entry's own address when they differ.</summary>
     Public ReadOnly PublicEndpoint As String
+    ''' <summary>UTC instant when the current welcomed control stream became live, or Nothing while disconnected (REMOTE-CONTROL 0.23 rule 29).</summary>
+    Public ReadOnly ConnectedSinceUtc As DateTimeOffset?
 
     Public Sub New(configured As Boolean, state As ExchangeAgentState, lastReason As String, features As IReadOnlyList(Of String),
                    deviceId As String, deviceName As String, login As String, server As String, certificate As ExchangeCertificateKind, fingerprint As String,
-                   Optional publicEndpoint As String = "")
+                   Optional publicEndpoint As String = "", Optional connectedSinceUtc As DateTimeOffset? = Nothing)
         Me.Configured = configured
         Me.State = state
         Me.LastReason = lastReason
@@ -282,6 +306,7 @@ Friend NotInheritable Class ExchangeDeviceStatus
         Me.Certificate = certificate
         Me.Fingerprint = fingerprint
         Me.PublicEndpoint = If(publicEndpoint, "")
+        Me.ConnectedSinceUtc = connectedSinceUtc
     End Sub
 
     Public Function HasFeature(name As String) As Boolean
@@ -378,6 +403,12 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' typed `refused.reason` and nothing else: never the record, the descriptor or a key. A `refused` that arrives while no start is
     ''' awaiting its answer is not attributed to the broadcast and raises nothing.</summary>
     Public Event BroadcastStartRefused As Action(Of String, ExchangeRefusal)
+    ''' <summary>Raised when the server sends `broadcast-keyframe-hint` for the active video broadcast
+    ''' (DEVICE-EXCHANGE 1.34 HR / LIVE-BROADCAST 1.11 AC).</summary>
+    Public Event BroadcastKeyframeHintReceived As Action(Of String)
+    ''' <summary>Raised on a worker thread when incoming files from <c>file-list</c> / <c>file-get</c> have been decrypted,
+    ''' verified, placed in the received folder, and acknowledged (FMSWIN-0801).</summary>
+    Public Event FilesReceived As EventHandler(Of ExchangeFilesReceivedEventArgs)
 
     Public Sub New(ports As ExchangeAgentPorts)
         If ports Is Nothing Then Throw New ArgumentNullException(NameOf(ports))
@@ -592,6 +623,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If cts IsNot Nothing Then
             Try : cts.Cancel() : Catch : End Try
         End If
+        StopFileInboxLoop()
+        DisarmTicketWatcher(session)
         If run IsNot Nothing Then
             Try
                 run.Wait(3000)
@@ -652,6 +685,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         StopListeningToTicketSettings()
         DisposeCommandTarget()
         StopSessionOnly()
+        DisposeTicketWatcher()
+        DisposeFileInbox()
         DisposeChannel()
         UnhookDriveChanges()
         DisposeDriveJobs()
@@ -816,13 +851,15 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim reason As String = idleReason
         Dim features As IReadOnlyList(Of String) = Array.Empty(Of String)()
         Dim announced As String = ""
+        Dim connectedSinceUtc As DateTimeOffset? = Nothing
         If session IsNot Nothing Then
             state = session.State
             reason = session.LastReason
             features = session.Features
             announced = session.PublicEndpoint
+            If state = ExchangeAgentState.Online Then connectedSinceUtc = session.ConnectedSinceUtc
         End If
-        Return New ExchangeDeviceStatus(True, state, reason, features, account.DeviceId, account.DeviceName, account.Login, account.Server, account.Certificate, account.Pin, announced)
+        Return New ExchangeDeviceStatus(True, state, reason, features, account.DeviceId, account.DeviceName, account.Login, account.Server, account.Certificate, account.Pin, announced, connectedSinceUtc)
     End Function
 
     ''' <summary>The directory without this device's own records.</summary>
@@ -869,7 +906,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Try
             Await _accountMutationGate.WaitAsync(ct).ConfigureAwait(False)
             Try
-                Return Await WithOneFreshIdRetryAsync(Function() RegisterOnceAsync(request, ct)).ConfigureAwait(False)
+                Return Await WithOneFreshIdRetryAsync(Function(id) RegisterOnceAsync(request, id, ct)).ConfigureAwait(False)
             Finally
                 _accountMutationGate.Release()
             End Try
@@ -880,19 +917,23 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End Try
     End Function
 
-    ''' <summary>Item AD step 3: an `id-collision` answer to a fresh id regenerates it once, and a second collision is shown as a refusal.
-    ''' An id this device already holds is its own and is not replaced here (item DF). The key made for the colliding id went with its attempt.</summary>
-    Private Async Function WithOneFreshIdRetryAsync(attempt As Func(Of Task(Of ExchangeEnrollResult))) As Task(Of ExchangeEnrollResult)
-        Dim fresh As Boolean = Not _ports.Accounts.HasDeviceId()
-        Dim result As ExchangeEnrollResult = Await attempt().ConfigureAwait(False)
-        If fresh AndAlso result.Outcome = ExchangeEnrollOutcome.Refused AndAlso result.Refusal = ExchangeRefusal.IdCollision Then
-            _ports.Log.Invoke("Exchange agent: a fresh device id collided, trying once more with a new one")
-            result = Await attempt().ConfigureAwait(False)
+    ''' <summary>Item AD step 3: an `id-collision` answer regenerates the id once, and a second collision is shown as a refusal. This holds
+    ''' for an id made just now and for one kept from an account this PC has left: the entry it was made for is gone (items AA, AV), while
+    ''' the server still holds it in that account, so every other account of the same server refuses it (FMSWIN-0751). The id of an account
+    ''' that is configured is the entry's own and is not replaced here (item DF). A key made for a colliding id went with its attempt; the
+    ''' key of a kept id stays, because the Drive channel may be using the same id until it starts again (DriveDeviceId).</summary>
+    Private Async Function WithOneFreshIdRetryAsync(attempt As Func(Of String, Task(Of ExchangeEnrollResult))) As Task(Of ExchangeEnrollResult)
+        Dim replaceable As Boolean = Not _ports.Accounts.IsConfigured()
+        ' a failed enrollment leaves nothing behind: the id is stored with the account entry on success
+        Dim result As ExchangeEnrollResult = Await attempt(_ports.Accounts.ProposeDeviceId()).ConfigureAwait(False)
+        If replaceable AndAlso result.Outcome = ExchangeEnrollOutcome.Refused AndAlso result.Refusal = ExchangeRefusal.IdCollision Then
+            _ports.Log.Invoke("Exchange agent: the server holds this device id in another account, trying once more with a new one")
+            result = Await attempt(ExchangeIds.NewId()).ConfigureAwait(False)
         End If
         Return result
     End Function
 
-    Private Async Function RegisterOnceAsync(request As ExchangeRegisterRequest, ct As CancellationToken) As Task(Of ExchangeEnrollResult)
+    Private Async Function RegisterOnceAsync(request As ExchangeRegisterRequest, deviceId As String, ct As CancellationToken) As Task(Of ExchangeEnrollResult)
         Dim keyDeviceId As String = ""
         Dim keyCreated As Boolean = False
         Dim keyKept As Boolean = False
@@ -910,7 +951,6 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Untrusted, ExchangeRefusal.Unknown, "")
             End If
 
-            Dim deviceId As String = _ports.Accounts.ProposeDeviceId()
             keyDeviceId = deviceId
             Dim kem As String = PrepareDeviceKey(deviceId, keyCreated)
             If kem.Length = 0 Then Return New ExchangeEnrollResult(ExchangeEnrollOutcome.StoreFailed, ExchangeRefusal.Unknown, "")
@@ -949,6 +989,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                     Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Network, ExchangeRefusal.Unknown, opened.Fingerprint)
                 Case ExchangeOpenOutcome.TimedOut
                     Return New ExchangeEnrollResult(ExchangeEnrollOutcome.TimedOut, ExchangeRefusal.Unknown, opened.Fingerprint)
+                Case ExchangeOpenOutcome.Unanswered
+                    Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Unanswered, ExchangeRefusal.Unknown, opened.Fingerprint)
                 Case ExchangeOpenOutcome.Cancelled
                     Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, opened.Fingerprint)
                 Case Else
@@ -966,7 +1008,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Try
             Await _accountMutationGate.WaitAsync(ct).ConfigureAwait(False)
             Try
-                Return Await WithOneFreshIdRetryAsync(Function() EnrollOnceAsync(request, ct)).ConfigureAwait(False)
+                Return Await WithOneFreshIdRetryAsync(Function(id) EnrollOnceAsync(request, id, ct)).ConfigureAwait(False)
             Finally
                 _accountMutationGate.Release()
             End Try
@@ -977,7 +1019,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End Try
     End Function
 
-    Private Async Function EnrollOnceAsync(request As ExchangeEnrollRequest, ct As CancellationToken) As Task(Of ExchangeEnrollResult)
+    Private Async Function EnrollOnceAsync(request As ExchangeEnrollRequest, deviceId As String, ct As CancellationToken) As Task(Of ExchangeEnrollResult)
         Dim keyDeviceId As String = ""
         Dim keyCreated As Boolean = False
         Dim keyKept As Boolean = False
@@ -994,8 +1036,6 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Untrusted, ExchangeRefusal.Unknown, "")
             End If
 
-            ' a failed enrollment leaves nothing behind: the id is stored with the account entry on success
-            Dim deviceId As String = _ports.Accounts.ProposeDeviceId()
             keyDeviceId = deviceId
             Dim kem As String = PrepareDeviceKey(deviceId, keyCreated)
             If kem.Length = 0 Then Return New ExchangeEnrollResult(ExchangeEnrollOutcome.StoreFailed, ExchangeRefusal.Unknown, "")
@@ -1031,6 +1071,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                     Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Network, ExchangeRefusal.Unknown, opened.Fingerprint)
                 Case ExchangeOpenOutcome.TimedOut
                     Return New ExchangeEnrollResult(ExchangeEnrollOutcome.TimedOut, ExchangeRefusal.Unknown, opened.Fingerprint)
+                Case ExchangeOpenOutcome.Unanswered
+                    Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Unanswered, ExchangeRefusal.Unknown, opened.Fingerprint)
                 Case ExchangeOpenOutcome.Cancelled
                     Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, opened.Fingerprint)
                 Case Else
@@ -1185,12 +1227,36 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End SyncLock
         If Not String.IsNullOrEmpty(heldBroadcastId) Then ReleaseLiveBroadcast(heldBroadcastId)
         ' the kept keys of the account's devices go with the account (item DG); this device's own key lives as long as its id, which
-        ' stays, so a later sign-in under the same id carries the same key (item DF)
+        ' stays, so a later sign-in under the same id carries the same key (item DF). When Google Drive remains signed in under the
+        ' same id, Drive-trusted controller keys and Drive grants survive exchange server sign-out (REMOTE-CONTROL 0.18 rule 9).
         Dim leaving As ExchangeAccount = _ports.Accounts.Load()
-        If leaving IsNot Nothing Then TrustStore().ForgetScope(leaving.DeviceId)
+        If leaving IsNot Nothing Then
+            Dim preservedDriveKeys As Dictionary(Of String, String) = Nothing
+            If _ports.HasDriveSignIn() Then
+                preservedDriveKeys = New Dictionary(Of String, String)(StringComparer.Ordinal)
+                For Each grant As RemoteControlGrant In CommandSnapshot().Controllers(DriveCommandEntryId)
+                    If Not String.IsNullOrEmpty(grant.DeviceId) AndAlso Not String.IsNullOrEmpty(grant.KeyId) Then
+                        preservedDriveKeys(grant.DeviceId) = grant.KeyId
+                    End If
+                Next
+                For Each cand As RemoteControlCandidate In DriveCommandControllerCandidates()
+                    If Not String.IsNullOrEmpty(cand.DeviceId) AndAlso Not String.IsNullOrEmpty(cand.KeyId) Then
+                        preservedDriveKeys(cand.DeviceId) = cand.KeyId
+                    End If
+                Next
+            End If
+            TrustStore().ForgetScope(leaving.DeviceId)
+            If preservedDriveKeys IsNot Nothing Then
+                For Each kv As KeyValuePair(Of String, String) In preservedDriveKeys
+                    TrustStore().Keep(leaving.DeviceId, kv.Key, kv.Value)
+                Next
+            End If
+        End If
         If leaving IsNot Nothing Then ForgetCommandDeclared(leaving.DeviceId)
         If leaving IsNot Nothing Then ForgetTicketState(leaving.DeviceId)   ' FMSWIN-0389 R2a: the role mark, the owed verdicts and the projects mark go with the account
-        ForgetCommandFiles()    ' FMSWIN-0373 P5: the grants and the ring name devices of the account that is left
+        ForgetFileTransferState()
+        ForgetCommandFiles()    ' FMSWIN-0373 P5: server grants and ring go with the server account; Drive grants stay
+        Await DropAllGuestResourceLoginsAsync().ConfigureAwait(False)
         Dim tokenRemoved As Boolean = _ports.Credentials.TryDelete()
         ' "keep nothing" has one exception: that the person chose to leave, so the local join does not undo it at the next start
         _ports.Accounts.SetLocalJoinDeclined(True)
@@ -1198,6 +1264,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         ' the ids, the third-party port and both choices go with the account: a later enrollment publishes nothing until asked (170 rule 1)
         _ports.Producer?.OnAccountForgotten()
         SetIdle(ExchangeAgentState.NotConfigured, "")
+        StartDriveOnly()
         Dim cleared As Boolean = tokenRemoved AndAlso Not _ports.Accounts.IsConfigured()
         _ports.Log.Invoke(If(cleared, "Exchange agent: disconnected, account cleared", "Exchange agent: disconnected, account cleanup incomplete"))
         Return cleared
@@ -1261,6 +1328,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         ' FMSWIN-0389 R2a: the ticket receiver's loop starts (or is woken) for this connection when the receiver is on, the welcome lists
         ' `sealed` and `tickets` and this device declared the role; otherwise nothing is sent. It never awaits (ExchangeDeviceAgent.Tickets.vb).
         NoteTicketWelcome(session, ct)
+        NoteFileInboxWelcome(session, ct)
     End Function
 
     Public Sub OnMessage(session As ExchangeControlSession, message As ExchangeEnvelope) Implements IExchangeSessionHooks.OnMessage
@@ -1268,6 +1336,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         ' that gave up waiting, and is dropped here (ExchangeDeviceAgent.Tickets.vb).
         If IsTicketFrame(message) Then
             HandleTicketMessage(session, message)
+            Return
+        End If
+        If IsFileFrame(message) Then
+            HandleFileMessage(session, message)
             Return
         End If
         ' Ticket 263 T-6 (DEVICE-EXCHANGE 7.4, item DT): the answer to the live broadcast's `broadcast-start`. `broadcast-started` closes
@@ -1278,6 +1350,24 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             SyncLock _gate
                 If String.Equals(_startAwaitingId, startedId, StringComparison.Ordinal) Then _startAwaitingId = Nothing
             End SyncLock
+            Return
+        End If
+        If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.BroadcastKeyframeHint) Then
+            Dim hintId As String = message.Text("broadcastId")
+            Dim matchesVideo As Boolean
+            SyncLock _gate
+                matchesVideo = Not String.IsNullOrEmpty(hintId) AndAlso
+                               String.Equals(_liveBroadcastId, hintId, StringComparison.Ordinal) AndAlso
+                               _liveBroadcastState IsNot Nothing AndAlso
+                               IsVideoBroadcastMode(_liveBroadcastState.Mode)
+            End SyncLock
+            If matchesVideo Then
+                Try
+                    RaiseEvent BroadcastKeyframeHintReceived(hintId)
+                Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                    _ports.Log.Invoke("Exchange agent: a listener of the keyframe hint failed (" & ex.GetType().Name & ")")
+                End Try
+            End If
             Return
         End If
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.Refused) Then
@@ -1414,12 +1504,12 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             recordJson = publisher.PrepareRecord()
         ElseIf state.Sealed Then
             ' sealed, but no key of this device: nothing goes through the server (the LAN endpoint, if any, is not sealed)
-            recordJson = LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, deviceId, state.SourceName, state.Mode, state.RecordDescriptorJson,
+            recordJson = LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, deviceId, state.DisplayTitle(), state.Mode, state.RecordDescriptorJson,
                                                                            state.StartedAtUtc, Date.UtcNow)
         Else
             ' Ticket 239 CR-15: the hand-out descriptor of a broadcast with no password is shortened to the LAN; the account's own
             ' record keeps every endpoint (state.RecordDescriptorJson is then set), exactly as before.
-            recordJson = LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, deviceId, state.SourceName, state.Mode,
+            recordJson = LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, deviceId, state.DisplayTitle(), state.Mode,
                 If(String.IsNullOrEmpty(state.RecordDescriptorJson), state.DescriptorJson, state.RecordDescriptorJson),
                 state.StartedAtUtc, Date.UtcNow)
         End If
@@ -1460,7 +1550,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End SyncLock
         If publisher IsNot Nothing Then Return Await publisher.PublishAsync(force:=True).ConfigureAwait(False)
         Dim status As ExchangeDeviceStatus = GetStatus()
-        Dim record As String = LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, status.DeviceId, state.SourceName, state.Mode,
+        Dim record As String = LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, status.DeviceId, state.DisplayTitle(), state.Mode,
             If(String.IsNullOrEmpty(state.RecordDescriptorJson), state.DescriptorJson, state.RecordDescriptorJson), state.StartedAtUtc, Date.UtcNow)
         SyncLock _gate
             If Not ReferenceEquals(state, _liveBroadcastState) Then Return False
@@ -1679,7 +1769,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             credentialUser:=ownUser, credentialPassword:=ownPassword)
         Dim publisher As New ExchangeSealedBroadcastPublisher(
             sealedSession,
-            Function(box) LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, deviceId, state.SourceName, state.Mode, state.RecordDescriptorJson,
+            Function(box) LiveProducerDescriptorWriter.BuildBroadcastRecord(state.BroadcastId, deviceId, state.DisplayTitle(), state.Mode, state.RecordDescriptorJson,
                                                                               state.StartedAtUtc, Date.UtcNow, box),
             Sub(record)
                 SyncLock _gate
@@ -1732,15 +1822,17 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private Async Function SendBroadcastStartAsync(session As ExchangeControlSession, broadcastId As String, record As String,
                                                    verifiers As IEnumerable(Of String), ct As CancellationToken) As Task(Of Boolean)
         Dim maxListeners As Integer
+        Dim keyframeHint As Boolean
         SyncLock _gate
             If _liveBroadcastId <> broadcastId OrElse _liveBroadcastState Is Nothing OrElse Not ReferenceEquals(session, _session) Then Return False
             record = _liveBroadcastRecordJson
             maxListeners = _liveBroadcastState.MaxListeners
+            keyframeHint = IsVideoBroadcastMode(_liveBroadcastState.Mode)
             _startAwaitingId = broadcastId
         End SyncLock
         Dim sent As Boolean = False
         Try
-            sent = Await session.SendAsync(BroadcastStartEnvelope(record, verifiers, maxListeners), ct).ConfigureAwait(False)
+            sent = Await session.SendAsync(BroadcastStartEnvelope(record, verifiers, maxListeners, keyframeHint), ct).ConfigureAwait(False)
         Finally
             If Not sent Then
                 SyncLock _gate
@@ -1751,9 +1843,16 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Return sent
     End Function
 
-    Private Shared Function BroadcastStartEnvelope(record As String, verifiers As IEnumerable(Of String), maxListeners As Integer) As ExchangeEnvelope
-        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastStart).SetRecord("broadcast", record).
+    Private Shared Function IsVideoBroadcastMode(mode As String) As Boolean
+        Return String.Equals(mode, "VIDEO_AUDIO", StringComparison.OrdinalIgnoreCase) OrElse
+               String.Equals(mode, "VIDEO_ONLY", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Shared Function BroadcastStartEnvelope(record As String, verifiers As IEnumerable(Of String), maxListeners As Integer, keyframeHint As Boolean) As ExchangeEnvelope
+        Dim env As ExchangeEnvelope = New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastStart).SetRecord("broadcast", record).
             SetNumber("maxListeners", maxListeners).SetRecords("verifiers", verifiers)
+        If keyframeHint Then env.SetFlag("keyframeHint", True)
+        Return env
     End Function
 
     ''' <summary>Item BF, "each revocable alone": drops ONE credential pair of the running broadcast. The pair leaves the producer's
@@ -2226,6 +2325,11 @@ Friend NotInheritable Class ExchangeDeviceHost
     Private Shared ReadOnly Gate As New Object()
     Private Shared _agent As ExchangeDeviceAgent
 
+    ''' <summary>Registered by TrayContext when a live UI is present; tests leave Nothing.</summary>
+    Friend Shared Property NewCommandDevicesHandler As Action(Of IReadOnlyList(Of ExternalControlController))
+    ''' <summary>Registered by TrayContext when a live UI is present; fires even if the agent is created lazily after startup.</summary>
+    Friend Shared Property FilesReceivedHandler As EventHandler(Of ExchangeFilesReceivedEventArgs)
+
     ''' <summary>The ports of a real agent: the defaults plus the producer of ticket 170 (constructing it reads and writes nothing).</summary>
     Friend Shared Function ProductionPorts() As ExchangeAgentPorts
         Return New ExchangeAgentPorts With {.Producer = ExchangePublisher.CreateDefault(),
@@ -2238,7 +2342,22 @@ Friend NotInheritable Class ExchangeDeviceHost
                                                 Sub(action)
                                                     Dim host As IRemoteCommandHost = RemoteCommandHosts.Current()
                                                     If host IsNot Nothing Then host.PostToUi(action)
-                                                End Sub, Nothing)}
+                                                End Sub,
+                                                Nothing,
+                                                shareContext:=Function(folder) RemoteShareAdd.BuildConsentContext(
+                                                    folder,
+                                                    AddressOf ShareRootParamsStore.GetFor,
+                                                    Function()
+                                                        Dim a As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+                                                        Dim s As ExchangeDeviceStatus = If(a Is Nothing, Nothing, a.GetStatus())
+                                                        Return s IsNot Nothing AndAlso s.Configured
+                                                    End Function,
+                                                    Function()
+                                                        Dim a As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+                                                        Return If(a IsNot Nothing AndAlso a.Publisher IsNot Nothing, a.Publisher.Settings, ExchangePublishSettings.CreateDefault())
+                                                    End Function)),
+                                            .OnNewCommandDevices = Sub(devices) ExchangeDeviceHost.NewCommandDevicesHandler?.Invoke(devices),
+                                            .OnFilesReceived = Sub(sender, args) ExchangeDeviceHost.FilesReceivedHandler?.Invoke(sender, args)}
     End Function
 
     ''' <summary>The agent, or Nothing when none was started (the dormant state).</summary>

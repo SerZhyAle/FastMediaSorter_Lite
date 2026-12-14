@@ -41,13 +41,19 @@ Friend NotInheritable Class ManagerTreePlan
         End Get
     End Property
 
-    Friend Shared Function Capture(request As ManagerCommandRequest) As ManagerTreePlan
+    Friend Shared Function Capture(request As ManagerCommandRequest,
+                                   Optional onProgress As Action(Of Integer) = Nothing) As ManagerTreePlan
         Dim result As New ManagerTreePlan()
+        Dim foundFiles As Integer = 0
+        Dim lastReported As Integer = 0
+        Dim lastReportTick As Long = Environment.TickCount64
         Dim lease As ManagerEndpointLease = request.Source
         Dim selected As List(Of ManagerEntry) = request.Entries.ToList()
         If Not ManagerLocation.AtRoot(lease.Place).SameAs(ManagerLocation.AtRoot(request.Origin.Place)) OrElse
            (lease.Provider.Kind = ResourceKind.Sftp) <> lease.Place.IsRemotePosix Then Throw ManagerCommandPlanner.Failure(request.Origin.DirectoryPath, ManagerFailure.LinkOrRoot)
-        ValidatePath(lease, request.Origin.DirectoryPath, allowRoot:=True)
+        Dim seen As New HashSet(Of String)(If(lease.Place.IsRemotePosix, StringComparer.Ordinal, StringComparer.OrdinalIgnoreCase))
+        Dim validatedAncestors As New HashSet(Of String)(seen.Comparer)
+        ValidatePath(lease, request.Origin.DirectoryPath, allowRoot:=True, validatedAncestors:=validatedAncestors)
         If Not RequireEntry(lease, request.Origin.DirectoryPath).IsDirectory Then Throw ManagerCommandPlanner.Failure(request.Origin.DirectoryPath, ManagerFailure.Conflict)
         If request.Kind = ManagerCommandKind.Copy OrElse request.Kind = ManagerCommandKind.Move Then
             If request.Destination Is Nothing Then Throw ManagerCommandPlanner.Failure(request.DestinationPath, ManagerFailure.MissingOrDenied)
@@ -57,7 +63,6 @@ Friend NotInheritable Class ManagerTreePlan
             result.DestinationDirectory = New ManagerTreeNode(folder, "").Entry
         End If
         If request.Kind = ManagerCommandKind.CreateDirectory Then Return result
-        Dim seen As New HashSet(Of String)(If(lease.Place.IsRemotePosix, StringComparer.Ordinal, StringComparer.OrdinalIgnoreCase))
         For Each row As ManagerEntry In selected
             request.Token.ThrowIfCancellationRequested()
             If Not String.Equals(row.Id, ManagerEntry.IdOf(lease.Place, row.ProviderPath), StringComparison.Ordinal) Then
@@ -67,7 +72,7 @@ Friend NotInheritable Class ManagerTreePlan
                                 Not lease.Directory.PathsEqual(parent.ProviderPath, row.ProviderPath) AndAlso
                                 ManagerPathRules.Contains(lease.Place.Kind, parent.ProviderPath, row.ProviderPath)) Then Continue For
             If Not seen.Add(row.ProviderPath) Then Continue For
-            ValidatePath(lease, row.ProviderPath, allowRoot:=False)
+            ValidatePath(lease, row.ProviderPath, allowRoot:=False, validatedAncestors:=validatedAncestors)
             Dim entry As ResourceEntry = RequireEntry(lease, row.ProviderPath)
             If entry.IsDirectory <> row.IsDirectory OrElse entry.IsLink OrElse
                ((row.VersionTag.Length > 0 OrElse entry.VersionTag.Length > 0) AndAlso Not String.Equals(row.VersionTag, entry.VersionTag, StringComparison.Ordinal)) OrElse
@@ -83,12 +88,21 @@ Friend NotInheritable Class ManagerTreePlan
             While stack.Count > 0
                 request.Token.ThrowIfCancellationRequested()
                 Dim current As ResourceEntry = stack.Pop()
-                ValidatePath(lease, current.FullPath, allowRoot:=False)
+                ValidatePath(lease, current.FullPath, allowRoot:=False, validatedAncestors:=validatedAncestors)
                 If current.IsLink OrElse Not visited.Add(current.FullPath) Then
                     Throw ManagerCommandPlanner.Failure(current.FullPath, ManagerFailure.LinkOrRoot)
                 End If
                 result.Nodes.Add(New ManagerTreeNode(current, row.Id))
-                If Not current.IsDirectory Then Continue While
+                If Not current.IsDirectory Then
+                    foundFiles += 1
+                    If onProgress IsNot Nothing AndAlso
+                       (foundFiles <= 10 OrElse foundFiles - lastReported >= 25 OrElse Environment.TickCount64 - lastReportTick >= 150) Then
+                        lastReported = foundFiles
+                        lastReportTick = Environment.TickCount64
+                        onProgress(foundFiles)
+                    End If
+                    Continue While
+                End If
                 Dim listing As DirectoryListing = lease.Directory.ListChildren(current.FullPath, request.Token)
                 If listing.Outcome <> DirectoryOutcome.Listed OrElse listing.IsTruncated Then
                     Throw ManagerCommandPlanner.Failure(current.FullPath, ManagerFailure.IncompleteTree)
@@ -103,11 +117,15 @@ Friend NotInheritable Class ManagerTreePlan
                 Next
             End While
         Next
+        If onProgress IsNot Nothing AndAlso foundFiles > lastReported Then onProgress(foundFiles)
         Return result
     End Function
 
-    Friend Shared Function RequireEntry(lease As ManagerEndpointLease, path As String) As ResourceEntry
-        Dim stat As StatResult = lease.Directory.StatEntry(path)
+    Friend Shared Function RequireEntry(lease As ManagerEndpointLease, path As String,
+                                        Optional retryStat As Func(Of Func(Of StatResult), StatResult) = Nothing) As ResourceEntry
+        Dim stat As StatResult = If(retryStat IsNot Nothing,
+                                    retryStat(Function() lease.Directory.StatEntry(path)),
+                                    lease.Directory.StatEntry(path))
         If stat.Outcome <> StatOutcome.Found Then Throw ManagerCommandPlanner.Failure(path, ManagerFailure.MissingOrDenied)
         Return stat.Entry
     End Function
@@ -129,22 +147,31 @@ Friend NotInheritable Class ManagerTreePlan
 
     ''' <summary>Check every existing ancestor, including the configured root. No traversal through a link.</summary>
     Friend Shared Sub ValidatePath(lease As ManagerEndpointLease, path As String, allowRoot As Boolean,
-                                  Optional allowMissing As Boolean = False)
+                                  Optional allowMissing As Boolean = False,
+                                  Optional retryStat As Func(Of Func(Of StatResult), StatResult) = Nothing,
+                                  Optional validatedAncestors As HashSet(Of String) = Nothing)
         Dim root As String = lease.Place.RootPath
         If Not lease.Directory.IsWithinRoot(root, path) OrElse
            (Not allowRoot AndAlso lease.Directory.PathsEqual(root, path)) Then
             Throw ManagerCommandPlanner.Failure(path, ManagerFailure.LinkOrRoot)
         End If
         Dim cursor As String = path
+        Dim isLeaf As Boolean = True
         While cursor IsNot Nothing
-            Dim stat As StatResult = lease.Directory.StatEntry(cursor)
+            If Not isLeaf AndAlso validatedAncestors IsNot Nothing AndAlso validatedAncestors.Contains(cursor) Then Return
+            Dim target As String = cursor
+            Dim stat As StatResult = If(retryStat IsNot Nothing,
+                                        retryStat(Function() lease.Directory.StatEntry(target)),
+                                        lease.Directory.StatEntry(target))
             If stat.Outcome = StatOutcome.Found Then
                 If stat.Entry.IsLink Then Throw ManagerCommandPlanner.Failure(cursor, ManagerFailure.LinkOrRoot)
+                If Not isLeaf AndAlso validatedAncestors IsNot Nothing Then validatedAncestors.Add(cursor)
             ElseIf Not allowMissing OrElse stat.Outcome <> StatOutcome.Missing Then
                 Throw ManagerCommandPlanner.Failure(cursor, ManagerFailure.MissingOrDenied)
             End If
             If lease.Directory.PathsEqual(root, cursor) Then Return
             cursor = lease.Directory.ParentOf(cursor)
+            isLeaf = False
         End While
         Throw ManagerCommandPlanner.Failure(path, ManagerFailure.LinkOrRoot)
     End Sub

@@ -20,6 +20,7 @@ Partial Friend NotInheritable Class FilePanelController
 
     Private _operation As BatchProgressEventArgs
     Private _operationIsArchive As Boolean
+    Private _preparingFiles As Boolean
     Private _stopping As Boolean
     Private _lastReport As BatchReport
     Private _runEnded As TaskCompletionSource(Of Boolean)
@@ -58,6 +59,16 @@ Partial Friend NotInheritable Class FilePanelController
             Return _lastReport
         End Get
     End Property
+
+    Friend ReadOnly Property HasUncleanReport As Boolean
+        Get
+            Return _lastReport IsNot Nothing AndAlso Not _lastReport.IsClean
+        End Get
+    End Property
+
+    Friend Sub ClearLastReport()
+        _lastReport = Nothing
+    End Sub
 
     Friend ReadOnly Property OverrideText As String
         Get
@@ -235,6 +246,23 @@ Partial Friend NotInheritable Class FilePanelController
         If _host Is Nothing OrElse Not _host.BatchIsRunning Then EndRun()
         RepaintStatus()
         RaiseStateChanged()
+    End Sub
+
+    ''' <summary>File list capture before a copy/move/delete starts; Nothing ends preparation.</summary>
+    Private Sub OnHostPrepareProgress(sender As Object, e As BatchProgressEventArgs)
+        If _disposed Then Return
+        If e IsNot Nothing Then
+            _preparingFiles = True
+            _lastReport = Nothing
+            Dim text As String = If(e.Total > 0,
+                                    ManagerListingText.VerifyingFilesStatus(e.Index, e.Total),
+                                    ManagerListingText.PreparingFilesStatus(e.Index))
+            SetStatus(text, Tone.Neutral)
+            Return
+        End If
+        If Not _preparingFiles Then Return
+        _preparingFiles = False
+        ClearStatus()
     End Sub
 
     ''' <summary>The triage rows follow the run: a file that has left its folder leaves the list now, not when the

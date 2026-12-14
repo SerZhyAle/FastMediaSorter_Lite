@@ -48,6 +48,14 @@ Friend NotInheritable Class ManagerOperation
     Friend Property PrepareWork As Action(Of String)
     Friend Property PrepareCompleted As Action(Of Exception)
     Friend Property TransferProgress As IProgress(Of TransferPhase)
+    Friend Property ByteProgress As IProgress(Of Long)
+    Friend Property RecoveryBudgetMs As Long?
+    Friend Property RecoveryClock As IResolutionClock
+
+    Private Function EffectiveRecoveryBudgetMs(source As ManagerEndpointLease, destination As ManagerEndpointLease) As Long
+        If RecoveryBudgetMs.HasValue Then Return Math.Max(0L, RecoveryBudgetMs.Value)
+        Return If(source.Place.NeedsConnection OrElse destination.Place.NeedsConnection, TransferPlan.DefaultRecoveryBudgetMs, 0L)
+    End Function
 
     Friend Shared Function ForUndo(data As ManagerUndoData) As BatchOp
         Dim op As New BatchOp With {.Kind = FileOpKind.MoveUndo, .Source = data.TargetPath, .Destination = data.SourcePath}
@@ -80,32 +88,39 @@ Friend NotInheritable Class ManagerOperation
         If Not ResourceRefusalPolicy.IsAllowed(context, ManagerCommandPlanner.Verb(Request.Kind)) Then
             Throw ManagerCommandPlanner.Failure(Op.Source, ManagerFailure.Permission)
         End If
-        ManagerTreePlan.ValidatePath(source, Op.Source, allowRoot:=Expected Is Nothing)
+        Dim budgetMs As Long = EffectiveRecoveryBudgetMs(source, destination)
+        Dim retryStat As Func(Of Func(Of StatResult), StatResult) = Nothing
+        If budgetMs > 0L AndAlso (Op.Kind = FileOpKind.Copy OrElse Op.Kind = FileOpKind.Move OrElse Op.Kind = FileOpKind.CreateDirectory) Then
+            retryStat = Function(probe) TransferRecovery.RunStat(probe, budgetMs, RecoveryClock, TransferProgress, ct)
+        End If
+        ManagerTreePlan.ValidatePath(source, Op.Source, allowRoot:=Expected Is Nothing, retryStat:=retryStat)
         If Expected IsNot Nothing Then
-            Dim current As ResourceEntry = ManagerTreePlan.RequireEntry(source, Op.Source)
+            Dim current As ResourceEntry = ManagerTreePlan.RequireEntry(source, Op.Source, retryStat)
             If current.IsLink OrElse current.IsDirectory <> Expected.IsDirectory OrElse
                (Op.Kind <> FileOpKind.RemoveEmptyDirectory AndAlso Not current.SameVersionAs(Expected)) Then
                 Throw ManagerCommandPlanner.Failure(Op.Source, ManagerFailure.SourceChanged)
             End If
         End If
         If Op.Destination.Length > 0 Then
-            ManagerTreePlan.ValidatePath(destination, Op.Destination, allowRoot:=False, allowMissing:=True)
+            ManagerTreePlan.ValidatePath(destination, Op.Destination, allowRoot:=False, allowMissing:=True, retryStat:=retryStat)
         End If
         ct.ThrowIfCancellationRequested()
         Select Case Op.Kind
             Case FileOpKind.Copy, FileOpKind.Move
                 Dim plan As New TransferPlan(If(Op.Kind = FileOpKind.Copy, TransferKind.Copy, TransferKind.Move),
                     source.Endpoint(Op.Source), destination.Endpoint(Op.Destination),
-                    If(Op.ReplaceExisting, ConflictPolicy.Replace, ConflictPolicy.Fail), scratch, Expected, allowServerSideMove:=False)
-                plan.PhaseProgress = TransferProgress
-                plan.ValidateMutation = Sub()
-                    Request.Token.ThrowIfCancellationRequested()
-                    If Not ResourceRefusalPolicy.IsAllowed(New ResourceOperationContext With {
-                        .SourceCapabilities = source.Capabilities, .DestinationCapabilities = destination.Capabilities},
-                        ManagerCommandPlanner.Verb(Request.Kind)) Then Throw ManagerCommandPlanner.Failure(Op.Source, ManagerFailure.Permission)
-                End Sub
+                    If(Op.ReplaceExisting, ConflictPolicy.Replace, ConflictPolicy.Fail), scratch, Expected, allowServerSideMove:=False) With {
+                    .PhaseProgress = TransferProgress,
+                    .RecoveryBudgetMs = budgetMs,
+                    .RecoveryClock = RecoveryClock,
+                    .ValidateMutation = Sub()
+                        Request.Token.ThrowIfCancellationRequested()
+                        If Not ResourceRefusalPolicy.IsAllowed(New ResourceOperationContext With {
+                            .SourceCapabilities = source.Capabilities, .DestinationCapabilities = destination.Capabilities},
+                            ManagerCommandPlanner.Verb(Request.Kind)) Then Throw ManagerCommandPlanner.Failure(Op.Source, ManagerFailure.Permission)
+                    End Sub}
                 ' A directory move is always decomposed; file transfers retain the shared verified executor.
-                Outcome = TransferExecutor.Execute(plan, Nothing, ct)
+                Outcome = TransferExecutor.Execute(plan, ByteProgress, ct)
                 If Not Outcome.Succeeded Then Throw New TransferOutcomeException(Outcome, ResourceRouting.DescribeOutcome(Outcome))
                 If TransferUndo.Record(Outcome) IsNot Nothing AndAlso
                    (Op.Kind = FileOpKind.Move OrElse destination.Capabilities.SupportsStableSourceDelete) Then
@@ -115,16 +130,41 @@ Friend NotInheritable Class ManagerOperation
                 If Not ResourceRefusalPolicy.IsAllowed(destination.Capabilities, ResourceVerb.CreateFolder) Then
                     Throw ManagerCommandPlanner.Failure(Op.Destination, ManagerFailure.Permission)
                 End If
-                Dim before As StatResult = destination.Directory.StatEntry(Op.Destination)
+                Dim readDestStat As Func(Of String, StatResult) =
+                    Function(targetPath) If(retryStat IsNot Nothing,
+                                            retryStat(Function() destination.Directory.StatEntry(targetPath)),
+                                            destination.Directory.StatEntry(targetPath))
+                Dim before As StatResult = readDestStat(Op.Destination)
                 If before.Outcome = StatOutcome.Found Then
                     If Not before.Entry.IsDirectory OrElse before.Entry.IsLink OrElse Expected Is Nothing OrElse Not Op.ReplaceExisting Then
                         Throw ManagerCommandPlanner.Failure(Op.Destination, ManagerFailure.Conflict)
                     End If
                 ElseIf before.Outcome = StatOutcome.Missing Then
-                    Dim parent As ResourceEntry = ManagerTreePlan.RequireEntry(destination, destination.Directory.ParentOf(Op.Destination))
+                    Dim parent As ResourceEntry = ManagerTreePlan.RequireEntry(destination, destination.Directory.ParentOf(Op.Destination), retryStat)
                     If Not parent.IsDirectory Then Throw ManagerCommandPlanner.Failure(Op.Destination, ManagerFailure.Conflict)
-                    destination.Provider.CreateDirectory(Op.Destination)
-                    Dim created As ResourceEntry = ManagerTreePlan.RequireEntry(destination, Op.Destination)
+                    Dim mkdirOutageStartMs As Long = -1L
+                    Dim mkdirAttempt As Integer = 0
+                    Do
+                        Try
+                            destination.Provider.CreateDirectory(Op.Destination)
+                            Exit Do
+                        Catch ex As Exception
+                            Dim failure As ResourceFailure = ResourceFailure.FromException(ex)
+                            If Not failure.IsRetryable OrElse Not TransferRecovery.TryWait(mkdirOutageStartMs, mkdirAttempt, budgetMs, RecoveryClock, TransferProgress, ct) Then
+                                Throw
+                            End If
+                            Dim afterDrop As StatResult = readDestStat(Op.Destination)
+                            If afterDrop.Outcome = StatOutcome.Found Then
+                                If Not afterDrop.Entry.IsDirectory OrElse afterDrop.Entry.IsLink Then
+                                    Throw ManagerCommandPlanner.Failure(Op.Destination, ManagerFailure.Conflict)
+                                End If
+                                Exit Do
+                            ElseIf afterDrop.Outcome <> StatOutcome.Missing Then
+                                Throw ManagerCommandPlanner.Failure(Op.Destination, ManagerFailure.MissingOrDenied)
+                            End If
+                        End Try
+                    Loop
+                    Dim created As ResourceEntry = ManagerTreePlan.RequireEntry(destination, Op.Destination, retryStat)
                     If Not created.IsDirectory OrElse created.IsLink Then Throw ManagerCommandPlanner.Failure(Op.Destination, ManagerFailure.Conflict)
                     Op.CreatedDestinationFolder = True
                     UndoData = New ManagerUndoData(Me, source, destination, created, Nothing)
@@ -140,8 +180,8 @@ Friend NotInheritable Class ManagerOperation
                             If Not ResourceRefusalPolicy.IsAllowed(source.Capabilities, ResourceVerb.Rename) OrElse Not destination.Capabilities.CanWrite Then
                                 Throw ManagerCommandPlanner.Failure(Op.Source, ManagerFailure.Permission)
                             End If
-                        End Sub, .PhaseProgress = TransferProgress}
-                    Outcome = TransferExecutor.Execute(renamePlan, Nothing, ct)
+                        End Sub, .PhaseProgress = TransferProgress, .RecoveryBudgetMs = budgetMs, .RecoveryClock = RecoveryClock}
+                    Outcome = TransferExecutor.Execute(renamePlan, ByteProgress, ct)
                     If Not Outcome.Succeeded Then Throw New TransferOutcomeException(Outcome, ResourceRouting.DescribeOutcome(Outcome))
                     version = Outcome.PublishedEntry
                 Else

@@ -69,15 +69,21 @@ Namespace Shell
             End If
         End Sub
 
+        ''' <summary>Merges the kit's metric, theme, and Generic.xaml dictionaries additively into <paramref name="resources"/>
+        ''' without clearing or overwriting pre-existing host dictionaries.</summary>
+        Public Shared Sub MergeBaseDictionaries(resources As ResourceDictionary, host As IKitHost)
+            If resources Is Nothing Then Throw New ArgumentNullException(NameOf(resources))
+            If host Is Nothing Then Throw New ArgumentNullException(NameOf(host))
+            Dim merged = resources.MergedDictionaries
+            Dim slots As KitResourceSlots = KitResourceSlots.ForResources(resources)
+            KitResourceSlots.ReplaceOrAdd(merged, slots.Metric, Theme.MetricResources.Build(host.Metrics()))
+            KitResourceSlots.ReplaceOrAdd(merged, slots.Theme, Theme.ThemeResources.Build(host.Palette(), TryCast(host, IKitPaletteBridge)))
+            KitResourceSlots.EnsureGeneric(merged, slots.Generic)
+        End Sub
+
         Friend Shared Sub ApplyBaseDictionaries(app As Application, host As IKitHost)
-            Dim merged = app.Resources.MergedDictionaries
-            merged.Clear()
-            merged.Add(Theme.MetricResources.Build(host.Metrics()))
-            merged.Add(Theme.ThemeResources.Build(host.Palette()))
-            ' The theme dictionary does not publish its keys to application-level lookup, so the named styles
-            ' that templates and code ask for resolve only when it is merged here. It merges Rows, Lists and
-            ' Dialogs itself.
-            merged.Add(New ResourceDictionary With {.Source = New Uri("/Sza.UiKit;component/Themes/Generic.xaml", UriKind.Relative)})
+            If app Is Nothing Then Throw New ArgumentNullException(NameOf(app))
+            MergeBaseDictionaries(app.Resources, host)
         End Sub
 
         Friend Shared Sub EnsureForTest(host As IKitHost, catalog As KitCatalog)

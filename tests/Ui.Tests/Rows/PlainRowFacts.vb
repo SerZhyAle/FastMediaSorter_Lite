@@ -16,6 +16,84 @@ Imports Xunit
 <Collection("UiSerial")>
 Public NotInheritable Class PlainRowFacts
 
+    <Fact>
+    Public Sub Action_visibility_refreshes_the_row_and_guards_a_stale_click()
+        Sta.Run(
+            Sub()
+                Dim visible As Boolean = True
+                Dim runs As Integer = 0
+                Dim command As New KitCommand("trust", "Trust",
+                    Function(context)
+                        runs += 1
+                        Return Task.CompletedTask
+                    End Function) With {.Visible = Function() visible}
+                Dim setting As New ActionSetting("server.trust", "Trust the server") With {
+                    .Commands = {command}, .SearchOnlyCaption = True}
+                Dim scope As New RowScope(ListTestHost.EnsureHost(dark:=False, factor:=1.0), Nothing, "server")
+                Dim row As New ActionRowModel(setting, scope)
+                Dim strip = Assert.IsType(Of RowCommandStrip)(row.CommandBarHost)
+                Dim button As Button = Assert.Single(strip.Buttons)
+                Assert.True(row.IsShown)
+                Assert.False(row.HasCaption)
+                Assert.Equal(setting.Caption, row.AccessibleName)
+
+                visible = False
+                button.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                Assert.Equal(0, runs)
+                row.Reevaluate()
+                Assert.False(row.IsShown)
+                Assert.Equal(Visibility.Collapsed, button.Visibility)
+
+                visible = True
+                row.Reevaluate()
+                Assert.True(row.IsShown)
+                Assert.Equal(Visibility.Visible, button.Visibility)
+                button.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                Assert.Equal(1, runs)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Wrapped_command_lines_keep_a_common_start_and_gap()
+        Sta.Run(
+            Sub()
+                Dim commands = Enumerable.Range(1, 3).
+                    Select(Function(i) New KitCommand(i.ToString(), "Run", Function(c) Task.CompletedTask)).ToArray()
+                Dim strip As New RowCommandStrip(commands, Nothing, Nothing)
+                strip.Resources("Metric.Gap") = 6.0
+                For Each button In strip.Buttons
+                    button.Width = 45.0
+                    button.Height = 20.0
+                    button.MinHeight = 0.0
+                Next
+
+                strip.Measure(New Size(100.0, Double.PositiveInfinity))
+                strip.Arrange(New Rect(0.0, 0.0, 100.0, strip.DesiredSize.Height))
+
+                Assert.Equal(New Vector(0.0, 0.0), VisualTreeHelper.GetOffset(strip.Buttons(0)))
+                Assert.Equal(New Vector(51.0, 0.0), VisualTreeHelper.GetOffset(strip.Buttons(1)))
+                Assert.Equal(New Vector(0.0, 26.0), VisualTreeHelper.GetOffset(strip.Buttons(2)))
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Both_custom_row_kinds_allow_inline_layout_and_default_to_wide()
+        Sta.Run(
+            Sub()
+                Dim scope As New RowScope(ListTestHost.EnsureHost(), Nothing, "settings")
+                Dim custom As New CustomSetting("custom", "Custom")
+                Dim value As New CustomValueSetting(Of String)("value", "Value")
+
+                Assert.Equal(RowArrangement.Wide, New CustomRowModel(custom, scope).Arrangement)
+                Assert.Equal(RowArrangement.Wide, New CustomValueRowModel(Of String)(value, scope).Arrangement)
+
+                custom.Arrangement = CustomRowArrangement.Inline
+                value.Arrangement = CustomRowArrangement.Inline
+                Assert.Equal(RowArrangement.Stacked, New CustomRowModel(custom, scope).Arrangement)
+                Assert.Equal(RowArrangement.Stacked, New CustomValueRowModel(Of String)(value, scope).Arrangement)
+            End Sub)
+    End Sub
+
     <Theory>
     <InlineData("cancel", 0)>
     <InlineData("reset", 1)>

@@ -1,5 +1,6 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
+Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
 Imports Xunit
@@ -139,6 +140,22 @@ Public Class ManagerTreePlanTests
             Assert.Equal("new", Text.Encoding.UTF8.GetString(destination.Bytes("/root/tree/a")))
             Assert.Equal("keep", Text.Encoding.UTF8.GetString(destination.Bytes("/root/tree/unrelated")))
             Assert.Equal(0, destination.RemoveDirectoryCalls)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Capture_reports_discovered_file_counts_through_progress_callback()
+        Dim source As New ManagerFakeProvider()
+        source.PutDirectory("/root/tree")
+        source.PutFile("/root/tree/a.jpg", "1")
+        source.PutFile("/root/tree/b.jpg", "2")
+        source.PutFile("/root/tree/c.jpg", "3")
+        Dim destination As New ManagerFakeProvider()
+        Dim reported As New List(Of Integer)()
+        Using request As ManagerCommandRequest = MakeManagerRequest(ManagerCommandKind.Copy, ManagerTestLease(source), {"/root/tree"}, ManagerTestLease(destination, "dest"))
+            Dim tree As ManagerTreePlan = ManagerTreePlan.Capture(request, Sub(count) reported.Add(count))
+            Assert.Equal(3, tree.FileCount)
+            Assert.Equal(New Integer() {1, 2, 3}, reported.ToArray())
         End Using
     End Sub
 End Class

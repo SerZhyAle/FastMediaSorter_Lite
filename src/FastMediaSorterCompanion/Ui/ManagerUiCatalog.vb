@@ -24,8 +24,13 @@ Friend NotInheritable Class ManagerUiCatalog
             Concat(ServerWindowSpec.Dialogs(ctx)).
             ToArray()
         Return New KitCatalog("manager",
-                              New WindowSpec() {ScheduledManager(ctx), ScheduledJournal(ctx), ShareMain(ctx), ExchangeServer(ctx)},
+                              New WindowSpec() {ScheduledManager(ctx), ScheduledJournal(ctx), ShareMain(ctx), ExchangeServer(ctx), ExternalControl(ctx)},
                               dialogs)
+    End Function
+
+    ''' <summary>W4 «Внешнее управление» (FMSWIN-0778, REMOTE-CONTROL 0.21, WINDOW.md section 3).</summary>
+    Friend Shared Function ExternalControl(ctx As ManagerPageContext) As WindowSpec
+        Return ExternalControlPage.Window(ctx)
     End Function
 
     ''' <summary>W3 «Сервер обмена» (structure/sm-server.md 1; FMSWIN-0393 stage 15-B).</summary>
@@ -87,7 +92,8 @@ Friend NotInheritable Class ManagerUiCatalog
         Return String.Equals(windowId, "scheduled-manager", StringComparison.Ordinal) OrElse
                String.Equals(windowId, "scheduled-history", StringComparison.Ordinal) OrElse
                String.Equals(windowId, "share-main", StringComparison.Ordinal) OrElse
-               String.Equals(windowId, ServerWindowSpec.WindowId, StringComparison.Ordinal)
+               String.Equals(windowId, ServerWindowSpec.WindowId, StringComparison.Ordinal) OrElse
+               String.Equals(windowId, ExternalControlPage.WindowId, StringComparison.Ordinal)
     End Function
 
     Private Shared Function ContainsPageId(entries As NavEntry(), pageId As String) As Boolean
@@ -116,10 +122,9 @@ Friend NotInheritable Class ManagerUiCatalog
                                NetworkPage.Node(ctx), HostingPage.Node(ctx)}
     End Function
 
-    ''' <summary>Specification 13: exchange-account, exchange-publishing, exchange-clipboard, external-control, drive.</summary>
+    ''' <summary>Specification 13: exchange-account, exchange-publishing, exchange-clipboard, drive (external-control is its own window, FMSWIN-0778).</summary>
     Private Shared Function AccountEntries(ctx As ManagerPageContext) As NavEntry()
-        Return New NavEntry() {ExchangeAccountPage.Node(ctx), PublishingPage.Node(ctx), ClipboardPage.Node(ctx),
-                               ExternalControlPage.Node(ctx), DrivePage.Node(ctx)}
+        Return New NavEntry() {ExchangeAccountPage.Node(ctx), PublishingPage.Node(ctx), ClipboardPage.Node(ctx), DrivePage.Node(ctx)}
     End Function
 
     ''' <summary>Specification 16: live, broadcasts.</summary>

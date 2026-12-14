@@ -8,9 +8,11 @@ Imports AppCommandsLib = FastMediaSorterCompanion.AppCommands
 ''' mutex - so every shipped spelling is held by a fact (ticket L0316, APP-COMMANDS rule 2: the frozen spellings stay
 ''' ordinary launches). <see cref="LaunchArguments.Classify"/> is the sorting that used to be written inline in
 ''' <c>Program.Main</c>, moved here unchanged; <see cref="LaunchArguments.FromCommand"/> maps a parsed verb of the
-''' command table onto the same plan, so a cold start of either kind reaches the same startup code.
+''' command table onto the same plan, which is how a verb reaches an older manager in the words it understands.
 ''' </summary>
 Friend NotInheritable Class LaunchPlan
+    ''' <summary>The command line was empty: the bare start, an alias of <c>show</c> (APP-COMMANDS 0.4 item AA).</summary>
+    Friend Property NoArguments As Boolean
     ''' <summary>The logon autostart (--tray): no window, no hint.</summary>
     Friend Property SilentTray As Boolean
     ''' <summary>The launch itself asked for the window.</summary>
@@ -33,7 +35,8 @@ Friend NotInheritable Class LaunchPlan
 
     ''' <summary>The payload a second instance forwards to the first: the clipboard marker, the folder, the add-resource
     ''' intents, the schedule or broadcast payload, the show-window request or the plain-start marker - in that order.
-    ''' A silent logon launch that finds a manager already up forwards NOTHING ("").</summary>
+    ''' A silent logon launch that finds a manager already up forwards NOTHING (""). A bare second start asks for the
+    ''' window (APP-COMMANDS item AA.2).</summary>
     Friend Function ForwardPayload() As String
         Dim clipboardPayload As String = Program.ClipboardPayloadOf(ClipboardSendRequested, ClipboardGetRequested)
         If clipboardPayload.Length > 0 Then Return clipboardPayload
@@ -45,6 +48,7 @@ Friend NotInheritable Class LaunchPlan
         If ExchangeServerRequested Then Return Program.ExchangeServerCommand
         If WindowRequested Then Return Program.ShowWindowCommand
         If SilentTray Then Return ""
+        If NoArguments Then Return Program.ShowWindowCommand
         Return Program.PlainStartCommand
     End Function
 
@@ -62,6 +66,7 @@ Friend Module LaunchArguments
     ''' folder. A marker is checked BEFORE the folder branch, because it has no leading "-" and would be taken for a path.</summary>
     Friend Function Classify(args As IList(Of String)) As LaunchPlan
         Dim plan As New LaunchPlan()
+        plan.NoArguments = args Is Nothing OrElse args.Count = 0
         If args Is Nothing Then Return plan
         For Each a As String In args
             If a Is Nothing Then Continue For
@@ -159,9 +164,9 @@ Friend Module LaunchArguments
         Return resolved
     End Function
 
-    ''' <summary>The plan of a verb of the command table that starts the manager (coldStart "start"): the same fields the
-    ''' frozen spellings set, so the tray context starts exactly as it does for them. <paramref name="folder"/> is the
-    ''' canonical folder the receiver-side validation accepted.</summary>
+    ''' <summary>The plan of a verb of the command table: the same fields the frozen spellings set, from which
+    ''' <see cref="LegacyForwardOf"/> takes the words an older manager reads. <paramref name="folder"/> is the canonical
+    ''' folder the receiver-side validation accepted.</summary>
     Friend Function FromCommand(parsed As AppCommandsLib.ParsedCommand, folder As String) As LaunchPlan
         Dim plan As New LaunchPlan()
         Select Case parsed.Spec.Name

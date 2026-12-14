@@ -102,7 +102,7 @@ Namespace Controls
                 startPanel.Children.Add(_leading)
             End If
 
-            Dim endPanel As New WrapPanel With {
+            Dim endPanel As New EndWrapPanel With {
                 .Orientation = Orientation.Horizontal,
                 .VerticalAlignment = VerticalAlignment.Center
             }

@@ -15,6 +15,54 @@ Partial Public NotInheritable Class Localization
 
     Private Shared Sub AddMenuStrings()
 
+#If Not NETFRAMEWORK Then
+        Add("Сохранить точку сортировки",
+            "Save sorting checkpoint", "Зберегти точку сортування", "Sortierpunkt speichern",
+            "Salva punto di ordinamento", "Guardar punto de clasificación", "Enregistrer le point de tri",
+            "Salvar ponto de triagem", "حفظ نقطة الفرز", "छँटाई बिंदु सहेजें",
+            "বাছাইয়ের বিন্দু সংরক্ষণ করুন", "چھانٹی کا مقام محفوظ کریں", "保存整理进度")
+        Add("Точки сортировки",
+            "Sorting checkpoints", "Точки сортування", "Sortierpunkte",
+            "Punti di ordinamento", "Puntos de clasificación", "Points de tri",
+            "Pontos de triagem", "نقاط الفرز", "छँटाई बिंदु",
+            "বাছাইয়ের বিন্দু", "چھانٹی کے مقامات", "整理进度")
+        Add("Не удалось изменить точки сортировки",
+            "Could not update sorting checkpoints", "Не вдалося змінити точки сортування", "Sortierpunkte konnten nicht geändert werden",
+            "Impossibile aggiornare i punti di ordinamento", "No se pudieron actualizar los puntos de clasificación", "Impossible de modifier les points de tri",
+            "Não foi possível atualizar os pontos de triagem", "تعذر تحديث نقاط الفرز", "छँटाई बिंदु अपडेट नहीं हो सके",
+            "বাছাইয়ের বিন্দু আপডেট করা যায়নি", "چھانٹی کے مقامات تبدیل نہیں ہو سکے", "无法更新整理进度")
+        Add("Точка сортировки заменена: {0} / {1}",
+            "Sorting checkpoint replaced: {0} / {1}", "Точку сортування замінено: {0} / {1}", "Sortierpunkt ersetzt: {0} / {1}",
+            "Punto di ordinamento sostituito: {0} / {1}", "Punto de clasificación reemplazado: {0} / {1}", "Point de tri remplacé : {0} / {1}",
+            "Ponto de triagem substituído: {0} / {1}", "تم استبدال نقطة الفرز: {0} / {1}", "छँटाई बिंदु बदला गया: {0} / {1}",
+            "বাছাইয়ের বিন্দু বদলানো হয়েছে: {0} / {1}", "چھانٹی کا مقام بدل دیا گیا: {0} / {1}", "已替换整理进度：{0} / {1}")
+        Add("Точка сортировки сохранена: {0} / {1}",
+            "Sorting checkpoint saved: {0} / {1}", "Точку сортування збережено: {0} / {1}", "Sortierpunkt gespeichert: {0} / {1}",
+            "Punto di ordinamento salvato: {0} / {1}", "Punto de clasificación guardado: {0} / {1}", "Point de tri enregistré : {0} / {1}",
+            "Ponto de triagem salvo: {0} / {1}", "تم حفظ نقطة الفرز: {0} / {1}", "छँटाई बिंदु सहेजा गया: {0} / {1}",
+            "বাছাইয়ের বিন্দু সংরক্ষণ করা হয়েছে: {0} / {1}", "چھانٹی کا مقام محفوظ ہو گیا: {0} / {1}", "已保存整理进度：{0} / {1}")
+        Add("Откройте медиафайл и сохраните первую точку сортировки.",
+            "Open a media file and choose Save sorting checkpoint to mark your place.", "Відкрийте медіафайл і збережіть першу точку сортування.", "Öffnen Sie eine Mediendatei und speichern Sie den ersten Sortierpunkt.",
+            "Apri un file multimediale e salva il primo punto di ordinamento.", "Abre un archivo multimedia y guarda el primer punto de clasificación.", "Ouvrez un fichier multimédia et enregistrez le premier point de tri.",
+            "Abra um arquivo de mídia e salve o primeiro ponto de triagem.", "افتح ملف وسائط واحفظ نقطة الفرز الأولى.", "मीडिया फ़ाइल खोलें और पहला छँटाई बिंदु सहेजें।",
+            "একটি মিডিয়া ফাইল খুলে প্রথম বাছাইয়ের বিন্দু সংরক্ষণ করুন।", "میڈیا فائل کھولیں اور چھانٹی کا پہلا مقام محفوظ کریں۔", "打开媒体文件并保存第一条整理进度。")
+        Add("Очистить точки сортировки",
+            "Clear sorting checkpoints", "Очистити точки сортування", "Sortierpunkte leeren",
+            "Cancella punti di ordinamento", "Borrar puntos de clasificación", "Effacer les points de tri",
+            "Limpar pontos de triagem", "مسح نقاط الفرز", "छँटाई बिंदु साफ़ करें",
+            "বাছাইয়ের বিন্দু মুছুন", "چھانٹی کے مقامات صاف کریں", "清空整理进度")
+        Add("Удалить все точки сортировки?",
+            "Remove all sorting checkpoints?", "Видалити всі точки сортування?", "Alle Sortierpunkte löschen?",
+            "Rimuovere tutti i punti di ordinamento?", "¿Eliminar todos los puntos de clasificación?", "Supprimer tous les points de tri ?",
+            "Remover todos os pontos de triagem?", "هل تريد إزالة جميع نقاط الفرز؟", "सभी छँटाई बिंदु हटाएँ?",
+            "বাছাইয়ের সব বিন্দু মুছবেন?", "چھانٹی کے تمام مقامات حذف کریں؟", "删除所有整理进度？")
+        Add("Открыть папку с первого файла",
+            "Open folder at first file", "Відкрити теку з першого файлу", "Ordner bei erster Datei öffnen",
+            "Apri la cartella dal primo file", "Abrir la carpeta en el primer archivo", "Ouvrir le dossier au premier fichier",
+            "Abrir a pasta no primeiro arquivo", "فتح المجلد عند أول ملف", "फ़ोल्डर की पहली फ़ाइल खोलें",
+            "ফোল্ডারের প্রথম ফাইল খুলুন", "فولڈر کی پہلی فائل کھولیں", "打开文件夹中的第一个文件")
+#End If
+
         ' --- image context menu ----------------------------------------------------
 
         Add("Повернуть по часовой (R)",

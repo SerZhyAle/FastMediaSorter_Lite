@@ -1,0 +1,321 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F15",
+  "title": "The server of the family space",
+  "note": "Running the Windows exchange server: turning it on, the one firewall question, running it as a service, upgrading it in place, restarting it in the middle of work, reading its logs, old clients against a new server and the twelve-step joint run. The server is FMS_Win's: one program with a console mode and a service mode, off by default behind the ServerFeatures gate, shipped with its tree of five files only as an opt-in component, and absent from the Store package. The live server W25 is only read or signed in to; every action that installs, upgrades, restarts, floods or breaks a server runs on the disposable server 'spare' on MARK with account lab-spare, on a lab build that includes the exchange tree. Nothing here writes a host name, an address or a password; the lab keeps them in its secrets store. Rules the owner set: an elevation is one visible prompt and never silent, and the firewall rule is for the program, never for a port.",
+  "scenarios": [
+    {
+      "id": "F15-01",
+      "title": "Run the family space on my own computer",
+      "kind": "happy",
+      "wish": "I want my family to use my computer as our shared place, and I want it to be set up with as few steps as possible.",
+      "worlds": ["b"],
+      "roles": {
+        "owner": { "program": "fms-win-share-manager", "nodes": ["MARK"], "note": "a lab build that includes the exchange tree; the feature is off until the person turns it on" },
+        "server": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', started from the Share Manager's hosting section" },
+        "home": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "on the same home network as the server" },
+        "away": { "program": "fms-a-phone", "nodes": ["phone"], "note": "on the mobile network with the home Wi-Fi off, to stand for a relative far away" }
+      },
+      "preconditions": [
+        "the owner's PC holds no marker, no flag, no service and no firewall rule for the server",
+        "the home router holds no rule for the server at the start, and the lab can add and remove one at a known moment"
+      ],
+      "steps": [
+        { "by": "owner", "via": "novice", "do": "find and turn on the family space in the Share Manager", "observe": "one place to turn it on; the program says in plain words what turning it on allows and asks for one elevation prompt, not more; count actions, screens and every word the novice would not know" },
+        { "by": "owner", "via": "novice", "do": "accept the elevation prompt", "observe": "the firewall rule is made for this program only, never for a number of a port; the prompt is the only elevation; the feature stays off if the prompt is declined" },
+        { "by": "owner", "via": "novice", "do": "make the first account and the first invitation in the program's own window", "observe": "the server starts only when an account exists; the invitation text, QR and file are written as in F1-01, and with no address set for the way in the program refuses to write them and says to set the address first" },
+        { "by": "home", "via": "novice", "do": "join the family space on the home network with the invitation", "observe": "it joins with no rule on the router and without leaving the network, as in F1-01" },
+        { "by": "away", "via": "novice", "do": "try to join from the mobile network with the same invitation", "observe": "the phone says it cannot reach the server and shows the first step of the check list that fits; it does not blame the password or the invitation" },
+        { "by": "owner", "via": "novice", "do": "read the program's line that tells whether others can reach it from outside, then add the router rule the line asks for", "observe": "the line is green only when the program's own check says the way in is open, and a red line runs the repair on a press; count the actions, the screens and every router word the person meets, and record the sum as the cost of this world" },
+        { "by": "away", "via": "novice", "do": "join again from the mobile network", "observe": "it joins; the lab records the whole cost from the first try to the join" }
+      ],
+      "decide": [
+        "from the choice to turn it on to a family device joined on the home network, the person meets one elevation prompt and no other technical question",
+        "declining the prompt changes nothing on the PC",
+        "the line about the way in is green only when the check says so and never by default",
+        "the cost of reaching it from outside is recorded in actions, screens and words, and judged as a cost, not as a pass"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the elevation prompt is declined", "expect": "the program says in plain words that nothing was changed and that it can be turned on later; no half rule, no marker and no service exist", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA"] },
+        { "case": "another program already holds the port or the service of the family space is already running", "expect": "the console start is refused and says the service wins or that the port is busy, in plain words; the person is never left with two servers", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "no account exists when the person presses start", "expect": "the program says an account is needed first and offers to make it; nothing starts empty", "proves": ["DEVICE-EXCHANGE:CZ"] },
+        { "case": "the router rule is removed after it worked", "expect": "the line turns red and offers the repair; the away phone says it cannot reach the server with the first fitting step, and the home phone is unaffected", "proves": ["DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AE", "DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA", "ANYWHERE-ACCESS:section 2", "ANYWHERE-ACCESS:section 5"],
+      "gaps": [
+        "fms-lite: the shipped build keeps the exchange tree out of the package (INCLUDE_EXCHANGE is false in the release workflow and the feature gates stay shut), so no released build can host a family space today and every step of this scenario runs on a lab build that includes the tree",
+        "fms-lite: a home router with no rule, or a carrier network address shared among customers, cannot be reached from outside, and the contract's guaranteed path, the reverse tunnel through an exchange server, does not serve the server itself; the lab records the router steps as the novice's cost (ANYWHERE-ACCESS section 5 and the CY ladder steps server-internet and port-forward)"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F15-02",
+      "title": "A person who never asked for a server never sees one",
+      "kind": "edge",
+      "wish": "I only want to move my photos. I do not want to see, be asked about or have installed anything about sharing with other people.",
+      "worlds": ["a", "c"],
+      "roles": {
+        "pc": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "the novice's PC, released build, with no marker and no flag" },
+        "viewer": { "program": "fms-win-viewer", "nodes": ["SZAMEDIA"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "reads the machine SZAMEDIA from outside through the lab's own tools" }
+      },
+      "preconditions": [
+        "SZAMEDIA runs the released build installed the way a person installs it",
+        "no marker file, no user flag and no firewall rule for the server exists on SZAMEDIA"
+      ],
+      "steps": [
+        { "by": "pc", "via": "novice", "do": "walk through every window of the Share Manager the way a person would", "observe": "no window, tab, button or sentence offers to run a server, to elevate or to open a way in; the exchange client section, where it exists, only signs in to a server somebody else runs" },
+        { "by": "viewer", "via": "novice", "do": "open the viewer's settings and its help", "observe": "no setting of a server appears; the help does not describe turning one on" },
+        { "by": "operator", "via": "outer", "do": "list the services, the firewall rules, the listening ports and the files in the program folder of SZAMEDIA", "observe": "there is no service of the server, no rule for it, no port held by it and no exchange tree in the program folder" },
+        { "by": "pc", "via": "outer", "do": "ask the Share Manager's read-only exchange status verb on SZAMEDIA", "observe": "it answers plainly that the feature is not available and changes nothing" },
+        { "by": "operator", "via": "outer", "do": "put the marker in the program folder of SZAMEDIA, then remove it again", "observe": "the gate opens only through the marker, the user flag or the packaged build, and closes when they are gone; no rule and no service appeared in between" }
+      ],
+      "decide": [
+        "a person who never turned it on meets no server word, window or rule anywhere",
+        "the gate opens only by the marker, the user flag or the packaged build, and by nothing else",
+        "the elevation for the firewall rule is never asked silently, and is never asked before the person chose it"
+      ],
+      "measures": ["screens", "tech-words", "questions", "storage"],
+      "failures": [
+        { "case": "the packaged build of the Store is inspected", "expect": "its package holds no exchange tree and no service; the gate reading is by the packaged build and is judged against the shipping gate, not hidden", "proves": ["DEVICE-EXCHANGE:Z"] },
+        { "case": "an installer of the user edition is run beside a server installed as a service", "expect": "the editions do not run at the same time and the service wins; the person is told in plain words which one runs", "proves": ["DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:Z", "DEVICE-EXCHANGE:CZ"],
+      "gaps": [
+        "fms-lite: the shipping gate keeps the server off in every released build (INCLUDE_EXCHANGE false), so this scenario judges the shipped state, and the lab build's gate is judged only for its marker and flag"
+      ],
+      "owners": ["fms-lite"]
+    },
+    {
+      "id": "F15-03",
+      "title": "The family space keeps running without me logged in",
+      "kind": "happy",
+      "wish": "I want the family space to be there after I restart my computer, without me opening anything or being logged in.",
+      "worlds": ["b"],
+      "roles": {
+        "owner": { "program": "fms-win-share-manager", "nodes": ["MARK"], "note": "the hosting console of the Share Manager" },
+        "service": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', installed as a service for this scenario and taken out at the end" },
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "live": { "program": "fms-win-server", "nodes": ["W25"], "note": "the live server, read only; it already runs as a service" }
+      },
+      "preconditions": [
+        "the lab build holds the exchange tree and the spare server is not a service yet",
+        "the lab owner has agreed a window in which W25 may be restarted; outside it W25 is only read"
+      ],
+      "steps": [
+        { "by": "owner", "via": "novice", "do": "choose to keep the family space running for the whole machine", "observe": "one visible elevation prompt and no other; the service is created only in the Server edition or from this prompt, and the program says in plain words what it did" },
+        { "by": "service", "via": "outer", "do": "read the service's state during its start and after it", "observe": "it reports StartPending at once and Running within the start grace of half a second plus its own work; it never reports Running before it listens" },
+        { "by": "phone", "via": "novice", "do": "open the family space while nobody is logged in on the server machine", "observe": "the phone signs in and lists its devices; nothing asks the machine's owner to be present" },
+        { "by": "service", "via": "outer", "do": "stop the service from the service manager and then from the program's own stop", "observe": "a stop and a shutdown wait up to 25 seconds for a clean end; the phone says the server is off in plain words; the data survives" },
+        { "by": "service", "via": "outer", "do": "end the process hard so that it exits with a non-zero code", "observe": "the service manager's recovery starts it again by itself; the phone signs in again with no action and publishes its folders again, since what the server keeps in memory is gone" },
+        { "by": "live", "via": "observer", "do": "read the state of the live server's service and its service log, and, in the agreed window, restart W25", "observe": "the service starts by itself after the machine is back; lab-main's devices sign in again without a person" }
+      ],
+      "decide": [
+        "a restart of the machine or a crash of the process costs the family nothing but a short wait",
+        "the service is created by one visible prompt or the Server installer, never silently",
+        "a stop ends cleanly within its wait, and data written before the stop is there after the start"
+      ],
+      "measures": ["actions", "wait", "latency", "questions", "failure-words", "battery"],
+      "failures": [
+        { "case": "the console mode is started while the service runs", "expect": "the console refuses to start and says the service wins, with exit code 5; the service is unaffected", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "the person declines the elevation prompt", "expect": "no service exists afterwards and the family space still runs as the console mode does, with the plain sentence that it runs only while the person is logged in", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA"] },
+        { "case": "a service tool of the system does not answer within its wait of ten seconds", "expect": "the program gives up and says so; it does not start an elevated restart because of it", "proves": ["DEVICE-EXCHANGE:CZ"] },
+        { "case": "the data folder is unreadable at start", "expect": "the server does not start with an empty store; its service log says why in typed words and no devices are told they were removed", "proves": ["DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:I"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:K", "DEVICE-EXCHANGE:I", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA"],
+      "gaps": [
+        "fms-lite: the Server edition, with the exchange service task in its installer, is a build the lab must make; the released installer does not carry the tree (INCLUDE_EXCHANGE false), so the service steps run on a lab installer"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F15-04",
+      "title": "Install the new version over the old one and nobody notices",
+      "kind": "edge",
+      "wish": "A new version is out. I want my computer to take it and everybody in the family to carry on, without being asked anything again.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', first on the previous build and then on the current one, over it" },
+        "phone": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "watch": { "program": "fms-a-watch", "nodes": ["watch"], "note": "signed in through the phone" },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] }
+      },
+      "preconditions": [
+        "the spare server runs the previous build as a service with data in it: three accounts, five devices, two published folders, one running broadcast and a shared clipboard value",
+        "the current build's installer is the one a person gets, with its ordinary options"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "run the installer of the current build over the previous one while the family space is in use, and in a second run take the same upgrade through the package manager's own upgrade", "observe": "the installer is not refused by a running instance; the old service ends cleanly within its wait and the new one starts; no setting is asked again" },
+        { "by": "phone", "via": "observer", "do": "read the phone while it happens", "observe": "the phone says the server is off for a short while and then signs in again by itself with its kept token; it asks no password and no certificate question" },
+        { "by": "watch", "via": "observer", "do": "read the watch after the upgrade", "observe": "the watch signs in again through its own token and shows what happened with the one fixed line pointing to the phone if anything went wrong" },
+        { "by": "pc", "via": "observer", "do": "read the list after the upgrade", "observe": "accounts, devices and folder records are as before; the folders' access, the broadcast and the clipboard value, kept only in memory, are not trusted from before: the PC publishes again and the broadcast, if it runs, is started as a new one" },
+        { "by": "operator", "via": "outer", "do": "renew the certificate of the server with the same key, then, as an explicit act, with a new key", "observe": "the same key costs no confirmation anywhere; the new key makes every device, the watch through its phone included, ask the person to confirm the new certificate with both fingerprints shown" },
+        { "by": "operator", "via": "outer", "do": "install the user edition beside the server edition", "observe": "only one runs; the service wins; the data of the user edition is moved once and never again, and the host key is not regenerated" }
+      ],
+      "decide": [
+        "an upgrade in place costs no password, no certificate question and no re-adding of any device",
+        "everything the server keeps in memory is rebuilt by the devices, not trusted from before",
+        "a certificate renewed with the same key is silent, and a new key is an explicit act the operator's surface warns about",
+        "the installer never fails because the server is running"
+      ],
+      "measures": ["wait", "latency", "actions", "questions", "failure-words", "storage"],
+      "failures": [
+        { "case": "the upgrade runs while a copy is in progress through the server", "expect": "the copy ends with plain words that the server was away and can be started again; no half file is left as done", "proves": ["DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "the upgrade comes back with the new key without the operator's explicit act", "expect": "every device refuses the new certificate with both fingerprints and says this server does not look like the one connected to before; this is a fail of the server", "proves": ["DEVICE-EXCHANGE:AY", "DEVICE-EXCHANGE:D", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the previous build's data is read by the current build", "expect": "records the current build does not know are kept as they are and unknown members are ignored, never an error", "proves": ["DEVICE-EXCHANGE:CC"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AY", "DEVICE-EXCHANGE:D", "DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:K", "DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:DQ", "DEVICE-EXCHANGE:CZ"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F15-05",
+      "title": "The computer restarted while I was copying",
+      "kind": "failure",
+      "wish": "My computer restarted in the middle of sending a big file. I want to be told plainly what happened, not to lose anything, and to start again easily.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', restarted at chosen moments" },
+        "sender": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "receiver": { "program": "fms-a-phone", "nodes": ["avd-phone"] },
+        "joiner": { "program": "fms-a-phone", "nodes": ["phone"], "note": "joins at the moment of a restart" }
+      },
+      "content": ["large-file", "tree-wide"],
+      "preconditions": [
+        "the sender and the receiver are signed in to the spare account and a copy of a large file through the server is running",
+        "one invitation, one password change and one account deletion are prepared for the moments of restart"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "restart the server at the half of the large file", "observe": "the copy ends on both sides with plain words that the server was away and the file can be sent again; nothing a person must clean up" },
+        { "by": "receiver", "via": "observer", "do": "read the destination after the end of the copy", "observe": "no partial file stands in the place of the file as done, and a file that was fully there before stays as it was" },
+        { "by": "sender", "via": "novice", "do": "start the same copy again once the server is back", "observe": "it runs from the start with no setting to change; the devices came back by themselves" },
+        { "by": "joiner", "via": "novice", "do": "press join with a good invitation at the moment of a restart", "observe": "the answer is that the server did not answer; nothing is stored and the invitation is not used; the phone does not retry as a sign-in" },
+        { "by": "operator", "via": "outer", "do": "restart the server at the moment of a password change and then of an account deletion", "observe": "a change that was not confirmed has not happened and the person is told; a deletion that was started is finished at the next start, before any device is served" }
+      ],
+      "decide": [
+        "a restart in the middle of work loses the work in flight and nothing else, and tells the person in plain words",
+        "an unanswered registration stores nothing and does not consume the invitation",
+        "a started deletion is finished at start and is never left half"
+      ],
+      "measures": ["wait", "latency", "failure-words", "questions", "bytes"],
+      "failures": [
+        { "case": "the server comes back after more than the keepalive window", "expect": "devices that were on show as on again after they reconnect; those that did not reconnect show as off", "proves": ["DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:H"] },
+        { "case": "the account deletion cannot be written", "expect": "the server answers that it is not available and the account stays whole", "proves": ["DEVICE-EXCHANGE:AU", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "a registration is cut off before its answer", "expect": "the person is told the server did not answer, and a new try is safe: either the account exists or it does not, and never half", "proves": ["DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AN"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:AU", "DEVICE-EXCHANGE:AN", "DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F15-06",
+      "title": "The log that I may show to a helper",
+      "kind": "edge",
+      "wish": "If something goes wrong, I want to hand a log to someone who helps me, and I want to be sure it has no passwords or private names of mine.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', with a day of the lab's traffic on it" },
+        "owner": { "program": "fms-win-share-manager", "nodes": ["MARK"] }
+      },
+      "preconditions": [
+        "the day of traffic includes registration, sign-in, password change, pairing, publishing, clipboard, a broadcast, an administration session and failures of each",
+        "the lab holds every secret it used, in its secrets store, to search for them"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "search the server log and the service log for every password, token, invitation code, shared word, pairing code, share id, connection string, box, key and clipboard value the lab used", "observe": "none is found; a thing that must be named is named by the first 8 hex characters of a hash" },
+        { "by": "operator", "via": "outer", "do": "read the form of the lines", "observe": "typed fields only, with no free text from a client; the first token of a client's envelope is logged by its type and never by its members" },
+        { "by": "owner", "via": "novice", "do": "open the logs section of the Share Manager and choose how long the log is kept", "observe": "the retention is the operator's own choice, a log older than it is removed, and the program says so in plain words" },
+        { "by": "owner", "via": "novice", "do": "send the log to a helper with the program's own action", "observe": "what leaves is on an allow-list of its own and the person sees what it holds before it goes" },
+        { "by": "operator", "via": "outer", "do": "read the tests of the server tree and the lab's own copies for the no-secret assertions", "observe": "the tests assert that no secret reaches a log, and the lab's search above agrees with them" }
+      ],
+      "decide": [
+        "no secret of the lab is in any log after a day of every kind of traffic",
+        "a name in a log is an 8-hex mark and never a name a person chose",
+        "the person can see what leaves before it leaves"
+      ],
+      "measures": ["storage", "tech-words", "questions", "bytes", "actions"],
+      "failures": [
+        { "case": "a client sends an envelope whose members hold a secret in a field the server does not know", "expect": "the secret is not logged; only the type of the envelope is", "proves": ["DEVICE-EXCHANGE:AN", "DEVICE-EXCHANGE:CC"] },
+        { "case": "an invitation text is used and then looked for in the log", "expect": "it is found nowhere beyond the first 8 hex characters of its hash", "proves": ["DEVICE-EXCHANGE:AR", "DEVICE-EXCHANGE:CC"] },
+        { "case": "a sealed box or a key ring arrives in a record", "expect": "no line carries a box, a sealed record or a key ring", "proves": ["DEVICE-EXCHANGE:DQ", "DEVICE-EXCHANGE:DH"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:DQ", "DEVICE-EXCHANGE:AR", "DEVICE-EXCHANGE:AN", "DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:DH"],
+      "owners": ["fms-lite"]
+    },
+    {
+      "id": "F15-07",
+      "title": "An old program and a new family computer",
+      "kind": "failure",
+      "wish": "Some of us have old programs and some have new ones. I want everyone to be told kindly what to do, and nobody to be locked out for something small.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', current build; the lab's scripted client sends the raw cases" },
+        "old": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "the released build of the novice, the oldest the lab has" },
+        "new": { "program": "fms-a-phone", "nodes": ["avd-phone"] }
+      },
+      "preconditions": [
+        "the spare server runs the current build; the old client is the released build",
+        "the scripted client can open a plain stream, a stream with an old format, a stream with an old encryption version and a stream with a member out of bounds"
+      ],
+      "steps": [
+        { "by": "old", "via": "novice", "do": "sign in with the old program and use the list and a folder", "observe": "it works, or it says what the server does not accept in plain words and never asks to update" },
+        { "by": "operator", "via": "outer", "do": "open a stream with the old schema number and read the answer", "observe": "the server answers that the version is not supported, carrying its own number, and closes; any other number closes with no answer" },
+        { "by": "operator", "via": "outer", "do": "send a password, a code or a token on a plain stream, then an outsider connect on a plain stream", "observe": "each is refused as needing encryption and closed; no stream is ever served in clear" },
+        { "by": "operator", "via": "outer", "do": "offer a handshake of the oldest encryption the lab has, then of the oldest allowed", "observe": "the oldest is refused; the oldest allowed (1.2) and 1.3 work on the one port, the relay's web side included" },
+        { "by": "operator", "via": "outer", "do": "send an unknown message type and an unknown member, then a member out of bounds", "observe": "the unknown are ignored and never an error; the out-of-bounds one closes the stream with no refusal, and the client says the server did not answer, never that the address is unreachable" },
+        { "by": "new", "via": "novice", "do": "meet a server that answers none of the above", "observe": "the phone says the server did not answer with the next step of the check list for the operator" }
+      ],
+      "decide": [
+        "no message anywhere tells a person to update a program",
+        "a refusal says what happened and what to try, with its code only in the details line",
+        "no secret ever travels on a stream that is not encrypted",
+        "an unknown message or member never breaks an old or a new program"
+      ],
+      "measures": ["failure-words", "questions", "tech-words", "actions", "wait"],
+      "failures": [
+        { "case": "an old client receives the version refusal", "expect": "it closes the stream cleanly and shows the plain did-not-work sentence, with the step for the operator, not a crash", "proves": ["DEVICE-EXCHANGE:P", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "a client offers a connection with no protection at all", "expect": "it is refused, and a new client never falls back to plain after any refusal or failed handshake", "proves": ["DEVICE-EXCHANGE:V", "DEVICE-EXCHANGE:AX"] },
+        { "case": "a client sends a member out of bounds in an enroll", "expect": "the stream closes with no refusal, and the person reads that the server did not answer", "proves": ["DEVICE-EXCHANGE:AN", "DEVICE-EXCHANGE:AM"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:P", "DEVICE-EXCHANGE:V", "DEVICE-EXCHANGE:AX", "DEVICE-EXCHANGE:AN", "DEVICE-EXCHANGE:AM", "DEVICE-EXCHANGE:CK", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:DA"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F15-08",
+      "title": "Before I trust my photos to it, does it really work",
+      "kind": "bootstrap",
+      "wish": "Before I put my family's photos in the family space, I want it to be proven that it works as promised, and I want to see a clear yes or no.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'; the reference run of the server tree runs here and leaves the account as it found it" },
+        "phone": { "program": "fms-a-phone", "nodes": ["phone"], "note": "the physical pair of rung 2" },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "player": { "program": "streams-mob-phone", "nodes": ["avd-phone"], "note": "the third client of the rung" }
+      },
+      "preconditions": [
+        "the spare server is empty and its data folder is a fresh one",
+        "the reference run's script is the one of the server tree and the lab holds the shared vectors by their hashes"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "run the twelve-step joint run against the spare server: enroll, hello, publish, list, pairing, subscribe, tunnel by resource, tunnel by share, relay upload, relay listen, cast, revoke", "observe": "each step is reported with its own verdict; a part left out is named on the verdict line and never passed silently; the account is as found at the end" },
+        { "by": "operator", "via": "outer", "do": "read the verdict line and its exit code", "observe": "one line that says pass, fail or could not verify, with exit codes 0, 1 and 2, and the failing step named" },
+        { "by": "operator", "via": "outer", "do": "replay the shared transcripts for registration, password and pace, and the shared server corpus of records", "observe": "every transcript matches its recorded frames and its recorded answers" },
+        { "by": "phone", "via": "novice", "do": "run the same steps with a real phone, the PC and the player as the physical pair of rung 2", "observe": "the pair agrees with the scripted run at each step; the pair is the evidence the scripted run does not replace" }
+      ],
+      "decide": [
+        "the verdict line is one of pass, fail or could not verify, and a left-out part is named on it",
+        "the account is left as the run found it",
+        "a pair of real devices agrees with the scripted run at every step"
+      ],
+      "measures": ["wait", "latency", "bytes", "failure-words", "actions"],
+      "failures": [
+        { "case": "a step cannot run because a part is not built (a tunnel, the relay or a cast)", "expect": "the verdict names the missing part and is could not verify, never pass", "proves": ["DEVICE-EXCHANGE:BT"] },
+        { "case": "a transcript of the shared corpus differs from the server's answer", "expect": "the verdict is fail with the failing step named, and the lab files it against the owner of the side that differs", "proves": ["DEVICE-EXCHANGE:BS", "DEVICE-EXCHANGE:BT"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:BT", "DEVICE-EXCHANGE:BS", "DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:J", "DEVICE-EXCHANGE:BQ", "DEVICE-EXCHANGE:H"],
+      "gaps": [
+        "fms-lite, fms-a, streams-mob: the joint rungs 2 to 5 of DEVICE-EXCHANGE are not recorded as run: the tunnel, the relay and the cast steps need a second implementation, and the registry names the joint run as open for the viewer, the phone and the players (registry: DEVICE-EXCHANGE fms-lite open exceptions, fms-a partial 1.32, streams-mob partial 1.32)"
+      ],
+      "owners": ["fms-lite", "fms-a", "streams-mob"]
+    }
+  ]
+}

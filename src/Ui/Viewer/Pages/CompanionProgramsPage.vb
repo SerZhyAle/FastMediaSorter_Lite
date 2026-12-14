@@ -28,14 +28,14 @@ Friend NotInheritable Class CompanionProgramsPage
 
     Private Shared Function ComponentsGroup(ctx As ViewerPageContext) As SettingGroup
         Dim shareRow As New ActionSetting("comp_share_manager", ProductNames.ShareManager) With {
-            .Description = Localization.T("Открывает папки этого компьютера для телефона по SFTP и QR-коду, подключает ПК к учётной записи обмена и ведёт живые трансляции."),
+            .Description = Localization.T("Открывает папки этого компьютера для телефона по QR-коду, подключает ПК к учётной записи обмена и ведёт живые трансляции."),
             .Commands = New KitCommand() {
                 New KitCommand("open_share_manager", Localization.T("Открыть менеджер"),
                     Function(c)
                         ctx.Host.OpenShareManagerWindow()
                         Return Task.CompletedTask
                     End Function) With {
-                    .Glyph = "action.share",
+                    .Glyph = "nav.open-external",
                     .Availability = Function() If(ctx.Host.ShareComponentInstalled() AndAlso
                                                   (ctx.Host.SharingComponentInstalled() OrElse ctx.Host.SchedulingComponentInstalled()),
                                                   Availability.Ready, Availability.Absent)}}}

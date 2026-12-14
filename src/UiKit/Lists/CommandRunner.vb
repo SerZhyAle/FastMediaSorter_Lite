@@ -8,10 +8,15 @@ Namespace Lists
         Private ReadOnly _host As IKitHost
         Private ReadOnly _pending As New HashSet(Of String)(StringComparer.Ordinal)
         Private ReadOnly _busy As New HashSet(Of String)(StringComparer.Ordinal)
+        Private ReadOnly _ask As Func(Of QuestionDialog, Task(Of DialogOutcome))
 
-        Friend Sub New(session As IPageSession, host As IKitHost)
+        ''' <param name="ask">How a confirming command asks when there is no page session: a menu that
+        ''' belongs to no page.</param>
+        Friend Sub New(session As IPageSession, host As IKitHost,
+                       Optional ask As Func(Of QuestionDialog, Task(Of DialogOutcome)) = Nothing)
             _session = session
             _host = host
+            _ask = ask
         End Sub
 
         Friend ReadOnly Property Host As IKitHost
@@ -62,10 +67,11 @@ Namespace Lists
         End Function
 
         Friend Async Function RunAsync(command As KitCommand, context As CommandContext) As Task
-            If Not IsEnabled(command, context) OrElse Not _pending.Add(command.Id) Then Return
+            If Not ModelWalk.CommandIsVisible(command) OrElse Not IsEnabled(command, context) OrElse Not _pending.Add(command.Id) Then Return
             Dim session = If(context.Session, _session)
             Try
-                If Not Await ConfirmAsync(command, context, session) Then Return
+                If Not Await ConfirmAsync(command, context, session, _ask) Then Return
+                If command.Visible IsNot Nothing AndAlso Not ModelWalk.CommandIsVisible(command) Then Return
 
                 If session IsNot Nothing Then session.Cancel.ThrowIfCancellationRequested()
                 _busy.Add(command.Id)
@@ -82,11 +88,18 @@ Namespace Lists
             End Try
         End Function
 
-        Friend Shared Async Function ConfirmAsync(command As KitCommand, context As CommandContext, session As IPageSession) As Task(Of Boolean)
+        Friend Shared Async Function ConfirmAsync(command As KitCommand, context As CommandContext, session As IPageSession,
+                                                  Optional ask As Func(Of QuestionDialog, Task(Of DialogOutcome)) = Nothing) As Task(Of Boolean)
             Dim question As QuestionDialog = command.Confirm?.Invoke(context)
             If question Is Nothing Then Return True
-            If session Is Nothing Then Throw New InvalidOperationException("A confirming command needs a page session.")
-            Dim outcome As DialogOutcome = Await session.ShowAsync(question)
+            Dim outcome As DialogOutcome
+            If session IsNot Nothing Then
+                outcome = Await session.ShowAsync(question)
+            ElseIf ask IsNot Nothing Then
+                outcome = Await ask(question)
+            Else
+                Throw New InvalidOperationException("A confirming command needs a page session.")
+            End If
             Return outcome IsNot Nothing AndAlso outcome.IsAffirmative
         End Function
     End Class

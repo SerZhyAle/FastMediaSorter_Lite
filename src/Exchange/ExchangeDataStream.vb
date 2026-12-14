@@ -51,6 +51,8 @@ Friend Enum ExchangeOpenOutcome
     Protocol = 8
     ''' <summary>The peer closed before answering.</summary>
     Closed = 9
+    ''' <summary>The TCP connection was accepted and closed or reset before the TLS handshake ended, with no alert.</summary>
+    Unanswered = 10
 End Enum
 
 ''' <summary>An opened stream with its framing, or the reason there is none. Dispose closes the stream.</summary>
@@ -188,6 +190,7 @@ Friend NotInheritable Class ExchangeSessions
             Case ExchangeConnectFailure.TlsFailed : outcome = ExchangeOpenOutcome.TlsFailed
             Case ExchangeConnectFailure.Cancelled : outcome = ExchangeOpenOutcome.Cancelled
             Case ExchangeConnectFailure.TimedOut : outcome = ExchangeOpenOutcome.TimedOut
+            Case ExchangeConnectFailure.Unanswered : outcome = ExchangeOpenOutcome.Unanswered
             Case Else : outcome = ExchangeOpenOutcome.Network
         End Select
         Return ExchangeOpenResult.Failed(outcome, fingerprint:=ex.Fingerprint)
@@ -233,6 +236,7 @@ Friend NotInheritable Class ExchangeEnvelopeTypes
     Public Const BroadcastStarted As String = "broadcast-started"
     Public Const BroadcastUpdate As String = "broadcast-update"
     Public Const BroadcastEnd As String = "broadcast-end"
+    Public Const BroadcastKeyframeHint As String = "broadcast-keyframe-hint"
     Public Const Register As String = "register"
     Public Const PasswordChange As String = "password-change"
     Public Const PasswordChanged As String = "password-changed"
@@ -278,6 +282,23 @@ Friend NotInheritable Class ExchangeEnvelopeTypes
     Public Const TicketProjectsGet As String = "ticket-projects-get"
     Public Const TicketProjects As String = "ticket-projects"
     Public Const TicketOk As String = "ticket-ok"
+    ' FMSWIN-0801 / DEVICE-EXCHANGE 1.36 items HT-HZ: targeted sealed file transfer
+    Public Const FilePut As String = "file-put"
+    Public Const FileReady As String = "file-ready"
+    Public Const FileStored As String = "file-stored"
+    Public Const FileArrived As String = "file-arrived"
+    Public Const FileStatus As String = "file-status"
+    Public Const FileList As String = "file-list"
+    Public Const FileQueue As String = "file-queue"
+    Public Const FileOutgoing As String = "file-outgoing"
+    Public Const FileOutgoingList As String = "file-outgoing-list"
+    Public Const FileGet As String = "file-get"
+    Public Const FileData As String = "file-data"
+    Public Const FileAck As String = "file-ack"
+    Public Const FileCancel As String = "file-cancel"
+    Public Const FileOk As String = "file-ok"
+    Public Const FileState As String = "file-state"
+    Public Const FileStates As String = "file-states"
 
 End Class
 
@@ -432,6 +453,12 @@ Friend NotInheritable Class ExchangeMessages
             SetRecord("access", accessJson).SetRecord("credentials", credentialsJson).SetRecord("sealed", sealedJson)
     End Function
 
+    ''' <summary>A `grant` for an outsider link with a password (20 item BE): `kind` `link`, `grantId`, `resourceId`, and a per-link `shareId`, with no guest and no payload.</summary>
+    Public Shared Function GrantLink(grantId As String, resourceId As String, shareId As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.Grant).SetText("grantId", grantId).SetText("kind", "link").
+            SetText("resourceId", resourceId).SetText("shareId", shareId)
+    End Function
+
     ''' <summary>An `ungrant` (20 item BD): takes a grant back; not answered.</summary>
     Public Shared Function Ungrant(grantId As String) As ExchangeEnvelope
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.Ungrant).SetText("grantId", grantId)
@@ -470,6 +497,36 @@ Friend NotInheritable Class ExchangeMessages
     ''' <summary>A `ticket-projects-put` (item GK): the `projects.json` box with the context `ticket-projects`, one JSON object.</summary>
     Public Shared Function TicketProjectsPut(boxJson As String) As ExchangeEnvelope
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.TicketProjectsPut).SetRecord("box", boxJson)
+    End Function
+
+    Public Shared Function FilePut(transferId As String, targetDeviceId As String, sealedSize As Long, boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FilePut).
+            SetText("transferId", transferId).SetText("targetDeviceId", targetDeviceId).
+            SetNumber("size", sealedSize).SetRecord("box", boxJson)
+    End Function
+
+    Public Shared Function FileList(since As Long) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileList).SetNumber("since", Math.Max(0L, since))
+    End Function
+
+    Public Shared Function FileOutgoing(since As Long) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileOutgoing).SetNumber("since", Math.Max(0L, since))
+    End Function
+
+    Public Shared Function FileGet(transferId As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileGet).SetText("transferId", transferId)
+    End Function
+
+    Public Shared Function FileAck(transferId As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileAck).SetText("transferId", transferId)
+    End Function
+
+    Public Shared Function FileCancel(transferId As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileCancel).SetText("transferId", transferId)
+    End Function
+
+    Public Shared Function FileState(transferIds As IReadOnlyList(Of String)) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileState).SetTextList("transferIds", transferIds)
     End Function
 
     Public Shared Function CastAnswer(broadcastId As String, accepted As Boolean, reason As String) As ExchangeEnvelope

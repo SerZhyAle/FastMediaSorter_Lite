@@ -25,11 +25,12 @@ Friend NotInheritable Class InternetAccessModel
     Private ReadOnly _localIp As Func(Of String)
     Private ReadOnly _detectRouter As Func(Of RouterIdentity)
     Private ReadOnly _wait As Func(Of Integer, CancellationToken, Task)
+    Private ReadOnly _exchangeSharingLive As Func(Of Boolean)
     Private _status As WorkerStatus
     Private _router As RouterIdentity
 
     Friend Sub New()
-        Me.New(Nothing, Nothing, Nothing, Nothing, Nothing, Nothing)
+        Me.New(Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, AddressOf ShareManagerObserve.IsExchangeSharingLive)
     End Sub
 
     ''' <summary>The same with the outside reads replaceable (a fixture or a fact hands in its own; the product passes
@@ -39,7 +40,8 @@ Friend NotInheritable Class InternetAccessModel
                    gatewayIp As Func(Of String),
                    localIp As Func(Of String),
                    detectRouter As Func(Of RouterIdentity),
-                   wait As Func(Of Integer, CancellationToken, Task))
+                   wait As Func(Of Integer, CancellationToken, Task),
+                   Optional exchangeSharingLive As Func(Of Boolean) = Nothing)
         _readStatus = readStatus
         If _readStatus Is Nothing Then _readStatus = Function() ShareController.GetStatusAsync()
         _verdictFor = verdictFor
@@ -52,6 +54,7 @@ Friend NotInheritable Class InternetAccessModel
         If _detectRouter Is Nothing Then _detectRouter = Function() RouterInfo.Detect()
         _wait = wait
         If _wait Is Nothing Then _wait = Function(milliseconds, ct) Task.Delay(milliseconds, ct)
+        _exchangeSharingLive = If(exchangeSharingLive, Function() False)
     End Sub
 
     ' --- values -----------------------------------------------------------------
@@ -203,7 +206,7 @@ Friend NotInheritable Class InternetAccessModel
     ''' <summary>The state row: what works right now.</summary>
     Friend Function SummaryText() As String
         If _status IsNot Nothing AndAlso Not _status.Running Then Return StoppedText()
-        Return ShareText.AccessStateLine(Reach, ExternalPort, Verdict, ListenPort)
+        Return ShareText.AccessStateLine(Reach, ExternalPort, Verdict, ListenPort, _exchangeSharingLive())
     End Function
 
     ''' <summary>The tone of <see cref="SummaryText"/>, down the same ladder: Danger for a closed firewall, Success for a
@@ -246,7 +249,7 @@ Friend NotInheritable Class InternetAccessModel
             Case PortVerdict.Open
                 Return Localization.TF("Порт {0} открыт в брандмауэре Windows", ListenPort)
             Case PortVerdict.Blocked
-                Return Localization.TF("Брандмауэр Windows закрывает порт {0} - телефоны не подключатся.", ListenPort)
+                Return ShareText.FirewallBlockedLine(ListenPort, _exchangeSharingLive())
             Case PortVerdict.Unknown
                 Return Localization.T("Проверить брандмауэр Windows не удалось - проверьте подключение с телефона.")
             Case PortVerdict.NotListening

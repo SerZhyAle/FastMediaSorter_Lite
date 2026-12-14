@@ -39,6 +39,34 @@ Public Class ShellDialogsTests
     End Sub
 
     <Fact>
+    Public Sub ExitBusy_states_whether_folders_stay_open_and_offers_to_close_them_when_worker_runs()
+        Using SceneLanguage.Apply("ru")
+            Assert.Equal(Localization.T("Общие папки останутся открыты в этой сети после выхода, пока их не закрыть."),
+                         ShellDialogs.ExitFoldersLine(workerRunning:=True))
+            Assert.Equal(Localization.T("Общие папки закрыты."),
+                         ShellDialogs.ExitFoldersLine(workerRunning:=False))
+
+            Dim sharingOnly As QuestionDialog = ShellDialogs.ExitBusy(Array.Empty(Of String)(), workerRunning:=True)
+            Assert.Equal("exit-busy", sharingOnly.Id)
+            Assert.Equal(ShellDialogs.ExitFoldersLine(True), sharingOnly.Message)
+            Assert.Null(sharingOnly.Details)
+            Assert.Equal("stay", sharingOnly.Answers.Single(Function(a) a.IsDefault).Id)
+            Assert.Equal({"stay", "exit", "exit-stop"}, sharingOnly.Answers.Select(Function(a) a.Id).ToArray())
+            Assert.Equal(AnswerRole.Negative, sharingOnly.Answers.Single(Function(a) a.Id = "exit").Role)
+            Assert.Equal(AnswerRole.Affirmative, sharingOnly.Answers.Single(Function(a) a.Id = "exit-stop").Role)
+
+            Dim sharingAndBusy As QuestionDialog = ShellDialogs.ExitBusy({"item"}, workerRunning:=True)
+            Assert.NotNull(sharingAndBusy.Details)
+            Assert.Equal(ShellDialogs.ExitFoldersLine(True), sharingAndBusy.Detail)
+            Assert.Equal({"stay", "exit", "exit-stop"}, sharingAndBusy.Answers.Select(Function(a) a.Id).ToArray())
+
+            Dim stoppedBusy As QuestionDialog = ShellDialogs.ExitBusy({"item"}, workerRunning:=False)
+            Assert.Equal(ShellDialogs.ExitFoldersLine(False), stoppedBusy.Detail)
+            Assert.Equal({"stay", "exit"}, stoppedBusy.Answers.Select(Function(a) a.Id).ToArray())
+        End Using
+    End Sub
+
+    <Fact>
     Public Sub BuildBusyItems_orders_broadcast_then_operations_then_clipboard()
         Using SceneLanguage.Apply("ru")
             Dim items = ShellDialogs.BuildBusyItems(True, "Screen 1", {"Backup", "Archive"}, True)
@@ -80,7 +108,7 @@ Public Class ShellDialogsTests
             Assert.Null(plain.SaveFileName)
             Assert.Null(plain.HelpSurface)
             Assert.Equal(Localization.T("Сохранить файл"), plain.SaveCaption)
-            Assert.Equal(Localization.T("QR-код - клик увеличивает, сохраняет и копирует; Esc закрывает"), plain.Description)
+            Assert.Equal(Localization.T("QR-код - клик сохраняет и копирует; Esc закрывает"), plain.Description)
 
             Dim secret As HandOverDialog = QrZoomDialog.Spec(
                 Localization.T("QR-код для телефона"),

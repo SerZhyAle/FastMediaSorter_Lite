@@ -140,6 +140,7 @@ Public Class ExchangeDiagnosisTextTests
     <InlineData("Network", "Cannot reach the server.")>
     <InlineData("TlsFailed", "A protected connection could not be set up.")>
     <InlineData("TimedOut", "The server did not answer.")>
+    <InlineData("Unanswered", "The server did not answer.")>
     <InlineData("PinMismatch", "This server does not look like the one you connected to before.")>
     Public Sub A_failed_first_contact_is_the_row_of_the_table_for_that_failure(outcomeName As String, english As String)
         InEnglish(Sub()
@@ -152,6 +153,7 @@ Public Class ExchangeDiagnosisTextTests
     ''' that one is "The other device did not answer in time"); a failed handshake is `tls-failed`; the rest cannot be reached.</summary>
     <Theory>
     <InlineData("TimedOut", "unanswered")>
+    <InlineData("Unanswered", "unanswered")>
     <InlineData("TlsFailed", "tls-failed")>
     <InlineData("Network", "unreachable-server")>
     Public Sub The_connect_check_never_reads_a_timeout_as_the_cast_row(failureName As String, code As String)

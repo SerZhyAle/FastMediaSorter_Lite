@@ -41,18 +41,41 @@ Public Class ExternalControlWordsTests
         Cells("t1", "This device", "Это устройство", "Цей пристрій"),
         Cells("state-off", "Off. Commands from other devices are not accepted.", "Выключено. Команды с других устройств не принимаются.", "Вимкнено. Команди з інших пристроїв не приймаються."),
         Cells("state-no-server", "No connected exchange server carries commands.", "Ни один подключённый сервер обмена не передаёт команды.", "Жоден під'єднаний сервер обміну не передає команди."),
+        Cells("state-no-channel", "No exchange server or Google Drive is connected for commands.", "Не подключён ни сервер обмена, ни Google Drive для команд.", "Не під'єднано ні сервер обміну, ні Google Drive для команд."),
         Cells("open-exchange", "Open exchange settings", "Открыть настройки обмена", "Відкрити налаштування обміну"),
         Cells("state-sign-in", "Sign in to this account again to accept commands.", "Войдите в этот аккаунт ещё раз, чтобы принимать команды.", "Увійдіть у цей акаунт ще раз, щоб приймати команди."),
         Cells("sign-in", "Sign in again", "Войти снова", "Увійти знову"),
         Cells("state-offline", "On. The exchange server cannot be reached right now.", "Включено. Сервер обмена сейчас недоступен.", "Увімкнено. Сервер обміну зараз недоступний."),
+        Cells("state-offline-channel", "On. No connected exchange server or Google Drive can be reached right now.", "Включено. Подключённый сервер обмена или Google Drive сейчас недоступны.", "Увімкнено. Під'єднаний сервер обміну або Google Drive зараз недоступні."),
         Cells("state-ready", "On. The devices you allow can send commands now.", "Включено. Разрешённые устройства могут отправлять команды.", "Увімкнено. Дозволені пристрої можуть надсилати команди."),
         Cells("t2", "Waiting for your answer", "Ждёт вашего ответа", "Чекає на вашу відповідь"),
         Cells("t3", "Who can control this device", "Кто может управлять этим устройством", "Хто може керувати цим пристроєм"),
         Cells("t3-off", "Turn on listening to choose devices.", "Включите приём команд, чтобы выбрать устройства.", "Увімкніть приймання команд, щоб вибрати пристрої."),
         Cells("t3-empty", "No other device of your account can send commands yet. Sign in on it with the same account.", "Пока ни одно другое устройство вашего аккаунта не может отправлять команды. Войдите на нём в тот же аккаунт.", "Поки жоден інший пристрій вашого акаунта не може надсилати команди. Увійдіть на ньому в той самий акаунт."),
+        Cells("t3-empty-channel", "No other device can send commands yet. Sign in on it with the same exchange account or Google account.", "Пока ни одно другое устройство не может отправлять команды. Войдите на нём в тот же аккаунт обмена или аккаунт Google.", "Поки жоден інший пристрій не може надсилати команди. Увійдіть на ньому в той самий акаунт обміну або акаунт Google."),
         Cells("online", "Online", "В сети", "У мережі"),
         Cells("offline-since", "Offline since {0}", "Не в сети с {0}", "Не в мережі з {0}"),
+        Cells("last-seen", "Last seen {0}", "Последний раз в сети: {0}", "Востаннє в мережі: {0}"),
         Cells("allow-device", "Allow this device", "Разрешить это устройство", "Дозволити цей пристрій"),
+        Cells("t3-for", "Set up for", "Настроить для", "Налаштувати для"),
+        Cells("all-devices", "All devices ({0})", "Все устройства ({0})", "Усі пристрої ({0})"),
+        Cells("sum-none", "no access", "нет доступа", "немає доступу"),
+        Cells("sum-safe", "safe only", "только безопасные", "лише безпечні"),
+        Cells("sum-all", "everything allowed", "разрешено всё", "дозволено все"),
+        Cells("sum-custom", "set by hand", "настроено вручную", "налаштовано вручну"),
+        Cells("col-command", "Command", "Команда", "Команда"),
+        Cells("col-none", "Never", "Нельзя", "Не можна"),
+        Cells("col-ask", "Ask", "Спросить", "Спитати"),
+        Cells("col-always", "Always", "Всегда", "Завжди"),
+        Cells("mixed", "differs", "по-разному", "по-різному"),
+        Cells("row-basics", "See that this program is on and what it can do", "Видеть, что программа включена и что она умеет", "Бачити, що програма ввімкнена і що вона вміє"),
+        Cells("bulk-none", "Deny everything", "Запретить всё", "Заборонити все"),
+        Cells("bulk-safe", "Safe only", "Только безопасные", "Лише безпечні"),
+        Cells("bulk-ask", "Ask about everything", "Спрашивать обо всём", "Питати про все"),
+        Cells("bulk-always", "Allow everything", "Разрешить всё", "Дозволити все"),
+        Cells("bulk-copy", "Same for all devices", "Так же для всех устройств", "Так само для всіх пристроїв"),
+        Cells("bulk-done", "Changed: {0}", "Изменено: {0}", "Змінено: {0}"),
+        Cells("undo", "Put it back", "Вернуть как было", "Повернути як було"),
         Cells("class-safe", "Safe commands", "Безопасные команды", "Безпечні команди"),
         Cells("class-reads-user-data", "Commands that read your data", "Команды, которые читают ваши данные", "Команди, що читають ваші дані"),
         Cells("class-writes-user-data", "Commands that change your data", "Команды, которые изменяют ваши данные", "Команди, що змінюють ваші дані"),
@@ -66,6 +89,7 @@ Public Class ExternalControlWordsTests
         Cells("always", "Always allow", "Разрешать всегда", "Дозволяти завжди"),
         Cells("always-title", "Always allow this kind?", "Разрешать такие команды всегда?", "Дозволяти такі команди завжди?"),
         Cells("always-body", "{0} will run commands of this kind on this device without asking you.", "{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.", "{0} виконуватиме такі команди на цьому пристрої, не питаючи вас."),
+        Cells("bulk-always-body", "{0}: these commands will run on this device without asking you: {1}.", "{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.", "{0}: такі команди виконуватимуться на цьому пристрої без запитання до вас: {1}."),
         Cells("cancel", "Cancel", "Отмена", "Скасувати"),
         Cells("save-failed", "This change was not saved. Try again.", "Изменение не сохранено. Попробуйте ещё раз.", "Зміну не збережено. Спробуйте ще раз."),
         Cells("t4", "Commands this program accepts", "Команды, которые принимает эта программа", "Команди, які приймає ця програма"),
@@ -82,14 +106,32 @@ Public Class ExternalControlWordsTests
         Cells("power-countdown", "Runs in {0} s. Cancel to stop it.", "Выполнится через {0} с. Отмените, чтобы остановить.", "Виконається через {0} с. Скасуйте, щоб зупинити."),
         Cells("power-cancel", "Cancel", "Отменить", "Скасувати"),
         Cells("c1", "Devices you can control", "Устройства, которыми можно управлять", "Пристрої, якими можна керувати"),
-        Cells("c1-empty", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "Поки жоден пристрій вашого акаунту не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд."),
+        Cells("c1-empty", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "Поки жоден пристрій вашого акаунта не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд."),
         Cells("c2", "Commands", "Команды", "Команди"),
         Cells("send", "Send", "Отправить", "Надіслати"),
         Cells("waiting", "Waiting for the answer..", "Ждём ответа..", "Чекаємо на відповідь.."),
         Cells("waiting-gd", "Waiting for the answer via GD, up to {0} min..", "Ждём ответа через GD, до {0} мин..", "Чекаємо на відповідь через GD, до {0} хв.."),
         Cells("send-title", "Send this command?", "Отправить эту команду?", "Надіслати цю команду?"),
+        Cells("send-title-named", "{0}: {1}?", "{0}: {1}?", "{0}: {1}?"),
+        Cells("send-class-leaves-machine", "Commands that send your data off the device", "Команды, которые отправляют ваши данные с устройства", "Команди, що надсилають ваші дані з пристрою"),
+        Cells("send-class-device-power", "Commands that control the device's power and screen", "Команды, которые управляют питанием и экраном устройства", "Команди, що керують живленням і екраном пристрою"),
+        Cells("send-class-runs-code", "Commands that run your terminal text on the device", "Команды, которые выполняют ваш текст терминала на устройстве", "Команди, що виконують ваш текст терміналу на пристрої"),
+        Cells("send-restart-after-sign-in", "After the restart it is out of reach until somebody signs in on it.", "После перезагрузки устройство будет недоступно, пока на нём кто-нибудь не войдёт в систему.", "Після перезавантаження пристрій буде недоступний, доки на ньому хтось не ввійде в систему."),
         Cells("c3", "Sent commands", "Отправленные команды", "Надіслані команди"),
-        Cells("c3-empty", "No commands sent yet.", "Команды ещё не отправлялись.", "Команди ще не надсилалися.")}).AsReadOnly()
+        Cells("c3-empty", "No commands sent yet.", "Команды ещё не отправлялись.", "Команди ще не надсилалися."),
+        Cells("view-control", "Control others", "Управлять другими", "Керувати іншими"),
+        Cells("view-this", "Who controls this one", "Кто управляет этим", "Хто керує цим"),
+        Cells("g-sound", "Sound", "Звук", "Звук"),
+        Cells("g-screen", "Screen", "Экран", "Екран"),
+        Cells("g-power", "Power", "Питание", "Живлення"),
+        Cells("g-find", "Find and notify", "Найти и сообщить", "Знайти й сповістити"),
+        Cells("g-broadcasts", "Broadcasts", "Трансляции", "Трансляції"),
+        Cells("g-shares", "Shared folders", "Общие папки", "Спільні теки"),
+        Cells("g-schedule", "Schedule", "Расписание", "Розклад"),
+        Cells("g-terminal", "Terminal", "Терминал", "Термінал"),
+        Cells("more", "More", "Ещё", "Ще"),
+        Cells("not-allowed-there", "Not allowed on that device: {0}", "Не разрешено на том устройстве: {0}", "Не дозволено на тому пристрої: {0}"),
+        Cells("connected-to", "connected to {0}", "подключено к {0}", "під'єднано до {0}")}).AsReadOnly()
 
     ''' <summary>The outcome words: token, English, Russian, Ukrainian. <c>timeout</c> is the controller's (C3) and is not a target word.</summary>
     Private Shared ReadOnly Outcomes As IReadOnlyList(Of String()) = New List(Of String())({
@@ -108,13 +150,20 @@ Public Class ExternalControlWordsTests
     ''' <summary>The keys that carry a value, and the arguments a fact gives them (one per placeholder of the row).</summary>
     Private Shared ReadOnly WithValues As IReadOnlyDictionary(Of String, Object()) = New Dictionary(Of String, Object())(StringComparer.Ordinal) From {
         {"offline-since", New Object() {"VAL-A"}},
+        {"last-seen", New Object() {"VAL-A"}},
+        {"all-devices", New Object() {3}},
+        {"bulk-done", New Object() {4}},
         {"always-body", New Object() {"VAL-A"}},
+        {"bulk-always-body", New Object() {"VAL-A", "VAL-B"}},
         {"prompt-title", New Object() {"VAL-A", "VAL-B"}},
         {"prompt-kind", New Object() {"VAL-A"}},
         {"prompt-countdown", New Object() {"VAL-A"}},
         {"power-title", New Object() {"VAL-A", "VAL-B"}},
         {"power-countdown", New Object() {"VAL-A"}},
-        {"waiting-gd", New Object() {"VAL-A"}}}
+        {"waiting-gd", New Object() {"VAL-A"}},
+        {"send-title-named", New Object() {"VAL-A", "VAL-B"}},
+        {"not-allowed-there", New Object() {2}},
+        {"connected-to", New Object() {"exchange.example.net"}}}
 
     Private Shared ReadOnly Cyrillic As New Regex("[Ѐ-ӿ]")
 
@@ -148,7 +197,7 @@ Public Class ExternalControlWordsTests
     Public Sub TheKeyLists_AreTheCatalogLists_InTheCatalogOrder()
         Assert.Equal(Words.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.TargetKeys.ToArray())
         Assert.Equal(Outcomes.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.OutcomeTokens.ToArray())
-        Assert.Equal(57, ExternalControlKeys.TargetKeys.Count)
+        Assert.Equal(99, ExternalControlKeys.TargetKeys.Count)
         Assert.DoesNotContain("timeout", ExternalControlKeys.OutcomeTokens)
         Assert.Equal(ExternalControlKeys.TargetKeys.Count, ExternalControlKeys.TargetKeys.Distinct(StringComparer.Ordinal).Count())
     End Sub
@@ -228,6 +277,7 @@ Public Class ExternalControlWordsTests
         Dim same As New List(Of String)()
         InEachLanguage(Localization.Codes.Where(Function(c) c <> "ru" AndAlso c <> "en"), Sub(code)
                                                                                                 For Each row As String() In Words
+                                                                                                    If Not Cyrillic.IsMatch(row(RussianColumn)) Then Continue For
                                                                                                     If String.Equals(ExternalControlWords.Text(row(0)), row(RussianColumn), StringComparison.Ordinal) AndAlso Not (code = "uk" AndAlso String.Equals(row(UkrainianColumn), row(RussianColumn), StringComparison.Ordinal)) Then same.Add(code & " " & row(0)) ' the catalog's own Ukrainian cell may be the Russian word (prompt-kind: "Вид: {0}")
                                                                                                 Next
                                                                                             End Sub)
@@ -263,13 +313,18 @@ Public Class ExternalControlWordsTests
     Public Sub ThePlaceholderRows_KeepTheCatalogOrderOfTheirValues_InEnglish()
         InEachLanguage({"en"}, Sub(code)
                                    Assert.Equal("Offline since 10:15", ExternalControlWords.TextF("offline-since", "10:15"))
+                                   Assert.Equal("Last seen 10:15", ExternalControlWords.TextF("last-seen", "10:15"))
+                                   Assert.Equal("All devices (3)", ExternalControlWords.TextF("all-devices", 3))
+                                   Assert.Equal("Changed: 4", ExternalControlWords.TextF("bulk-done", 4))
                                    Assert.Equal("Phone will run commands of this kind on this device without asking you.", ExternalControlWords.TextF("always-body", "Phone"))
+                                   Assert.Equal("Phone: these commands will run on this device without asking you: Safe commands.", ExternalControlWords.TextF("bulk-always-body", "Phone", "Safe commands"))
                                    Assert.Equal("Phone asks Fast Media Sorter", ExternalControlWords.TextF("prompt-title", "Phone", "Fast Media Sorter"))
                                    Assert.Equal("Kind: Safe commands", ExternalControlWords.TextF("prompt-kind", "Safe commands"))
                                    Assert.Equal("Answer within 60 s. Without an answer the command is not run.", ExternalControlWords.TextF("prompt-countdown", 60))
                                    Assert.Equal("Phone asks to shut down", ExternalControlWords.TextF("power-title", "Phone", "shut down"))
                                    Assert.Equal("Runs in 15 s. Cancel to stop it.", ExternalControlWords.TextF("power-countdown", 15))
                                    Assert.Equal("Waiting for the answer via GD, up to 15 min..", ExternalControlWords.TextF("waiting-gd", 15))
+                                   Assert.Equal("Restart: Home PC?", ExternalControlWords.TextF("send-title-named", "Restart", "Home PC"))
                                End Sub)
     End Sub
 
@@ -314,14 +369,27 @@ Public Class ExternalControlWordsTests
         Assert.Equal("class-writes-user-data", ExternalControlKeys.ClassKey(RemoteControlRisk.WritesUserData))
         Assert.Equal("class-leaves-machine", ExternalControlKeys.ClassKey(RemoteControlRisk.LeavesMachine))
         Assert.Equal("class-runs-code", ExternalControlKeys.ClassKey(RemoteControlRisk.RunsCode))
+        Assert.Equal("class-writes-user-data", ExternalControlKeys.SendClassKey(RemoteControlRisk.WritesUserData))
+        Assert.Equal("send-class-leaves-machine", ExternalControlKeys.SendClassKey(RemoteControlRisk.LeavesMachine))
+        Assert.Equal("send-class-device-power", ExternalControlKeys.SendClassKey(RemoteControlRisk.DevicePower))
+        Assert.Equal("send-class-runs-code", ExternalControlKeys.SendClassKey(RemoteControlRisk.RunsCode))
+        InEachLanguage({"en"}, Sub(code)
+                                   Assert.Equal("Commands that send your data off the device", ExternalControlWords.SendClassName(RemoteControlRisk.LeavesMachine))
+                                   Assert.Equal("Commands that control the device's power and screen", ExternalControlWords.SendClassName(RemoteControlRisk.DevicePower))
+                                   Assert.Equal("Commands that run your terminal text on the device", ExternalControlWords.SendClassName(RemoteControlRisk.RunsCode))
+                               End Sub)
         Assert.Equal("no-access", ExternalControlKeys.ChoiceKey(ExternalControlChoice.NoAccess))
         Assert.Equal("ask", ExternalControlKeys.ChoiceKey(ExternalControlChoice.Ask))
         Assert.Equal("always", ExternalControlKeys.ChoiceKey(ExternalControlChoice.Always))
         Assert.Equal("state-off", ExternalControlKeys.StateKey(ExternalControlState.Off))
         Assert.Equal("state-no-server", ExternalControlKeys.StateKey(ExternalControlState.NoServer))
+        Assert.Equal("state-no-channel", ExternalControlKeys.StateKey(ExternalControlState.NoServer, True))
         Assert.Equal("state-sign-in", ExternalControlKeys.StateKey(ExternalControlState.SignIn))
         Assert.Equal("state-offline", ExternalControlKeys.StateKey(ExternalControlState.Offline))
+        Assert.Equal("state-offline-channel", ExternalControlKeys.StateKey(ExternalControlState.Offline, True))
         Assert.Equal("state-ready", ExternalControlKeys.StateKey(ExternalControlState.Ready))
+        Assert.Equal("t3-empty", ExternalControlKeys.T3EmptyKey(False))
+        Assert.Equal("t3-empty-channel", ExternalControlKeys.T3EmptyKey(True))
         Assert.Null(ExternalControlKeys.ActionKey(ExternalControlActionKind.None))
         Assert.Equal("open-exchange", ExternalControlKeys.ActionKey(ExternalControlActionKind.OpenExchange))
         Assert.Equal("sign-in", ExternalControlKeys.ActionKey(ExternalControlActionKind.SignIn))
@@ -329,6 +397,122 @@ Public Class ExternalControlWordsTests
         For Each risk As RemoteControlRisk In RemoteControlRisks.All
             Assert.Contains(ExternalControlKeys.ClassKey(risk), ExternalControlKeys.TargetKeys)
         Next
+    End Sub
+
+    <Fact>
+    Public Sub StandardizedVerbsAndFieldNames_MatchWindow020VerbatimAndTranslateAcrossAll13Languages()
+        Dim expectedVerbs As New List(Of String()) From {
+            Cells("device volume-set", "Volume, Mute", "Громкость, Без звука", "Гучність, Без звуку"),
+            Cells("device media-control", "Previous, Pause, Next, Stop", "Назад, Пауза, Дальше, Стоп", "Назад, Пауза, Далі, Стоп"),
+            Cells("device brightness-set", "Brightness", "Яркость", "Яскравість"),
+            Cells("device screen-off", "Turn the screen off", "Выключить экран", "Вимкнути екран"),
+            Cells("device keep-awake", "Keep awake", "Не давать уснуть", "Не давати заснути"),
+            Cells("device flashlight", "Flashlight", "Фонарик", "Ліхтарик"),
+            Cells("device power-cancel", "Cancel it", "Отменить", "Скасувати"),
+            Cells("device lock", "Lock", "Заблокировать", "Заблокувати"),
+            Cells("device sleep", "Sleep", "Сон", "Сон"),
+            Cells("device hibernate", "Hibernate", "Гибернация", "Гібернація"),
+            Cells("device restart", "Restart", "Перезагрузить", "Перезавантажити"),
+            Cells("device shutdown", "Shut down", "Выключить", "Вимкнути"),
+            Cells("device ring", "Ring", "Подать звонок", "Подзвонити"),
+            Cells("device message", "Show a message", "Показать сообщение", "Показати повідомлення"),
+            Cells("device screenshot", "Screenshot", "Снимок экрана", "Знімок екрана"),
+            Cells("device dnd-set", "Do not disturb", "Не беспокоить", "Не турбувати"),
+            Cells("show", "Show the window", "Показать окно", "Показати вікно"),
+            Cells("quit", "Close the program", "Закрыть программу", "Закрити програму"),
+            Cells("broadcast list", "Show", "Показать", "Показати"),
+            Cells("broadcast stop", "Stop", "Остановить", "Зупинити"),
+            Cells("share list", "Show", "Показать", "Показати"),
+            Cells("share add", "Share a folder", "Открыть доступ", "Відкрити доступ"),
+            Cells("share remove", "Stop sharing", "Закрыть доступ", "Закрити доступ"),
+            Cells("schedule list", "Show", "Показать", "Показати"),
+            Cells("schedule history", "History", "История", "Історія"),
+            Cells("schedule add", "Add", "Добавить", "Додати"),
+            Cells("schedule run", "Run now", "Запустить", "Запустити"),
+            Cells("schedule remove", "Remove", "Удалить", "Вилучити"),
+            Cells("resource list", "Connected sources", "Подключённые источники", "Під'єднані джерела"),
+            Cells("device exec", "Run a command", "Выполнить команду", "Виконати команду")
+        }
+        Dim expectedFields As New List(Of String()) From {
+            Cells("title", "Title", "Заголовок", "Заголовок"),
+            Cells("text", "Text", "Текст", "Текст"),
+            Cells("minutes", "Minutes", "Минут", "Хвилин"),
+            Cells("seconds", "Seconds", "Секунд", "Секунд"),
+            Cells("delay-seconds", "In, seconds", "Через, секунд", "Через, секунд"),
+            Cells("folder", "Folder on that device", "Папка на том устройстве", "Тека на тому пристрої"),
+            Cells("for", "For whom", "Для кого", "Для кого"),
+            Cells("command", "Command", "Команда", "Команда")
+        }
+        InEachLanguage({"en", "ru", "uk"}, Sub(code)
+                                             For Each row As String() In expectedVerbs
+                                                 Assert.Equal(Cell(row, code), ExternalControlWords.StandardVerbCaption(row(0)))
+                                             Next
+                                             For Each row As String() In expectedFields
+                                                 Assert.Equal(Cell(row, code), ExternalControlWords.StandardFieldCaption(row(0)))
+                                             Next
+                                             If code = "en" Then
+                                                 Assert.Equal("Volume", ExternalControlWords.VolumeCaption())
+                                                 Assert.Equal("Mute", ExternalControlWords.MuteCaption())
+                                             ElseIf code = "ru" Then
+                                                 Assert.Equal("Громкость", ExternalControlWords.VolumeCaption())
+                                                 Assert.Equal("Без звука", ExternalControlWords.MuteCaption())
+                                             ElseIf code = "uk" Then
+                                                 Assert.Equal("Гучність", ExternalControlWords.VolumeCaption())
+                                                 Assert.Equal("Без звуку", ExternalControlWords.MuteCaption())
+                                             End If
+                                         End Sub)
+        InEachLanguage(Localization.Codes, Sub(code)
+                                               Dim cyrillicAllowed As Boolean = code = "ru" OrElse code = "uk"
+                                               For Each row As String() In expectedVerbs
+                                                   Dim v As String = ExternalControlWords.StandardVerbCaption(row(0))
+                                                   Assert.False(String.IsNullOrWhiteSpace(v))
+                                                   If Not cyrillicAllowed Then Assert.DoesNotMatch(Cyrillic, v)
+                                               Next
+                                               For Each row As String() In expectedFields
+                                                   Dim f As String = ExternalControlWords.StandardFieldCaption(row(0))
+                                                   Assert.False(String.IsNullOrWhiteSpace(f))
+                                                   If Not cyrillicAllowed Then Assert.DoesNotMatch(Cyrillic, f)
+                                               Next
+                                               Assert.False(String.IsNullOrWhiteSpace(ExternalControlWords.TargetVerbTitle("status", "xx")))
+                                           End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub ElementIds_follow_WINDOW_021_section_3_conventions()
+        Assert.Equal("device-volume-set", ExternalControlElementIds.VerbSlug("device volume-set"))
+        Assert.Equal("share-list", ExternalControlElementIds.VerbSlug("share list"))
+        Assert.Equal("device.1", ExternalControlElementIds.Device(1))
+        Assert.Equal("row.device-volume-set", ExternalControlElementIds.Row("device volume-set"))
+        Assert.Equal("row.row-basics", ExternalControlElementIds.Row("row-basics"))
+        Assert.Equal("cell.device-volume-set.ask", ExternalControlElementIds.Cell("device volume-set", "ask"))
+        Assert.Equal("cell.class-safe.always", ExternalControlElementIds.ClassCell("class-safe", "always"))
+        Assert.Equal("do.device-volume-set", ExternalControlElementIds.DoCommand("device volume-set"))
+        Assert.Equal("do.device-media-control.pause", ExternalControlElementIds.DoCommandValue("device media-control", "pause"))
+        Assert.Equal("do.broadcast-stop.2", ExternalControlElementIds.DoCommandRow("broadcast stop", 2))
+        Assert.Equal("arg.device-message.text", ExternalControlElementIds.Arg("device message", "text"))
+        Assert.Equal("answer.device-screenshot", ExternalControlElementIds.Answer("device screenshot"))
+    End Sub
+
+    <Fact>
+    Public Sub FormatAutoStateLine_shows_connected_to_host_or_omits_when_empty()
+        InEachLanguage({"en", "ru", "uk"}, Sub(code)
+                                             Dim withReady As String = ExternalControlWords.FormatAutoStateLine(True, "exchange.example.net", Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing)
+                                             Dim onlyServer As String = ExternalControlWords.FormatAutoStateLine(Nothing, "192.168.1.50", Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing)
+                                             Dim noServer As String = ExternalControlWords.FormatAutoStateLine(True, "", Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing)
+                                             If code = "en" Then
+                                                 Assert.Equal("Ready, connected to exchange.example.net", withReady)
+                                                 Assert.Equal("Connected to 192.168.1.50", onlyServer)
+                                                 Assert.Equal("Ready", noServer)
+                                             ElseIf code = "ru" Then
+                                                 Assert.Equal("Готово, подключено к exchange.example.net", withReady)
+                                                 Assert.Equal("Подключено к 192.168.1.50", onlyServer)
+                                                 Assert.Equal("Готово", noServer)
+                                             ElseIf code = "uk" Then
+                                                 Assert.Equal("Готово, під'єднано до exchange.example.net", withReady)
+                                                 Assert.Equal("Під'єднано до 192.168.1.50", onlyServer)
+                                                 Assert.Equal("Готово", noServer)
+                                             End If
+                                         End Sub)
     End Sub
 
 End Class

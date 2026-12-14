@@ -1394,7 +1394,7 @@ Partial Public NotInheritable Class Localization
             "प्रतियों के बारे में", "কপি সম্পর্কে", "کاپیوں کے بارے میں", "关于副本")
         Add("Самый короткий интервал - {0} мин.",
             "The shortest interval is {0} min.", "Найкоротший інтервал - {0} хв.", "Das kürzeste Intervall beträgt {0} Min.", "L'intervallo più breve è di {0} min.",
-            "El intervalo más corto es de {0} min.", "L'intervalle le plus court est de {0} min.", "O intervalo mais curto é de {0} min.", "أقصر فترة هي {0} د.",
+            "El intervalo más corto es de {0} min.", "L'intervalle le plus court est de {0} min.", "O intervalo mais curto é de {0} min.", "أقصر فترة هي {0} دقيقة.",
             "सबसे छोटा अंतराल {0} मिनट है।", "সবচেয়ে কম ব্যবধান {0} মিনিট।", "سب سے کم وقفہ {0} منٹ ہے۔", "最短间隔为 {0} 分钟。")
         ' --- FMSWIN-0403 slice 14-E: D5 sides and preview (structure/sm-scheduled.md 9 rows 47-54, 56, 57) ---
         Add("Ресурс-источник",
@@ -1441,5 +1441,249 @@ Partial Public NotInheritable Class Localization
             "Preview is not available for this action.", "Для цієї дії попередній перегляд не передбачено.", "Für diese Aktion ist keine Vorschau verfügbar.", "L'anteprima non è disponibile per questa azione.",
             "La vista previa no está disponible para esta acción.", "L'aperçu n'est pas disponible pour cette action.", "A pré-visualização não está disponível para esta ação.", "المعاينة غير متاحة لهذا الإجراء.",
             "इस क्रिया के लिए पूर्वावलोकन उपलब्ध नहीं है।", "এই কাজের জন্য প্রাকদর্শন উপলব্ধ নয়।", "اس کارروائی کے لیے پیش نظارہ دستیاب نہیں ہے۔", "此操作不支持预览。")
+        Add("{0} Б",
+            "{0} B", "{0} Б", "{0} B", "{0} B",
+            "{0} B", "{0} o", "{0} B", "{0} بايت",
+            "{0} B", "{0} B", "{0} B", "{0} B")
+        Add("{0} КБ",
+            "{0} KB", "{0} КБ", "{0} KB", "{0} KB",
+            "{0} KB", "{0} Ko", "{0} KB", "{0} كيلوبايت",
+            "{0} KB", "{0} KB", "{0} KB", "{0} KB")
+        Add("{0} - {1} ({2})",
+            "{0} - {1} ({2})", "{0} - {1} ({2})", "{0} - {1} ({2})", "{0} - {1} ({2})",
+            "{0} - {1} ({2})", "{0} - {1} ({2})", "{0} - {1} ({2})", "{0} - {1} ({2})",
+            "{0} - {1} ({2})", "{0} - {1} ({2})", "{0} - {1} ({2})", "{0} - {1} ({2})")
+        Add("{0} -> {1}",
+            "{0} -> {1}", "{0} -> {1}", "{0} -> {1}", "{0} -> {1}",
+            "{0} -> {1}", "{0} -> {1}", "{0} -> {1}", "{0} -> {1}",
+            "{0} -> {1}", "{0} -> {1}", "{0} -> {1}", "{0} -> {1}")
+        Add("Восстановить копию..",
+            "Restore copy..", "Відновити копію..", "Kopie wiederherstellen..", "Ripristina copia..",
+            "Restaurar copia..", "Restaurer une copie..", "Restaurar cópia..", "استعادة نسخة..",
+            "कॉपी पुनर्स्थापित करें..", "কপি পুনরুদ্ধার করুন..", "کاپی بحال کریں..", "恢复副本..")
+        Add("Восстановить копию",
+            "Restore copy", "Відновити копію", "Kopie wiederherstellen", "Ripristina copia",
+            "Restaurar copia", "Restaurer une copie", "Restaurar cópia", "استعادة نسخة",
+            "कॉपी पुनर्स्थापित करें", "কপি পুনরুদ্ধার করুন", "کاپی بحال کریں", "恢复副本")
+        Add("Восстановление резервной копии",
+            "Restore backup copy", "Відновлення резервної копії", "Sicherungskopie wiederherstellen", "Ripristino della copia di backup",
+            "Restaurar copia de seguridad", "Restauration de la copie de sauvegarde", "Restaurar cópia de backup", "استعادة النسخة الاحتياطية",
+            "बैकअप कॉपी पुनर्स्थापित करें", "ব্যাকআপ কপি পুনরুদ্ধার করুন", "بیک اپ کاپی بحال کریں", "恢复备份副本")
+        Add("Восстановление доступно только для операций резервного копирования папки.",
+            "Restore is available only for folder backup operations.", "Відновлення доступне лише для операцій резервного копіювання папки.", "Die Wiederherstellung ist nur für Ordnersicherungen verfügbar.", "Il ripristino è disponibile solo per le operazioni di backup della cartella.",
+            "La restauración solo está disponible para operaciones de copia de seguridad de carpetas.", "La restauration n'est disponible que pour les sauvegardes de dossiers.", "A restauração está disponível apenas para operações de backup de pasta.", "الاستعادة متاحة فقط لعمليات النسخ الاحتياطي للمجلدات.",
+            "पुनर्स्थापना केवल फ़ोल्डर बैकअप कार्यों के लिए उपलब्ध है।", "পুনরুদ্ধার শুধুমাত্র ফোল্ডার ব্যাকআপ কাজের জন্য উপলব্ধ।", "بحالی صرف فولڈر بیک اپ آپریشنز کے لیے دستیاب ہے۔", "仅文件夹备份操作支持恢复。")
+        Add("Восстановление доступно только для незашифрованных локальных резервных копий.",
+            "Restore is available only for unencrypted local backup copies.", "Відновлення доступне лише для незашифрованих локальних резервних копій.", "Die Wiederherstellung ist nur für unverschlüsselte lokale Sicherungskopien verfügbar.", "Il ripristino è disponibile solo per copie di backup locali non crittografate.",
+            "La restauración solo está disponible para copias de seguridad locales sin cifrar.", "La restauration n'est disponible que pour les copies de sauvegarde locales non chiffrées.", "A restauração está disponível apenas para cópias de backup locais não criptografadas.", "الاستعادة متاحة فقط للنسخ الاحتياطية المحلية غير المشفّرة.",
+            "पुनर्स्थापना केवल अनएन्क्रिप्टेड स्थानीय बैकअप प्रतियों के लिए उपलब्ध है।", "পুনরুদ্ধার শুধুমাত্র এনক্রিপ্টবিহীন স্থানীয় ব্যাকআপ কপিগুলোর জন্য উপলব্ধ।", "بحالی صرف غیر مرموز مقامی بیک اپ کاپیوں کے لیے دستیاب ہے۔", "仅未加密的本地备份副本支持恢复。")
+        Add("Восстановление доступно только для локальных папок с резервными копиями.",
+            "Restore is available only for local backup folders.", "Відновлення доступне лише для локальних папок із резервними копіями.", "Die Wiederherstellung ist nur für lokale Sicherungsordner verfügbar.", "Il ripristino è disponibile solo per cartelle di backup locali.",
+            "La restauración solo está disponible para carpetas de copia de seguridad locales.", "La restauration n'est disponible que pour les dossiers de sauvegarde locaux.", "A restauração está disponível apenas para pastas de backup locais.", "الاستعادة متاحة فقط لمجلدات النسخ الاحتياطي المحلية.",
+            "पुनर्स्थापना केवल स्थानीय बैकअप फ़ोल्डरों के लिए उपलब्ध है।", "পুনরুদ্ধার শুধুমাত্র স্থানীয় ব্যাকআপ ফোল্ডারগুলোর জন্য উপলব্ধ।", "بحالی صرف مقامی بیک اپ فولڈرز کے لیے دستیاب ہے۔", "仅本地备份文件夹支持恢复。")
+        Add("Эта операция сейчас выполняется. Дождитесь завершения перед восстановлением.",
+            "This operation is currently running. Wait for it to finish before restoring.", "Ця операція зараз виконується. Дочекайтеся завершення перед відновленням.", "Dieser Vorgang wird gerade ausgeführt. Warten Sie auf das Ende, bevor Sie wiederherstellen.", "Questa operazione è attualmente in esecuzione. Attendi il completamento prima di ripristinare.",
+            "Esta operación se está ejecutando ahora. Espere a que termine antes de restaurar.", "Cette opération est en cours d'exécution. Attendez qu'elle se termine avant de restaurer.", "Esta operação está em execução no momento. Aguarde a conclusão antes de restaurar.", "هذه العملية قيد التشغيل الآن. انتظر اكتمالها قبل الاستعادة.",
+            "यह कार्य अभी चल रहा है। पुनर्स्थापित करने से पहले इसके समाप्त होने की प्रतीक्षा करें।", "এই কাজটি এখন চলছে। পুনরুদ্ধার করার আগে এটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন।", "یہ آپریشن ابھی جاری ہے۔ بحال کرنے سے پہلے اس کے مکمل ہونے کا انتظار کریں۔", "此操作正在运行。请等待其完成后再恢复。")
+        Add("Операция не найдена в текущем списке операций.",
+            "The operation was not found in the current list of operations.", "Операцію не знайдено в поточному списку операцій.", "Der Vorgang wurde in der aktuellen Vorgangsliste nicht gefunden.", "L'operazione non è stata trovata nell'elenco corrente delle operazioni.",
+            "La operación no se encontró en la lista actual de operaciones.", "L'opération est introuvable dans la liste actuelle des opérations.", "A operação não foi encontrada na lista atual de operações.", "لم يتم العثور على العملية في قائمة العمليات الحالية.",
+            "वर्तमान कार्य सूची में यह कार्य नहीं मिला।", "বর্তমান কাজের তালিকায় এই কাজটি পাওয়া যায়নি।", "موجودہ آپریشنز کی فہرست میں یہ آپریشن نہیں ملا۔", "在当前操作列表中未找到该操作。")
+        Add("Копия #{0}",
+            "Copy #{0}", "Копія #{0}", "Kopie #{0}", "Copia #{0}",
+            "Copia #{0}", "Copie #{0}", "Cópia #{0}", "نسخة #{0}",
+            "कॉपी #{0}", "কপি #{0}", "کاپی #{0}", "副本 #{0}")
+        Add("Копия по дате",
+            "Dated copy", "Копія за датою", "Datierte Kopie", "Copia per data",
+            "Copia por fecha", "Copie datée", "Cópia por data", "نسخة مؤرخة",
+            "दिनांकित कॉपी", "তারিখভিত্তিক কপি", "تاریخ والی کاپی", "按日期保留的副本")
+        Add("Исходная папка",
+            "Source folder", "Вихідна папка", "Quellordner", "Cartella di origine",
+            "Carpeta de origen", "Dossier source", "Pasta de origem", "المجلد المصدر",
+            "स्रोत फ़ोल्डर", "উৎস ফোল্ডার", "ماخذ فولڈر", "源文件夹")
+        Add("Папка с копиями",
+            "Backup copies folder", "Папка з копіями", "Sicherungsordner", "Cartella delle copie",
+            "Carpeta de copias", "Dossier des copies", "Pasta das cópias", "مجلد النسخ",
+            "बैकअप कॉपी फ़ोल्डर", "ব্যাকআপ কপির ফোল্ডার", "بیک اپ کاپیوں کا فولڈر", "备份副本文件夹")
+        Add("Доступные копии",
+            "Available copies", "Доступні копії", "Verfügbare Kopien", "Copie disponibili",
+            "Copias disponibles", "Copies disponibles", "Cópias disponíveis", "النسخ المتاحة",
+            "उपलब्ध प्रतियाँ", "উপলব্ধ কপিগুলো", "دستیاب کاپیاں", "可用副本")
+        Add("Выберите копию",
+            "Choose a copy", "Виберіть копію", "Kopie auswählen", "Scegli una copia",
+            "Elija una copia", "Choisissez une copie", "Escolha uma cópia", "اختر نسخة",
+            "कॉपी चुनें", "একটি কপি বেছে নিন", "ایک کاپی منتخب کریں", "选择副本")
+        Add("Куда восстановить",
+            "Restore destination", "Куди відновити", "Wiederherstellungsziel", "Destinazione del ripristino",
+            "Destino de restauración", "Destination de restauration", "Destino da restauração", "وجهة الاستعادة",
+            "पुनर्स्थापना गंतव्य", "পুনরুদ্ধারের গন্তব্য", "بحالی کی منزل", "恢复目标位置")
+        Add("Новая или пустая папка",
+            "New or empty folder", "Нова або порожня папка", "Neuer oder leerer Ordner", "Cartella nuova o vuota",
+            "Carpeta nueva o vacía", "Nouveau dossier ou dossier vide", "Pasta nova ou vazia", "مجلد جديد أو فارغ",
+            "नया या खाली फ़ोल्डर", "নতুন বা খালি ফোল্ডার", "نیا یا خالی فولڈر", "新建或空文件夹")
+        Add("Выберите пустую локальную папку или введите путь к новой папке. Существующие файлы и исходная рабочая папка не затрагиваются.",
+            "Choose an empty local folder or enter a path to a new folder. Existing files and the live source folder remain untouched.", "Виберіть порожню локальну папку або введіть шлях до нової папки. Наявні файли та вихідна робоча папка не зачіпаються.", "Wählen Sie einen leeren lokalen Ordner oder geben Sie den Pfad zu einem neuen Ordner ein. Vorhandene Dateien und der aktive Quellordner bleiben unberührt.", "Scegli una cartella locale vuota o inserisci il percorso di una nuova cartella. I file esistenti e la cartella di origine attiva restano invariati.",
+            "Elija una carpeta local vacía o escriba la ruta de una carpeta nueva. Los archivos existentes y la carpeta de origen activa no se modifican.", "Choisissez un dossier local vide ou saisissez le chemin d'un nouveau dossier. Les fichiers existants et le dossier source actif restent intacts.", "Escolha uma pasta local vazia ou digite o caminho para uma nova pasta. Os arquivos existentes e a pasta de origem ativa permanecem intactos.", "اختر مجلدًا محليًا فارغًا أو أدخل مسار مجلد جديد. تبقى الملفات الموجودة ومجلد المصدر الحالي دون مساس.",
+            "कोई खाली स्थानीय फ़ोल्डर चुनें या नए फ़ोल्डर का पथ दर्ज करें। मौजूदा फ़ाइलें और सक्रिय स्रोत फ़ोल्डर सुरक्षित रहेंगे।", "একটি খালি স্থানীয় ফোল্ডার বেছে নিন বা নতুন ফোল্ডারের পথ লিখুন। বিদ্যমান ফাইল এবং মূল উৎস ফোল্ডার অপরিবর্তিত থাকবে।", "کوئی خالی مقامی فولڈر منتخب کریں یا نئے فولڈر کا راستہ درج کریں۔ موجودہ فائلیں اور اصل ماخذ فولڈر محفوظ رہیں گے۔", "请选择一个空本地文件夹或输入新文件夹路径。现有文件和当前源文件夹将保持不变。")
+        Add("Сводка перед восстановлением",
+            "Summary before restore", "Зведення перед відновленням", "Zusammenfassung vor der Wiederherstellung", "Riepilogo prima del ripristino",
+            "Resumen antes de restaurar", "Résumé avant la restauration", "Resumo antes da restauração", "ملخص قبل الاستعادة",
+            "पुनर्स्थापना से पहले सारांश", "পুনরুদ্ধারের আগে সারাংশ", "بحالی سے پہلے خلاصہ", "恢复前摘要")
+        Add("Выбранная копия",
+            "Selected copy", "Вибрана копія", "Ausgewählte Kopie", "Copia selezionata",
+            "Copia seleccionada", "Copie sélectionnée", "Cópia selecionada", "النسخة المحددة",
+            "चयनित कॉपी", "নির্বাচিত কপি", "منتخب کردہ کاپی", "已选副本")
+        Add("Папка назначения",
+            "Destination folder", "Папка призначення", "Zielordner", "Cartella di destinazione",
+            "Carpeta de destino", "Dossier de destination", "Pasta de destino", "مجلد الوجهة",
+            "गंतव्य फ़ोल्डर", "গন্তব্য ফোল্ডার", "منزل کا فولڈر", "目标文件夹")
+        Add("Не выбрана",
+            "Not selected", "Не вибрано", "Nicht ausgewählt", "Non selezionata",
+            "Sin seleccionar", "Non sélectionné", "Não selecionada", "غير محدد",
+            "चयनित नहीं", "নির্বাচিত নয়", "منتخب نہیں", "未选择")
+        Add("Безопасность",
+            "Safety", "Безпека", "Sicherheit", "Sicurezza",
+            "Seguridad", "Sécurité", "Segurança", "الأمان",
+            "सुरक्षा", "নিরাপত্তা", "حفاظت", "安全性")
+        Add("Файлы будут восстановлены в выбранную папку. Исходная рабочая папка и сама резервная копия останутся без изменений.",
+            "Files will be restored into the chosen folder. The live source folder and the backup copy itself stay unchanged.", "Файли буде відновлено у вибрану папку. Вихідна робоча папка та сама резервна копія залишаться без змін.", "Die Dateien werden in den gewählten Ordner wiederhergestellt. Der aktive Quellordner und die Sicherungskopie selbst bleiben unverändert.", "I file verranno ripristinati nella cartella scelta. La cartella di origine attiva e la copia di backup restano invariate.",
+            "Los archivos se restaurarán en la carpeta elegida. La carpeta de origen activa y la copia de seguridad permanecerán sin cambios.", "Les fichiers seront restaurés dans le dossier choisi. Le dossier source actif et la copie de sauvegarde resteront inchangés.", "Os arquivos serão restaurados na pasta escolhida. A pasta de origem ativa e a própria cópia de backup permanecerão inalteradas.", "سيتم استعادة الملفات إلى المجلد المختار. سيبقى مجلد المصدر الحالي والنسخة الاحتياطية نفسها دون تغيير.",
+            "फ़ाइलें चुने गए फ़ोल्डर में पुनर्स्थापित की जाएंगी। सक्रिय स्रोत फ़ोल्डर और बैकअप कॉपी स्वयं अपरिवर्तित रहेंगे।", "ফাইলগুলো নির্বাচিত ফোল্ডারে পুনরুদ্ধার করা হবে। মূল উৎস ফোল্ডার এবং ব্যাকআপ কপিটি অপরিবর্তিত থাকবে।", "فائلیں منتخب کردہ فولڈر میں بحال کی جائیں گی۔ اصل ماخذ فولڈر اور بیک اپ کاپی خود تبدیل نہیں ہوں گی۔", "文件将恢复到所选文件夹。当前源文件夹和备份副本本身保持不变。")
+        Add("Проверка архива и папки назначения",
+            "Checking archive and destination folder", "Перевірка архіву та папки призначення", "Archiv und Zielordner werden geprüft", "Controllo dell'archivio e della cartella di destinazione",
+            "Comprobando el archivo y la carpeta de destino", "Vérification de l'archive et du dossier de destination", "Verificando o arquivo e a pasta de destino", "جارٍ فحص الأرشيف ومجلد الوجهة",
+            "आर्काइव और गंतव्य फ़ोल्डर की जांच हो रही है", "আর্কাইভ ও গন্তব্য ফোল্ডার যাচাই করা হচ্ছে", "آرکائیو اور منزل کے فولڈر کی جانچ ہو رہی ہے", "正在检查归档文件和目标文件夹")
+        Add("Восстановление файлов",
+            "Restoring files", "Відновлення файлів", "Dateien werden wiederhergestellt", "Ripristino dei file",
+            "Restaurando archivos", "Restauration des fichiers", "Restaurando arquivos", "جارٍ استعادة الملفات",
+            "फ़ाइलें पुनर्स्थापित की जा रही हैं", "ফাইল পুনরুদ্ধার করা হচ্ছে", "فائلیں بحال کی جا رہی ہیں", "正在恢复文件")
+        Add("Резервная копия успешно восстановлена.",
+            "Backup copy restored successfully.", "Резервну копію успішно відновлено.", "Die Sicherungskopie wurde erfolgreich wiederhergestellt.", "Copia di backup ripristinata correttamente.",
+            "La copia de seguridad se restauró correctamente.", "La copie de sauvegarde a été restaurée avec succès.", "Cópia de backup restaurada com sucesso.", "تمت استعادة النسخة الاحتياطية بنجاح.",
+            "बैकअप कॉपी सफलतापूर्वक पुनर्स्थापित हो गई।", "ব্যাকআপ কপি সফলভাবে পুনরুদ্ধার হয়েছে।", "بیک اپ کاپی کامیابی سے بحال ہو گئی۔", "备份副本已成功恢复。")
+        Add("Восстановленная копия",
+            "Restored copy", "Відновлена копія", "Wiederhergestellte Kopie", "Copia ripristinata",
+            "Copia restaurada", "Copie restaurée", "Cópia restaurada", "النسخة المستعادة",
+            "पुनर्स्थापित कॉपी", "পুনরুদ্ধারকৃত কপি", "بحال شدہ کاپی", "已恢复的副本")
+        Add("Восстановлено файлов",
+            "Files restored", "Відновлено файлів", "Wiederhergestellte Dateien", "File ripristinati",
+            "Archivos restaurados", "Fichiers restaurés", "Arquivos restaurados", "الملفات المستعادة",
+            "पुनर्स्थापित फ़ाइलें", "পুনরুদ্ধারকৃত ফাইল", "بحال شدہ فائلیں", "已恢复文件数")
+        Add("Без изменений",
+            "Unchanged", "Без змін", "Unverändert", "Invariata",
+            "Sin cambios", "Inchangé", "Sem alterações", "دون تغيير",
+            "अपरिवर्तित", "অপরিবর্তিত", "بغیر کسی تبدیلی کے", "未更改")
+        Add("Копии хранятся в папке {0}. Операция хранит копии за {1} дн. и первую копию каждого месяца.",
+            "Copies are stored in {0}. The operation keeps copies for {1} days and the first copy of each month.", "Копії зберігаються в папці {0}. Операція зберігає копії за {1} дн. та першу копію кожного місяця.", "Die Kopien werden in {0} gespeichert. Der Vorgang behält Kopien für {1} Tage sowie die erste Kopie jedes Monats.", "Le copie vengono salvate in {0}. L'operazione conserva le copie per {1} giorni e la prima copia di ogni mese.",
+            "Las copias se guardan en {0}. La operación conserva las copias durante {1} días y la primera copia de cada mes.", "Les copies sont enregistrées dans {0}. L'opération conserve les copies pendant {1} jours et la première copie de chaque mois.", "As cópias são armazenadas em {0}. A operação mantém cópias por {1} dias e a primeira cópia de cada mês.", "تُحفظ النسخ في {0}. تحتفظ العملية بالنسخ لمدة {1} يومًا وبأول نسخة من كل شهر.",
+            "प्रतियाँ {0} में सहेजी जाती हैं। यह कार्य {1} दिनों तक की प्रतियाँ और हर महीने की पहली कॉपी सहेजता है।", "কপিগুলো {0}-এ সংরক্ষণ করা হয়। কাজটি {1} দিনের কপি এবং প্রতি মাসের প্রথম কপি সংরক্ষণ করে।", "کاپیاں {0} میں محفوظ کی جاتی ہیں۔ یہ آپریشن {1} دنوں کی کاپیاں اور ہر مہینے کی پہلی کاپی محفوظ رکھتا ہے۔", "副本保存在 {0}。此操作会保留 {1} 天内的副本以及每月的第一个副本。")
+        Add("Копии хранятся в папке {0}. Операция хранит копии за {1} дн.",
+            "Copies are stored in {0}. The operation keeps copies for {1} days.", "Копії зберігаються в папці {0}. Операція зберігає копії за {1} дн.", "Die Kopien werden in {0} gespeichert. Der Vorgang behält Kopien für {1} Tage.", "Le copie vengono salvate in {0}. L'operazione conserva le copie per {1} giorni.",
+            "Las copias se guardan en {0}. La operación conserva las copias durante {1} días.", "Les copies sont enregistrées dans {0}. L'opération conserve les copies pendant {1} jours.", "As cópias são armazenadas em {0}. A operação mantém cópias por {1} dias.", "تُحفظ النسخ في {0}. تحتفظ العملية بالنسخ لمدة {1} يومًا.",
+            "प्रतियाँ {0} में सहेजी जाती हैं। यह कार्य {1} दिनों तक की प्रतियाँ सहेजता है।", "কপিগুলো {0}-এ সংরক্ষণ করা হয়। কাজটি {1} দিনের কপি সংরক্ষণ করে।", "کاپیاں {0} میں محفوظ کی جاتی ہیں۔ یہ آپریشن {1} دنوں کی کاپیاں محفوظ رکھتا ہے۔", "副本保存在 {0}。此操作会保留 {1} 天内的副本。")
+        Add("Копии хранятся в папке {0}. Операция сохраняет до {1} последних пронумерованных копий.",
+            "Copies are stored in {0}. The operation keeps up to {1} latest numbered copies.", "Копії зберігаються в папці {0}. Операція зберігає до {1} останніх пронумерованих копій.", "Die Kopien werden in {0} gespeichert. Der Vorgang behält bis zu {1} aktuelle nummerierte Kopien.", "Le copie vengono salvate in {0}. L'operazione conserva fino a {1} copie numerate più recenti.",
+            "Las copias se guardan en {0}. La operación conserva hasta {1} copias numeradas más recientes.", "Les copies sont enregistrées dans {0}. L'opération conserve jusqu'à {1} dernières copies numérotées.", "As cópias são armazenadas em {0}. A operação mantém até {1} cópias numeradas mais recentes.", "تُحفظ النسخ في {0}. تحتفظ العملية بما يصل إلى {1} من أحدث النسخ المرقمة.",
+            "प्रतियाँ {0} में सहेजी जाती हैं। यह कार्य नवीनतम {1} क्रमांकित प्रतियाँ तक सहेजता है।", "কপিগুলো {0}-এ সংরক্ষণ করা হয়। কাজটি সর্বশেষ {1}টি নম্বরযুক্ত কপি পর্যন্ত সংরক্ষণ করে।", "کاپیاں {0} میں محفوظ کی جاتی ہیں۔ یہ آپریشن تازہ ترین {1} نمبر والی کاپیاں محفوظ رکھتا ہے۔", "副本保存在 {0}。此操作最多保留 {1} 个最新的编号副本。")
+        Add("Нет доступа к папке с резервными копиями: {0}. Проверьте права доступа к папке.",
+            "Access denied to the backup folder: {0}. Check folder permissions.", "Немає доступу до папки з резервними копіями: {0}. Перевірте права доступу до папки.", "Kein Zugriff auf den Sicherungsordner: {0}. Prüfen Sie die Ordnerberechtigungen.", "Accesso negato alla cartella di backup: {0}. Controlla le autorizzazioni della cartella.",
+            "Acceso denegado a la carpeta de copias de seguridad: {0}. Compruebe los permisos de la carpeta.", "Accès refusé au dossier de sauvegarde : {0}. Vérifiez les autorisations du dossier.", "Acesso negado à pasta de backup: {0}. Verifique as permissões da pasta.", "تم رفض الوصول إلى مجلد النسخ الاحتياطي: {0}. تحقّق من أذونات المجلد.",
+            "बैकअप फ़ोल्डर तक पहुँच अस्वीकृत: {0}। फ़ोल्डर की अनुमतियाँ जांचें।", "ব্যাকআপ ফোল্ডারে প্রবেশাধিকার নেই: {0}। ফোল্ডারের অনুমতি পরীক্ষা করুন।", "بیک اپ فولڈر تک رسائی مسترد کر دی گئی: {0}۔ فولڈر کی اجازتیں چیک کریں۔", "无法访问备份文件夹：{0}。请检查文件夹权限。")
+        Add("Не удалось прочитать папку с резервными копиями: {0}.",
+            "Could not read the backup folder: {0}.", "Не вдалося прочитати папку з резервними копіями: {0}.", "Der Sicherungsordner konnte nicht gelesen werden: {0}.", "Impossibile leggere la cartella di backup: {0}.",
+            "No se pudo leer la carpeta de copias de seguridad: {0}.", "Impossible de lire le dossier de sauvegarde : {0}.", "Não foi possível ler a pasta de backup: {0}.", "تعذّرت قراءة مجلد النسخ الاحتياطي: {0}.",
+            "बैकअप फ़ोल्डर पढ़ा नहीं जा सका: {0}।", "ব্যাকআপ ফোল্ডার পড়া যায়নি: {0}।", "بیک اپ فولڈر پڑھا نہیں جا سکا: {0}۔", "无法读取备份文件夹：{0}。")
+        Add("В папке назначения ещё нет резервных копий - сама папка ещё не создана. {0}",
+            "There are no backup copies yet - the destination folder has not been created yet. {0}", "У папці призначення ще немає резервних копій - саму папку ще не створено. {0}", "Es gibt noch keine Sicherungskopien - der Zielordner wurde noch nicht erstellt. {0}", "Non ci sono ancora copie di backup - la cartella di destinazione non è ancora stata creata. {0}",
+            "Aún no hay copias de seguridad: la carpeta de destino todavía no se ha creado. {0}", "Il n'y a pas encore de copies de sauvegarde - le dossier de destination n'a pas encore été créé. {0}", "Ainda não há cópias de backup - a pasta de destino ainda não foi criada. {0}", "لا توجد نسخ احتياطية بعد - لم يتم إنشاء مجلد الوجهة بعد. {0}",
+            "अभी तक कोई बैकअप कॉपी नहीं है - गंतव्य फ़ोल्डर अभी नहीं बना है। {0}", "এখনও কোনো ব্যাকআপ কপি নেই - গন্তব্য ফোল্ডারটি এখনও তৈরি হয়নি। {0}", "ابھی تک کوئی بیک اپ کاپی نہیں ہے - منزل کا فولڈر ابھی نہیں بنا ہے۔ {0}", "尚无备份副本 - 目标文件夹尚未创建。{0}")
+        Add("В папке назначения пока нет ни одной резервной копии этой операции. {0}",
+            "There are no backup copies for this operation in the destination folder yet. {0}", "У папці призначення поки немає жодної резервної копії цієї операції. {0}", "Im Zielordner gibt es noch keine Sicherungskopie dieses Vorgangs. {0}", "Nella cartella di destinazione non ci sono ancora copie di backup per questa operazione. {0}",
+            "Todavía no hay ninguna copia de seguridad de esta operación en la carpeta de destino. {0}", "Le dossier de destination ne contient encore aucune copie de sauvegarde de cette opération. {0}", "Ainda não há nenhuma cópia de backup desta operação na pasta de destino. {0}", "لا توجد أي نسخة احتياطية لهذه العملية في مجلد الوجهة بعد. {0}",
+            "गंतव्य फ़ोल्डर में इस कार्य की अभी तक कोई बैकअप कॉपी नहीं है। {0}", "গন্তব্য ফোল্ডারে এই কাজের এখনও কোনো ব্যাকআপ কপি নেই। {0}", "منزل کے فولڈر میں اس آپریشن کی ابھی تک کوئی بیک اپ کاپی نہیں ہے۔ {0}", "目标文件夹中尚无此操作的备份副本。{0}")
+        Add("Файлов: {0} из {1} ({2} из {3})",
+            "Files: {0} of {1} ({2} of {3})", "Файлів: {0} з {1} ({2} з {3})", "Dateien: {0} von {1} ({2} von {3})", "File: {0} di {1} ({2} di {3})",
+            "Archivos: {0} de {1} ({2} de {3})", "Fichiers : {0} sur {1} ({2} sur {3})", "Arquivos: {0} de {1} ({2} de {3})", "الملفات: {0} من {1} ({2} من {3})",
+            "फ़ाइलें: {1} में से {0} ({3} में से {2})", "ফাইল: {1}-এর মধ্যে {0} ({3}-এর মধ্যে {2})", "فائلیں: {1} میں سے {0} ({3} میں سے {2})", "文件：{0} / {1}（{2} / {3}）")
+        Add("Обработано файлов: {0} ({1})",
+            "Processed files: {0} ({1})", "Оброблено файлів: {0} ({1})", "Verarbeitete Dateien: {0} ({1})", "File elaborati: {0} ({1})",
+            "Archivos procesados: {0} ({1})", "Fichiers traités : {0} ({1})", "Arquivos processados: {0} ({1})", "الملفات المعالجة: {0} ({1})",
+            "संसाधित फ़ाइलें: {0} ({1})", "প্রক্রিয়াকৃত ফাইল: {0} ({1})", "پروسیس شدہ فائلیں: {0} ({1})", "已处理文件：{0}（{1}）")
+        Add("Выберите резервную копию для восстановления.",
+            "Choose a backup copy to restore.", "Виберіть резервну копію для відновлення.", "Wählen Sie eine Sicherungskopie zur Wiederherstellung aus.", "Scegli una copia di backup da ripristinare.",
+            "Elija una copia de seguridad para restaurar.", "Choisissez une copie de sauvegarde à restaurer.", "Escolha uma cópia de backup para restaurar.", "اختر نسخة احتياطية للاستعادة.",
+            "पुनर्स्थापित करने के लिए बैकअप कॉपी चुनें।", "পুনরুদ্ধার করতে একটি ব্যাকআপ কপি বেছে নিন।", "بحال کرنے کے لیے بیک اپ کاپی منتخب کریں۔", "请选择要恢复的备份副本。")
+        Add("Выбранный файл резервной копии не найден: {0}.",
+            "The selected backup copy file was not found: {0}.", "Вибраний файл резервної копії не знайдено: {0}.", "Die ausgewählte Sicherungsdatei wurde nicht gefunden: {0}.", "Il file della copia di backup selezionata non è stato trovato: {0}.",
+            "No se encontró el archivo de la copia de seguridad seleccionada: {0}.", "Le fichier de la copie de sauvegarde sélectionnée est introuvable : {0}.", "O arquivo da cópia de backup selecionada não foi encontrado: {0}.", "ملف النسخة الاحتياطية المحددة غير موجود: {0}.",
+            "चयनित बैकअप कॉपी फ़ाइल नहीं मिली: {0}।", "নির্বাচিত ব্যাকআপ কপির ফাইলটি পাওয়া যায়নি: {0}।", "منتخب کردہ بیک اپ کاپی کی فائل نہیں ملی: {0}۔", "未找到所选的备份副本文件：{0}。")
+        Add("Не удалось прочитать файл резервной копии: {0}. Проверьте права доступа.",
+            "Could not read the backup copy file: {0}. Check permissions.", "Не вдалося прочитати файл резервної копії: {0}. Перевірте права доступу.", "Die Sicherungsdatei konnte nicht gelesen werden: {0}. Prüfen Sie die Berechtigungen.", "Impossibile leggere il file della copia di backup: {0}. Controlla le autorizzazioni.",
+            "No se pudo leer el archivo de la copia de seguridad: {0}. Compruebe los permisos.", "Impossible de lire le fichier de la copie de sauvegarde : {0}. Vérifiez les autorisations.", "Não foi possível ler o arquivo da cópia de backup: {0}. Verifique as permissões.", "تعذّرت قراءة ملف النسخة الاحتياطية: {0}. تحقّق من الأذونات.",
+            "बैकअप कॉपी फ़ाइल पढ़ी नहीं जा सकी: {0}। अनुमतियाँ जांचें।", "ব্যাকআপ কপির ফাইলটি পড়া যায়নি: {0}। অনুমতি পরীক্ষা করুন।", "بیک اپ کاپی کی فائل پڑھی نہیں جا سکی: {0}۔ اجازتیں چیک کریں۔", "无法读取备份副本文件：{0}。请检查权限。")
+        Add("Файл резервной копии повреждён и не открывается: {0}. Существующие файлы не затронуты.",
+            "The backup copy file is damaged and cannot be opened: {0}. Existing files remain untouched.", "Файл резервної копії пошкоджено, і він не відкривається: {0}. Наявні файли не зачеплено.", "Die Sicherungsdatei ist beschädigt und lässt sich nicht öffnen: {0}. Vorhandene Dateien bleiben unberührt.", "Il file della copia di backup è danneggiato e non può essere aperto: {0}. I file esistenti non sono stati modificati.",
+            "El archivo de la copia de seguridad está dañado y no se puede abrir: {0}. Los archivos existentes no se han modificado.", "Le fichier de la copie de sauvegarde est endommagé et ne peut pas être ouvert : {0}. Les fichiers existants restent intacts.", "O arquivo da cópia de backup está danificado e não pode ser aberto: {0}. Os arquivos existentes permanecem intactos.", "ملف النسخة الاحتياطية تالف ولا يمكن فتحه: {0}. بقيت الملفات الموجودة دون مساس.",
+            "बैकअप कॉपी फ़ाइल क्षतिग्रस्त है और खुल नहीं सकती: {0}। मौजूदा फ़ाइलें सुरक्षित हैं।", "ব্যাকআপ কপির ফাইলটি ক্ষতিগ্রস্ত এবং খোলা যাচ্ছে না: {0}। বিদ্যমান ফাইলগুলো অক্ষত আছে।", "بیک اپ کاپی کی فائل خراب ہے اور کھل نہیں سکتی: {0}۔ موجودہ فائلیں محفوظ ہیں۔", "备份副本文件已损坏且无法打开：{0}。现有文件未受影响。")
+        Add("Укажите новую или пустую папку для восстановления.",
+            "Specify a new or empty folder to restore into.", "Вкажіть нову або порожню папку для відновлення.", "Geben Sie einen neuen oder leeren Ordner für die Wiederherstellung an.", "Specifica una cartella nuova o vuota per il ripristino.",
+            "Indique una carpeta nueva o vacía para restaurar.", "Indiquez un dossier nouveau ou vide pour la restauration.", "Informe uma pasta nova ou vazia para a restauração.", "حدّد مجلدًا جديدًا أو فارغًا للاستعادة.",
+            "पुनर्स्थापना के लिए कोई नया या खाली फ़ोल्डर निर्दिष्ट करें।", "পুনরুদ্ধারের জন্য একটি নতুন বা খালি ফোল্ডার উল্লেখ করুন।", "بحالی کے لیے کوئی نیا یا خالی فولڈر منتخب کریں۔", "请指定一个新建或空的文件夹用于恢复。")
+        Add("Папка для восстановления должна быть полным локальным путём на диске этого компьютера.",
+            "The restore folder must be a full local path on a drive of this computer.", "Папка для відновлення має бути повним локальним шляхом на диску цього комп'ютера.", "Der Wiederherstellungsordner muss ein vollständiger lokaler Pfad auf einem Laufwerk dieses Computers sein.", "La cartella di ripristino deve essere un percorso locale completo su un'unità di questo computer.",
+            "La carpeta de restauración debe ser una ruta local completa en una unidad de este equipo.", "Le dossier de restauration doit être un chemin local complet sur un disque de cet ordinateur.", "A pasta de restauração deve ser um caminho local completo em uma unidade deste computador.", "يجب أن يكون مجلد الاستعادة مسارًا محليًا كاملاً على قرص في هذا الكمبيوتر.",
+            "पुनर्स्थापना फ़ोल्डर इस कंप्यूटर की ड्राइव पर पूरा स्थानीय पथ होना चाहिए।", "পুনরুদ্ধারের ফোল্ডারটি অবশ্যই এই কম্পিউটারের ড্রাইভে একটি পূর্ণ স্থানীয় পথ হতে হবে।", "بحالی کا فولڈر اس کمپیوٹر کی ڈرائیو پر مکمل مقامی راستہ ہونا چاہیے۔", "恢复文件夹必须是此计算机驱动器上的完整本地路径。")
+        Add("Системные и программные папки нельзя использовать для восстановления: {0}.",
+            "System and program folders cannot be used as the restore destination: {0}.", "Системні та програмні папки не можна використовувати для відновлення: {0}.", "System- und Programmordner können nicht als Wiederherstellungsziel verwendet werden: {0}.", "Le cartelle di sistema e dei programmi non possono essere usate per il ripristino: {0}.",
+            "Las carpetas del sistema y de programas no se pueden usar como destino de restauración: {0}.", "Les dossiers système et de programmes ne peuvent pas être utilisés pour la restauration : {0}.", "Pastas do sistema e de programas não podem ser usadas para restauração: {0}.", "لا يمكن استخدام مجلدات النظام والبرامج كوجهة للاستعادة: {0}.",
+            "सिस्टम और प्रोग्राम फ़ोल्डरों का उपयोग पुनर्स्थापना के लिए नहीं किया जा सकता: {0}।", "সিস্টেম ও প্রোগ্রাম ফোল্ডার পুনরুদ্ধারের জন্য ব্যবহার করা যাবে না: {0}।", "سسٹم اور پروگرام فولڈرز کو بحالی کے لیے استعمال نہیں کیا جا سکتا: {0}۔", "不能将系统和程序文件夹用作恢复目标：{0}。")
+        Add("Выберите другую пустую папку: нельзя восстанавливать в текущую рабочую папку или рядом с ней внутри неё ({0}).",
+            "Choose another empty folder: you cannot restore into or over the live working folder ({0}).", "Виберіть іншу порожню папку: не можна відновлювати в поточну робочу папку або поверх неї ({0}).", "Wählen Sie einen anderen leeren Ordner: Eine Wiederherstellung in oder über den aktiven Arbeitsordner ist nicht zulässig ({0}).", "Scegli un'altra cartella vuota: non è possibile ripristinare dentro o sopra la cartella di lavoro attiva ({0}).",
+            "Elija otra carpeta vacía: no se puede restaurar dentro ni sobre la carpeta de trabajo activa ({0}).", "Choisissez un autre dossier vide : impossible de restaurer dans ou sur le dossier de travail actif ({0}).", "Escolha outra pasta vazia: não é possível restaurar dentro ou sobre a pasta de trabalho ativa ({0}).", "اختر مجلدًا فارغًا آخر: لا يمكن الاستعادة داخل مجلد العمل الحالي أو فوقه ({0}).",
+            "कोई अन्य खाली फ़ोल्डर चुनें: सक्रिय कार्य फ़ोल्डर के भीतर या उसके ऊपर पुनर्स्थापित नहीं किया जा सकता ({0})।", "অন্য একটি খালি ফোল্ডার বেছে নিন: সক্রিয় কাজের ফোল্ডারের ভেতরে বা ওপরে পুনরুদ্ধার করা যাবে না ({0})।", "کوئی اور خالی فولڈر منتخب کریں: فعال ورکنگ فولڈر کے اندر یا اس کے اوپر بحال نہیں کیا جا سکتا ({0})۔", "请选择另一个空文件夹：无法恢复到当前工作文件夹内或覆盖它（{0}）。")
+        Add("По указанному пути уже находится файл, а не папка: {0}. Существующие файлы не затронуты.",
+            "The specified path points to an existing file, not a folder: {0}. Existing files remain untouched.", "За вказаним шляхом уже міститься файл, а не папка: {0}. Наявні файли не зачеплено.", "Unter dem angegebenen Pfad befindet sich bereits eine Datei statt eines Ordners: {0}. Vorhandene Dateien bleiben unberührt.", "Il percorso indicato corrisponde già a un file e non a una cartella: {0}. I file esistenti restano invariati.",
+            "La ruta indicada corresponde a un archivo existente, no a una carpeta: {0}. Los archivos existentes no se han modificado.", "Le chemin indiqué correspond déjà à un fichier et non à un dossier : {0}. Les fichiers existants restent intacts.", "O caminho informado já aponta para um arquivo, e não para uma pasta: {0}. Os arquivos existentes permanecem intactos.", "المسار المحدّد يشير إلى ملف موجود وليس مجلدًا: {0}. بقيت الملفات الموجودة دون مساس.",
+            "दिया गया पथ फ़ोल्डर के बजाय पहले से मौजूद फ़ाइल की ओर इंगित करता है: {0}। मौजूदा फ़ाइलें सुरक्षित हैं।", "উল্লিখিত পথে একটি ফোল্ডারের বদলে আগে থেকেই একটি ফাইল রয়েছে: {0}। বিদ্যমান ফাইলগুলো অক্ষত আছে।", "مذکورہ راستے پر فولڈر کے بجائے پہلے سے ایک فائل موجود ہے: {0}۔ موجودہ فائلیں محفوظ ہیں۔", "指定路径已是现有文件而非文件夹：{0}。现有文件未受影响。")
+        Add("Выбранная папка уже содержит файлы: {0}. Выберите новую или пустую папку; существующие файлы не затронуты.",
+            "The selected folder already contains files: {0}. Choose a new or empty folder; existing files remain untouched.", "Вибрана папка вже містить файли: {0}. Виберіть нову або порожню папку; наявні файли не зачеплено.", "Der ausgewählte Ordner enthält bereits Dateien: {0}. Wählen Sie einen neuen oder leeren Ordner; vorhandene Dateien bleiben unberührt.", "La cartella selezionata contiene già dei file: {0}. Scegli una cartella nuova o vuota; i file esistenti restano invariati.",
+            "La carpeta seleccionada ya contiene archivos: {0}. Elija una carpeta nueva o vacía; los archivos existentes no se han modificado.", "Le dossier sélectionné contient déjà des fichiers : {0}. Choisissez un dossier nouveau ou vide ; les fichiers existants restent intacts.", "A pasta selecionada já contém arquivos: {0}. Escolha uma pasta nova ou vazia; os arquivos existentes permanecem intactos.", "المجلد المحدد يحتوي بالفعل على ملفات: {0}. اختر مجلدًا جديدًا أو فارغًا؛ بقيت الملفات الموجودة دون مساس.",
+            "चयनित फ़ोल्डर में पहले से फ़ाइलें हैं: {0}। कोई नया या खाली फ़ोल्डर चुनें; मौजूदा फ़ाइलें सुरक्षित हैं।", "নির্বাচিত ফোল্ডারে আগে থেকেই ফাইল রয়েছে: {0}। একটি নতুন বা খালি ফোল্ডার বেছে নিন; বিদ্যমান ফাইলগুলো অক্ষত আছে।", "منتخب کردہ فولڈر میں پہلے سے فائلیں موجود ہیں: {0}۔ نیا یا خالی فولڈر منتخب کریں؛ موجودہ فائلیں محفوظ ہیں۔", "所选文件夹已包含文件：{0}。请选择新建或空文件夹；现有文件未受影响。")
+        Add("Родительская папка не существует: {0}. Создайте её или выберите другую папку.",
+            "The parent folder does not exist: {0}. Create it or choose another folder.", "Батьківська папка не існує: {0}. Створіть її або виберіть іншу папку.", "Der übergeordnete Ordner ist nicht vorhanden: {0}. Erstellen Sie ihn oder wählen Sie einen anderen Ordner.", "La cartella superiore non esiste: {0}. Creala o scegli un'altra cartella.",
+            "La carpeta principal no existe: {0}. Créela o elija otra carpeta.", "Le dossier parent n'existe pas : {0}. Créez-le ou choisissez un autre dossier.", "A pasta pai não existe: {0}. Crie-a ou escolha outra pasta.", "المجلد الأصل غير موجود: {0}. أنشئه أو اختر مجلدًا آخر.",
+            "मूल फ़ोल्डर मौजूद नहीं है: {0}। इसे बनाएँ या कोई अन्य फ़ोल्डर चुनें।", "অভিভাবক ফোল্ডারটি বিদ্যমান নেই: {0}। এটি তৈরি করুন বা অন্য ফোল্ডার বেছে নিন।", "بنیادی فولڈر موجود نہیں ہے: {0}۔ اسے بنائیں یا کوئی دوسرا فولڈر منتخب کریں۔", "父文件夹不存在：{0}。请先创建它或选择其他文件夹。")
+        Add("Нет прав на запись в выбранную папку: {0}. Существующие файлы не затронуты.",
+            "No write permission for the selected folder: {0}. Existing files remain untouched.", "Немає прав на запис до вибраної папки: {0}. Наявні файли не зачеплено.", "Keine Schreibberechtigung für den ausgewählten Ordner: {0}. Vorhandene Dateien bleiben unberührt.", "Nessuna autorizzazione di scrittura per la cartella selezionata: {0}. I file esistenti restano invariati.",
+            "No tiene permiso de escritura en la carpeta seleccionada: {0}. Los archivos existentes no se han modificado.", "Aucune autorisation d'écriture dans le dossier sélectionné : {0}. Les fichiers existants restent intacts.", "Sem permissão de gravação na pasta selecionada: {0}. Os arquivos existentes permanecem intactos.", "لا توجد صلاحية للكتابة في المجلد المحدد: {0}. بقيت الملفات الموجودة دون مساس.",
+            "चयनित फ़ोल्डर में लिखने की अनुमति नहीं है: {0}। मौजूदा फ़ाइलें सुरक्षित हैं।", "নির্বাচিত ফোল্ডারে লেখার অনুমতি নেই: {0}। বিদ্যমান ফাইলগুলো অক্ষত আছে।", "منتخب کردہ فولڈر میں لکھنے کی اجازت نہیں ہے: {0}۔ موجودہ فائلیں محفوظ ہیں۔", "没有所选文件夹的写入权限：{0}。现有文件未受影响。")
+        Add("На диске недостаточно свободного места для восстановления в {0}. Существующие файлы не затронуты.",
+            "Not enough free disk space to restore into {0}. Existing files remain untouched.", "На диску недостатньо вільного місця для відновлення в {0}. Наявні файли не зачеплено.", "Auf dem Datenträger ist nicht genügend freier Speicherplatz für die Wiederherstellung nach {0}. Vorhandene Dateien bleiben unberührt.", "Spazio su disco insufficiente per ripristinare in {0}. I file esistenti restano invariati.",
+            "No hay suficiente espacio libre en el disco para restaurar en {0}. Los archivos existentes no se han modificado.", "Espace disque insuffisant pour restaurer dans {0}. Les fichiers existants restent intacts.", "Não há espaço livre suficiente em disco para restaurar em {0}. Os arquivos existentes permanecem intactos.", "لا توجد مساحة حرة كافية على القرص للاستعادة إلى {0}. بقيت الملفات الموجودة دون مساس.",
+            "{0} में पुनर्स्थापित करने के लिए डिस्क पर पर्याप्त खाली स्थान नहीं है। मौजूदा फ़ाइलें सुरक्षित हैं।", "{0}-এ পুনরুদ্ধার করার জন্য ডিস্কে পর্যাপ্ত খালি জায়গা নেই। বিদ্যমান ফাইলগুলো অক্ষত আছে।", "{0} میں بحال کرنے کے لیے ڈسک پر کافی خالی جگہ نہیں ہے۔ موجودہ فائلیں محفوظ ہیں۔", "磁盘可用空间不足，无法恢复到 {0}。现有文件未受影响。")
+        Add("Не удалось запустить FileDO для восстановления копии. Существующие файлы не затронуты.",
+            "Could not start FileDO to restore the copy. Existing files remain untouched.", "Не вдалося запустити FileDO для відновлення копії. Наявні файли не зачеплено.", "FileDO konnte zum Wiederherstellen der Kopie nicht gestartet werden. Vorhandene Dateien bleiben unberührt.", "Impossibile avviare FileDO per ripristinare la copia. I file esistenti restano invariati.",
+            "No se pudo iniciar FileDO para restaurar la copia. Los archivos existentes no se han modificado.", "Impossible de démarrer FileDO pour restaurer la copie. Les fichiers existants restent intacts.", "Não foi possível iniciar o FileDO para restaurar a cópia. Os arquivos existentes permanecem intactos.", "تعذّر تشغيل FileDO لاستعادة النسخة. بقيت الملفات الموجودة دون مساس.",
+            "कॉपी पुनर्स्थापित करने के लिए FileDO शुरू नहीं हो सका। मौजूदा फ़ाइलें सुरक्षित हैं।", "কপি পুনরুদ্ধার করতে FileDO চালু করা যায়নি। বিদ্যমান ফাইলগুলো অক্ষত আছে।", "کاپی بحال کرنے کے لیے FileDO شروع نہیں ہو سکا۔ موجودہ فائلیں محفوظ ہیں۔", "无法启动 FileDO 来恢复副本。现有文件未受影响。")
+        Add("Восстановление остановлено до записи, чтобы не перезаписать существующие файлы в {0}.",
+            "Restore stopped before writing so existing files in {0} are not overwritten.", "Відновлення зупинено до запису, щоб не перезаписати наявні файли в {0}.", "Die Wiederherstellung wurde vor dem Schreiben gestoppt, um vorhandene Dateien in {0} nicht zu überschreiben.", "Ripristino interrotto prima della scrittura per non sovrascrivere i file esistenti in {0}.",
+            "La restauración se detuvo antes de escribir para no sobrescribir los archivos existentes en {0}.", "La restauration a été arrêtée avant toute écriture afin de ne pas écraser les fichiers existants dans {0}.", "A restauração foi interrompida antes da gravação para não sobrescrever os arquivos existentes em {0}.", "توقفت الاستعادة قبل الكتابة حتى لا يتم استبدال الملفات الموجودة في {0}.",
+            "पुनर्स्थापना लिखने से पहले रोक दी गई ताकि {0} में मौजूद फ़ाइलें ओवरराइट न हों।", "{0}-এর বিদ্যমান ফাইল যাতে মুছে না যায় সেজন্য লেখার আগেই পুনরুদ্ধার থামানো হয়েছে।", "بحالی لکھنے سے پہلے روک دی گئی تاکہ {0} میں موجود فائلیں اوور رائٹ نہ ہوں۔", "恢复已在写入前停止，以免覆盖 {0} 中的现有文件。")
+        Add("Не удалось завершить восстановление копии {0}. Исходная папка и резервная копия не изменены.",
+            "Could not complete restoring copy {0}. The live source folder and backup copy remain unchanged.", "Не вдалося завершити відновлення копії {0}. Вихідна папка та резервна копія не змінені.", "Die Wiederherstellung der Kopie {0} konnte nicht abgeschlossen werden. Der aktive Quellordner und die Sicherungskopie bleiben unverändert.", "Impossibile completare il ripristino della copia {0}. La cartella di origine attiva e la copia di backup restano invariate.",
+            "No se pudo completar la restauración de la copia {0}. La carpeta de origen activa y la copia de seguridad permanecen sin cambios.", "Impossible de terminer la restauration de la copie {0}. Le dossier source actif et la copie de sauvegarde restent inchangés.", "Não foi possível concluir a restauração da cópia {0}. A pasta de origem ativa e a cópia de backup permanecem inalteradas.", "تعذّر إكمال استعادة النسخة {0}. بقي مجلد المصدر الحالي والنسخة الاحتياطية دون تغيير.",
+            "कॉपी {0} की पुनर्स्थापना पूरी नहीं हो सकी। सक्रिय स्रोत फ़ोल्डर और बैकअप कॉपी अपरिवर्तित हैं।", "কপি {0} পুনরুদ্ধার সম্পূর্ণ করা যায়নি। মূল উৎস ফোল্ডার এবং ব্যাকআপ কপি অপরিবর্তিত রয়েছে।", "کاپی {0} کی بحالی مکمل نہیں ہو سکی۔ اصل ماخذ فولڈر اور بیک اپ کاپی تبدیل نہیں ہوئیں۔", "无法完成副本 {0} 的恢复。当前源文件夹和备份副本保持不变。")
+        Add("FileDO не подтвердил успешное завершение восстановления {0}. Проверьте содержимое папки назначения.",
+            "FileDO did not confirm successful completion of restoring {0}. Check the destination folder contents.", "FileDO не підтвердив успішне завершення відновлення {0}. Перевірте вміст папки призначення.", "FileDO hat den erfolgreichen Abschluss der Wiederherstellung von {0} nicht bestätigt. Prüfen Sie den Inhalt des Zielordners.", "FileDO non ha confermato il completamento del ripristino di {0}. Controlla il contenuto della cartella di destinazione.",
+            "FileDO no confirmó la finalización correcta de la restauración de {0}. Revise el contenido de la carpeta de destino.", "FileDO n'a pas confirmé la réussite de la restauration de {0}. Vérifiez le contenu du dossier de destination.", "O FileDO não confirmou a conclusão bem-sucedida da restauração de {0}. Verifique o conteúdo da pasta de destino.", "لم يؤكّد FileDO اكتمال استعادة {0} بنجاح. تحقّق من محتوى مجلد الوجهة.",
+            "FileDO ने {0} की पुनर्स्थापना के सफल समापन की पुष्टि नहीं की। गंतव्य फ़ोल्डर की सामग्री जांचें।", "FileDO {0} পুনরুদ্ধার সফলভাবে সম্পন্ন হওয়ার নিশ্চয়তা দেয়নি। গন্তব্য ফোল্ডারের বিষয়বস্তু পরীক্ষা করুন।", "FileDO نے {0} کی بحالی کے کامیابی سے مکمل ہونے کی تصدیق نہیں کی۔ منزل کے فولڈر کا مواد چیک کریں۔", "FileDO 未确认 {0} 的恢复是否成功完成。请检查目标文件夹内容。")
+        Add("Восстановление прервано. Резервная копия и исходная папка не изменены.",
+            "Restore was cancelled. The backup copy and live source folder remain unchanged.", "Відновлення перервано. Резервну копію та вихідну папку не змінено.", "Die Wiederherstellung wurde abgebrochen. Die Sicherungskopie und der aktive Quellordner bleiben unverändert.", "Ripristino annullato. La copia di backup e la cartella di origine attiva restano invariate.",
+            "Se canceló la restauración. La copia de seguridad y la carpeta de origen activa permanecen sin cambios.", "La restauration a été annulée. La copie de sauvegarde et le dossier source actif restent inchangés.", "A restauração foi cancelada. A cópia de backup e a pasta de origem ativa permanecem inalteradas.", "تم إلغاء الاستعادة. بقيت النسخة الاحتياطية ومجلد المصدر الحالي دون تغيير.",
+            "पुनर्स्थापना रद्द कर दी गई। बैकअप कॉपी और सक्रिय स्रोत फ़ोल्डर अपरिवर्तित हैं।", "পুনরুদ্ধার বাতিল করা হয়েছে। ব্যাকআপ কপি এবং মূল উৎস ফোল্ডার অপরিবর্তিত রয়েছে।", "بحالی منسوخ کر دی گئی۔ بیک اپ کاپی اور اصل ماخذ فولڈر تبدیل نہیں ہوئے۔", "恢复已取消。备份副本和当前源文件夹保持不变。")
+        Add("Не удалось восстановить резервную копию.",
+            "Could not restore the backup copy.", "Не вдалося відновити резервну копію.", "Die Sicherungskopie konnte nicht wiederhergestellt werden.", "Impossibile ripristinare la copia di backup.",
+            "No se pudo restaurar la copia de seguridad.", "Impossible de restaurer la copie de sauvegarde.", "Não foi possível restaurar a cópia de backup.", "تعذّرت استعادة النسخة الاحتياطية.",
+            "बैकअप कॉपी पुनर्स्थापित नहीं की जा सकी।", "ব্যাকআপ কপি পুনরুদ্ধার করা যায়নি।", "بیک اپ کاپی بحال نہیں کی جا سکی۔", "无法恢复备份副本。")
     End Sub
 End Class

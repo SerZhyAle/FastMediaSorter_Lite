@@ -44,8 +44,8 @@ Public Class ShownCapture
                         CaptureRequest.AppendResult(req.ResultFile, "", "error", "-Set is required with -Shown")
                         Return
                     End If
-                    Dim surfProf As KitProfile = If(String.Equals(req.Profile, "ordinary", StringComparison.OrdinalIgnoreCase),
-                                                    KitProfile.Ordinary, KitProfile.Compact)
+                    Dim surfProf As KitProfile = If(String.Equals(req.Profile, "touch", StringComparison.OrdinalIgnoreCase), KitProfile.Touch,
+                                                    If(String.Equals(req.Profile, "ordinary", StringComparison.OrdinalIgnoreCase), KitProfile.Ordinary, KitProfile.Compact))
                     Dim requestedPages = If(req.Pages, Array.Empty(Of String)())
                     Dim chosenSurfaces As List(Of ProductRoute)
                     If requestedPages.Length = 0 OrElse requestedPages.Any(Function(p) String.Equals(p, "all", StringComparison.OrdinalIgnoreCase)) Then
@@ -103,8 +103,8 @@ Public Class ShownCapture
                     Return
                 End If
 
-                Dim prof As KitProfile = If(String.Equals(req.Profile, "ordinary", StringComparison.OrdinalIgnoreCase),
-                                            KitProfile.Ordinary, KitProfile.Compact)
+                Dim prof As KitProfile = If(String.Equals(req.Profile, "touch", StringComparison.OrdinalIgnoreCase), KitProfile.Touch,
+                                            If(String.Equals(req.Profile, "ordinary", StringComparison.OrdinalIgnoreCase), KitProfile.Ordinary, KitProfile.Compact))
 
                 For Each entryPair In entries
                     Dim isDialog As Boolean = entryPair.Item1
@@ -242,7 +242,7 @@ Public Class ShownCapture
                 End If
 
                 Dim bmp As BitmapSource = Grab(hwnd, CultureInfo.GetCultureInfo(scene.Language).TextInfo.IsRightToLeft)
-                Dim refusal As String = RenderCheck.Refusal(bmp, 0, 0)
+                Dim refusal As String = ProductRenderRefusal(bmp, If(isDialog, "", req.Window))
                 If refusal IsNot Nothing Then
                     CaptureRequest.AppendResult(req.ResultFile, outPath, "blank", refusal)
                     Return
@@ -285,6 +285,45 @@ Public Class ShownCapture
     ''' <summary>How long the last press of a route has to show its dialog: the send-logs dialog collects its report
     ''' before it appears and took 6 to 12 s on the capture machine (FMSWIN-0597).</summary>
     Friend Const DialogTimeoutMs As Integer = 30000
+
+    ''' <summary>How long the command that starts the program has to return: its own bound for a cold start is 30 s.</summary>
+    Friend Const CommandReturnTimeoutMs As Integer = 45000
+
+    ''' <summary>
+    ''' Starts the program for a capture and returns the process that IS the program. Every route is a command whose cold
+    ''' start is "start" (APP-COMMANDS 0.4 item AC): the process launched here starts the program as a process of its own,
+    ''' hands it the command, prints the answer and exits, so the windows to look at belong to the instance it left.
+    ''' The caller has checked that no instance ran before, so a process of that name in this session is the one.
+    ''' </summary>
+    Private Shared Function StartProgram(start As ProcessStartInfo, procNames As String(), ownSession As Integer) As Process
+        Using launcher As Process = Process.Start(start)
+            Dim returned As Boolean = launcher.WaitForExit(CommandReturnTimeoutMs)
+            If Not returned Then
+                launcher.Kill()
+                launcher.WaitForExit(2000)
+            End If
+            Dim resident As Process = Nothing
+            For Each procName As String In procNames
+                For Each instance As Process In Process.GetProcessesByName(procName)
+                    If resident Is Nothing AndAlso instance.SessionId = ownSession AndAlso instance.Id <> launcher.Id Then
+                        resident = instance
+                    Else
+                        instance.Dispose()
+                    End If
+                Next
+            Next
+            If returned AndAlso resident IsNot Nothing Then Return resident
+            ' A program this capture started must not live on into the next route's single instance.
+            If resident IsNot Nothing Then
+                resident.Kill()
+                resident.WaitForExit(2000)
+                resident.Dispose()
+            End If
+            Throw New InvalidOperationException(If(returned,
+                $"the command exited {launcher.ExitCode} and left no program running",
+                $"the command that starts the program did not return within {CommandReturnTimeoutMs} ms"))
+        End Using
+    End Function
 
     Private Shared Sub CaptureProduct(req As CaptureRequest, scene As ProbeScene, isDialog As Boolean, entryId As String, program As String,
                                       singlePage As Boolean)
@@ -378,7 +417,7 @@ Public Class ShownCapture
         Dim cursorBackup As NativeCapture.NativePoint? = Nothing
         Dim captureDetail As String = Nothing
         Try
-            Using startedProcess As Process = Process.Start(start)
+            Using startedProcess As Process = StartProgram(start, procNames, ownSession)
                 Dim hwnd As IntPtr = IntPtr.Zero
                 Dim intermediateHwnd As IntPtr = IntPtr.Zero
                 Dim overlayToClose As IntPtr = IntPtr.Zero
@@ -1773,26 +1812,112 @@ Public Class ShownCapture
     Friend Shared Function ThemeLuminance(source As BitmapSource, windowId As String) As Double
         If source Is Nothing Then Return 0.0
         If String.Equals(windowId, "editor", StringComparison.Ordinal) AndAlso source.PixelHeight > 0 AndAlso source.PixelWidth > 0 Then
-            Dim stripHeight As Integer = EditorHeaderHeight(source.PixelHeight)
+            Dim stripHeight As Integer = ClientBodyTopHeight(source.PixelHeight)
             Dim strip As New CroppedBitmap(source, New Int32Rect(0, 0, source.PixelWidth, stripHeight))
             Return MeanLuminance(strip)
         End If
         Return MeanLuminance(source)
     End Function
 
-    Private Shared Function EditorHeaderHeight(height As Integer) As Integer
+    Private Shared Function ClientBodyTopHeight(height As Integer) As Integer
         Return Math.Max(1, CInt(Math.Floor(height * 0.15)))
     End Function
 
-    Friend Shared Function ProductRenderRefusal(source As BitmapSource, windowId As String) As String
-        Dim refusal As String = RenderCheck.Refusal(source, 0, 0)
-        If refusal IsNot Nothing OrElse Not String.Equals(windowId, "editor", StringComparison.Ordinal) Then Return refusal
+    Friend Const FlatBodyThreshold As Double = 0.99
+    Friend Const FlatChannelTolerance As Integer = 4
+    Friend Const SoftwareRenderingHint As String =
+        "retry with software rendering (HKCU\SOFTWARE\Microsoft\Avalon.Graphics DisableHWAcceleration=1 or -DisableHwAcceleration)"
 
-        ' A disconnected desktop can print the native title bar while the WPF editor body is blank.
-        Dim headerHeight As Integer = EditorHeaderHeight(source.PixelHeight)
-        If headerHeight = source.PixelHeight Then Return "blank editor body"
-        Dim body As New CroppedBitmap(source, New Int32Rect(0, headerHeight, source.PixelWidth, source.PixelHeight - headerHeight))
-        Return If(RenderCheck.Refusal(body, 0, 0) Is Nothing, Nothing, "blank editor body")
+    ''' <summary>
+    ''' Fraction (0 to 1) of sampled pixels in the inset client body (below the top 15% title-bar strip and 2%
+    ''' side/bottom edges) that fall within <see cref="FlatChannelTolerance"/> per RGB channel of the dominant colour.
+    ''' </summary>
+    Friend Shared Function ClientBodyDominantFraction(source As BitmapSource) As Double
+        If source Is Nothing OrElse source.PixelWidth <= 0 OrElse source.PixelHeight <= 0 Then Return 1.0
+        Dim converted As New FormatConvertedBitmap(source, PixelFormats.Bgra32, Nothing, 0)
+        Dim w As Integer = converted.PixelWidth
+        Dim h As Integer = converted.PixelHeight
+        Dim y0 As Integer = ClientBodyTopHeight(h)
+        Dim insetX As Integer = Math.Min(Math.Max(2, CInt(Math.Floor(w * 0.02))), Math.Max(0, (w - 1) \ 4))
+        Dim insetBottom As Integer = Math.Min(Math.Max(2, CInt(Math.Floor(h * 0.02))), Math.Max(0, (h - 1) \ 4))
+        Dim x0 As Integer = insetX
+        Dim x1 As Integer = w - insetX
+        Dim y1 As Integer = h - insetBottom
+        If x1 <= x0 OrElse y1 <= y0 Then Return 1.0
+
+        Dim stride As Integer = w * 4
+        Dim pixels(stride * h - 1) As Byte
+        converted.CopyPixels(pixels, stride, 0)
+
+        Dim sampleStep As Integer = Math.Max(1, Math.Min(4, Math.Min(x1 - x0, y1 - y0)))
+        Dim candidateBucket As Integer = 0
+        Dim candidateR As Integer = 0
+        Dim candidateG As Integer = 0
+        Dim candidateB As Integer = 0
+        Dim votes As Integer = 0
+        Dim total As Integer = 0
+        For y As Integer = y0 To y1 - 1 Step sampleStep
+            Dim rowOff As Integer = y * stride
+            For x As Integer = x0 To x1 - 1 Step sampleStep
+                Dim off As Integer = rowOff + (x * 4)
+                Dim b As Integer = pixels(off)
+                Dim g As Integer = pixels(off + 1)
+                Dim r As Integer = pixels(off + 2)
+                Dim bucket As Integer = ((r >> 3) << 10) Or ((g >> 3) << 5) Or (b >> 3)
+                If votes = 0 Then
+                    candidateBucket = bucket
+                    candidateR = r
+                    candidateG = g
+                    candidateB = b
+                    votes = 1
+                ElseIf bucket = candidateBucket Then
+                    votes += 1
+                Else
+                    votes -= 1
+                End If
+                total += 1
+            Next
+        Next
+        If total = 0 Then Return 1.0
+
+        Dim nearMatches As Integer = 0
+        For y As Integer = y0 To y1 - 1 Step sampleStep
+            Dim rowOff As Integer = y * stride
+            For x As Integer = x0 To x1 - 1 Step sampleStep
+                Dim off As Integer = rowOff + (x * 4)
+                Dim b As Integer = pixels(off)
+                Dim g As Integer = pixels(off + 1)
+                Dim r As Integer = pixels(off + 2)
+                If Math.Abs(r - candidateR) <= FlatChannelTolerance AndAlso
+                   Math.Abs(g - candidateG) <= FlatChannelTolerance AndAlso
+                   Math.Abs(b - candidateB) <= FlatChannelTolerance Then
+                    nearMatches += 1
+                End If
+            Next
+        Next
+        Return CDbl(nearMatches) / CDbl(total)
+    End Function
+
+    Friend Shared Function ProductRenderRefusal(source As BitmapSource, windowId As String) As String
+        Dim label As String = If(String.IsNullOrWhiteSpace(windowId), "window", windowId)
+        Dim refusal As String = RenderCheck.Refusal(source, 0, 0)
+        If refusal IsNot Nothing Then
+            If String.Equals(refusal, "blank render", StringComparison.Ordinal) Then
+                Return $"blank render for {label}; {SoftwareRenderingHint}"
+            End If
+            Return refusal
+        End If
+
+        Dim headerHeight As Integer = ClientBodyTopHeight(source.PixelHeight)
+        If headerHeight >= source.PixelHeight Then
+            Return $"blank client area for {label}; {SoftwareRenderingHint}"
+        End If
+        Dim flatness As Double = ClientBodyDominantFraction(source)
+        If flatness >= FlatBodyThreshold Then
+            Dim pct As String = (flatness * 100.0).ToString("0.0", CultureInfo.InvariantCulture)
+            Return $"blank client area for {label} ({pct}% flat); {SoftwareRenderingHint}"
+        End If
+        Return Nothing
     End Function
 
     ''' <summary>
@@ -1826,7 +1951,7 @@ Public Class ShownCapture
             {"language", If(language, scene.Language)},
             {"theme", If(theme, scene.Theme)},
             {"scale", scene.ScalePercent},
-            {"profile", If(scene.Profile = KitProfile.Ordinary, "ordinary", "compact")},
+            {"profile", If(scene.Profile = KitProfile.Touch, "touch", If(scene.Profile = KitProfile.Ordinary, "ordinary", "compact"))},
             {"pixelWidth", pixelWidth},
             {"pixelHeight", pixelHeight},
             {"tree", If(req.TreeLabel, "")},

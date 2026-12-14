@@ -59,14 +59,39 @@ Partial Public Class Main_Form
         Return result
     End Function
 
+    Private Function IsDocumentConverterAvailableForUi() As Boolean
+        If DocHtmlTranslate.IsAvailableCached() Then Return True
+        Dim location As String = GetModernPreferences().DocumentConverterLocation
+        Return DocHtmlConverterLocator.IsAcceptableExplicitPath(location) AndAlso IO.File.Exists(location)
+    End Function
+
     Private Sub OpenDocumentConversion(path As String)
-        If IsSecureContentOnScreen() OrElse IsArchiveMode() OrElse IsResourceMode() Then
+        Dim comicArchive As Boolean = IsArchiveMode() AndAlso DocHtmlFormats.IsComicArchivePath(path) AndAlso
+                                      DocHtmlResultReader.SamePath(path, OpenArchivePath())
+        If IsSecureContentOnScreen() OrElse IsResourceMode() OrElse (IsArchiveMode() AndAlso Not comicArchive) Then
             Notify(Localization.T("Сначала извлеките файл из архива"), NotifyLevel.Warning)
             Return
         End If
+        If Not DocHtmlFormats.IsConvertibleDocumentPath(path) Then
+            Notify(Localization.T("Этот тип файла нельзя передать в doc-html-translate."), NotifyLevel.Warning)
+            Return
+        End If
         SlideShowStop()
-        If GetModernPreferences().DocumentConverterEnabled Then
+        Dim preferences = GetModernPreferences()
+        If preferences.DocumentConverterEnabled Then
             BeginDocumentConversion(path)
+            Return
+        End If
+        Dim converterAvailable As Boolean = IsDocumentConverterAvailableForUi() OrElse DocHtmlTranslate.FindExe().Length > 0
+        If DocHtmlViewerSetup.ShouldOfferShowHere(preferences, converterAvailable) Then
+            If AskDialogs.Choose(Me, AskSpecs.DocumentConvertShowHere(IO.Path.GetFileName(path))) = AskSpecs.DocumentConvertShowHereEnable Then
+                DocHtmlViewerSetup.AcceptShowHere(preferences)
+                preferences.Save()
+                BeginDocumentConversion(path)
+            Else
+                DocHtmlViewerSetup.DeclineShowHere(preferences)
+                preferences.Save()
+            End If
             Return
         End If
         Dim exe = DocHtmlTranslate.FindExe()

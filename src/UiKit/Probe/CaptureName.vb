@@ -23,7 +23,7 @@ Namespace Probe
             Dim langField As String = If(String.IsNullOrEmpty(scene.Language), "ru", scene.Language)
             Dim themeField As String = If(String.IsNullOrEmpty(scene.Theme), "light", scene.Theme)
             Dim scaleField As String = scene.ScalePercent.ToString(CultureInfo.InvariantCulture)
-            Dim profileField As String = If(scene.Profile = KitProfile.Ordinary, "ordinary", "compact")
+            Dim profileField As String = If(scene.Profile = KitProfile.Touch, "touch", If(scene.Profile = KitProfile.Ordinary, "ordinary", "compact"))
 
             Dim fields As String() = {windowId, entryId, stateField, setField, langField, themeField, scaleField, profileField}
             For i As Integer = 0 To fields.Length - 1
@@ -55,7 +55,8 @@ Namespace Probe
                 Return False
             End If
             If Not String.Equals(parts(7), "compact", StringComparison.Ordinal) AndAlso
-               Not String.Equals(parts(7), "ordinary", StringComparison.Ordinal) Then
+               Not String.Equals(parts(7), "ordinary", StringComparison.Ordinal) AndAlso
+               Not String.Equals(parts(7), "touch", StringComparison.Ordinal) Then
                 Return False
             End If
             fields = parts

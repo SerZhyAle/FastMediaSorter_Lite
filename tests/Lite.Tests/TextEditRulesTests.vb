@@ -106,6 +106,7 @@ Public Class TextEditRulesTests
         Assert.True(TextEditRules.ChromeItemLeavesDocument("btn_Delete"))
         Assert.True(TextEditRules.ChromeItemLeavesDocument("btn_Next"))
         Assert.False(TextEditRules.ChromeItemLeavesDocument("doc_TextSave"))
+        Assert.False(TextEditRules.ChromeItemLeavesDocument("win_Full_Screen"))
         Assert.False(TextEditRules.ChromeItemLeavesDocument("win_Minimize"))
         Assert.False(TextEditRules.ChromeItemLeavesDocument("chrome_pin_chrome_Row1"))
         Assert.False(TextEditRules.ChromeItemLeavesDocument("chrome_handle_chrome_Row1"))

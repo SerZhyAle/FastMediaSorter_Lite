@@ -175,7 +175,9 @@ Partial Public Class Main_Form
         Dim snapshot As New PanelListSnapshot With {
             .CurrentPath = If(Current_File_Name, ""),
             .Generation = file_List_Generation,
-            .Folder = If(Current_Folder_Path, "")}
+            .Folder = If(Current_Folder_Path, ""),
+            .IsLocalDisk = Not IsArchiveMode() AndAlso Not IsResourceMode() AndAlso
+                           Not IsSecureContentOnScreen() AndAlso Not IsCurrentFileSecureContainer()}
 
         Dim table As Dictionary(Of String, FileMetaInfo) = file_Meta
         Dim append As Action(Of String) =
@@ -565,7 +567,7 @@ Partial Public Class Main_Form
 
     Private Sub BatchRunner_Progress(sender As Object, e As BatchProgressEventArgs)
         If Me.IsDisposed Then Return
-        lbl_Status.Text = Localization.TF("Файл {0} из {1}: {2}", e.Index, e.Total, e.Name)
+        lbl_Status.Text = PanelText.FormatBatchProgress(e.Index, e.Total, e.Name, e.BytesDone, e.TotalBytes, e.BytesPerSecond, e.IsWaitingForConnection)
         If batch_Run?.ManagerRequest IsNot Nothing AndAlso
            (batch_Run.ManagerRequest.Kind = ManagerCommandKind.Delete OrElse batch_Run.ManagerRequest.Kind = ManagerCommandKind.DeletePermanently) Then
             lbl_Status.Text = Localization.TF("{0}: {1}", Localization.T("Удалить"), e.Name)

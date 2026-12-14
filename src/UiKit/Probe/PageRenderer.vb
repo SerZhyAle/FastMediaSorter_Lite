@@ -41,10 +41,21 @@ Namespace Probe
 
         Friend Shared Sub SavePng(spec As WindowSpec, pageId As String, scene As ProbeScene,
                                   host As IKitHost, path As String, options As ProbeOptions)
+            If String.IsNullOrWhiteSpace(path) Then Throw New ArgumentException("Path is required.", NameOf(path))
+            Dim rendered As RenderedPage = RenderPage(spec, pageId, scene, host, options)
+            Save(rendered.Image, path)
+        End Sub
+
+        Public Shared Function RenderPage(spec As WindowSpec, pageId As String, scene As ProbeScene,
+                                          host As IKitHost) As RenderedPage
+            Return RenderPage(spec, pageId, scene, host, ProbeOptions.Default)
+        End Function
+
+        Friend Shared Function RenderPage(spec As WindowSpec, pageId As String, scene As ProbeScene,
+                                          host As IKitHost, options As ProbeOptions) As RenderedPage
             ArgumentNullException.ThrowIfNull(spec)
             ArgumentNullException.ThrowIfNull(scene)
             ArgumentNullException.ThrowIfNull(host)
-            If String.IsNullOrWhiteSpace(path) Then Throw New ArgumentException("Path is required.", NameOf(path))
 
             Dim opts As ProbeOptions = If(options, ProbeOptions.Default)
             Dim sh As SceneHost = LayoutProbe.WrapHost(host, scene)
@@ -59,7 +70,8 @@ Namespace Probe
                     End If
                 Next
                 If Not drawn Then
-                    Throw New InvalidOperationException($"Page '{pageId}' does not apply in set '{scene.SetId}'.")
+                    Dim setName As String = If(String.IsNullOrEmpty(scene.SetId), sh.Parts.SetId, scene.SetId)
+                    Throw New InvalidOperationException($"Page '{pageId}' does not apply in set '{setName}'.")
                 End If
             End If
 
@@ -67,14 +79,15 @@ Namespace Probe
                 If Not stage.StateApplied Then
                     Throw New InvalidOperationException($"State '{scene.State}' does not apply to page '{pageId}'.")
                 End If
+                stage.SettleForRender()
                 Dim bmp As BitmapSource = Render(stage)
                 Dim refusal As String = RenderCheck.Refusal(bmp, stage.PixelWidth, stage.PixelHeight)
                 If refusal IsNot Nothing Then
                     Throw New BlankRenderException(refusal)
                 End If
-                Save(bmp, path)
+                Return RenderedPage.FromStage(stage, bmp)
             End Using
-        End Sub
+        End Function
 
         Public Shared Sub SaveDialogPng(spec As DialogSpec, scene As ProbeScene, host As IKitHost, path As String)
             SaveDialogPng(spec, scene, host, path, ProbeOptions.Default)
@@ -82,10 +95,21 @@ Namespace Probe
 
         Friend Shared Sub SaveDialogPng(spec As DialogSpec, scene As ProbeScene, host As IKitHost,
                                         path As String, options As ProbeOptions)
+            If String.IsNullOrWhiteSpace(path) Then Throw New ArgumentException("Path is required.", NameOf(path))
+            Dim rendered As RenderedPage = RenderDialog(spec, scene, host, options)
+            Save(rendered.Image, path)
+        End Sub
+
+        Public Shared Function RenderDialog(spec As DialogSpec, scene As ProbeScene,
+                                            host As IKitHost) As RenderedPage
+            Return RenderDialog(spec, scene, host, ProbeOptions.Default)
+        End Function
+
+        Friend Shared Function RenderDialog(spec As DialogSpec, scene As ProbeScene, host As IKitHost,
+                                            options As ProbeOptions) As RenderedPage
             ArgumentNullException.ThrowIfNull(spec)
             ArgumentNullException.ThrowIfNull(scene)
             ArgumentNullException.ThrowIfNull(host)
-            If String.IsNullOrWhiteSpace(path) Then Throw New ArgumentException("Path is required.", NameOf(path))
 
             Dim opts As ProbeOptions = If(options, ProbeOptions.Default)
             Dim sh As SceneHost = LayoutProbe.WrapHost(host, scene)
@@ -94,17 +118,19 @@ Namespace Probe
                 If Not stage.StateApplied Then
                     Throw New InvalidOperationException($"State '{scene.State}' does not apply to dialog '{spec.Id}'.")
                 End If
+                stage.SettleForRender()
                 Dim bmp As BitmapSource = Render(stage)
                 Dim refusal As String = RenderCheck.Refusal(bmp, stage.PixelWidth, stage.PixelHeight)
                 If refusal IsNot Nothing Then
                     Throw New BlankRenderException(refusal)
                 End If
-                Save(bmp, path)
+                Return RenderedPage.FromStage(stage, bmp)
             End Using
-        End Sub
+        End Function
 
         Friend Shared Function Render(stage As ProbeStage) As BitmapSource
             ArgumentNullException.ThrowIfNull(stage)
+            stage.SettleForRender()
             Dim dpi As Double = 96.0 * stage.Scene.Dpi
             Dim rtb As New RenderTargetBitmap(stage.PixelWidth, stage.PixelHeight, dpi, dpi, PixelFormats.Pbgra32)
             rtb.Render(stage.Root)

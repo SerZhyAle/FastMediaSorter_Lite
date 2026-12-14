@@ -13,7 +13,8 @@ Imports FastMediaSorterCompanion.AppCommands
 ''' command line before the single-instance mutex is touched, answers <c>commands</c> and <c>version</c> itself, hands every
 ''' other verb to the running manager over WM_COPYDATA with the profile's own tag, waits for the reply file the request names,
 ''' prints the answer to the console it was started from and exits with its code. What the verb does with NO manager
-''' running is the verb's cold start (the manifest's <c>coldStart</c>): start the manager, answer by itself, or refuse.
+''' running is the verb's cold start (the manifest's <c>coldStart</c>): start the manager in the tray as a process of its
+''' own and forward the request to it (0.4 item AC), answer by itself, or refuse. This process never becomes the manager.
 '''
 ''' A command line that is not a command (the empty line, <c>--tray</c>, a folder path, every spelling the program shipped
 ''' before the table) is NOT touched here: <see cref="TryRun"/> returns False and <see cref="Program"/> sorts it as it always did.
@@ -31,6 +32,7 @@ Friend Module ShareManagerCommandClient
     End Property
 
     Private Const PollMs As Integer = 20
+    Private Const RetryPauseMs As Integer = 100
     Private Const SMTO_ABORTIFHUNG As UInteger = &H2UI
     Private Const STD_OUTPUT_HANDLE As Integer = -11
     Private Const ATTACH_PARENT_PROCESS As Integer = -1
@@ -70,12 +72,10 @@ Friend Module ShareManagerCommandClient
 
     ''' <summary>
     ''' True when the command line was a command and this process is done: <paramref name="exitCode"/> is the process exit code.
-    ''' False when it is an ordinary launch (<paramref name="plan"/> is Nothing: sort the arguments as before) or a command whose
-    ''' cold start is "start" and nothing runs (<paramref name="plan"/> says what to start: this process becomes the manager).
+    ''' False when it is an ordinary launch, and <see cref="Program"/> sorts the arguments as before.
     ''' </summary>
-    Friend Function TryRun(args As String(), ByRef exitCode As Integer, ByRef plan As LaunchPlan) As Boolean
+    Friend Function TryRun(args As String(), ByRef exitCode As Integer) As Boolean
         exitCode = CommandExit.Done
-        plan = Nothing
         If Not ShareManagerCommandTable.IsCommandLine(args) Then Return False
         CompanionGlobals.LoadLanguage()
 
@@ -115,8 +115,29 @@ Friend Module ShareManagerCommandClient
             Return True
         End If
 
-        ' Rule 13, once here so that no cold start (a manager of this process, the clipboard on its own) gets round it; the manager
-        ' decides again for what reaches it, because any program can send the tag.
+        Dim accountRefusal As ParseRefusal = Nothing
+        If Not ShareManagerAccountCli.ValidateArguments(parsed, accountRefusal) Then
+            exitCode = Emit(CommandResponse.ForReason(requestId, accountRefusal.Reason, ShareManagerCommandText.ForRefusal(accountRefusal)), wantsJson, resultPath)
+            Return True
+        End If
+
+        ' FMSWIN-0747: a shell that device exec opened carries the mark, and the setup verbs do not exist in it.
+        Dim setupRefusal As ParseRefusal = Nothing
+        If Not ShareManagerSetupCli.ValidateArguments(parsed, setupRefusal,
+                Not String.IsNullOrEmpty(Environment.GetEnvironmentVariable(DeviceVerbModel.ExecMarkVariable)),
+                Environment.CurrentDirectory) Then
+            exitCode = Emit(CommandResponse.ForReason(requestId, setupRefusal.Reason, ShareManagerCommandText.ForRefusal(setupRefusal)), wantsJson, resultPath)
+            Return True
+        End If
+
+        Dim fileRefusal As ParseRefusal = Nothing
+        If Not ShareManagerFileCli.ValidateArguments(parsed, fileRefusal, Environment.CurrentDirectory) Then
+            exitCode = Emit(CommandResponse.ForReason(requestId, fileRefusal.Reason, ShareManagerCommandText.ForRefusal(fileRefusal)), wantsJson, resultPath)
+            Return True
+        End If
+
+        ' Rule 13, once here so that no cold start (a manager this command starts, the clipboard on its own) gets round it; the
+        ' manager decides again for what reaches it, because any program can send the tag.
         If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
             exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
                                                       ShareManagerCommandText.ForReason(CommandReasons.SwitchOff)), wantsJson, resultPath)
@@ -137,9 +158,27 @@ Friend Module ShareManagerCommandClient
         request.Args.AddRange(parsed.RawArgs)
         If resultPath IsNot Nothing Then request.ResultPath = SafeFullPath(resultPath)
 
-        Select Case Deliver(request)
+        ' Item AC: a command of cold start "start" finds a manager or brings one up, and one bound covers the start, the
+        ' wait for it and the command itself.
+        Dim mayStart As Boolean = (parsed.Spec.ColdStart = "start")
+        Dim waitBoundMs As Long = Math.Max(CLng(parsed.Spec.CompletionMs()), ShareManagerFileCli.ClientWaitBoundMs(parsed))
+        Dim deadlineMs As Long = CommandRequest.MonotonicMs() + waitBoundMs
+        Dim startManager As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
+            Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, Program.TrayFlag, ColdStartHandOff.MarkPlain))
+        If mayStart AndAlso Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode) Then Return True
+
+        Dim outcome As Delivery = Deliver(request)
+        While mayStart AndAlso outcome = Delivery.NoTarget AndAlso CommandRequest.MonotonicMs() < deadlineMs
+            ' The manager that held the claim a moment ago has gone (a quit under way). Nothing was written to it, so the
+            ' request may still go to the next one.
+            Thread.Sleep(RetryPauseMs)
+            If Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode) Then Return True
+            outcome = Deliver(request)
+        End While
+        Select Case outcome
             Case Delivery.NoTarget
-                Return ColdStart(parsed, request, target, wantsJson, resultPath, exitCode, plan)
+                exitCode = ColdStart(parsed, request, wantsJson, resultPath)
+                Return True
             Case Delivery.OlderCopy
                 exitCode = AnswerOlderCopy(parsed, requestId, target, wantsJson)
                 Return True
@@ -149,7 +188,8 @@ Friend Module ShareManagerCommandClient
                 Return True
         End Select
 
-        Dim response As CommandResponse = WaitForReply(request.ReplyPath, parsed.Spec.CompletionMs(), requestId)
+        Dim replyMs As Integer = If(mayStart, CInt(Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())), CInt(Math.Min(CLng(Integer.MaxValue), waitBoundMs)))
+        Dim response As CommandResponse = WaitForReply(request.ReplyPath, replyMs, requestId)
         If response Is Nothing Then
             response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, ShareManagerCommandText.ForReason(CommandReasons.Timeout))
         End If
@@ -157,91 +197,56 @@ Friend Module ShareManagerCommandClient
         Return True
     End Function
 
-    ''' <summary>Schedule verbs that mutate or run operations go through the running manager (single writer rule) and
-    ''' return a structured answer; with none running, the client starts the manager silently and forwards the request.</summary>
-    Private Function IsBackgroundScheduleVerb(name As String) As Boolean
-        Return String.Equals(name, "schedule add", StringComparison.Ordinal) OrElse
-               String.Equals(name, "schedule remove", StringComparison.Ordinal) OrElse
-               String.Equals(name, "schedule run", StringComparison.Ordinal)
+    ''' <summary>
+    ''' APP-COMMANDS 0.4 item AC, for a command of cold start <c>start</c>. True: a manager is there to take the request,
+    ''' started here in the tray as a process of its own when none was. False: <paramref name="exitCode"/> is the answer
+    ''' already printed - the manager did not come up, or the bound passed. A manager that was started is never killed.
+    ''' </summary>
+    Private Function TryBringUpManager(requestId As String, wantsJson As Boolean, startManager As Func(Of Func(Of Boolean)),
+                                       deadlineMs As Long, ByRef exitCode As Integer) As Boolean
+        Select Case ColdStartHandOff.EnsureListening(Program.MutexName, startManager, deadlineMs)
+            Case HandOffResult.TimedOut
+                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
+                                                          ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
+                Return False
+            Case HandOffResult.StartFailed
+                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing)
+                Return False
+        End Select
+        Return True
     End Function
 
-    ''' <summary>What a verb does when no manager runs (rule 10, the manifest's <c>coldStart</c>). Returns True when the answer was
-    ''' given here; False when this process must become the manager, with <paramref name="plan"/> set.</summary>
-    Private Function ColdStart(parsed As ParsedCommand, request As CommandRequest, target As String, wantsJson As Boolean,
-                               resultPath As String, ByRef exitCode As Integer, ByRef plan As LaunchPlan) As Boolean
+    ''' <summary>The answer to a verb whose request found no manager (rule 10, the manifest's <c>coldStart</c>): the verb does
+    ''' its work in this process, or says the manager is not running. Returns the exit code.</summary>
+    Private Function ColdStart(parsed As ParsedCommand, request As CommandRequest, wantsJson As Boolean, resultPath As String) As Integer
         Select Case parsed.Spec.ColdStart
             Case "start"
-                If IsBackgroundScheduleVerb(parsed.Spec.Name) Then
-                    exitCode = StartSilentManagerAndDeliver(parsed, request, target, wantsJson)
-                    Return True
-                End If
-                plan = LaunchArguments.FromCommand(parsed, target)
-                Return False
+                ' No instance holds the claim after the start: the command failed (item AC.3).
+                Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing)
             Case "oneshot"
                 Select Case parsed.Spec.Name
                     Case "clipboard send", "clipboard get"
-                        exitCode = RunClipboardAlone(parsed.Spec.Name = "clipboard send", request.RequestId, wantsJson, resultPath)
+                        Return RunClipboardAlone(parsed.Spec.Name = "clipboard send", request.RequestId, wantsJson, resultPath)
                     Case "schedule list"
                         ' Reads the operation files and answers: no tray, no window, no scheduler, nothing runs (ticket L0319).
-                        exitCode = Emit(ShareManagerObserve.ScheduleListResponse(request.RequestId), wantsJson,
-                                        If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
+                        Return Emit(ShareManagerObserve.ScheduleListResponse(request.RequestId), wantsJson,
+                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
                     Case "schedule history"
                         ' Reads the journal files and answers: no tray, no window, no scheduler, nothing runs (ticket L0345).
-                        exitCode = Emit(ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed), wantsJson,
-                                        If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
+                        Return Emit(ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed), wantsJson,
+                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
                     Case "exchange status"
                         ' No manager means no agent and no queue: whether an account is set up, read from disk, state stopped, nothing waiting.
-                        exitCode = Emit(ShareManagerObserve.ExchangeStatusResponse(request.RequestId, 0), wantsJson,
-                                        If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
+                        Return Emit(ShareManagerObserve.ExchangeStatusResponse(request.RequestId, 0), wantsJson,
+                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
                     Case Else
                         ' quit with nothing running is done (rule 17).
-                        exitCode = Emit(CommandResponse.Done(request.RequestId, ShareManagerCommandText.NotStarted()), wantsJson, resultPath)
+                        Return Emit(CommandResponse.Done(request.RequestId, ShareManagerCommandText.NotStarted()), wantsJson, resultPath)
                 End Select
-                Return True
             Case Else
-                exitCode = Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.NotRunning,
-                                                          ShareManagerCommandText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath)
-                Return True
+                Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.NotRunning,
+                                                      ShareManagerCommandText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath)
         End Select
-    End Function
-
-    Private Function StartSilentManagerAndDeliver(parsed As ParsedCommand, request As CommandRequest, target As String,
-                                                  wantsJson As Boolean) As Integer
-        Dim exe As String = Environment.ProcessPath
-        If String.IsNullOrEmpty(exe) Then
-            Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing)
-        End If
-        Try
-            Dim startInfo As New ProcessStartInfo(exe) With {
-                .UseShellExecute = False,
-                .WorkingDirectory = Environment.CurrentDirectory}
-            startInfo.ArgumentList.Add(Program.TrayFlag)
-            Process.Start(startInfo)
-        Catch ex As Exception
-            AppFileLogger.LogException("App command: starting Share Manager silently", ex)
-            Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing)
-        End Try
-
-        Dim startupBoundMs As Integer = Math.Min(parsed.Spec.CompletionMs(), 15000)
-        Dim watch As Stopwatch = Stopwatch.StartNew()
-        While watch.ElapsedMilliseconds < startupBoundMs
-            Select Case Deliver(request)
-                Case Delivery.Delivered
-                    Dim response As CommandResponse = WaitForReply(request.ReplyPath, parsed.Spec.CompletionMs(), request.RequestId)
-                    If response Is Nothing Then
-                        response = CommandResponse.ForReason(request.RequestId, CommandReasons.Timeout, ShareManagerCommandText.ForReason(CommandReasons.Timeout))
-                    End If
-                    Return Emit(response, wantsJson, If(response.Data IsNot Nothing, request.ResultPath, Nothing))
-                Case Delivery.OlderCopy
-                    Return AnswerOlderCopy(parsed, request.RequestId, target, wantsJson)
-                Case Delivery.NoAnswer
-                    Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.Timeout,
-                                                          ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
-            End Select
-            Thread.Sleep(50)
-        End While
-        Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.Timeout,
-                                              ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
     End Function
 
     ''' <summary>The clipboard verbs with no manager: the same one action as the desktop shortcut (a tray icon, never the manager,

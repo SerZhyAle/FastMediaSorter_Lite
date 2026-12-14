@@ -3,6 +3,7 @@ package rendezvous
 import (
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"fms/exchange-server/internal/accounts"
@@ -10,6 +11,7 @@ import (
 	"fms/exchange-server/internal/cast"
 	"fms/exchange-server/internal/clipboard"
 	"fms/exchange-server/internal/directory"
+	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/limits"
 	"fms/exchange-server/internal/logx"
 	"fms/exchange-server/internal/notes"
@@ -74,6 +76,9 @@ type EngineConfig struct {
 	// listed only when Features.Sealed is listed too (a packet is a sealed box): a store without it is as good as
 	// no store.
 	Tickets *tickets.Store
+	// Files is the store of targeted sealed file transfers (DEVICE-EXCHANGE 1.36, FMSWIN-0801). Nil: the
+	// server does not list `files` and ignores the frames per 7.1. Listed only together with Features.Sealed.
+	Files *files.Store
 	// Faults is an opt-in fault-injection seam for developer conformance tools. Production servers keep it nil.
 	Faults FaultHooks
 }
@@ -97,8 +102,14 @@ type Engine struct {
 	// most one upload in flight per account.
 	clip *clipboard.Table
 
+	authSeq atomic.Uint64
+	// ctlMu serializes Control stream admission (hasNewerCtl + Dir.Online + registerCtl) so an
+	// older silent stream timing out cannot race past a newer stream taking the control slot.
+	ctlMu sync.Mutex
+
 	mu      sync.Mutex
 	ctl     map[string]*ctlEntry            // control streams by deviceId, for their keepalive windows
+	ctlSeq  map[string]uint64               // highest AuthSeq that has entered Control per deviceId
 	streams map[string]map[*Stream]struct{} // every authenticated stream by deviceId, for a revoke
 	closed  bool
 }
@@ -115,10 +126,12 @@ func NewEngine(cfg EngineConfig) *Engine {
 		cfg.Now = time.Now
 	}
 	e := &Engine{cfg: cfg, p: cfg.Params, now: cfg.Now, tunnels: tunnel.NewTable(), closing: make(chan struct{}),
-		cast: cast.New(cfg.Now, cfg.Params.CastTimeout, cfg.Params.CastPerAccount),
-		clip: clipboard.NewTable(cfg.Now, cfg.Rand),
-		ctl:  map[string]*ctlEntry{}, streams: map[string]map[*Stream]struct{}{}}
-	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Tickets: cfg.Tickets, Sealed: cfg.Features.Sealed,
+		cast:    cast.New(cfg.Now, cfg.Params.CastTimeout, cfg.Params.CastPerAccount),
+		clip:    clipboard.NewTable(cfg.Now, cfg.Rand),
+		ctl:     map[string]*ctlEntry{},
+		ctlSeq:  map[string]uint64{},
+		streams: map[string]map[*Stream]struct{}{}}
+	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Tickets: cfg.Tickets, Files: cfg.Files, Sealed: cfg.Features.Sealed,
 		Audit: admin.NewAuditTracker(), AuditLog: cfg.Audit}
 	if cfg.Rand != nil {
 		e.tunnels.SetRand(cfg.Rand)
@@ -132,13 +145,17 @@ func NewEngine(cfg EngineConfig) *Engine {
 	} else {
 		cfg.Dir.SetPorts(nil)
 	}
-	cfg.Dir.SetHooks(directory.Hooks{
+	dirHooks := directory.Hooks{
 		ResourceGone:     e.resourceGone,
 		BroadcastGone:    e.broadcastGone,
 		CloseDevice:      e.closeDevice,
 		GrantTargetGone:  e.grantTargetGone,
 		BroadcastRemoved: e.broadcastRemoved,
-	})
+	}
+	if pf, ok := cfg.Faults.(DirectoryPushFaultHooks); ok {
+		dirHooks.BeforePush = pf.BeforeDirectoryPush
+	}
+	cfg.Dir.SetHooks(dirHooks)
 	// what members gave to guests, and the limits of each account (19 items AO and AS): both are the
 	// accounts store's to say, and both are asked under the directory's lock, so neither calls back
 	cfg.Dir.SetGrants(grantSource{cfg.Accounts})
@@ -163,6 +180,14 @@ func (g grantSource) GrantsBy(owner string) []directory.Grant {
 
 func (g grantSource) GrantsOf(owner, target string) []directory.Grant {
 	return directoryGrants(g.s.GrantsOf(owner, target))
+}
+
+func (g grantSource) GrantByShareID(shareID string) (directory.Grant, bool) {
+	gr, ok := g.s.GrantByShareID(shareID)
+	if !ok {
+		return directory.Grant{}, false
+	}
+	return admin.DirectoryGrant(gr), true
 }
 
 func directoryGrants(in []accounts.Grant) []directory.Grant {
@@ -242,6 +267,9 @@ func (e *Engine) features() []string {
 	if e.ticketsListed() {
 		out = append(out, wire.FeatureTickets)
 	}
+	if e.filesListed() {
+		out = append(out, wire.FeatureFiles)
+	}
 	return out
 }
 
@@ -300,6 +328,7 @@ func (e *Engine) closeDevice(deviceID string, reply directory.Sink) {
 		sts = append(sts, st)
 	}
 	delete(e.ctl, deviceID)
+	delete(e.ctlSeq, deviceID)
 	e.mu.Unlock()
 	e.tunnels.AbortDevice(deviceID)
 	for _, st := range sts {
@@ -331,14 +360,33 @@ func (e *Engine) track(deviceID string, st *Stream) {
 
 // --- keepalive windows (7.3) ---
 
-func (e *Engine) registerCtl(cs *ControlStream, interval time.Duration) {
+func (e *Engine) registerCtl(cs *ControlStream, interval time.Duration, since time.Time) {
+	if since.IsZero() {
+		since = e.now()
+	}
 	e.mu.Lock()
-	e.ctl[cs.sess.DeviceID] = &ctlEntry{cs: cs, interval: interval, deadline: e.now().Add(interval * time.Duration(e.p.WindowMultiplier))}
+	if cs.sess.AuthSeq > e.ctlSeq[cs.sess.DeviceID] {
+		e.ctlSeq[cs.sess.DeviceID] = cs.sess.AuthSeq
+	}
+	e.ctl[cs.sess.DeviceID] = &ctlEntry{cs: cs, interval: interval, deadline: since.Add(interval * time.Duration(e.p.WindowMultiplier))}
 	e.mu.Unlock()
+}
+
+// hasNewerCtl reports whether a stream authenticated after seq has already taken this device's
+// control slot, so an older silent stream must close instead of displacing it.
+func (e *Engine) hasNewerCtl(deviceID string, seq uint64) bool {
+	if seq == 0 {
+		return false
+	}
+	e.mu.Lock()
+	newer := e.ctlSeq[deviceID] > seq
+	e.mu.Unlock()
+	return newer
 }
 
 // touchCtl extends the window of a control stream that sent an envelope.
 func (e *Engine) touchCtl(cs *ControlStream) {
+	cs.heard.Store(e.now().UnixNano())
 	e.mu.Lock()
 	if en := e.ctl[cs.sess.DeviceID]; en != nil && en.cs == cs {
 		en.deadline = e.now().Add(en.interval * time.Duration(e.p.WindowMultiplier))
@@ -391,6 +439,7 @@ func (e *Engine) Sweep(now time.Time) {
 	}
 	e.sweepNotes(now)
 	e.sweepTickets(now)
+	e.sweepFiles(now)
 }
 
 // Close ends every tunnel and releases every port, and writes what is only in memory.

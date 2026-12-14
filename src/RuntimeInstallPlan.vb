@@ -77,6 +77,16 @@ Friend Module RuntimeInstallPlan
     ''' <summary>The FFmpeg executable inside the pinned archive.</summary>
     Friend Const FfmpegExeName As String = "ffmpeg.exe"
 
+#If Not NETFRAMEWORK Then
+    ''' <summary>Pinned FFmpeg release shared by the viewer and Share Manager (FMSWIN-0835).</summary>
+    Friend Const FfmpegVersion As String = "9.0.1"
+    Friend Const FfmpegArchiveName As String = "ffmpeg-" & FfmpegVersion & "-essentials_build.zip"
+    Friend Const FfmpegUrl As String = "https://github.com/GyanD/codexffmpeg/releases/download/" & FfmpegVersion & "/" & FfmpegArchiveName
+    Friend Const FfmpegSha256 As String = "fec81ae03971d9dd4be3ebe02e263bd2ec1d789483f931bdba5f5715e65da2e9"
+    ''' <summary>Rounded down from the real 111 MB - the prompt says "about".</summary>
+    Friend Const FfmpegDownloadMb As Integer = 110
+#End If
+
     ''' <summary>
     ''' Maps one archive entry to a path RELATIVE to the runtime folder of the given
     ''' architecture, or "" when the entry is not part of that runtime (another architecture,

@@ -69,6 +69,10 @@ Friend NotInheritable Class VideoPage
             Localization.T("Если выключено, видео открывается на паузе."),
             Function(p) p.VideoAutoplay, Sub(p, v) p.VideoAutoplay = v), "VideoAutoplay", True)
 
+        Dim preloadDriver = Defaulted(PageRows.Bool(ctx, "video_preload_driver", Localization.T("Ускорять загрузку медиаконтента за счёт видеокарты"),
+            Localization.T("Если программа запускается сразу с видео, видеокарта готовится к нему заранее, и первый кадр появляется раньше. Действует со следующего запуска."),
+            Function(p) p.PreloadVideoDriver, Sub(p, v) p.PreloadVideoDriver = v), "PreloadVideoDriver", True)
+
         Dim endAction = Defaulted(PageRows.Choice(ctx, "video_end_action", Localization.T("После окончания видео"),
             Localization.T("Что делать, когда воспроизведение достигло конца."),
             Function() PageRows.Items("stay", Localization.T("Проиграть и стоп"), "nextFile", Localization.T("Автопереход к следующему"), "repeat", Localization.T("По кругу")),
@@ -120,7 +124,7 @@ Friend NotInheritable Class VideoPage
 
         Return New SettingGroup("basic", Localization.T("Воспроизведение")) With {
             .InitiallyOpen = True,
-            .Rows = New SettingBase() {navigation, autoplay, endAction, remember, hideCursor, audioLanguage, subtitleLanguage, framesFolder, framesFolderValue}}
+            .Rows = New SettingBase() {navigation, autoplay, preloadDriver, endAction, remember, hideCursor, audioLanguage, subtitleLanguage, framesFolder, framesFolderValue}}
     End Function
 
     Friend Shared Function FramesFolderInForce(ctx As ViewerPageContext) As String

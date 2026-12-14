@@ -48,6 +48,8 @@ Partial Public Class Main_Form
 
             If durationMs <= 0 Then durationMs = 1000
 
+            image.SelectActiveFrame(frameDimension, 0)
+            gif_First_Frame_Snapshot = CaptureFirstFrameBitmap(image)
             gif_Restart_Image_Ref = image
             gif_Total_Duration_Ms = durationMs
             gif_Restart_Timer.Interval = Math.Max(100, gif_Total_Duration_Ms)
@@ -57,10 +59,30 @@ Partial Public Class Main_Form
         End Try
     End Sub
 
+    Private Shared Function CaptureFirstFrameBitmap(source As Image) As Bitmap
+        If source Is Nothing OrElse source.Width <= 0 OrElse source.Height <= 0 Then Return Nothing
+        Try
+            Return New Bitmap(source)
+        Catch
+            Return Nothing
+        End Try
+    End Function
+
+    Private Sub DisposeGifFirstFrameSnapshot()
+        If gif_First_Frame_Snapshot Is Nothing Then Return
+        Dim snapshot As Bitmap = gif_First_Frame_Snapshot
+        gif_First_Frame_Snapshot = Nothing
+        Try
+            snapshot.Dispose()
+        Catch
+        End Try
+    End Sub
+
     Private Sub StopGifLoopPlayback()
         gif_Restart_Timer.Stop()
         gif_Total_Duration_Ms = 0
         gif_Restart_Image_Ref = Nothing
+        DisposeGifFirstFrameSnapshot()
 #If Not NETFRAMEWORK Then
         ' Every transition away from a picture passes here (spec 241 rule 13): a first frame that
         ' was waiting for its animation is not waiting any more.

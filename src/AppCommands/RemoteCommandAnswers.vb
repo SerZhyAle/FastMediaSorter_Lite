@@ -24,11 +24,23 @@ Namespace AppCommands
             If response Is Nothing Then Return RemoteControlAnswer.Failed(Nothing, FailedMessage)
             Select Case response.Status
                 Case CommandStatus.Done
-                    Return RemoteControlAnswer.Done(If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data)), response.Truncated)
+                    Dim doneMsg As String = If(String.IsNullOrWhiteSpace(response.RemoteMessage), Nothing, response.RemoteMessage)
+                    Return RemoteControlAnswer.Done(If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data)), response.Truncated, doneMsg)
                 Case CommandStatus.Accepted
-                    Return RemoteControlAnswer.Accepted()
+                    Dim dataJson As String = If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data))
+                    Dim remoteMsg As String = If(String.IsNullOrWhiteSpace(response.RemoteMessage), Nothing, response.RemoteMessage)
+                    Return RemoteControlAnswer.Accepted(dataJson, remoteMsg)
                 Case CommandStatus.Busy
                     Return FromReason(CommandReasons.Busy)
+                Case CommandStatus.Failed
+                    Dim baseAnswer As RemoteControlAnswer = FromReason(response.Reason)
+                    If baseAnswer.Status = RemoteControlStatus.Failed AndAlso
+                       (response.Data IsNot Nothing OrElse Not String.IsNullOrWhiteSpace(response.RemoteMessage)) Then
+                        Dim dataJson As String = If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data))
+                        Dim remoteMsg As String = If(String.IsNullOrWhiteSpace(response.RemoteMessage), baseAnswer.Message, response.RemoteMessage)
+                        Return RemoteControlAnswer.Failed(baseAnswer.Reason, remoteMsg, baseAnswer.ExitCode, dataJson)
+                    End If
+                    Return baseAnswer
                 Case Else
                     Return FromReason(response.Reason)
             End Select
@@ -58,34 +70,94 @@ Namespace AppCommands
             End Select
         End Function
 
-        ''' <summary>The members of the request's args object as command-line words: a true bool is <c>--name</c>, a false one is absent, a string or number is
-        ''' <c>--name value</c>. False for anything that is not a flat object of such members (the verb then answers bad-argument).</summary>
+        ''' <summary>The members of the request's args object as command-line words, always <c>--name=value</c>: a bool is said in both
+        ''' states, because <c>mute: false</c> is a request of its own and not the same as no <c>mute</c>, and a text that begins with
+        ''' <c>--</c> stays a value. False for anything that is not a flat object of such members (the verb then answers bad-argument).</summary>
         Friend Shared Function TryArgWords(argsJson As String, words As List(Of String)) As Boolean
+            Return TryArgWords(argsJson, Nothing, words)
+        End Function
+
+        ''' <summary>Maps a remote JSON <c>args</c> object into CLI tokens for <paramref name="spec"/>. Named options become
+        ''' <c>--name=value</c>; positional arguments (FMSWIN-0726: e.g. <c>open</c>, <c>share add</c>, <c>share remove</c>,
+        ''' <c>broadcast stop</c>, <c>schedule remove</c>, <c>schedule run</c>) are placed after <c>--</c> in positional order so
+        ''' values starting with <c>-</c> stay values and never become options.</summary>
+        Friend Shared Function TryArgWords(argsJson As String, spec As CommandSpec, words As List(Of String)) As Boolean
             If String.IsNullOrWhiteSpace(argsJson) Then Return True
             Try
                 Using doc As JsonDocument = JsonDocument.Parse(argsJson)
                     If doc.RootElement.ValueKind <> JsonValueKind.Object Then Return False
+                    If spec Is Nothing Then
+                        For Each member As JsonProperty In doc.RootElement.EnumerateObject()
+                            If member.Name.Contains("="c) Then Return False
+                            Dim value As String = Nothing
+                            If Not TryScalarValue(member.Value, value) Then Return False
+                            words.Add("--" & member.Name & "=" & value)
+                        Next
+                        Return True
+                    End If
+
+                    Dim positionals As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
                     For Each member As JsonProperty In doc.RootElement.EnumerateObject()
-                        Select Case member.Value.ValueKind
-                            Case JsonValueKind.True
-                                words.Add("--" & member.Name)
-                            Case JsonValueKind.False
-                                ' an option that is off is simply absent
-                            Case JsonValueKind.String
-                                words.Add("--" & member.Name)
-                                words.Add(If(member.Value.GetString(), String.Empty))
-                            Case JsonValueKind.Number
-                                words.Add("--" & member.Name)
-                                words.Add(member.Value.GetRawText())
-                            Case Else
-                                Return False
-                        End Select
+                        If member.Name.Contains("="c) Then Return False
+                        Dim value As String = Nothing
+                        If Not TryScalarValue(member.Value, value) Then Return False
+                        Dim arg As CommandArg = FindArg(spec, member.Name)
+                        If arg Is Nothing Then Return False
+                        If arg.Positional Then
+                            positionals(arg.Name) = value
+                        Else
+                            words.Add("--" & member.Name & "=" & value)
+                        End If
                     Next
+                    If positionals.Count > 0 Then
+                        Dim ordered As New List(Of String)()
+                        Dim missingBefore As Boolean = False
+                        For Each a As CommandArg In spec.PositionalArgs()
+                            Dim value As String = Nothing
+                            If positionals.TryGetValue(a.Name, value) Then
+                                If missingBefore Then Return False
+                                ordered.Add(value)
+                            Else
+                                missingBefore = True
+                            End If
+                        Next
+                        If ordered.Count > 0 Then
+                            words.Add("--")
+                            words.AddRange(ordered)
+                        End If
+                    End If
                 End Using
             Catch ex As JsonException
                 Return False
             End Try
             Return True
+        End Function
+
+        Private Shared Function FindArg(spec As CommandSpec, name As String) As CommandArg
+            For Each a As CommandArg In spec.Args
+                If String.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase) Then Return a
+            Next
+            Return Nothing
+        End Function
+
+        Private Shared Function TryScalarValue(element As JsonElement, ByRef value As String) As Boolean
+            Select Case element.ValueKind
+                Case JsonValueKind.True
+                    value = "true"
+                    Return True
+                Case JsonValueKind.False
+                    value = "false"
+                    Return True
+                Case JsonValueKind.String
+                    value = If(element.GetString(), String.Empty)
+                    Return True
+                Case JsonValueKind.Number
+                    value = element.GetRawText()
+                    Return True
+                Case Else
+                    value = Nothing
+                    Return False
+            End Select
         End Function
 
     End Class

@@ -12,11 +12,11 @@ Imports Xunit
 <Trait("Kind", "UiModel")>
 Public NotInheritable Class SettingsWindowTests
 
-    ' The 26 node ids of structure 1.2 (the page part of an alias value must be one of them).
+    ' The 25 node ids of SettingsWindow (external-control is a standalone window since FMSWIN-0778).
     Private Shared ReadOnly PageIds As String() = {
         "general", "recipients", "images", "video", "audio", "documents", "documents-pdf", "documents-epub",
         "documents-text", "documents-html", "documents-converter", "files", "file-types", "explorer-menu", "history", "file-manager",
-        "resources", "devices", "external-control", "ocr", "translation", "hotkeys", "gestures", "storage", "companion-programs", "about"}
+        "resources", "devices", "ocr", "translation", "hotkeys", "gestures", "storage", "companion-programs", "about"}
 
     Private Shared Function NewSpec() As WindowSpec
         Return SettingsWindow.Spec(New ViewerFixture().Context())
@@ -93,6 +93,14 @@ Public NotInheritable Class SettingsWindowTests
         Dim ids = ViewerUiCatalog.Catalog(New ViewerFixture().Context()).Windows.Select(Function(w) w.Id).ToList()
         Assert.True(ids.IndexOf("settings") = ids.IndexOf("hotkeys") + 1)
         Assert.Equal("settings", ViewerUiCatalog.Catalog(New ViewerFixture().Context()).Find("settings").Id)
+        Dim ecSpec As WindowSpec = ViewerUiCatalog.Catalog(New ViewerFixture().Context()).Find("external-control")
+        Assert.NotNull(ecSpec)
+        Assert.Equal(WindowKind.SinglePage, ecSpec.Kind)
+        Assert.Equal(720, ecSpec.DefaultWidth)
+        Assert.Equal(600, ecSpec.DefaultHeight)
+        Assert.Equal(560, ecSpec.MinWidth)
+        Assert.Equal(480, ecSpec.MinHeight)
+        Assert.True(ecSpec.CloseOnEscape)
     End Sub
 
     <Fact>

@@ -21,6 +21,8 @@ Friend NotInheritable Class ManagerFakeProvider
     Friend Property DownloadHook As Action(Of String, String)
     Friend Property DenyDelete As Boolean
     Friend Property DeniedTree As String
+    Friend Property FailedTree As String
+    Friend Property ListFailure As ResourceFailure
     Friend Property TruncatedTree As String
     Friend Property StatHook As Action(Of String)
     Friend Property UnknownAfterDelete As Boolean
@@ -69,6 +71,7 @@ Friend NotInheritable Class ManagerFakeProvider
     End Function
     Public Function ListChildren(path As String, ct As CancellationToken) As DirectoryListing Implements IManagerDirectoryProvider.ListChildren
         ct.ThrowIfCancellationRequested()
+        If path = FailedTree Then Return DirectoryListing.Failed(If(ListFailure, New ResourceFailure(ResourceFailureKind.Transport)))
         If path = DeniedTree Then Return DirectoryListing.Denied()
         If Not Entries.ContainsKey(path) Then Return DirectoryListing.Missing()
         Return DirectoryListing.Listed(Entries.Values.Where(Function(e) e.FullPath <> path AndAlso ParentOf(e.FullPath) = path).ToList(), path = TruncatedTree)

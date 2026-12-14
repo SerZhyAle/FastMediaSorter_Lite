@@ -1,7 +1,7 @@
 ICONOGRAPHY VENDORED ARTIFACT
 Do not hand-edit SVG files in this folder. Regenerate with tools/Sync-IconGlyphs.ps1.
-Catalog versions: ICON-SET 0.50; ICON-RENDER 0.28; ICON-EXTERNAL 0.12
-Vocabulary SHA-256: 58670ff372e965041cbd98ec4df57768e5c5f8094b007e456b9531ff5910a6b7
+Catalog versions: ICON-SET 0.51; ICON-RENDER 0.29; ICON-EXTERNAL 0.12
+Vocabulary SHA-256: f3a2e3dc209cb4801b5ca9f330c6bd715c467368570d89e1cfa0c03d9fcf7821
 
 action.confirm.svg  ca97ceac8371975e7f8d21d26ef404858bb137a0b18d80ed0a64d34a20903f69
 action.cancel.svg  0b2ee602dece67950e801b3df344297e311e8bc33c592c7ae8cc9f5d4195c873

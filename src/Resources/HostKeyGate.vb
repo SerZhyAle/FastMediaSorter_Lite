@@ -125,6 +125,17 @@ Friend NotInheritable Class HostKeyGate
         If hostKeyBlob Is Nothing OrElse hostKeyBlob.Length = 0 Then Return New HostKeyDecision(HostKeyVerdict.Malformed)
         Dim received As String = SshFingerprint.OfHostKey(hostKeyBlob)
 
+        ' A pinned key needs no consent prompt and no semaphore wait, so a mid-session key
+        ' renewal on a live connection is never cancelled by a finished dial token.
+        Dim pinnedNow As String = Pin
+        If pinnedNow.Length > 0 Then
+            Dim digest As Byte() = Nothing
+            If Not SshFingerprint.TryParse(pinnedNow, digest) Then Return New HostKeyDecision(HostKeyVerdict.Malformed, pinnedNow, received)
+            Return If(SshFingerprint.MatchesHostKey(pinnedNow, hostKeyBlob),
+                      New HostKeyDecision(HostKeyVerdict.Accepted, pinnedNow, received),
+                      New HostKeyDecision(HostKeyVerdict.Mismatch, pinnedNow, received))
+        End If
+
         Try
             gate.Wait(ct)
         Catch ex As OperationCanceledException

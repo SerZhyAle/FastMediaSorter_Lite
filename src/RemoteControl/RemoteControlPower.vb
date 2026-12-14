@@ -15,14 +15,14 @@ Imports System.Threading.Tasks
 ' and no Localization key. The notice and the input polling that use this model are src\ExternalControl\RemotePowerNotice.vb.
 
 ''' <summary>The countdown of rule 22, pure on the clocks it is given: a power verb that passed the grants and the
-''' consent runs only after a cancellable countdown of 15 seconds, and --delay-seconds (0 to 600) lengthens the wait
-''' with the countdown as its last 15 seconds. The same cancel rules hold throughout the wait.</summary>
+''' consent runs only after a cancellable countdown of 15 seconds, also with no delay at all, and a --delay-seconds over 15
+''' lengthens the wait with the countdown as its last 15 seconds. The same cancel rules hold throughout the wait.</summary>
 Public Module RemotePowerCountdown
 
-    ''' <summary>The moment the action runs: <paramref name="now"/> plus the delay (0 to 600 seconds, REMOTE-CONTROL rule 22).</summary>
+    ''' <summary>The moment the action runs: <paramref name="now"/> plus the effective wait of REMOTE-CONTROL rule 22 - the delay
+    ''' (0 to 600 seconds), and never less than the 15 seconds in which a person can stop the action.</summary>
     Public Function RunAt(now As DateTimeOffset, delaySeconds As Integer) As DateTimeOffset
-        Dim bounded As Integer = Math.Max(RemoteControlLimits.DelaySecondsMin, Math.Min(RemoteControlLimits.DelaySecondsMax, delaySeconds))
-        Return now.AddSeconds(bounded)
+        Return now.AddSeconds(RemoteControlWaits.EffectiveWaitSeconds(delaySeconds))
     End Function
 
     ''' <summary>The moment the countdown notice appears: the last <see cref="RemoteControlLimits.PowerCountdownSeconds"/> of the wait.</summary>
@@ -83,9 +83,9 @@ Public Enum RemotePowerCancelReason
     LocalInput = 2
 End Enum
 
-''' <summary>The one pending power action of this process (rule 22). A target handles requests one at a time and the
-''' command line is one person, so at most one countdown stands; a second power verb that arrives while one stands is
-''' refused busy, never queued behind it. PURE: in-memory state only, no clock of its own, no I/O.</summary>
+''' <summary>The one pending power action of this process (rules 12 and 22): at most one countdown stands at a time. A second
+''' power verb waits for its turn in the guard (RemotePowerGuard), so it never begins here while one stands.
+''' PURE: in-memory state only, no clock of its own, no I/O.</summary>
 Public NotInheritable Class RemotePowerPending
 
     Private Sub New()
@@ -136,7 +136,7 @@ Public NotInheritable Class RemotePowerPending
     End Property
 
     ''' <summary>Opens the pending state for one power action (the guard calls this when its wait begins). False when
-    ''' one already stands: the caller answers busy.</summary>
+    ''' one already stands.</summary>
     Public Shared Function TryBegin(verb As String, actionWord As String, asker As String, runAt As DateTimeOffset) As Boolean
         SyncLock Gate
             If _standing Then Return False

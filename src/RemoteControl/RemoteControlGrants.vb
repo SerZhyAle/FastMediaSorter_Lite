@@ -112,7 +112,7 @@ Public NotInheritable Class RemoteControlDirectoryDevice
 
 End Class
 
-''' <summary>What one ticked controller may ask on one account entry (rule 9) and how each granted class is confirmed
+''' <summary>What one ticked controller may ask on one account entry (rule 9) and how each command/class is confirmed
 ''' (rule 10). Immutable: every change returns a new value.</summary>
 Public NotInheritable Class RemoteControlGrant
 
@@ -126,18 +126,53 @@ Public NotInheritable Class RemoteControlGrant
 
     Public ReadOnly Property Classes As IReadOnlyDictionary(Of RemoteControlRisk, RemoteControlConsent)
 
-    Private Sub New(deviceId As String, keyId As String, deviceName As String, classes As Dictionary(Of RemoteControlRisk, RemoteControlConsent))
+    ''' <summary>True when this grant holds per-command levels (REMOTE-CONTROL 0.19 rule 9); False for a legacy class-only grant.</summary>
+    Public ReadOnly Property HasVerbGrants As Boolean
+
+    ''' <summary>Explicit per-command access levels (empty when <see cref="HasVerbGrants"/> is False).</summary>
+    Public ReadOnly Property VerbLevels As IReadOnlyDictionary(Of String, RemoteControlGrantLevel)
+
+    Private Sub New(deviceId As String, keyId As String, deviceName As String,
+                    classes As Dictionary(Of RemoteControlRisk, RemoteControlConsent),
+                    verbLevels As Dictionary(Of String, RemoteControlGrantLevel),
+                    hasVerbGrants As Boolean)
         Me.DeviceId = If(deviceId, String.Empty)
         Me.KeyId = If(keyId, String.Empty)
         Me.DeviceName = If(deviceName, String.Empty)
         Me.Classes = classes
+        Me.VerbLevels = verbLevels
+        Me.HasVerbGrants = hasVerbGrants
     End Sub
 
     ''' <summary>Rule 9: a newly ticked controller gets safe and nothing else, with the default consent of rule 10.</summary>
     Public Shared Function NewController(deviceId As String, keyId As String, deviceName As String) As RemoteControlGrant
         Dim classes As New Dictionary(Of RemoteControlRisk, RemoteControlConsent)()
         classes(RemoteControlRisk.Safe) = RemoteControlRisks.DefaultConsent(RemoteControlRisk.Safe)
-        Return New RemoteControlGrant(deviceId, keyId, deviceName, classes)
+        Return New RemoteControlGrant(deviceId, keyId, deviceName, classes, New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal), False)
+    End Function
+
+    ''' <summary>Rule 9 (0.19): a newly allowed controller gets every safe command at always (clamped for confirm: device) and every other command at no-access.</summary>
+    Public Shared Function NewController(deviceId As String, keyId As String, deviceName As String,
+                                         catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        If catList.Count = 0 Then Return NewController(deviceId, keyId, deviceName)
+        Dim verbs As New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal)
+        For Each info As RemoteControlVerbInfo In catList
+            Dim raw As RemoteControlGrantLevel = If(info.Risk = RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, RemoteControlGrantLevel.NoAccess)
+            verbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, raw)
+        Next
+        Return New RemoteControlGrant(deviceId, keyId, deviceName, ComputeLowestClasses(verbs, catList), verbs, True)
+    End Function
+
+    ''' <summary>A per-command grant with every command in <paramref name="catalogue"/> at no-access.</summary>
+    Public Shared Function EmptyController(deviceId As String, keyId As String, deviceName As String,
+                                           catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        Dim verbs As New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal)
+        For Each info As RemoteControlVerbInfo In catList
+            verbs(info.Name) = RemoteControlGrantLevel.NoAccess
+        Next
+        Return New RemoteControlGrant(deviceId, keyId, deviceName, New Dictionary(Of RemoteControlRisk, RemoteControlConsent)(), verbs, True)
     End Function
 
     ''' <summary>A grant with exactly the given classes (used by the parser of the settings file).</summary>
@@ -148,7 +183,26 @@ Public NotInheritable Class RemoteControlGrant
                 copy(pair.Key) = pair.Value
             Next
         End If
-        Return New RemoteControlGrant(deviceId, keyId, deviceName, copy)
+        Return New RemoteControlGrant(deviceId, keyId, deviceName, copy, New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal), False)
+    End Function
+
+    ''' <summary>A grant with explicit per-command access levels (REMOTE-CONTROL 0.19).</summary>
+    Public Shared Function WithVerbLevels(deviceId As String, keyId As String, deviceName As String,
+                                          verbLevels As IEnumerable(Of KeyValuePair(Of String, RemoteControlGrantLevel)),
+                                          Optional classes As IEnumerable(Of KeyValuePair(Of RemoteControlRisk, RemoteControlConsent)) = Nothing) As RemoteControlGrant
+        Dim verbCopy As New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal)
+        If verbLevels IsNot Nothing Then
+            For Each pair As KeyValuePair(Of String, RemoteControlGrantLevel) In verbLevels
+                If Not String.IsNullOrEmpty(pair.Key) Then verbCopy(pair.Key) = pair.Value
+            Next
+        End If
+        Dim classCopy As New Dictionary(Of RemoteControlRisk, RemoteControlConsent)()
+        If classes IsNot Nothing Then
+            For Each pair As KeyValuePair(Of RemoteControlRisk, RemoteControlConsent) In classes
+                classCopy(pair.Key) = pair.Value
+            Next
+        End If
+        Return New RemoteControlGrant(deviceId, keyId, deviceName, classCopy, verbCopy, True)
     End Function
 
     Public Function IsGranted(risk As RemoteControlRisk) As Boolean
@@ -162,6 +216,169 @@ Public NotInheritable Class RemoteControlGrant
         Return RemoteControlConsent.Ask
     End Function
 
+    ''' <summary>Rule 9 (0.19): True when at least one command (or legacy class) is granted above no-access.</summary>
+    Public Function HasAnyGrant() As Boolean
+        If HasVerbGrants Then
+            For Each level As RemoteControlGrantLevel In VerbLevels.Values
+                If level <> RemoteControlGrantLevel.NoAccess Then Return True
+            Next
+            Return False
+        End If
+        Return Classes.Count > 0
+    End Function
+
+    ''' <summary>Effective access level for a single remote command (rule 9).</summary>
+    Public Function LevelFor(verb As RemoteControlVerbInfo, Optional catalogue As IEnumerable(Of RemoteControlVerbInfo) = Nothing) As RemoteControlGrantLevel
+        If verb Is Nothing Then Return RemoteControlGrantLevel.NoAccess
+        If Not HasVerbGrants Then
+            Dim consent As RemoteControlConsent
+            If Not Classes.TryGetValue(verb.Risk, consent) Then Return RemoteControlGrantLevel.NoAccess
+            Dim raw As RemoteControlGrantLevel = If(consent = RemoteControlConsent.Always, RemoteControlGrantLevel.Always, RemoteControlGrantLevel.Ask)
+            Return RemoteControlGrantLevels.ClampFor(verb.Confirm, raw)
+        End If
+
+        Dim stored As RemoteControlGrantLevel
+        If VerbLevels.TryGetValue(verb.Name, stored) Then
+            Return RemoteControlGrantLevels.ClampFor(verb.Confirm, stored)
+        End If
+
+        If RemoteControlBaseVerbs.IsBaseVerb(verb.Name) Then
+            For Each baseName As String In RemoteControlBaseVerbs.Names
+                If VerbLevels.TryGetValue(baseName, stored) Then
+                    Return RemoteControlGrantLevels.ClampFor(verb.Confirm, stored)
+                End If
+            Next
+        End If
+
+        ' Rule 9 (0.19): a newly added command in class safe starts at always iff every other safe command stands at always;
+        ' every newly added command outside safe starts at no-access.
+        If verb.Risk = RemoteControlRisk.Safe AndAlso catalogue IsNot Nothing Then
+            Dim anyExistingSafe As Boolean = False
+            Dim allExistingSafeAlways As Boolean = True
+            For Each candidate As RemoteControlVerbInfo In catalogue
+                If candidate Is Nothing OrElse candidate.Risk <> RemoteControlRisk.Safe Then Continue For
+                If String.Equals(candidate.Name, verb.Name, StringComparison.Ordinal) Then Continue For
+                Dim candidateLevel As RemoteControlGrantLevel
+                If Not VerbLevels.TryGetValue(candidate.Name, candidateLevel) Then Continue For
+                anyExistingSafe = True
+                Dim effective As RemoteControlGrantLevel = RemoteControlGrantLevels.ClampFor(candidate.Confirm, candidateLevel)
+                If effective <> RemoteControlGrantLevels.ClampFor(candidate.Confirm, RemoteControlGrantLevel.Always) Then
+                    allExistingSafeAlways = False
+                    Exit For
+                End If
+            Next
+            If anyExistingSafe AndAlso allExistingSafeAlways Then
+                Return RemoteControlGrantLevels.ClampFor(verb.Confirm, RemoteControlGrantLevel.Always)
+            End If
+        End If
+
+        Return RemoteControlGrantLevel.NoAccess
+    End Function
+
+    ''' <summary>Rule 9 (0.19): losslessly migrates legacy class grants to per-command grants, resolves newly added commands,
+    ''' clamps confirm: device commands, and recomputes the backward-compatible lowest-level class map.</summary>
+    Public Function Migrate(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        If catList.Count = 0 Then Return Me
+
+        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(VerbLevels, StringComparer.Ordinal)
+        For Each info As RemoteControlVerbInfo In catList
+            Dim current As RemoteControlGrantLevel = LevelFor(info, catList)
+            nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, current)
+        Next
+        Dim nextClasses As Dictionary(Of RemoteControlRisk, RemoteControlConsent) = ComputeLowestClasses(nextVerbs, catList)
+        If HasVerbGrants AndAlso SameVerbs(VerbLevels, nextVerbs) AndAlso SameClasses(Classes, nextClasses) Then Return Me
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, nextClasses, nextVerbs, True)
+    End Function
+
+    ''' <summary>Sets the level of one command (or all four base verbs when <paramref name="verb"/> is a base verb).</summary>
+    Public Function WithVerb(verb As RemoteControlVerbInfo, level As RemoteControlGrantLevel,
+                             catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        If verb Is Nothing Then Return Me
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        Dim migrated As RemoteControlGrant = Migrate(catList)
+        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        Dim clamped As RemoteControlGrantLevel = RemoteControlGrantLevels.ClampFor(verb.Confirm, level)
+        If RemoteControlBaseVerbs.IsBaseVerb(verb.Name) Then
+            For Each baseName As String In RemoteControlBaseVerbs.Names
+                Dim info As RemoteControlVerbInfo = FindVerb(catList, baseName)
+                If info IsNot Nothing Then
+                    nextVerbs(baseName) = RemoteControlGrantLevels.ClampFor(info.Confirm, clamped)
+                ElseIf nextVerbs.ContainsKey(baseName) OrElse String.Equals(baseName, verb.Name, StringComparison.Ordinal) Then
+                    nextVerbs(baseName) = clamped
+                End If
+            Next
+        Else
+            nextVerbs(verb.Name) = clamped
+        End If
+        Dim nextClasses As Dictionary(Of RemoteControlRisk, RemoteControlConsent) = ComputeLowestClasses(nextVerbs, catList)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, nextClasses, nextVerbs, True)
+    End Function
+
+    ''' <summary>Sets every command of <paramref name="risk"/> in <paramref name="catalogue"/> to <paramref name="level"/> (clamped for confirm: device).</summary>
+    Public Function WithClassLevel(risk As RemoteControlRisk, level As RemoteControlGrantLevel,
+                                   catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        If catList.Count = 0 Then
+            If level = RemoteControlGrantLevel.NoAccess Then Return WithoutClass(risk)
+            Return WithClass(risk, If(level = RemoteControlGrantLevel.Always, RemoteControlConsent.Always, RemoteControlConsent.Ask))
+        End If
+        Dim migrated As RemoteControlGrant = Migrate(catList)
+        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        For Each info As RemoteControlVerbInfo In catList
+            If info.Risk = risk Then
+                nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, level)
+            End If
+        Next
+        Dim nextClasses As Dictionary(Of RemoteControlRisk, RemoteControlConsent) = ComputeLowestClasses(nextVerbs, catList)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, nextClasses, nextVerbs, True)
+    End Function
+
+    ''' <summary>Sets every command in <paramref name="catalogue"/> to <paramref name="level"/> (clamped for confirm: device).</summary>
+    Public Function WithAllLevels(level As RemoteControlGrantLevel, catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        Dim migrated As RemoteControlGrant = Migrate(catList)
+        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        For Each info As RemoteControlVerbInfo In catList
+            nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, level)
+        Next
+        Dim nextClasses As Dictionary(Of RemoteControlRisk, RemoteControlConsent) = ComputeLowestClasses(nextVerbs, catList)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, nextClasses, nextVerbs, True)
+    End Function
+
+    ''' <summary>Sets every safe command to always (clamped) and every non-safe command to no-access.</summary>
+    Public Function WithSafeOnly(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        Dim migrated As RemoteControlGrant = Migrate(catList)
+        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        For Each info As RemoteControlVerbInfo In catList
+            Dim raw As RemoteControlGrantLevel = If(info.Risk = RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, RemoteControlGrantLevel.NoAccess)
+            nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, raw)
+        Next
+        Dim nextClasses As Dictionary(Of RemoteControlRisk, RemoteControlConsent) = ComputeLowestClasses(nextVerbs, catList)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, nextClasses, nextVerbs, True)
+    End Function
+
+    ''' <summary>Summary token for setup status classes map: Nothing when all commands in the class are no-access,
+    ''' "ask" when all are ask, "always" when all are always, or "mixed" when commands in the class differ.</summary>
+    Public Function ClassSummary(risk As RemoteControlRisk, catalogue As IEnumerable(Of RemoteControlVerbInfo)) As String
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        Dim seen As Boolean = False
+        Dim uniform As RemoteControlGrantLevel = RemoteControlGrantLevel.NoAccess
+        For Each info As RemoteControlVerbInfo In catList
+            If info.Risk <> risk Then Continue For
+            Dim lvl As RemoteControlGrantLevel = LevelFor(info, catList)
+            If Not seen Then
+                seen = True
+                uniform = lvl
+            ElseIf lvl <> uniform Then
+                Return "mixed"
+            End If
+        Next
+        If Not seen OrElse uniform = RemoteControlGrantLevel.NoAccess Then Return Nothing
+        Return RemoteControlGrantLevels.Token(uniform)
+    End Function
+
     ''' <summary>Grants the class (or changes its consent).</summary>
     Public Function WithClass(risk As RemoteControlRisk, consent As RemoteControlConsent) As RemoteControlGrant
         Dim copy As New Dictionary(Of RemoteControlRisk, RemoteControlConsent)()
@@ -169,7 +386,7 @@ Public NotInheritable Class RemoteControlGrant
             copy(pair.Key) = pair.Value
         Next
         copy(risk) = consent
-        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy, New Dictionary(Of String, RemoteControlGrantLevel)(VerbLevels, StringComparer.Ordinal), HasVerbGrants)
     End Function
 
     Public Function WithoutClass(risk As RemoteControlRisk) As RemoteControlGrant
@@ -177,11 +394,68 @@ Public NotInheritable Class RemoteControlGrant
         For Each pair As KeyValuePair(Of RemoteControlRisk, RemoteControlConsent) In Classes
             If pair.Key <> risk Then copy(pair.Key) = pair.Value
         Next
-        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy, New Dictionary(Of String, RemoteControlGrantLevel)(VerbLevels, StringComparer.Ordinal), HasVerbGrants)
     End Function
 
     Public Overrides Function ToString() As String
         Return NameOf(RemoteControlGrant)
+    End Function
+
+    Private Shared Function ToVerbList(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As List(Of RemoteControlVerbInfo)
+        Dim list As New List(Of RemoteControlVerbInfo)()
+        If catalogue Is Nothing Then Return list
+        For Each info As RemoteControlVerbInfo In catalogue
+            If info IsNot Nothing AndAlso Not String.IsNullOrEmpty(info.Name) Then list.Add(info)
+        Next
+        Return list
+    End Function
+
+    Private Shared Function FindVerb(catList As List(Of RemoteControlVerbInfo), name As String) As RemoteControlVerbInfo
+        For Each info As RemoteControlVerbInfo In catList
+            If String.Equals(info.Name, name, StringComparison.Ordinal) Then Return info
+        Next
+        Return Nothing
+    End Function
+
+    Private Shared Function ComputeLowestClasses(verbs As Dictionary(Of String, RemoteControlGrantLevel),
+                                                 catList As List(Of RemoteControlVerbInfo)) As Dictionary(Of RemoteControlRisk, RemoteControlConsent)
+        Dim classes As New Dictionary(Of RemoteControlRisk, RemoteControlConsent)()
+        For Each risk As RemoteControlRisk In RemoteControlRisks.All
+            Dim anyInRisk As Boolean = False
+            Dim lowest As RemoteControlGrantLevel = RemoteControlGrantLevel.Always
+            For Each info As RemoteControlVerbInfo In catList
+                If info.Risk <> risk Then Continue For
+                anyInRisk = True
+                Dim lvl As RemoteControlGrantLevel = RemoteControlGrantLevel.NoAccess
+                verbs.TryGetValue(info.Name, lvl)
+                lvl = RemoteControlGrantLevels.ClampFor(info.Confirm, lvl)
+                If lvl < lowest Then lowest = lvl
+            Next
+            If anyInRisk AndAlso lowest <> RemoteControlGrantLevel.NoAccess Then
+                classes(risk) = If(lowest = RemoteControlGrantLevel.Always, RemoteControlConsent.Always, RemoteControlConsent.Ask)
+            End If
+        Next
+        Return classes
+    End Function
+
+    Private Shared Function SameVerbs(a As IReadOnlyDictionary(Of String, RemoteControlGrantLevel),
+                                      b As Dictionary(Of String, RemoteControlGrantLevel)) As Boolean
+        If a.Count <> b.Count Then Return False
+        For Each pair As KeyValuePair(Of String, RemoteControlGrantLevel) In b
+            Dim oldVal As RemoteControlGrantLevel
+            If Not a.TryGetValue(pair.Key, oldVal) OrElse oldVal <> pair.Value Then Return False
+        Next
+        Return True
+    End Function
+
+    Private Shared Function SameClasses(a As IReadOnlyDictionary(Of RemoteControlRisk, RemoteControlConsent),
+                                        b As Dictionary(Of RemoteControlRisk, RemoteControlConsent)) As Boolean
+        If a.Count <> b.Count Then Return False
+        For Each pair As KeyValuePair(Of RemoteControlRisk, RemoteControlConsent) In b
+            Dim oldVal As RemoteControlConsent
+            If Not a.TryGetValue(pair.Key, oldVal) OrElse oldVal <> pair.Value Then Return False
+        Next
+        Return True
     End Function
 
 End Class
@@ -242,10 +516,49 @@ Public NotInheritable Class RemoteControlSettings
         Return WithController(entryId, RemoteControlGrant.NewController(deviceId, keyId, deviceName))
     End Function
 
+    ''' <summary>Rule 9 (0.19): ticks a controller using per-command defaults (safe commands at always, others at no-access).</summary>
+    Public Function TickController(entryId As String, deviceId As String, keyId As String, deviceName As String,
+                                   catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlSettings
+        Dim existing As RemoteControlGrant = Controller(entryId, deviceId)
+        If existing IsNot Nothing AndAlso String.Equals(existing.KeyId, keyId, StringComparison.Ordinal) Then Return Me
+        Return WithController(entryId, RemoteControlGrant.NewController(deviceId, keyId, deviceName, catalogue))
+    End Function
+
     ''' <summary>Stores a grant (a new or a changed one) for its controller on that entry.</summary>
     Public Function WithController(entryId As String, grant As RemoteControlGrant) As RemoteControlSettings
         If grant Is Nothing Then Throw New ArgumentNullException(NameOf(grant))
         Return New RemoteControlSettings(ListeningOn, CopyEntries(If(entryId, String.Empty), grant))
+    End Function
+
+    ''' <summary>Stores <paramref name="grant"/> when at least one command or class is granted, or removes the controller when none is.</summary>
+    Public Function WithControllerOrDrop(entryId As String, grant As RemoteControlGrant) As RemoteControlSettings
+        If grant Is Nothing Then Return Me
+        If Not grant.HasAnyGrant() Then Return WithoutController(entryId, grant.DeviceId)
+        Return WithController(entryId, grant)
+    End Function
+
+    ''' <summary>Rule 9 (0.19): migrates all legacy class grants across every entry to per-command grants for <paramref name="catalogue"/>.</summary>
+    Public Function MigrateForCatalogue(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlSettings
+        Dim catList As New List(Of RemoteControlVerbInfo)()
+        If catalogue IsNot Nothing Then
+            For Each info As RemoteControlVerbInfo In catalogue
+                If info IsNot Nothing AndAlso Not String.IsNullOrEmpty(info.Name) Then catList.Add(info)
+            Next
+        End If
+        If catList.Count = 0 Then Return Me
+        Dim anyChanged As Boolean = False
+        Dim nextEntries As New Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant))(StringComparer.Ordinal)
+        For Each entry As KeyValuePair(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant)) In _entries
+            Dim nextByDevice As New Dictionary(Of String, RemoteControlGrant)(StringComparer.Ordinal)
+            For Each pair As KeyValuePair(Of String, RemoteControlGrant) In entry.Value
+                Dim migrated As RemoteControlGrant = pair.Value.Migrate(catList)
+                If Not Object.ReferenceEquals(migrated, pair.Value) Then anyChanged = True
+                nextByDevice(pair.Key) = migrated
+            Next
+            nextEntries(entry.Key) = nextByDevice
+        Next
+        If Not anyChanged Then Return Me
+        Return New RemoteControlSettings(ListeningOn, nextEntries)
     End Function
 
     ''' <summary>Drops a controller and its grants at once (rule 9).</summary>
@@ -345,6 +658,13 @@ Public Module RemoteControlSettingsJson
                             End If
                         Next
                         writer.WriteEndObject()
+                        If grant.HasVerbGrants Then
+                            writer.WriteStartObject("verbs")
+                            For Each verbName As String In grant.VerbLevels.Keys.OrderBy(Function(k) k, StringComparer.Ordinal)
+                                writer.WriteString(verbName, RemoteControlGrantLevels.Token(grant.VerbLevels(verbName)))
+                            Next
+                            writer.WriteEndObject()
+                        End If
                         writer.WriteEndObject()
                     Next
                     writer.WriteEndArray()
@@ -426,7 +746,24 @@ Public Module RemoteControlSettingsJson
                 End If
             Next
         End If
-        Return RemoteControlGrant.WithClasses(deviceId, keyId, ReadString(controller, "name"), classes)
+        Dim verbs As New List(Of KeyValuePair(Of String, RemoteControlGrantLevel))()
+        Dim hasVerbs As Boolean = False
+        Dim verbsElement As JsonElement = Nothing
+        If controller.TryGetProperty("verbs", verbsElement) AndAlso verbsElement.ValueKind = JsonValueKind.Object Then
+            hasVerbs = True
+            For Each member As JsonProperty In verbsElement.EnumerateObject()
+                Dim level As RemoteControlGrantLevel = RemoteControlGrantLevel.NoAccess
+                If member.Value.ValueKind = JsonValueKind.String Then
+                    RemoteControlGrantLevels.TryParse(member.Value.GetString(), level)
+                End If
+                verbs.Add(New KeyValuePair(Of String, RemoteControlGrantLevel)(member.Name, level))
+            Next
+        End If
+        Dim name As String = ReadString(controller, "name")
+        If hasVerbs Then
+            Return RemoteControlGrant.WithVerbLevels(deviceId, keyId, name, verbs, classes)
+        End If
+        Return RemoteControlGrant.WithClasses(deviceId, keyId, name, classes)
     End Function
 
     Private Function ReadString(element As JsonElement, name As String) As String

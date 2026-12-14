@@ -21,12 +21,25 @@ Friend NotInheritable Class ShellDialogScenes
                                 New String() {Localization.T("Сеть")}))) With {
                 .States = New String() {"default", "several"}},
             New DialogScene("exit-busy", "share-main",
-                            Function(state) ShellDialogs.ExitBusy(If(state = "several",
-                                New String() {Localization.TF("Живая трансляция: {0}", SampleBroadcastSource),
-                                              Localization.TF("Операция по расписанию: {0}", SampleOperationName),
-                                              Localization.T("Обмен буфером обмена")},
-                                New String() {Localization.TF("Операция по расписанию: {0}", SampleOperationName)}))) With {
-                .States = New String() {"default", "several"}},
+                            Function(state)
+                                Select Case state
+                                    Case "several"
+                                        Return ShellDialogs.ExitBusy(
+                                            New String() {Localization.TF("Живая трансляция: {0}", SampleBroadcastSource),
+                                                          Localization.TF("Операция по расписанию: {0}", SampleOperationName),
+                                                          Localization.T("Обмен буфером обмена")})
+                                    Case "sharing"
+                                        Return ShellDialogs.ExitBusy(Array.Empty(Of String)(), workerRunning:=True)
+                                    Case "sharing-and-busy"
+                                        Return ShellDialogs.ExitBusy(
+                                            New String() {Localization.TF("Операция по расписанию: {0}", SampleOperationName)},
+                                            workerRunning:=True)
+                                    Case Else
+                                        Return ShellDialogs.ExitBusy(
+                                            New String() {Localization.TF("Операция по расписанию: {0}", SampleOperationName)})
+                                End Select
+                            End Function) With {
+                .States = New String() {"default", "several", "sharing", "sharing-and-busy"}},
             New DialogScene("counters-reset", "share-main", Function(state) ShellDialogs.CountersReset()) With {
                 .States = New String() {"default"}},
             New DialogScene("qr-zoom", "share-main",

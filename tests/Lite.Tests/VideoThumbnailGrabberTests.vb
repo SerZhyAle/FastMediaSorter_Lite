@@ -58,8 +58,11 @@ Public Class VideoThumbnailGrabberTests
     <Fact>
     Public Sub A_Single_Pixel_Frame_Answers()
         ' width and height of 1 leave the grid math without a span; it must not throw.
-        Dim mean As Double = VideoThumbnailGrabber.MeanLumaOfFrame(SolidFrame(1, 1, 255, 0, 0), 1, 1, 4)
-        Assert.Equal(0.299R, mean, 3)
+        ' SolidFrame takes (blue, green, red) in RV32/BGRA order: pure red -> 0.299, pure blue -> 0.114.
+        Dim redMean As Double = VideoThumbnailGrabber.MeanLumaOfFrame(SolidFrame(1, 1, blue:=0, green:=0, red:=255), 1, 1, 4)
+        Assert.Equal(0.299R, redMean, 3)
+        Dim blueMean As Double = VideoThumbnailGrabber.MeanLumaOfFrame(SolidFrame(1, 1, blue:=255, green:=0, red:=0), 1, 1, 4)
+        Assert.Equal(0.114R, blueMean, 3)
     End Sub
 
     <Fact>

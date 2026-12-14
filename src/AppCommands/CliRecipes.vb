@@ -47,7 +47,7 @@ Namespace AppCommands
             sb.Append("`start /wait` (cmd) and `Start-Process -Wait` (PowerShell) wait and give the exit code: 0 is done, 10 is a mistake in the command line, ")
             sb.Append("11 is nothing running, a busy window or a missing target, 12 is the setting below being off, 2 is a result that could not be proven (no answer in time, or an older copy that does not know commands).").Append(Lf).Append(Lf)
             sb.Append("A command that works with files, the screen, the clipboard or the network is held by one setting, **")
-            sb.Append(ViewerCommandTable.SettingLabelEnglish).Append("**, which is off until the person turns it on in the settings of the program. ")
+            sb.Append(ViewerCommandTable.SettingLabelEnglish).Append("**, which is off until the person turns it on in the settings of the program or with the Share Manager's command `setup allow-commands on --yes` on that computer. ")
             sb.Append("While it is off, such a command ends with exit 12 and does nothing; the commands of the risk class `safe` work either way.").Append(Lf).Append(Lf)
 
             sb.Append("## Find out what a program accepts").Append(Lf).Append(Lf)
@@ -61,7 +61,7 @@ Namespace AppCommands
             sb.Append("The script opens the schedule window with the folder as its source (`schedule open` is in the risk class `")
             sb.Append(RiskOf(manager, "schedule open")).Append("`); the person chooses the action, the destination and the time in the window and saves. ")
             sb.Append("The script then reads back what is scheduled (`schedule list` is in the risk class `")
-            sb.Append(RiskOf(manager, "schedule list")).Append("`). The answer names each operation by id, name, action, state and next run; it carries no folder, no file name and no error text.").Append(Lf)
+            sb.Append(RiskOf(manager, "schedule list")).Append("`). The answer names each operation by id, name, action, source, destination, daily time, interval, state and next run; it carries no file name, credential or error text.").Append(Lf)
             Block(sb, manager, "schedule open", "cmd")
             Block(sb, manager, "schedule list", "powershell")
 
@@ -81,6 +81,15 @@ Namespace AppCommands
             sb.Append("a relative path is relative to the folder the script runs in, and an existing file is kept unless `--overwrite` is given. ")
             sb.Append("`screenshot window` is in the risk class `").Append(RiskOf(viewer, "screenshot window")).Append("`.").Append(Lf)
             Block(sb, viewer, "screenshot window", "powershell")
+
+            sb.Append(Lf).Append("## Inspect, resize, combine and compare pictures without opening the viewer").Append(Lf).Append(Lf)
+            sb.Append("The `picture` commands run directly in the started process (`oneshot`, never forwarded) and leave every original untouched. ")
+            sb.Append("Existing output files stay untouched unless `--overwrite` is given.").Append(Lf)
+            Block(sb, viewer, "picture info", "powershell")
+            Block(sb, viewer, "picture crop", "powershell")
+            Block(sb, viewer, "picture resize", "powershell")
+            Block(sb, viewer, "picture sheet", "powershell")
+            Block(sb, viewer, "picture compare", "powershell")
 
             Return sb.ToString().TrimEnd(ControlChars.Lf) & Lf
         End Function

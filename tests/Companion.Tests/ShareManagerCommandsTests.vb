@@ -50,33 +50,55 @@ Public Class ShareManagerCommandsTests
     ' --- the table ---------------------------------------------------------------------------------------
 
     <Fact>
-    Public Sub The_table_holds_the_thirty_four_verbs_and_names_this_program()
+    Public Sub The_table_holds_the_thirty_six_verbs_and_names_this_program()
         Dim m As CommandManifest = ShareManagerCommandTable.Build()
         Assert.Equal("FastMediaSorterCompanion.exe", m.Exe)
         ' 1.4 made the first-slice verbs remote (FMSWIN-0373 P6); 1.5 added show --page (FMSWIN-0393 30-A);
-        ' 1.6 added the 15 Windows `device *` verbs of REMOTE-CONTROL 0.11 rule 19 (FMSWIN-0625).
-        Assert.Equal("1.6", ShareManagerCommandTable.CliVersion)
+        ' 1.6 added the 15 Windows `device *` verbs of REMOTE-CONTROL 0.11 rule 19 (FMSWIN-0625);
+        ' 1.7 made `schedule open` remote and added `device screenshot` and `device exec` (FMSWIN-0630, REMOTE-CONTROL 0.12);
+        ' 1.8 gave a cold canonical verb an answer and listed the plain start as an alias of `show` (FMSWIN-0720,
+        ' APP-COMMANDS 0.4 items AA and AC); 1.9 added `exchange sign-in` and `exchange sign-out` (FMSWIN-0746);
+        ' 1.10 added the five local `setup` verbs (FMSWIN-0747).
+        ' 1.11 added remote exchange verbs including `share remove`, `broadcast list`, `broadcast stop` (FMSWIN-0726);
+        ' 1.12 added `--invitation-word-file` to `exchange sign-in` (FMSWIN-0752);
+        ' 1.13 added the five exchange account page verbs (FMSWIN-0753);
+        ' 1.14 added `setup ticket-receive` and `ticketReceive` in `setup status` (FMSWIN-0754);
+        ' 1.15 added `--transport server|drive` and Drive support in `setup *` (FMSWIN-0760);
+        ' 1.16 added `--verb <name>` to `setup grant` and per-command `verbs` + `mixed` in `setup status` (FMSWIN-0775);
+        ' 1.17 added `commands --lang` and `remote.title` / `arg.title` metadata (FMSWIN-0776);
+        ' 1.18 added `--stop-sharing` and `foldersOpen` / `sharingStopped` returns to `quit` (FMSWIN-0808);
+        ' 1.19 added remote `share add` visibility returns (`folder`, `shared`, `writable`, `published`, `visibility`).
+        ' 1.20 added `source`, `destination`, `startTime` and `intervalMinutes` to `schedule list` entries (FMSWIN-0829);
+        ' 1.21 added REMOTE-CONTROL 0.23 rule 29 fields (`connected`, `server`, `since`, `functions`) to `exchange status` (FMSWIN-0805);
+        ' 1.22 added `file send`, `file queue`, and `file cancel` for targeted sealed file transfers (FMSWIN-0801).
+        Assert.Equal("1.22", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
         For Each c As CommandSpec In m.Commands
             names.Add(c.Name)
         Next
-        Assert.Equal(New String() {"commands", "version", "status", "show", "quit", "start", "share add", "resource add",
-                                   "schedule open", "broadcast open", "clipboard send", "clipboard get",
-                                   "share list", "schedule list", "exchange status",
+        Assert.Equal(New String() {"commands", "version", "status", "show", "quit", "start", "share add", "share remove", "resource add",
+                                   "schedule open", "broadcast open", "broadcast list", "broadcast stop", "clipboard send", "clipboard get",
+                                   "share list", "schedule list", "exchange status", "exchange devices", "exchange sign-in", "exchange sign-out",
+                                   "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
+                                   "file send", "file queue", "file cancel",
+                                   "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive", "setup status",
                                    "schedule add", "schedule remove", "schedule run", "schedule history",
                                    "device status", "device volume-get", "device volume-set", "device media-control",
                                    "device lock", "device screen-off", "device keep-awake", "device brightness-set",
-                                   "device notify", "device ring", "device sleep", "device hibernate",
-                                   "device power-cancel", "device restart", "device shutdown"}, names.ToArray())
+                                   "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
+                                   "device power-cancel", "device restart", "device shutdown", "device exec"}, names.ToArray())
     End Sub
 
     <Theory>
     <InlineData("show", "start")>
     <InlineData("start", "start")>
     <InlineData("share add", "start")>
+    <InlineData("share remove", "start")>
     <InlineData("resource add", "start")>
     <InlineData("schedule open", "start")>
     <InlineData("broadcast open", "start")>
+    <InlineData("broadcast list", "start")>
+    <InlineData("broadcast stop", "start")>
     <InlineData("clipboard send", "oneshot")>
     <InlineData("clipboard get", "oneshot")>
     <InlineData("status", "refuse")>
@@ -86,6 +108,22 @@ Public Class ShareManagerCommandsTests
     <InlineData("share list", "refuse")>
     <InlineData("schedule list", "oneshot")>
     <InlineData("exchange status", "oneshot")>
+    <InlineData("exchange devices", "refuse")>
+    <InlineData("exchange sign-in", "start")>
+    <InlineData("exchange sign-out", "start")>
+    <InlineData("exchange device-remove", "start")>
+    <InlineData("exchange password-change", "start")>
+    <InlineData("exchange account-delete", "start")>
+    <InlineData("exchange pairing-code", "start")>
+    <InlineData("file send", "refuse")>
+    <InlineData("file queue", "refuse")>
+    <InlineData("file cancel", "refuse")>
+    <InlineData("setup allow-commands", "start")>
+    <InlineData("setup listen", "start")>
+    <InlineData("setup grant", "start")>
+    <InlineData("setup revoke", "start")>
+    <InlineData("setup ticket-receive", "start")>
+    <InlineData("setup status", "refuse")>
     <InlineData("schedule add", "start")>
     <InlineData("schedule remove", "start")>
     <InlineData("schedule run", "start")>
@@ -100,12 +138,19 @@ Public Class ShareManagerCommandsTests
         For Each c As CommandSpec In ShareManagerCommandTable.Build().Commands
             If c.Risk <> CommandRisk.Safe Then restricted.Add(c.Name & ":" & c.Risk)
         Next
-        Assert.Equal(New String() {"share add:leaves-machine", "clipboard send:leaves-machine", "clipboard get:writes-user-data",
-                                   "share list:reads-user-data", "schedule list:reads-user-data",
+        Assert.Equal(New String() {"share add:leaves-machine", "share remove:leaves-machine", "clipboard send:leaves-machine", "clipboard get:writes-user-data",
+                                   "share list:reads-user-data", "schedule list:reads-user-data", "exchange devices:reads-user-data",
+                                   "exchange sign-in:leaves-machine", "exchange sign-out:leaves-machine",
+                                   "exchange device-remove:leaves-machine", "exchange password-change:leaves-machine",
+                                   "exchange account-delete:leaves-machine", "exchange pairing-code:leaves-machine",
+                                   "file send:leaves-machine", "file queue:reads-user-data", "file cancel:leaves-machine",
+                                   "setup status:reads-user-data",
                                    "schedule add:writes-user-data", "schedule remove:writes-user-data",
                                    "schedule run:writes-user-data", "schedule history:reads-user-data",
-                                   "device lock:device-power", "device screen-off:device-power", "device sleep:device-power",
-                                   "device hibernate:device-power", "device restart:device-power", "device shutdown:device-power"},
+                                   "device lock:device-power", "device screen-off:device-power",
+                                   "device screenshot:reads-user-data", "device sleep:device-power",
+                                   "device hibernate:device-power", "device restart:device-power", "device shutdown:device-power",
+                                   "device exec:runs-code"},
                      restricted.ToArray())
     End Sub
 
@@ -123,12 +168,15 @@ Public Class ShareManagerCommandsTests
     End Sub
 
     <Fact>
-    Public Sub An_empty_command_line_is_a_plain_start()
+    Public Sub An_empty_command_line_starts_plainly_and_a_second_one_asks_for_the_window()
+        ' APP-COMMANDS 0.4 item AA: the plain start is an alias of `show`. A first instance still applies its startup
+        ' option (the plan asks for no window); what a second one forwards to it is the show request.
         Dim p As LaunchPlan = Plan()
+        Assert.True(p.NoArguments)
         Assert.False(p.SilentTray)
         Assert.False(p.WindowRequested)
         Assert.Null(p.Folder)
-        Assert.Equal(Program.PlainStartCommand, p.ForwardPayload())
+        Assert.Equal(Program.ShowWindowCommand, p.ForwardPayload())
     End Sub
 
     <Theory>
@@ -412,6 +460,8 @@ Public Class ShareManagerCommandsTests
     <InlineData("schedule remove", "op-1")>
     <InlineData("schedule run", "--all")>
     <InlineData("schedule history", Nothing)>
+    <InlineData("exchange devices", Nothing)>
+    <InlineData("exchange sign-out", "--yes")>
     Public Sub A_gated_verb_from_a_command_line_is_refused_with_the_setting_off(verb As String, arg As String)
         Dim args As String() = If(arg Is Nothing, Nothing, New String() {arg})
         Dim d As DispatchDecision = Decide(Req(verb, args:=args), restrictedAllowed:=False)
@@ -429,6 +479,7 @@ Public Class ShareManagerCommandsTests
     <InlineData("schedule remove", "op-1")>
     <InlineData("schedule run", "--all")>
     <InlineData("schedule history", Nothing)>
+    <InlineData("exchange devices", Nothing)>
     Public Sub A_gated_verb_runs_with_the_setting_on(verb As String, arg As String)
         Dim args As String() = If(arg Is Nothing, Nothing, New String() {arg})
         Assert.Null(Decide(Req(verb, args:=args), restrictedAllowed:=True).RefusalReason)
@@ -440,7 +491,7 @@ Public Class ShareManagerCommandsTests
 
     <Fact>
     Public Sub An_unknown_verb_a_newer_schema_a_missing_folder_and_an_elevation_gap_are_refused_with_their_reason()
-        Assert.Equal(CommandReasons.UnknownVerb, Decide(Req("share remove"), True).RefusalReason)
+        Assert.Equal(CommandReasons.UnknownVerb, Decide(Req("share frobnicate"), True).RefusalReason)
         Assert.Equal(CommandReasons.Schema, Decide(Req("show", schema:=2), True).RefusalReason)
         ' A required positional that is missing is the parser's refusal, before the gate is looked at.
         Dim missing As DispatchDecision = Decide(Req("share add"), restrictedAllowed:=False)
@@ -459,9 +510,18 @@ Public Class ShareManagerCommandsTests
         Assert.True(ShareManagerCommandTable.IgnoresBusy("share add"))
         ' The observe verbs (ticket L0319, L0345) only read, so a question that is open does not hide their answer.
         Assert.True(ShareManagerCommandTable.IgnoresBusy("share list"))
+        Assert.True(ShareManagerCommandTable.IgnoresBusy("broadcast list"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("schedule list"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("schedule history"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("exchange status"))
+        Assert.True(ShareManagerCommandTable.IgnoresBusy("exchange devices"))
+        Assert.True(ShareManagerCommandTable.IgnoresBusy("setup status"))
+        Assert.False(ShareManagerCommandTable.IgnoresBusy("exchange device-remove"))
+        Assert.False(ShareManagerCommandTable.IgnoresBusy("exchange password-change"))
+        Assert.False(ShareManagerCommandTable.IgnoresBusy("exchange account-delete"))
+        Assert.False(ShareManagerCommandTable.IgnoresBusy("exchange pairing-code"))
+        Assert.False(ShareManagerCommandTable.IgnoresBusy("setup grant"))
+        Assert.False(ShareManagerCommandTable.IgnoresBusy("setup ticket-receive"))
         Assert.False(ShareManagerCommandTable.IgnoresBusy("show"))
         Assert.False(ShareManagerCommandTable.IgnoresBusy("quit"))
         Assert.False(ShareManagerCommandTable.IgnoresBusy("clipboard get"))
@@ -620,18 +680,19 @@ Public Class ShareManagerCommandsTests
     End Sub
 
     <Fact>
-    Public Sub The_alias_objects_say_what_a_spelling_implies_and_which_give_no_answer_and_none_is_legacy()
-        ' APP-COMMANDS 0.2 item E (L0324 Assumed 5: no Share Manager spelling is marked legacy until the owner decides).
+    Public Sub The_alias_objects_say_what_a_spelling_implies_which_give_no_answer_and_only_the_plain_start_is_legacy()
+        ' APP-COMMANDS 0.2 item E; 0.4 item AA makes the plain start the one spelling marked legacy.
         Dim m As CommandManifest = ShareManagerCommandTable.Build()
         Assert.Equal(New String() {"--silent"}, m.Find("start").AliasInfo("--tray").Implies)
         Assert.Equal(New String() {"--camera"}, m.Find("resource add").AliasInfo("--add-resource-camera").Implies)
         Assert.False(m.Find("clipboard get").AliasInfo("::fms-clipboard-get::").Answers)
-        Assert.False(m.Find("show").AliasInfo.ContainsKey("--show"))
+        Assert.False(m.Find("show").AliasInfo("--show").Answers)
+        Assert.True(m.Find("show").AliasInfo("").Legacy)
         For Each spec As CommandSpec In m.Commands
-            Assert.False(spec.HasLegacyAlias, spec.Name)
+            Assert.Equal(String.Equals(spec.Name, "show", StringComparison.Ordinal), spec.HasLegacyAlias)
         Next
         Dim json As String = CommandJson.ToLine(m.Find("start").ToJson())
-        Assert.Contains("{""spelling"":""--tray"",""implies"":[""--silent""]}", json)
+        Assert.Contains("{""spelling"":""--tray"",""implies"":[""--silent""],""answers"":false}", json)
     End Sub
 
     ' --- 10-G2: show --page, quit, broadcast open ------------------------------------------------------------
@@ -682,6 +743,34 @@ Public Class ShareManagerCommandsTests
         Dim m As CommandManifest = ShareManagerCommandTable.Build()
         Assert.Contains("without the question", m.Find("quit").Summary, StringComparison.Ordinal)
         Assert.Contains("broadcasts page", m.Find("broadcast open").Summary, StringComparison.Ordinal)
+    End Sub
+
+    <Fact>
+    Public Sub Quit_accepts_stop_sharing_and_exit_text_distinguishes_running_and_stopped_worker()
+        Dim m As CommandManifest = ShareManagerCommandTable.Build()
+        Dim quitSpec As CommandSpec = m.Find("quit")
+        Dim stopArg As CommandArg = quitSpec.FindOption("stop-sharing")
+        Assert.NotNull(stopArg)
+        Assert.Equal("bool", stopArg.Kind)
+        Assert.False(stopArg.Required)
+        Assert.Equal({"foldersOpen", "sharingStopped"}, quitSpec.Returns.ConvertAll(Function(r) r.Name).ToArray())
+
+        Dim parsed As ParsedCommand = ParseOk("quit", "--stop-sharing")
+        Assert.True(parsed.Flag("stop-sharing"))
+
+        Dim saved As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "ru"
+            Assert.Contains("открыты", ShareManagerCommandText.Closed(foldersOpen:=True))
+            Assert.Contains("закрыты", ShareManagerCommandText.Closed(foldersOpen:=False))
+            Assert.Equal(ShareManagerCommandText.Closed(False), ShareManagerCommandText.Closed())
+
+            Localization.CurrentCode = "en"
+            Assert.Contains("stayed open", ShareManagerCommandText.Closed(foldersOpen:=True))
+            Assert.Contains("closed", ShareManagerCommandText.Closed(foldersOpen:=False))
+        Finally
+            Localization.CurrentCode = saved
+        End Try
     End Sub
 
 End Class

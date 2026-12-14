@@ -110,7 +110,7 @@ Friend Module ResourceImport
         If Not plan.CanCommitAll Then Return New ImportPreview(plan, items, ImportRefusal.PinnedRoot)
 
         Dim primary As FmsEndpoint = plan.Endpoints.FirstOrDefault()
-        If primary Is Nothing Then Return New ImportPreview(plan, items, ImportRefusal.None)
+        If primary Is Nothing AndAlso plan.Tunnel Is Nothing Then Return New ImportPreview(plan, items, ImportRefusal.None)
 
         For Each root As FmsRootPlan In plan.Roots
             Dim matched As ResourceDescriptor = FindExisting(current, plan, root)
@@ -125,8 +125,17 @@ Friend Module ResourceImport
                 decision = FmsReimport.EvaluatePin("", plan.PinnedFingerprint)
             End If
 
-            descriptor.Host = primary.Host
-            descriptor.Port = primary.Port
+            If primary IsNot Nothing Then
+                descriptor.Host = primary.Host
+                descriptor.Port = primary.Port
+                descriptor.NoDirectAddress = False
+            ElseIf matched Is Nothing Then
+                ' ANYWHERE-ACCESS amendment M: a code with no address of its own, only the way through the exchange server. A resource
+                ' already in the list keeps the addresses it has.
+                descriptor.NoDirectAddress = True
+                descriptor.Host = ResourceAddressNames.StandInHost(descriptor)
+                descriptor.Port = 22
+            End If
             descriptor.UserName = plan.UserName
             descriptor.RootPath = root.VirtualPath
             If matched Is Nothing Then descriptor.ReadOnlyHint = Not root.EffectiveWritable
@@ -246,7 +255,7 @@ Friend Module ResourceImport
     End Function
 
     Private Function NameFor(plan As FmsConfigPlan, root As FmsRootPlan, rootCount As Integer) As String
-        Dim baseName As String = If(String.IsNullOrWhiteSpace(plan.ResourceName), plan.Endpoints.First().Host, plan.ResourceName.Trim())
+        Dim baseName As String = If(String.IsNullOrWhiteSpace(plan.ResourceName), AddressOfPlan(plan), plan.ResourceName.Trim())
         Dim label As String = If(root.Label, "").Trim()
         If label.Length = 0 AndAlso rootCount > 1 Then
             Dim slash As Integer = root.VirtualPath.TrimEnd("/"c).LastIndexOf("/"c)
@@ -254,6 +263,12 @@ Friend Module ResourceImport
         End If
         If label.Length = 0 OrElse String.Equals(label, baseName, StringComparison.OrdinalIgnoreCase) Then Return baseName
         Return baseName & " - " & label
+    End Function
+
+    ''' <summary>Where the document leads, in one word: its first address, or the exchange server when that is its only way.</summary>
+    Friend Function AddressOfPlan(plan As FmsConfigPlan) As String
+        If plan.Endpoints.Count > 0 Then Return plan.Endpoints(0).Host
+        Return If(plan.Tunnel Is Nothing, "", plan.Tunnel.Host)
     End Function
 
     ''' <summary>A copy that keeps every field, including the ones this version does not know (extension data),

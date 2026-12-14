@@ -34,7 +34,10 @@ Public NotInheritable Class ProductRouteFacts
         {("settings", "documents-html"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "DocumentsHtmlPage.vb"}}},
         {("settings", "documents-converter"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "DocumentsConverterPage.vb"}}},
         {("settings", "devices"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "DevicesPage.vb"}}},
-        {("settings", "external-control"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "ExternalControlPage.vb"}}},
+        {("external-control", "external-control"), New String()() {
+            New String() {"src", "Ui", "Viewer", "Pages", "ExternalControlPage.vb"},
+            New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "ExternalControlPage.vb"},
+            New String() {"src", "ExternalControl", "ExternalControlKeys.vb"}}},
         {("settings", "history"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "HistoryPage.vb"}}},
         {("share-main", "folders"), New String()() {
             New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "FoldersPage.vb"},
@@ -46,7 +49,6 @@ Public NotInheritable Class ProductRouteFacts
         {("share-main", "exchange-account"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "ExchangeAccountPage.vb"}}},
         {("exchange-server", "exchange"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "Server", "ExchangePage.vb"}}},
         {("share-main", "help"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "HelpPage.vb"}}},
-        {("share-main", "external-control"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "ExternalControlPage.vb"}}},
         {("share-main", "drive"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "DrivePage.vb"}}},
         {("share-main", "network"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "NetworkPage.vb"}}},
         {("share-main", "hosting"), New String()() {

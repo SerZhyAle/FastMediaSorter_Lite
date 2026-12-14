@@ -6,6 +6,7 @@ Option Compare Binary
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Xunit
@@ -14,6 +15,41 @@ Imports Xunit
 ''' LiveBroadcastPageModel and the single stop/exit wiring.</summary>
 <Collection(UiLanguageCollection.Name)>
 Public Class LiveBroadcastPageModelTests
+
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub Source_ended_notice_is_delivered_once(useCapturedContext As Boolean)
+        Dim trayContext As New QueuedContext()
+        Dim modalContext As New SynchronizationContext()
+        Dim previous As SynchronizationContext = SynchronizationContext.Current
+        Dim notices As Integer = 0
+        Try
+            SynchronizationContext.SetSynchronizationContext(If(useCapturedContext, trayContext, modalContext))
+            TrayContext.DispatchSourceEndedNotice(trayContext, Sub() notices += 1)
+
+            If Not useCapturedContext Then
+                Assert.Equal(0, notices)
+                Assert.Single(trayContext.Pending)
+                trayContext.Pending.Dequeue().Invoke()
+            End If
+
+            Assert.Equal(1, notices)
+            Assert.Empty(trayContext.Pending)
+        Finally
+            SynchronizationContext.SetSynchronizationContext(previous)
+        End Try
+    End Sub
+
+    Private NotInheritable Class QueuedContext
+        Inherits SynchronizationContext
+
+        Friend ReadOnly Pending As New Queue(Of Action)()
+
+        Public Overrides Sub Post(callback As SendOrPostCallback, state As Object)
+            Pending.Enqueue(Sub() callback(state))
+        End Sub
+    End Class
 
     Private Shared Function InRussian(Of T)(work As Func(Of T)) As T
         Dim saved As String = Localization.CurrentCode

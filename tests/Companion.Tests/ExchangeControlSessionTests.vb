@@ -535,4 +535,32 @@ Public Class ExchangeControlSessionTests
         End Using
     End Function
 
+    <Fact>
+    Public Async Function Welcome_stamps_connected_since_utc_and_disconnect_clears_it() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim token As String = Await acc.EnrollAsync(DeviceId)
+            Dim stamp As New DateTimeOffset(2026, 12, 13, 14, 2, 11, TimeSpan.Zero)
+            Dim options As ExchangeControlOptions = MakeOptions(acc, token, New Waits())
+            options.UtcClock = Function() stamp
+            Dim session As New ExchangeControlSession(options, New Hooks())
+            Assert.False(session.ConnectedSinceUtc.HasValue)
+            Using cts As New CancellationTokenSource()
+                Dim task As Task = Run(session, cts)
+                Assert.True(Await WaitStateAsync(session, ExchangeAgentState.Online))
+                Assert.Equal(stamp, session.ConnectedSinceUtc)
+                Dim server As String = ""
+                Dim sinceUtc As DateTimeOffset? = Nothing
+                Assert.True(session.TryGetConnectedInfo(server, sinceUtc))
+                Assert.Equal(acc.Address, server)
+                Assert.Equal(stamp, sinceUtc)
+                cts.Cancel()
+                Await task
+                Assert.False(session.ConnectedSinceUtc.HasValue)
+                Assert.False(session.TryGetConnectedInfo(server, sinceUtc))
+                Assert.Equal("", server)
+                Assert.False(sinceUtc.HasValue)
+            End Using
+        End Using
+    End Function
+
 End Class

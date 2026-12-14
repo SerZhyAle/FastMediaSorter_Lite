@@ -160,6 +160,50 @@ Public Class LiveEncodedFramerTests
     End Sub
 
     <Fact>
+    Public Sub Arbitrarily_split_pipe_reads_of_frames_over_255_preserve_whole_frames()
+        ' FMSWIN-0828: the 338-byte frames of the 128 kbps shape are the size class the lost shift
+        ' bits destroyed - the framer stopped at a wrong length, its tail grew past 8191 bytes and it
+        ' threw. Every split of three such frames must reassemble without the throw.
+        Dim input As Byte() = LiveAdtsBuilder.AdtsStream(44100, 2, 3, 331)
+        For split As Integer = 1 To input.Length - 1
+            Dim framer As New LiveEncodedFramer(False)
+            Dim first As Byte() = framer.Feed(input.Take(split).ToArray())
+            Dim second As Byte() = framer.Feed(input.Skip(split).ToArray())
+            Assert.Equal(input, first.Concat(second).ToArray())
+            Assert.Equal(3, LiveAdtsFrames.CountFrames(first) + LiveAdtsFrames.CountFrames(second))
+        Next
+    End Sub
+
+    ''' <summary>The chunk sizes a pipe read can really answer with, from 1 byte to the reader's own
+    ''' buffer size - FMSWIN-0828 replays the real-encoder golden through the framer in each of them.</summary>
+    Private Shared ReadOnly ChunkSizes As Integer() = {1, 2, 3, 5, 7, 13, 29, 61, 127, 255, 256, 371, 700, 1024, 4096, 16383}
+
+    <Theory>
+    <InlineData("adts-128k-stereo-44100.adts")>
+    <InlineData("adts-128k-mono-44100.adts")>
+    Public Sub Real_encoder_output_through_the_framer_arrives_as_whole_frames(fileName As String)
+        Dim bytes As Byte() = System.IO.File.ReadAllBytes(System.IO.Path.Combine(
+            AppContext.BaseDirectory, "TestData", "live-adts", fileName))
+        Dim frameCount As Integer = LiveAdtsFrames.CountFrames(bytes)
+        Assert.True(frameCount >= 40, "two seconds at 43.07 frames per second")
+
+        For Each size As Integer In ChunkSizes
+            Dim framer As New LiveEncodedFramer(False)
+            Dim [out] As New List(Of Byte)()
+            Dim off As Integer = 0
+            While off < bytes.Length
+                Dim take As Integer = Math.Min(size, bytes.Length - off)
+                Dim chunk(take - 1) As Byte
+                Array.Copy(bytes, off, chunk, 0, take)
+                [out].AddRange(framer.Feed(chunk))
+                off += take
+            End While
+            Assert.Equal(bytes, [out].ToArray())
+            Assert.Equal(frameCount, LiveAdtsFrames.CountFrames([out].ToArray()))
+        Next
+    End Sub
+
+    <Fact>
     Public Sub Relay_retains_tables_across_pulls_and_splits_before_a_later_keyframe()
         Dim chunker As New LiveRelayTsChunker()
         Assert.Empty(chunker.Feed(LiveTsBuilder.PatPacket()))
@@ -403,6 +447,69 @@ Public Class LiveBroadcastServerTests
                 End Using
             End Using
         End Using
+    End Function
+
+    <Fact>
+    Public Async Function A_video_listener_receives_all_frames_between_keyframes_over_HTTP() As Threading.Tasks.Task
+        Dim now As Long = 0
+        Dim videoHub As New LiveBroadcastHub(New LiveVideoJoinPolicy(), Function() now)
+        videoHub.Append(LiveTsBuilder.Segment(LiveTsBuilder.PatPacket(), LiveTsBuilder.PmtPacket(), LiveTsBuilder.VideoPesPacket(True)))
+
+        Dim port As Integer = LiveTestPorts.FreePort()
+        Dim cfg As New LiveServerConfig With {
+            .IcyName = "Video PC",
+            .VideoAllowed = True,
+            .VideoHub = videoHub,
+            .VideoToken = "tok123"
+        }
+        Dim server As LiveBroadcastServer = StartServer(IPAddress.Loopback, port, cfg)
+        Assert.Equal(LiveServerStartResult.Ok, server.Start())
+
+        Dim readTask As Threading.Tasks.Task(Of Byte()) = Threading.Tasks.Task.Run(
+            Async Function() As Threading.Tasks.Task(Of Byte())
+                Using client As New Http.HttpClient() With {.Timeout = TimeSpan.FromSeconds(5)}
+                    Using resp As Http.HttpResponseMessage = Await client.GetAsync("http://127.0.0.1:" & port.ToString(Globalization.CultureInfo.InvariantCulture) & "/tok123/live.ts", Http.HttpCompletionOption.ResponseHeadersRead)
+                        Assert.Equal(HttpStatusCode.OK, resp.StatusCode)
+                        Using ms As New IO.MemoryStream()
+                            Using s As IO.Stream = Await resp.Content.ReadAsStreamAsync()
+                                Await s.CopyToAsync(ms)
+                            End Using
+                            Return ms.ToArray()
+                        End Using
+                    End Using
+                End Using
+            End Function)
+
+        ' Wait until the HTTP listener has attached to the video hub.
+        Dim deadline As Long = Environment.TickCount64 + 2000
+        While videoHub.ListenerCount = 0 AndAlso Environment.TickCount64 < deadline
+            Await Threading.Tasks.Task.Delay(10)
+        End While
+        Assert.Equal(1, videoHub.ListenerCount)
+
+        ' Push 1 keyframe, 10 P-frames + audio spaced across polling sleeps, then 1 keyframe.
+        now += 40
+        videoHub.Append(LiveTsBuilder.Segment(LiveTsBuilder.VideoPesPacket(True)))
+        Await Threading.Tasks.Task.Delay(25)
+        For i As Integer = 1 To 10
+            now += 40
+            videoHub.Append(LiveTsBuilder.Segment(LiveTsBuilder.VideoPesPacket(False), LiveTsBuilder.AudioPesPacket()))
+            Await Threading.Tasks.Task.Delay(20)
+        Next
+        now += 40
+        videoHub.Append(LiveTsBuilder.Segment(LiveTsBuilder.VideoPesPacket(True)))
+        Await Threading.Tasks.Task.Delay(50)
+
+        videoHub.Clear()
+        Dim received As Byte() = Await readTask
+        server.Stop()
+        Dim analysis As TsAnalysis = TsChunker.Analyze(received)
+        Assert.True(analysis.Aligned, "HTTP video stream must stay 188-byte aligned")
+        Assert.True(analysis.PatFound)
+        Assert.True(analysis.PmtFound)
+        Assert.Equal(2, analysis.JoinPointOffsets.Count)
+        Assert.Equal(12, analysis.VideoFrameCount)
+        Assert.Equal(10, analysis.AudioPacketCount)
     End Function
 
 End Class

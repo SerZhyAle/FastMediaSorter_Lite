@@ -15,11 +15,11 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
+
+	"fms/exchange-server/internal/deploy"
 )
 
 func main() {
@@ -97,7 +97,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	fix.controlAddr = ctrlLn.Addr().String()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop, _ := deploy.NotifyStop(context.Background(), "")
 	defer stop()
 
 	ctrlSrv := &http.Server{

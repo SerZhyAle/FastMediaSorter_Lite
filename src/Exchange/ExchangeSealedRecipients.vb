@@ -408,5 +408,23 @@ Friend NotInheritable Class ExchangeSealedRecipients
         Return "ExchangeSealedRecipients"
     End Function
 
+    ''' <summary>Item HQ: True when the directory lists at least one device other than this device.</summary>
+    Public Shared Function HasOtherDevice(directory As IExchangeSealedDirectory) As Boolean
+        If directory Is Nothing Then Return False
+        For Each d As ExchangeSealedDevice In directory.Devices()
+            If d IsNot Nothing AndAlso Not d.IsSelf Then Return True
+        Next
+        Return False
+    End Function
+
+    ''' <summary>Item HQ: returns <c>no-other-device</c> in place of <c>e2e-missing</c> when this device holds a key
+    ''' and the directory lists no other device of the account.</summary>
+    Public Shared Function NoRecipientMessage(hasOwnKey As Boolean, directory As IExchangeSealedDirectory) As ConnectionDiagnosisMessage
+        If hasOwnKey AndAlso directory IsNot Nothing AndAlso Not HasOtherDevice(directory) Then
+            Return ConnectionDiagnosisMessages.NoOtherDevice
+        End If
+        Return ConnectionDiagnosisMessages.E2eMissing
+    End Function
+
 End Class
 #End If

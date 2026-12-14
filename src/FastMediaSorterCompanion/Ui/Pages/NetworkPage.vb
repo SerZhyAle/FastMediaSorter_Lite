@@ -169,18 +169,20 @@ Friend NotInheritable Class NetworkPage
         Dim lanOnlyWarning As New SettingGroup("network.lanOnly", "") With {
             .Collapsible = False,
             .InitiallyOpen = True,
-            .Availability = Function() If(NetworkStateText.LanOnlyLine().Length > 0,
-                                          Availability.Off(NetworkStateText.LanOnlyLine(), Nothing),
-                                          Availability.Ready),
+            .Availability = Function()
+                                Dim line As String = NetworkStateText.LanOnlyLine()   ' one read: the worker's answer may change between two
+                                Return If(line.Length > 0, Availability.Off(line, Nothing), Availability.Ready)
+                            End Function,
             .VisibleWhen = Function() NetworkStateText.LanOnlyLine().Length > 0,
             .Rows = Array.Empty(Of SettingBase)()}
 
         Dim portWarning As New SettingGroup("network.portWarning", "") With {
             .Collapsible = False,
             .InitiallyOpen = True,
-            .Availability = Function() If(ctx.NetworkPortLine().Length > 0,
-                                          Availability.Broken(ctx.NetworkPortLine(), Nothing),
-                                          Availability.Ready),
+            .Availability = Function()
+                                Dim line As String = ctx.NetworkPortLine()
+                                Return If(line.Length > 0, Availability.Broken(line, Nothing), Availability.Ready)
+                            End Function,
             .VisibleWhen = Function() ctx.NetworkPortLine().Length > 0,
             .Rows = Array.Empty(Of SettingBase)()}
 

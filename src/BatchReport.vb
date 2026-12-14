@@ -115,6 +115,18 @@ Friend NotInheritable Class BatchReport
         End Get
     End Property
 
+    Private Function SingleFailedName() As String
+        Dim found As String = ""
+        For Each r As BatchItemResult In Results
+            If r.State <> BatchItemState.Failed Then Continue For
+            If found.Length > 0 Then Return ""
+            Dim itemName As String = If(r.Name, "").Trim()
+            If itemName.Length = 0 Then Return ""
+            found = itemName
+        Next
+        Return found
+    End Function
+
     ' ------------------------------------------------------------------ text ----
 
     ''' <summary>
@@ -133,10 +145,17 @@ Friend NotInheritable Class BatchReport
         End Select
 
         Dim text As New StringBuilder(lead)
+        If FailedCount > 0 Then
+            Dim singleFailed As String = SingleFailedName()
+            If singleFailed.Length > 0 Then
+                text.Append("; ").Append(Localization.TF("ошибок: {0} ({1})", FailedCount, Localization.LtrValue(singleFailed)))
+            Else
+                text.Append("; ").Append(Localization.TF("ошибок: {0}", FailedCount))
+            End If
+        End If
         If ManifestText.Length > 0 Then text.Append("; ").Append(ManifestText)
         If NonReversibleCount > 0 Then text.Append("; ").Append(Localization.TF("операций без отмены: {0}", NonReversibleCount))
         If SkippedCount > 0 Then text.Append("; ").Append(Localization.TF("пропущено: {0}", SkippedCount))
-        If FailedCount > 0 Then text.Append("; ").Append(Localization.TF("ошибок: {0}", FailedCount))
         If NotReturnableCount > 0 Then text.Append("; ").Append(Localization.TF("удалено безвозвратно, вернуть нельзя: {0}", NotReturnableCount))
         If NotStartedCount > 0 Then
             If AbortedForTransport Then

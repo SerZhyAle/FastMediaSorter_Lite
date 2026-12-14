@@ -29,7 +29,7 @@ Friend NotInheritable Class SettingsWindow
     Friend Shared ReadOnly Property Aliases As IReadOnlyDictionary(Of String, String) =
         New Dictionary(Of String, String)(StringComparer.Ordinal) From {
             {"resources/devices", "devices"},
-            {"resources/external-control", "external-control"},
+            {"resources/external-control", "devices/name"},
             {"resources/server", "resources/sharing"},
             {"documents/pdf", "documents-pdf"},
             {"documents/epub", "documents-epub"},
@@ -63,7 +63,7 @@ Friend NotInheritable Class SettingsWindow
             Section("viewing", Localization.T("Просмотр"), RecipientsPage.Node(ctx), ImagesPage.Node(ctx), VideoPage.Node(ctx), AudioPage.Node(ctx)),   ' 20-C2, 20-C3, 20-D1
             Section("sec-documents", Localization.T("Документы"), DocumentsPage.Node(ctx), DocumentsPdfPage.Node(ctx), DocumentsEpubPage.Node(ctx), DocumentsTextPage.Node(ctx), DocumentsHtmlPage.Node(ctx), DocumentsConverterPage.Node(ctx)),   ' 21-C1
             Section("files-folders", Localization.T("Файлы и папки"), FilesPage.Node(ctx), FileTypesPage.Node(ctx), ExplorerMenuPage.Node(ctx), HistoryPage.Node(ctx), FileManagerPage.Node(ctx)),   ' 20-D2, 21-E, FMSWIN-0518, 21-F
-            Section("network-devices", Localization.T("Сеть и устройства"), ResourcesPage.Node(ctx), DevicesPage.Node(ctx), ExternalControlPage.Node(ctx)),   ' 21-G1, 20-E1, 20-E2
+            Section("network-devices", Localization.T("Сеть и устройства"), ResourcesPage.Node(ctx), DevicesPage.Node(ctx)),   ' 21-G1, 20-E1; external-control is a standalone window (FMSWIN-0778)
             Section("image-text", Localization.T("Текст на изображениях"), OcrPage.Node(ctx), TranslationPage.Node(ctx)),   ' 20-F1
             Section("program", Localization.TC("settings.nav", "Программа"), HotkeysPage.Node(ctx), GesturesPage.Node(ctx), StoragePage.Node(ctx), CompanionProgramsPage.Node(ctx), AboutPage.Node(ctx))}}   ' 21-D1, 21-D2, 20-F2, FMSWIN-0521
     End Function

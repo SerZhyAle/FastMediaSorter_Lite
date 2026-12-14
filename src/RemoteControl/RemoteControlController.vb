@@ -324,8 +324,43 @@ Public NotInheritable Class RemoteControlSentCommand
 
 End Class
 
+''' <summary>One argument of an offered remote verb (REMOTE-CONTROL 0.20 rule 7): name, kind, required flag, optional
+''' localized <c>title</c>, enum <c>values</c>, and stringified default.</summary>
+Public NotInheritable Class RemoteControlOfferedArg
+
+    Public ReadOnly Property Name As String
+    Public ReadOnly Property Kind As String
+    Public ReadOnly Property Required As Boolean
+    Public ReadOnly Property Title As String
+    Public ReadOnly Property Values As IReadOnlyList(Of String)
+    Public ReadOnly Property DefaultValue As String
+
+    Public Sub New(name As String, Optional kind As String = "string", Optional required As Boolean = False,
+                   Optional title As String = Nothing, Optional values As IEnumerable(Of String) = Nothing,
+                   Optional defaultValue As String = Nothing)
+        Me.Name = If(name, String.Empty)
+        Me.Kind = If(String.IsNullOrEmpty(kind), "string", kind)
+        Me.Required = required
+        Me.Title = If(title, String.Empty)
+        Dim list As New List(Of String)()
+        If values IsNot Nothing Then
+            For Each v As String In values
+                If Not String.IsNullOrEmpty(v) Then list.Add(v)
+            Next
+        End If
+        Me.Values = list.AsReadOnly()
+        Me.DefaultValue = If(defaultValue, String.Empty)
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return Name
+    End Function
+
+End Class
+
 ''' <summary>One verb of the chosen device as its remote `commands` answer lists it (rule 14, C2): the manifest summary with
-''' the class and the confirm of rule 7, the args as fields and the verb's own timeoutMs for the wait of rule 13.</summary>
+''' the class and the confirm of rule 7, the args as fields, optional localized <see cref="RemoteTitle"/>, live
+''' <see cref="RemoteAccess"/>, and the verb's own timeoutMs for the wait of rule 13.</summary>
 Public NotInheritable Class RemoteControlOfferedVerb
 
     Public ReadOnly Property Name As String
@@ -337,19 +372,57 @@ Public NotInheritable Class RemoteControlOfferedVerb
     ''' the target's remote manifest, RemoteVerbCatalogue.RemoteEntry).</summary>
     Public ReadOnly Property ArgNames As IReadOnlyList(Of String)
 
+    ''' <summary>Full argument descriptors parsed from <c>args[]</c> (REMOTE-CONTROL 0.20).</summary>
+    Public ReadOnly Property Args As IReadOnlyList(Of RemoteControlOfferedArg)
+
     ''' <summary>The manifest entry's timeoutMs, for the wait of rule 13 (0 reads the default of 30 seconds).</summary>
     Public ReadOnly Property TimeoutMs As Integer
 
+    ''' <summary>REMOTE-CONTROL 0.17 rules 7 and 22: <c>by-itself</c> or <c>after-sign-in</c> on <c>device restart</c>, empty when omitted.</summary>
+    Public ReadOnly Property RemoteReturns As String
+
+    ''' <summary>REMOTE-CONTROL 0.20 rule 7: optional localized short caption from <c>remote.title</c>, empty when omitted.</summary>
+    Public ReadOnly Property RemoteTitle As String
+
+    ''' <summary>REMOTE-CONTROL 0.20 rule 7: live controller access (<c>no-access</c>, <c>ask</c>, <c>always</c>), empty when omitted.</summary>
+    Public ReadOnly Property RemoteAccess As String
+
+    ''' <summary>True unless <see cref="RemoteAccess"/> is <c>no-access</c> (targets omitting <c>remote.access</c> show every verb usable).</summary>
+    Public ReadOnly Property IsAllowedHere As Boolean
+        Get
+            Return Not String.Equals(RemoteAccess, "no-access", StringComparison.Ordinal)
+        End Get
+    End Property
+
     Public Sub New(name As String, summary As String, risk As RemoteControlRisk, confirm As RemoteControlConfirm,
-                   argNames As IEnumerable(Of String), timeoutMs As Integer)
+                   argNames As IEnumerable(Of String), timeoutMs As Integer, Optional remoteReturns As String = Nothing,
+                   Optional args As IEnumerable(Of RemoteControlOfferedArg) = Nothing,
+                   Optional remoteTitle As String = Nothing, Optional remoteAccess As String = Nothing)
         Me.Name = If(name, String.Empty)
         Me.Summary = If(summary, String.Empty)
         Me.Risk = risk
         Me.Confirm = confirm
         Dim names As New List(Of String)()
-        If argNames IsNot Nothing Then names.AddRange(argNames)
+        Dim argList As New List(Of RemoteControlOfferedArg)()
+        If args IsNot Nothing Then
+            For Each a As RemoteControlOfferedArg In args
+                If a Is Nothing OrElse a.Name.Length = 0 Then Continue For
+                argList.Add(a)
+                names.Add(a.Name)
+            Next
+        ElseIf argNames IsNot Nothing Then
+            For Each n As String In argNames
+                If String.IsNullOrEmpty(n) Then Continue For
+                names.Add(n)
+                argList.Add(New RemoteControlOfferedArg(n))
+            Next
+        End If
         Me.ArgNames = names.AsReadOnly()
+        Me.Args = argList.AsReadOnly()
         Me.TimeoutMs = timeoutMs
+        Me.RemoteReturns = If(remoteReturns, String.Empty)
+        Me.RemoteTitle = If(remoteTitle, String.Empty)
+        Me.RemoteAccess = If(remoteAccess, String.Empty)
     End Sub
 
     Public Overrides Function ToString() As String
@@ -364,11 +437,29 @@ End Class
 Public NotInheritable Class RemoteControlOfferedManifest
 
     Public ReadOnly Property CliVersion As String
+    Public ReadOnly Property Product As String
     Public ReadOnly Property Verbs As IReadOnlyList(Of RemoteControlOfferedVerb)
+    Public ReadOnly Property SupportsLang As Boolean
 
-    Private Sub New(cliVersion As String, verbs As IReadOnlyList(Of RemoteControlOfferedVerb))
+    Private Sub New(cliVersion As String, product As String, verbs As IReadOnlyList(Of RemoteControlOfferedVerb))
         Me.CliVersion = If(cliVersion, String.Empty)
+        Me.Product = If(product, String.Empty)
         Me.Verbs = verbs
+        Dim hasLang As Boolean = False
+        If verbs IsNot Nothing Then
+            For Each v As RemoteControlOfferedVerb In verbs
+                If v IsNot Nothing AndAlso String.Equals(v.Name, "commands", StringComparison.Ordinal) Then
+                    For Each argName As String In v.ArgNames
+                        If String.Equals(argName, "lang", StringComparison.Ordinal) Then
+                            hasLang = True
+                            Exit For
+                        End If
+                    Next
+                    Exit For
+                End If
+            Next
+        End If
+        Me.SupportsLang = hasLang
     End Sub
 
     ''' <summary>The data member of a `commands` answer: one JSON object with `cliVersion` and `commands` (the manifest shape
@@ -381,9 +472,8 @@ Public NotInheritable Class RemoteControlOfferedManifest
             Using doc As JsonDocument = JsonDocument.Parse(dataJson)
                 Dim root As JsonElement = doc.RootElement
                 If root.ValueKind <> JsonValueKind.Object Then Return Nothing
-                Dim cliElement As JsonElement = Nothing
-                Dim cliVersion As String = ""
-                If root.TryGetProperty("cliVersion", cliElement) AndAlso cliElement.ValueKind = JsonValueKind.String Then cliVersion = cliElement.GetString()
+                Dim cliVersion As String = TextOf(root, "cliVersion")
+                Dim product As String = TextOf(root, "product")
                 Dim commands As JsonElement = Nothing
                 If Not root.TryGetProperty("commands", commands) OrElse commands.ValueKind <> JsonValueKind.Array Then Return Nothing
                 Dim verbs As New List(Of RemoteControlOfferedVerb)()
@@ -391,7 +481,8 @@ Public NotInheritable Class RemoteControlOfferedManifest
                     Dim verb As RemoteControlOfferedVerb = ParseVerb(entry)
                     If verb IsNot Nothing Then verbs.Add(verb)
                 Next
-                Return New RemoteControlOfferedManifest(cliVersion, verbs.AsReadOnly())
+                If verbs.Count = 0 Then Return Nothing
+                Return New RemoteControlOfferedManifest(cliVersion, product, verbs.AsReadOnly())
             End Using
         Catch ex As JsonException
             Return Nothing
@@ -405,24 +496,63 @@ Public NotInheritable Class RemoteControlOfferedManifest
         Dim risk As RemoteControlRisk
         If Not RemoteControlRisks.TryParse(TextOf(entry, "risk"), risk) Then risk = RemoteControlRisk.Safe
         Dim confirm As RemoteControlConfirm = RemoteControlConfirm.Device
+        Dim remoteReturns As String = String.Empty
+        Dim remoteTitle As String = String.Empty
+        Dim remoteAccess As String = String.Empty
         Dim remote As JsonElement = Nothing
         If entry.TryGetProperty("remote", remote) AndAlso remote.ValueKind = JsonValueKind.Object Then
             ' rule 7: `grant` (the target's grants decide) or `device` (the person confirms on the target). An unknown value
             ' reads as `device`: the safer display, and the target decides anyway.
             If String.Equals(TextOf(remote, "confirm"), "grant", StringComparison.Ordinal) Then confirm = RemoteControlConfirm.Grant
+            remoteReturns = TextOf(remote, "returns")
+            remoteTitle = TextOf(remote, "title")
+            Dim rawAccess As String = TextOf(remote, "access")
+            If String.Equals(rawAccess, "no-access", StringComparison.Ordinal) OrElse
+               String.Equals(rawAccess, "ask", StringComparison.Ordinal) OrElse
+               String.Equals(rawAccess, "always", StringComparison.Ordinal) Then
+                remoteAccess = rawAccess
+            End If
         End If
         Dim timeout As Integer = 0
         Dim timeoutElement As JsonElement = Nothing
         If entry.TryGetProperty("timeoutMs", timeoutElement) AndAlso timeoutElement.ValueKind = JsonValueKind.Number Then timeoutElement.TryGetInt32(timeout)
-        Dim names As New List(Of String)()
+        Dim argList As New List(Of RemoteControlOfferedArg)()
         Dim args As JsonElement = Nothing
         If entry.TryGetProperty("args", args) AndAlso args.ValueKind = JsonValueKind.Array Then
             For Each arg As JsonElement In args.EnumerateArray()
                 Dim argName As String = TextOf(arg, "name")
-                If argName.Length > 0 Then names.Add(argName)
+                If argName.Length = 0 Then Continue For
+                Dim kind As String = TextOf(arg, "kind")
+                Dim req As Boolean = False
+                Dim reqEl As JsonElement = Nothing
+                If arg.TryGetProperty("required", reqEl) AndAlso (reqEl.ValueKind = JsonValueKind.True OrElse reqEl.ValueKind = JsonValueKind.False) Then
+                    req = reqEl.GetBoolean()
+                End If
+                Dim title As String = TextOf(arg, "title")
+                Dim values As New List(Of String)()
+                Dim valuesEl As JsonElement = Nothing
+                If arg.TryGetProperty("values", valuesEl) AndAlso valuesEl.ValueKind = JsonValueKind.Array Then
+                    For Each item As JsonElement In valuesEl.EnumerateArray()
+                        If item.ValueKind = JsonValueKind.String Then
+                            Dim s As String = item.GetString()
+                            If Not String.IsNullOrEmpty(s) Then values.Add(s)
+                        End If
+                    Next
+                End If
+                Dim defVal As String = String.Empty
+                Dim defEl As JsonElement = Nothing
+                If arg.TryGetProperty("default", defEl) Then
+                    Select Case defEl.ValueKind
+                        Case JsonValueKind.String : defVal = If(defEl.GetString(), String.Empty)
+                        Case JsonValueKind.True : defVal = "true"
+                        Case JsonValueKind.False : defVal = "false"
+                        Case JsonValueKind.Number : defVal = defEl.GetRawText()
+                    End Select
+                End If
+                argList.Add(New RemoteControlOfferedArg(argName, kind, req, title, values, defVal))
             Next
         End If
-        Return New RemoteControlOfferedVerb(name, TextOf(entry, "summary"), risk, confirm, names, timeout)
+        Return New RemoteControlOfferedVerb(name, TextOf(entry, "summary"), risk, confirm, Nothing, timeout, remoteReturns, argList, remoteTitle, remoteAccess)
     End Function
 
     Private Shared Function TextOf(element As JsonElement, name As String) As String
@@ -437,8 +567,8 @@ Public NotInheritable Class RemoteControlOfferedManifest
 
 End Class
 
-''' <summary>The cache of the remote `commands` answer (rule 14): one answer per deviceId + cliVersion - the key a newer
-''' cliVersion never reuses, so a device that updated its command set is asked again.</summary>
+''' <summary>The cache of the remote `commands` answer (rule 14): one answer per deviceId + cliVersion (+ language) - the key a newer
+''' cliVersion or language never reuses, so a device that updated its command set or UI language asks again.</summary>
 Public NotInheritable Class RemoteControlCommandsCache
 
     Private ReadOnly _gate As New Object()
@@ -449,6 +579,13 @@ Public NotInheritable Class RemoteControlCommandsCache
         Return If(deviceId, String.Empty) & vbLf & If(cliVersion, String.Empty)
     End Function
 
+    ''' <summary>The language-aware cache key (REMOTE-CONTROL 0.20 rule 14): device, cliVersion, and normalized language tag.</summary>
+    Public Shared Function Key(deviceId As String, cliVersion As String, langTag As String) As String
+        Dim lang As String = If(langTag, String.Empty).Trim().ToLowerInvariant()
+        If lang.Length = 0 Then Return Key(deviceId, cliVersion)
+        Return If(deviceId, String.Empty) & vbLf & If(cliVersion, String.Empty) & vbLf & lang
+    End Function
+
     Public Sub Store(deviceId As String, cliVersion As String, manifest As RemoteControlOfferedManifest)
         If manifest Is Nothing Then Return
         SyncLock _gate
@@ -456,10 +593,24 @@ Public NotInheritable Class RemoteControlCommandsCache
         End SyncLock
     End Sub
 
+    Public Sub Store(deviceId As String, cliVersion As String, langTag As String, manifest As RemoteControlOfferedManifest)
+        If manifest Is Nothing Then Return
+        SyncLock _gate
+            _answers(Key(deviceId, cliVersion, langTag)) = manifest
+        End SyncLock
+    End Sub
+
     ''' <summary>True and the stored answer when this device answered `commands` at this cliVersion before.</summary>
     Public Function TryGet(deviceId As String, cliVersion As String, ByRef manifest As RemoteControlOfferedManifest) As Boolean
         SyncLock _gate
             Return _answers.TryGetValue(Key(deviceId, cliVersion), manifest)
+        End SyncLock
+    End Function
+
+    ''' <summary>True and the stored answer when this device answered `commands` at this cliVersion and language tag before.</summary>
+    Public Function TryGet(deviceId As String, cliVersion As String, langTag As String, ByRef manifest As RemoteControlOfferedManifest) As Boolean
+        SyncLock _gate
+            Return _answers.TryGetValue(Key(deviceId, cliVersion, langTag), manifest)
         End SyncLock
     End Function
 

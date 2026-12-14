@@ -36,11 +36,16 @@ Friend Enum ExchangePublishBlock
     ''' <summary>Spec 234 items DF, DP: this device holds no key of its own (or is not connected yet), so it cannot seal a folder
     ''' (state `e2e-missing`).</summary>
     NoOwnKey = 7
+    ''' <summary>DEVICE-EXCHANGE 1.34 item HQ: this device holds a key, but the directory lists no other device of the account
+    ''' (state `no-other-device`).</summary>
+    NoOtherDevice = 8
 End Enum
 
 Friend NotInheritable Class ExchangePlannedShare
 
     Public ReadOnly Name As String
+    ''' <summary>The display name written into the published resource record (the stored label when set, else <see cref="Name"/>).</summary>
+    Public ReadOnly DisplayName As String
     Public ReadOnly ResourceId As String
     ''' <summary>The outsider share id the record carries ("" when no link exists, or the server endpoint is not usable).</summary>
     Public ReadOnly ShareId As String
@@ -49,14 +54,24 @@ Friend NotInheritable Class ExchangePlannedShare
     ''' <summary>The third-party port REQUEST for this resource: Nothing = none, 0 = any, N = that one.</summary>
     Public ReadOnly PublicPortRequest As Integer?
     Public ReadOnly PinProtected As Boolean
+    Public ReadOnly LinkGrantId As String
+    Public ReadOnly LinkLogin As String
+    Public ReadOnly ExternalRoot As Boolean
 
-    Public Sub New(name As String, resourceId As String, shareId As String, accessJson As String, publicPortRequest As Integer?, Optional pinProtected As Boolean = False)
+    Public Sub New(name As String, resourceId As String, shareId As String, accessJson As String, publicPortRequest As Integer?,
+                   Optional pinProtected As Boolean = False, Optional linkGrantId As String = "", Optional linkLogin As String = "",
+                   Optional externalRoot As Boolean = False, Optional displayName As String = "")
         Me.Name = name
+        Dim trimmedDisplay As String = If(displayName, "").Trim()
+        Me.DisplayName = If(trimmedDisplay.Length > 0, trimmedDisplay, name)
         Me.ResourceId = resourceId
         Me.ShareId = If(shareId, "")
         Me.AccessJson = accessJson
         Me.PublicPortRequest = publicPortRequest
         Me.PinProtected = pinProtected
+        Me.LinkGrantId = If(linkGrantId, "")
+        Me.LinkLogin = If(linkLogin, "")
+        Me.ExternalRoot = externalRoot
     End Sub
 
     Public Overrides Function ToString() As String
@@ -80,6 +95,8 @@ Friend NotInheritable Class ExchangePublishInputs
     Public Property LanFallback As String = ""
     ''' <summary>Whether the root at this host path has an access PIN.</summary>
     Public Property HasPin As Func(Of String, Boolean) = Function(hostPath) False
+    ''' <summary>Custom display name ("Name on phone") for the root at this host path ("" or Nothing = use the worker root name).</summary>
+    Public Property LabelFor As Func(Of String, String) = Function(hostPath) ""
     Public Property State As ExchangeProducerState = ExchangeProducerState.Empty
     Public Property NewId As Func(Of String) = AddressOf ExchangeIds.NewId
     ''' <summary>Spec 234 item DP: False when the connected server does not list `sealed`. Then nothing is published through it - not even
@@ -88,6 +105,10 @@ Friend NotInheritable Class ExchangePublishInputs
     ''' <summary>Spec 234 items DF, DG: False when this device cannot seal a folder - no key of its own, or its own device is not a ready
     ''' recipient in the directory (yet) - so a `sealedAccess` cannot be made (state `e2e-missing`).</summary>
     Public Property OwnKeyReady As Boolean = True
+    ''' <summary>Item HQ: False when this device holds a key but the directory lists no other device of the account (`no-other-device`).</summary>
+    Public Property HasOtherDevices As Boolean = True
+    ''' <summary>Explicitly published folders when global <see cref="Publish"/> is False.</summary>
+    Public Property PublishedFolders As IReadOnlyCollection(Of String) = Nothing
 
 End Class
 
@@ -141,7 +162,14 @@ Friend NotInheritable Class ExchangePublishPlan
     Public Shared Function Build(inputs As ExchangePublishInputs) As ExchangePublishPlan
         Dim none As New List(Of ExchangePlannedShare)
         Dim state As ExchangeProducerState = If(inputs.State, ExchangeProducerState.Empty)
-        If Not inputs.Publish Then Return New ExchangePublishPlan(ExchangePublishBlock.Off, none, state, "")
+        Dim explicitFolders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        If inputs.PublishedFolders IsNot Nothing Then
+            For Each folder As String In inputs.PublishedFolders
+                Dim cleaned As String = FolderPaths.Clean(folder)
+                If cleaned.Length > 0 Then explicitFolders.Add(cleaned)
+            Next
+        End If
+        If Not inputs.Publish AndAlso explicitFolders.Count = 0 Then Return New ExchangePublishPlan(ExchangePublishBlock.Off, none, state, "")
 
         Dim st As WorkerStatus = inputs.Status
         If st Is Nothing OrElse Not st.Running OrElse st.ListenPort < 1 OrElse st.ListenPort > 65535 OrElse
@@ -150,11 +178,16 @@ Friend NotInheritable Class ExchangePublishPlan
         End If
 
         ' The roots, one per NAME (the worker's own key); an empty name is not a share.
+        ' When global Publish is off, only folders explicitly approved for publication are included.
         Dim roots As New List(Of ShareFolder)
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
         If st.Roots IsNot Nothing Then
             For Each r As ShareFolder In st.Roots
                 If r Is Nothing OrElse String.IsNullOrEmpty(r.name) OrElse Not seen.Add(r.name) Then Continue For
+                If Not inputs.Publish Then
+                    Dim cleanedHost As String = FolderPaths.Clean(If(r.hostPath, ""))
+                    If cleanedHost.Length = 0 OrElse Not explicitFolders.Contains(cleanedHost) Then Continue For
+                End If
                 roots.Add(r)
             Next
         End If
@@ -163,7 +196,9 @@ Friend NotInheritable Class ExchangePublishPlan
         ' item DP: a folder goes through the server sealed or not at all - there is no clear fallback. The folder keeps serving on the
         ' person's own network (the .fmscfg and the QR are not touched by this).
         If Not inputs.ServerSealed Then Return New ExchangePublishPlan(ExchangePublishBlock.ServerNoE2e, none, state, "")
-        If Not inputs.OwnKeyReady Then Return New ExchangePublishPlan(ExchangePublishBlock.NoOwnKey, none, state, "")
+        If Not inputs.OwnKeyReady Then
+            Return New ExchangePublishPlan(If(inputs.HasOtherDevices, ExchangePublishBlock.NoOwnKey, ExchangePublishBlock.NoOtherDevice), none, state, "")
+        End If
 
         For Each r As ShareFolder In roots
             If (inputs.HasPin(If(r.hostPath, "")) OrElse r.pinProtected) AndAlso
@@ -194,8 +229,9 @@ Friend NotInheritable Class ExchangePublishPlan
                 entry = New ExchangeProducerEntry(inputs.NewId.Invoke(), "")
                 current = current.WithEntry(r.name, entry)
             End If
-            If r.pinProtected AndAlso entry.ShareId.Length > 0 Then
-                entry = entry.WithShareId("")
+            Dim externalRoot As Boolean = Not r.IsFmsOwned
+            If (r.pinProtected OrElse externalRoot) AndAlso (entry.ShareId.Length > 0 OrElse entry.LinkGrantId.Length > 0 OrElse entry.LinkLogin.Length > 0) Then
+                entry = entry.WithLink("", "", "", "")
                 current = current.WithEntry(r.name, entry)
             End If
             Dim shareId As String = If(exchangeEndpoint.Length > 0 AndAlso entry.ShareId.Length > 0, entry.ShareId, "")
@@ -207,7 +243,12 @@ Friend NotInheritable Class ExchangePublishPlan
             End If
             Dim request As Integer? = Nothing
             If String.Equals(r.name, carrier, StringComparison.Ordinal) Then request = If(state.CarrierPort > 0, state.CarrierPort, 0)
-            planned.Add(New ExchangePlannedShare(r.name, entry.ResourceId, shareId, access, request, r.pinProtected))
+            Dim rawLabel As String = If(inputs.LabelFor Is Nothing, "", If(inputs.LabelFor.Invoke(If(r.hostPath, "")), "")).Trim()
+            Dim displayName As String = If(rawLabel.Length > 0, rawLabel, r.name)
+            planned.Add(New ExchangePlannedShare(r.name, entry.ResourceId, shareId, access, request, r.pinProtected,
+                                                 If(shareId.Length > 0, entry.LinkGrantId, ""),
+                                                 If(shareId.Length > 0, entry.LinkLogin, ""),
+                                                 externalRoot, displayName))
         Next
         Return New ExchangePublishPlan(ExchangePublishBlock.None, planned, current, carrier)
     End Function

@@ -161,7 +161,7 @@ Public Module ExplorerContextMenuCatalog
     }
 
     Public ReadOnly DocumentExtensions As String() = {
-        ".pdf", ".epub", ".fb2", ".mobi", ".txt", ".md", ".log", ".csv",
+        ".pdf", ".epub", ".fb2", ".mobi", ".azw3", ".rtf", ".txt", ".md", ".log", ".csv",
         ".json", ".xml", ".tsv", ".yaml", ".yml", ".toml", ".ini", ".conf",
         ".html", ".htm"
     }
@@ -170,10 +170,7 @@ Public Module ExplorerContextMenuCatalog
         ".zip", ".cbz", ".7z", ".rar", ".cbr", ".fd-sec"
     }
 
-    Public ReadOnly ConvertibleDocumentExtensions As String() = {
-        ".pdf", ".epub", ".fb2", ".mobi", ".txt", ".md", ".html", ".htm",
-        ".rtf", ".doc", ".docx", ".odt"
-    }
+    Public ReadOnly ConvertibleDocumentExtensions As String() = DocHtmlFormats.ConvertibleDocumentExtensions.ToArray()
 
     Public ReadOnly BroadcastFileExtensions As String() =
         ImageExtensions.Concat(VideoAudioExtensions).

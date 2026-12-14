@@ -153,6 +153,9 @@ Friend Class LiveHubCursor
                 Return HeaderPlus(segment, segment.Info.JoinOffsets(0))
             End If
 
+            ' Caught up to the live edge: wait for the next segment without treating it as aged out.
+            If _atSeq > _hub.LastSeq Then Return Nothing
+
             Dim current As LiveHubSegment = _hub.SegmentBySeq(_atSeq)
             If current Is Nothing Then
                 ' The segment aged out while this listener was slow: skip to the oldest joinable cut
@@ -205,6 +208,7 @@ Friend Class LiveBroadcastHub
     Private ReadOnly _policy As ILiveJoinPolicy
     Private ReadOnly _clockMs As Func(Of Long)
     Private ReadOnly _retentionMs As Integer
+    Private ReadOnly _onAttach As Action
     Private ReadOnly _segments As New List(Of LiveHubSegment)()
     Private ReadOnly _bySeq As New Dictionary(Of Long, LiveHubSegment)()
     Private ReadOnly _cursors As New List(Of LiveHubCursor)()
@@ -244,10 +248,13 @@ Friend Class LiveBroadcastHub
         End Get
     End Property
 
-    Public Sub New(policy As ILiveJoinPolicy, clockMs As Func(Of Long), Optional retentionMs As Integer = LiveProducerContract.HubRetentionMs)
+    Public Sub New(policy As ILiveJoinPolicy, clockMs As Func(Of Long),
+                   Optional retentionMs As Integer = LiveProducerContract.HubRetentionMs,
+                   Optional onAttach As Action = Nothing)
         _policy = policy
         _clockMs = clockMs
         _retentionMs = retentionMs
+        _onAttach = onAttach
     End Sub
 
     ''' <summary>The encoder's output. Classifies the segment, stores it under the injected clock's now,
@@ -279,16 +286,22 @@ Friend Class LiveBroadcastHub
 
     ''' <summary>A new listener. It receives the header bytes and starts at the NEXT joinable cut
     ''' (contract 5.2: start at the live edge, never replay) - an audio listener at the next ADTS
-    ''' frame, a video listener at the next keyframe preceded by PAT and PMT.</summary>
+    ''' frame, a video listener at the next keyframe preceded by PAT and PMT. When an attach callback
+    ''' is wired (video broadcasts, LIVE-BROADCAST item I), it is invoked outside the hub lock so the
+    ''' encoder emits an IDR on the next captured frame.</summary>
     Public Function Attach() As LiveHubCursor
-        ' Item I's SHOULD (request an IDR on attach) is not done on purpose: the encoder child reads raw frames from a pipe with a
-        ' fixed 1 s GOP and FFmpeg takes no on-demand keyframe command, so the join waits for the next IDR (worst case about 1 s,
-        ' inside the budget keyframeIntervalMs + 1000) and a restart of the child to force one would cost the other listeners more.
+        Dim cursor As LiveHubCursor
         SyncLock _lock
-            Dim cursor As New LiveHubCursor(Me, _lastSeq)
+            cursor = New LiveHubCursor(Me, _lastSeq)
             _cursors.Add(cursor)
-            Return cursor
         End SyncLock
+        If _onAttach IsNot Nothing Then
+            Try
+                _onAttach.Invoke()
+            Catch
+            End Try
+        End If
+        Return cursor
     End Function
 
     Friend Sub RemoveCursor(cursor As LiveHubCursor)

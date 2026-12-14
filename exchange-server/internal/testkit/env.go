@@ -15,6 +15,7 @@ import (
 	"fms/exchange-server/internal/admin"
 	"fms/exchange-server/internal/config"
 	"fms/exchange-server/internal/directory"
+	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/limits"
 	"fms/exchange-server/internal/logx"
 	"fms/exchange-server/internal/notes"
@@ -80,6 +81,11 @@ type Options struct {
 	// TicketMaxRecords is the store's working bound on the records an account holds, of every stage (0: the default of
 	// tickets.MaxRecordsPerAccount), so a test reaches it with a few puts.
 	TicketMaxRecords int
+	// Files enables the targeted sealed file-transfer store (DEVICE-EXCHANGE 1.36, FMSWIN-0801).
+	Files          bool
+	FileTotalBytes int64
+	FileRetention  time.Duration
+	FileMaxRecords int
 	// Schedule enables the remote schedule forwarder (DEVICE-EXCHANGE 1.15 item FQ). Listed only with Sealed.
 	Schedule bool
 	// Command enables the remote command forwarder (DEVICE-EXCHANGE 1.18 item GC, ticket FMSWIN-0373).
@@ -131,6 +137,8 @@ type Env struct {
 	Notes *notes.Store
 	// Tickets is the ticket store when Options.Tickets was set.
 	Tickets *tickets.Store
+	// Files is the file-transfer store when Options.Files was set.
+	Files *files.Store
 	// Relay is the real relay when Options.WithRelay was set.
 	Relay *rendezvous.Relay
 
@@ -303,11 +311,21 @@ func StartServer(t TB, opt Options) *Env {
 			t.Fatalf("tickets: %v", err)
 		}
 	}
+	if opt.Files {
+		total := opt.FileTotalBytes
+		if total == 0 {
+			total = files.DefaultTotalBytes
+		}
+		env.Files, err = files.Open(dir, now, files.Options{Retention: opt.FileRetention, TotalBytes: total, MaxRecords: opt.FileMaxRecords})
+		if err != nil {
+			t.Fatalf("files: %v", err)
+		}
+	}
 	env.Engine = rendezvous.NewEngine(rendezvous.EngineConfig{
 		Params: env.Params, Accounts: env.Accounts, Dir: env.Dir, Pool: env.Pool, Verifier: env.Verifier,
 		Limiter: env.Limiter, LoginLimiter: env.LoginLimiter, Log: env.Log.Logger, Now: opt.Now, Audit: opt.Audit,
 		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule, Command: opt.Command}, Relay: relayHandler,
-		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes, Tickets: env.Tickets,
+		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes, Tickets: env.Tickets, Files: env.Files,
 	})
 	env.Ops = env.Engine.Ops()
 	if err := env.Ops.ResumeAccountRemovals(); err != nil {

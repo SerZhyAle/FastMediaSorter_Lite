@@ -78,10 +78,11 @@ Friend NotInheritable Class DriveShareRecords
     Private Sub New()
     End Sub
 
-    ''' <summary>The device record (6.1): who this PC is and what it can do. `presence` and `lastSeen` are the reader's to derive from
-    ''' Drive's clock, so they are not written. Nothing when an id is out of its form. FMSWIN-0625 (DEVICE-EXCHANGE 1.30 item HI): the
-    ''' record also carries `e2eKey` - `{v, kem}` exactly as item DF defines it for the server's device record - while this device holds
-    ''' its e2e key, and `capabilities` while it holds one; a reader that does not know either member ignores it.</summary>
+    ''' <summary>The device record (6.1): who this PC is, what it can do, and `presence` = `online` while the channel runs. `lastSeen` is
+    ''' the reader's to derive from Drive's clock (item C), so it is not written. Nothing when an id is out of its form. FMSWIN-0625
+    ''' (DEVICE-EXCHANGE 1.30 item HI): the record also carries `e2eKey` - `{v, kem}` exactly as item DF defines it for the server's
+    ''' device record - while this device holds its e2e key, and `capabilities` while it holds one; a reader that does not know either
+    ''' member ignores it.</summary>
     Public Shared Function BuildDevice(deviceId As String, deviceName As String, productVersion As String, platform As String,
                                        roles As IEnumerable(Of String), Optional e2eKem As String = "",
                                        Optional capabilities As IEnumerable(Of String) = Nothing) As String
@@ -99,6 +100,7 @@ Friend NotInheritable Class DriveShareRecords
             If Not String.IsNullOrEmpty(role) Then list.Add(role)
         Next
         o("roles") = list
+        o("presence") = ExchangeWire.PresenceOnline
         ' FMSWIN-0625, item HI: public values the server already holds for the same device; nothing secret travels in a Drive record
         Dim point As Byte() = Nothing
         If e2eKem IsNot Nothing AndAlso ExchangeDeviceKey.TryParseKem(e2eKem, point) Then
@@ -135,7 +137,8 @@ Friend NotInheritable Class DriveShareRecords
     ''' <param name="mayCreateIds">True on a PC without an exchange-server account: the plan then creates the id of a folder it sees
     ''' for the first time. False: it only reads, and such a folder waits for the server publisher.</param>
     Public Shared Function Plan(status As WorkerStatus, state As ExchangeProducerState, deviceId As String, mayCreateIds As Boolean,
-                                newId As Func(Of String), hasPin As Func(Of String, Boolean), nowUtc As DateTime) As DriveSharePlan
+                                newId As Func(Of String), hasPin As Func(Of String, Boolean), nowUtc As DateTime,
+                                Optional labelFor As Func(Of String, String) = Nothing) As DriveSharePlan
         Dim kept As ExchangeProducerState = If(state, ExchangeProducerState.Empty)
         If Not ExchangeIds.IsValidId(deviceId) OrElse status Is Nothing OrElse Not status.Running OrElse status.Roots Is Nothing Then
             Return New DriveSharePlan(New List(Of DrivePlannedResource), kept, False, 0)
@@ -165,11 +168,14 @@ Friend NotInheritable Class DriveShareRecords
                 changed = True
             End If
 
+            Dim rawLabel As String = If(labelFor Is Nothing, "", If(labelFor.Invoke(If(root.hostPath, "")), "")).Trim()
+            Dim displayName As String = If(rawLabel.Length > 0, rawLabel, root.name)
             Dim json As String = Nothing
             ' no `access`, no shareId, no port request: the record is a listing (item X)
-            If Not ExchangeResourceRecordBuilder.TryBuild(entry.ResourceId, deviceId, root.name, "", "", Nothing, nowUtc, json, root.pinProtected,
-                                                          "", fingerprint, ExchangeResourceAccess.FallbackRoot(root.name)) Then Continue For
-            planned.Add(New DrivePlannedResource(root.name, entry.ResourceId, json, SignatureOf(entry.ResourceId, root.name, fingerprint, root.pinProtected),
+            If Not ExchangeResourceRecordBuilder.TryBuild(entry.ResourceId, deviceId, displayName, "", "", Nothing, nowUtc, json, root.pinProtected,
+                                                          "", fingerprint, ExchangeResourceAccess.FallbackRoot(root.name),
+                                                          ExchangeWire.PresenceOnline) Then Continue For
+            planned.Add(New DrivePlannedResource(displayName, entry.ResourceId, json, SignatureOf(entry.ResourceId, displayName, fingerprint, root.pinProtected),
                                                  If(root.hostPath, ""), locked))
         Next
         Return New DriveSharePlan(planned, current, changed, waiting)

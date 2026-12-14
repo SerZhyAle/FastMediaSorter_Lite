@@ -199,10 +199,10 @@ Friend NotInheritable Class LiveReconnectPolicy
             Case LiveTerminationKind.UnsupportedMode
                 Return Localization.T("Этот режим не поддерживается")
             Case LiveTerminationKind.LoopbackAddress
-                Return Localization.T("Устройство передало локальный адрес (loopback), недоступный с ПК")
+                Return Localization.T("Устройство передало внутренний адрес, недоступный с ПК. Проверьте, что оба устройства в одной сети Wi-Fi, и попробуйте снова.")
             Case LiveTerminationKind.HttpStatus
                 If HttpStatusCode = 429 Then Return Localization.T("Слишком много попыток. Подождите минуту и повторите.")
-                Return Localization.TF("Устройство ответило: HTTP {0}", HttpStatusCode)
+                Return Localization.TF("Устройство не смогло отдать трансляцию (код ответа {0}).", HttpStatusCode)
             Case LiveTerminationKind.BudgetExhausted
                 If HasEverPlayed Then
                     Return Localization.T("Трансляция завершена или устройство недоступно")

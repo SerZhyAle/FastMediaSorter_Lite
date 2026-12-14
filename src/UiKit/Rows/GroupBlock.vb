@@ -29,6 +29,7 @@ Namespace Rows
         Private _areRowsDrawn As Boolean = True
         Private _rowCountText As String = "0"
         Private _summaryText As String = ""
+        Private ReadOnly _readers As New ReadGuard()
 
         Public Sub New(group As SettingGroup, scope As RowScope, Optional remembered As Func(Of String, Boolean?) = Nothing)
             If group Is Nothing Then Throw New ArgumentNullException(NameOf(group))
@@ -60,7 +61,7 @@ Namespace Rows
 
             InitOpenState()
             SyncRows()
-            Reevaluate()
+            ReevaluateCore(False)
         End Sub
 
         Public ReadOnly Property Group As SettingGroup
@@ -183,19 +184,25 @@ Namespace Rows
             Return Nothing
         End Function
 
+        ''' <summary>Re-reads the group. What its declaration throws is logged and leaves the group as it was drawn; a
+        ''' page that is being built has no such guard, so a broken page still fails as a page (FMSWIN-0779).</summary>
         Public Sub Refresh()
-            SyncRows()
+            ReadAgain(AddressOf SyncRows)
             Dim visibilityChanged As Boolean = False
             For Each r As RowModel In Rows
                 Dim wasShown As Boolean = r.IsShown
                 r.Refresh()
                 If r.IsShown <> wasShown Then visibilityChanged = True
             Next
-            ReevaluateCore(visibilityChanged)
+            ReadAgain(Sub() ReevaluateCore(visibilityChanged))
         End Sub
 
         Public Sub Reevaluate()
-            ReevaluateCore(False)
+            ReadAgain(Sub() ReevaluateCore(False))
+        End Sub
+
+        Private Sub ReadAgain(read As Action)
+            _readers.Run("group " & _scope.PageId & "/" & Id, read)
         End Sub
 
         Private Sub ReevaluateCore(alreadyChanged As Boolean)
@@ -229,7 +236,7 @@ Namespace Rows
             Dim visibilityChanged As Boolean = alreadyChanged
             For Each r As RowModel In Rows
                 Dim wasShown As Boolean = r.IsShown
-                r.Reevaluate()
+                r.ReevaluateGuarded()
                 If r.IsShown <> wasShown Then visibilityChanged = True
                 If r.IsShown Then shownCount += 1
             Next
@@ -308,7 +315,7 @@ Namespace Rows
             For Each setting As SettingBase In desired
                 If ModelWalk.StateOf(setting, _scope.Host.Parts).State = PartState.Absent Then Continue For
                 Dim existing As RowModel = Nothing
-                If existingById.TryGetValue(setting.Id, existing) AndAlso Object.ReferenceEquals(existing.Setting.GetType(), setting.GetType()) Then
+                If existingById.TryGetValue(setting.Id, existing) AndAlso SameRowKind(existing.Setting, setting) Then
                     existing.Rebind(setting)
                     kept.Add(existing)
                     existingById.Remove(setting.Id)
@@ -338,6 +345,17 @@ Namespace Rows
                 End If
             Next
         End Sub
+
+        Private Shared Function SameRowKind(existing As SettingBase, fresh As SettingBase) As Boolean
+            If existing Is Nothing OrElse fresh Is Nothing Then Return False
+            If Not Object.ReferenceEquals(existing.GetType(), fresh.GetType()) Then Return False
+            Dim existingChoice As ChoiceSetting = TryCast(existing, ChoiceSetting)
+            If existingChoice IsNot Nothing Then
+                Dim freshChoice As ChoiceSetting = DirectCast(fresh, ChoiceSetting)
+                If existingChoice.Style <> freshChoice.Style Then Return False
+            End If
+            Return True
+        End Function
 
         Private Function EffectiveContainerState() As Availability
             Dim outer As Availability = If(_scope.Container Is Nothing, Availability.Ready, If(_scope.Container.Invoke(), Availability.Ready))
@@ -508,16 +526,29 @@ Namespace Rows
         Private Sub OnHeaderClick(sender As Object, e As MouseButtonEventArgs)
             If _model Is Nothing OrElse Not _model.Collapsible Then Return
             If _headerCommandsHost IsNot Nothing AndAlso _headerCommandsHost.IsMouseOver Then Return
-            _model.IsOpen = Not _model.IsOpen
+            ToggleByUser()
             e.Handled = True
         End Sub
 
         Private Sub OnHeaderKeyDown(sender As Object, e As KeyEventArgs)
             If _model Is Nothing OrElse Not _model.Collapsible Then Return
             If e.Key = Key.Space OrElse e.Key = Key.Enter Then
-                _model.IsOpen = Not _model.IsOpen
+                ToggleByUser()
                 e.Handled = True
             End If
+        End Sub
+
+        ''' <summary>Flips the group the way the user (mouse, keyboard or automation) asked. A collapse leaves the
+        ''' keyboard focus on the header, never inside the rows that just left the tree (WINDOWS-UI 3.2).</summary>
+        Friend Sub ToggleByUser()
+            If _model Is Nothing OrElse Not _model.Collapsible Then Return
+            SetOpenByUser(Not _model.IsOpen)
+        End Sub
+
+        Friend Sub SetOpenByUser(open As Boolean)
+            If _model Is Nothing OrElse Not _model.Collapsible Then Return
+            _model.IsOpen = open
+            If Not open AndAlso _headerBand IsNot Nothing AndAlso _headerBand.Focusable Then _headerBand.Focus()
         End Sub
 
         Private Sub SyncCommandHosts()
@@ -617,9 +648,7 @@ Namespace Rows
 
         Public Sub Collapse() Implements IExpandCollapseProvider.Collapse
             Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
-            If block.Model IsNot Nothing AndAlso block.Model.Collapsible Then
-                block.Model.IsOpen = False
-            End If
+            block.SetOpenByUser(False)
         End Sub
 
         Public Sub Expand() Implements IExpandCollapseProvider.Expand
@@ -714,13 +743,18 @@ Namespace Rows
 
         Public Sub Collapse() Implements IExpandCollapseProvider.Collapse
             Dim m As GroupModel = ResolveModel()
-            If m IsNot Nothing AndAlso m.Collapsible Then m.IsOpen = False
+            Dim block As GroupBlock = TryCast(DirectCast(Owner, FrameworkElement).TemplatedParent, GroupBlock)
+            If block IsNot Nothing Then
+                block.SetOpenByUser(False)
+            ElseIf m IsNot Nothing AndAlso m.Collapsible Then
+                m.IsOpen = False
+            End If
         End Sub
 
     End Class
 
-    ''' <summary>ItemsControl for a group's setting rows whose automation peer omits hidden rows and resets
-    ''' item peers' child caches after container Visibility flips from Collapsed to Visible.</summary>
+    ''' <summary>ItemsControl for a group's setting rows whose automation peer omits hidden rows. The row peers'
+    ''' child caches are reset by GroupBlock after a container flips from Collapsed to Visible.</summary>
     Friend NotInheritable Class RowsItemsControl
         Inherits ItemsControl
 
@@ -741,17 +775,15 @@ Namespace Rows
             Return New RowItemAutomationPeer(item, Me)
         End Function
 
+        ' Never call ResetChildrenCache from here: it raises events that walk the tree back into this peer, and
+        ' with a listening automation client that ends the process ("Recursive call to Automation Peer API").
         Protected Overrides Function GetChildrenCore() As List(Of AutomationPeer)
             Dim children As List(Of AutomationPeer) = MyBase.GetChildrenCore()
             If children Is Nothing Then Return Nothing
             Dim shown As New List(Of AutomationPeer)(children.Count)
             For Each peer As AutomationPeer In children
-                Dim itemPeer As ItemAutomationPeer = TryCast(peer, ItemAutomationPeer)
-                If itemPeer IsNot Nothing Then
-                    Dim row As RowModel = TryCast(itemPeer.Item, RowModel)
-                    If row IsNot Nothing AndAlso Not row.IsShown Then Continue For
-                    itemPeer.ResetChildrenCache()
-                End If
+                Dim row As RowModel = TryCast(TryCast(peer, ItemAutomationPeer)?.Item, RowModel)
+                If row IsNot Nothing AndAlso Not row.IsShown Then Continue For
                 shown.Add(peer)
             Next
             Return shown

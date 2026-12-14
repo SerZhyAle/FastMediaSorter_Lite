@@ -234,11 +234,11 @@ Friend Module ExchangeAdminText
     ' --- the address clients use -----------------------------------------------------------------
 
     Friend Function EndpointLabel() As String
-        Return Localization.T("Адрес для клиентов (хост:порт):")
+        Return Localization.T("Адрес для других устройств")
     End Function
 
     Friend Function EndpointNote() As String
-        Return Localization.T("Этот адрес сервер сообщает каждому устройству. Пока поле пустое, клиенты не получают адресов для трансляций и доступа к папкам, и эти возможности скрыты. Изменение вступит в силу при следующем запуске сервера.")
+        Return Localization.T("Этот адрес получают ваши другие устройства. Домашний адрес работает в вашем Wi-Fi, внешний адрес нужен для подключения вне дома. Изменение вступит в силу при следующем запуске сервера.")
     End Function
 
     Friend Function EndpointApply() As String
@@ -459,7 +459,7 @@ Friend Module ExchangeAdminText
     End Function
 
     Friend Function FactOthersUnset() As String
-        Return Localization.T("не задан - укажите его в настройках сервера обмена")
+        Return Localization.T("пока не задан - откройте «Сеть и сертификат», чтобы подставить домашний или внешний адрес")
     End Function
 
     Friend Function FactLogin() As String
@@ -660,6 +660,10 @@ Friend Module ExchangeAdminText
     ''' while there is not.</summary>
     Friend Function BrowserTrustNotice(fingerprintHex As String) As String
         Return If(String.IsNullOrWhiteSpace(fingerprintHex), BrowserNoFingerprintNotice(), BrowserWarning())
+    End Function
+
+    Friend Function InvitationNeedsAddress() As String
+        Return Localization.T("Сначала задайте адрес для других устройств: без него нельзя создать приглашение и составить строку подключения.")
     End Function
 
     ''' <summary>WEB-BINDING page-served-by-the-server 3: the sentence for a page the server itself serves, canonical in English,

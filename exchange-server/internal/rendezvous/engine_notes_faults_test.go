@@ -89,8 +89,8 @@ func startFaultNotesServer(t *testing.T, hooks *stubNotesFaultHooks) *faultServe
 	if err != nil {
 		t.Fatal(err)
 	}
-	lim := limits.NewLimiter(loose(), nil)
-	loginLim := limits.NewLimiter(loose(), nil)
+	lim := limits.NewLimiter(*loose(), nil)
+	loginLim := limits.NewLimiter(*loose(), nil)
 	verifier := limits.NewVerifier(nil, 2, 2*time.Second)
 	logger := logx.NewCapture()
 	var faults rendezvous.FaultHooks

@@ -41,7 +41,7 @@ Namespace Lists
             Next
             Dim factor As Double = Math.Max(0.5, If(_list.Host?.Metrics()?.Factor, 1.0))
             Dim curPx As Double = If(idx >= 0 AndAlso idx < _list.ColumnWidths.Length, _list.ColumnWidths(idx).Width, col.MinWidth * factor)
-            Dim nextPx As Double = Math.Max(col.MinWidth * factor, curPx + deltaPixels)
+            Dim nextPx As Double = Math.Max(_list.HeaderMinPixels(col, factor), curPx + deltaPixels)
             Dim units As Double = nextPx / factor
             _list.StateStore.SetWidth(columnId, units)
         End Sub
@@ -53,7 +53,7 @@ Namespace Lists
             If col Is Nothing Then Return
             Dim factor As Double = Math.Max(0.5, If(_list.Host?.Metrics()?.Factor, 1.0))
             Dim contentPx As Double = _list.EstimateColumnContentPixels(col, factor)
-            _list.StateStore.SetWidth(columnId, Math.Max(col.MinWidth, contentPx / factor))
+            _list.StateStore.SetWidth(columnId, Math.Max(_list.HeaderMinPixels(col, factor), contentPx) / factor)
         End Sub
 
         ''' <summary>Reorders visible columns by moving columnId to targetIndex.</summary>
@@ -94,7 +94,7 @@ Namespace Lists
                     If Not _draggingResize OrElse Not String.Equals(_resizeColumnId, col.Id, StringComparison.Ordinal) Then Return
                     Dim delta As Double = e.GetPosition(_header).X - _resizeStartX
                     Dim factor As Double = Math.Max(0.5, If(_list.Host?.Metrics()?.Factor, 1.0))
-                    Dim nextPx As Double = Math.Max(col.MinWidth * factor, _resizeStartWidth + delta)
+                    Dim nextPx As Double = Math.Max(_list.HeaderMinPixels(col, factor), _resizeStartWidth + delta)
                     ' Live apply only; the state is written once on mouse up.
                     _list.StateStore.SetWidth(col.Id, nextPx / factor, persist:=False)
                     e.Handled = True

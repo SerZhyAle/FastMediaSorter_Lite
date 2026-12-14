@@ -41,7 +41,12 @@ Namespace Shell
             End If
 
             If key = Key.Escape AndAlso mods = ModifierKeys.None Then
-                If window.Spec.Modal Then
+                If window.View IsNot Nothing AndAlso window.View.IsNarrowMode AndAlso window.View.IsDrawerOpen Then
+                    window.View.CloseDrawer()
+                    window.View.FocusDrawerToggle()
+                    Return True
+                End If
+                If window.Spec.Modal OrElse window.Spec.CloseOnEscape Then
                     window.Session.CloseWindow(Nothing)
                 End If
                 Return True
@@ -125,6 +130,9 @@ Namespace Shell
             If window Is Nothing Then Return
             Select Case region
                 Case ShellRegion.Tree
+                    If window.View IsNot Nothing AndAlso window.View.IsNarrowMode AndAlso Not window.View.IsDrawerOpen Then
+                        window.View.IsDrawerOpen = True
+                    End If
                     If window.Rail IsNot Nothing Then
                         window.Rail.FocusOpenRow()
                     End If

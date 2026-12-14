@@ -124,6 +124,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
     Friend Property AccountOffered As Boolean
     Friend Property AccountConfigured As Boolean
     Friend Property AccountState As ExchangeAgentState?
+    Friend Property ExchangeSharingLive As Boolean
 
     ' Live broadcast and StreamsPlayer broadcasts
     Friend Property LiveOffered As Boolean
@@ -191,6 +192,17 @@ Friend NotInheritable Class ManagerSnapshotInputs
         inputs.WorkerAnswered = st IsNot Nothing
         inputs.StatusReadAt = statusReadAt
         inputs.Counters = SharingCounters.FromStatus(st)
+        inputs.AccountOffered = ExchangeFeatures.IsEnabled()
+        If inputs.AccountOffered Then
+            Try
+                Dim account As ExchangeDeviceStatus = ShareManagerObserve.CurrentExchangeStatus()
+                inputs.AccountConfigured = account IsNot Nothing AndAlso account.Configured
+                If account IsNot Nothing Then inputs.AccountState = account.State
+                inputs.ExchangeSharingLive = ShareManagerObserve.IsExchangeSharingLive()
+            Catch ex As Exception
+                AppFileLogger.LogException("Share Manager snapshot: exchange account state", ex)
+            End Try
+        End If
         If st IsNot Nothing Then
             inputs.SftpRunning = st.Running
             inputs.Port = If(st.Running, st.ListenPort, If(st.DesiredPort > 0, st.DesiredPort, st.ListenPort))
@@ -198,7 +210,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
             inputs.PortWarning = If(ShareController.PortWarning(st), "")
             If st.Running AndAlso st.ListenPort > 0 Then
                 inputs.PortVerdict = SharePortCheck.VerdictFor(st.ListenPort)
-                inputs.PortBlockedLine = ShareText.PortBlockedLine(st.ListenPort)
+                inputs.PortBlockedLine = ShareText.PortBlockedLine(st.ListenPort, inputs.ExchangeSharingLive)
             End If
             If st.Reachability IsNot Nothing Then
                 inputs.IsCgnat = st.Reachability.IsCgnat
@@ -213,17 +225,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
         If inputs.LiveOffered Then
             Dim live As LiveProducerState = LiveBroadcastHost.CurrentState()
             inputs.LiveRunning = live IsNot Nothing AndAlso live.Running
-            If inputs.LiveRunning Then inputs.LiveSource = If(live.SourceName, "")
-        End If
-        inputs.AccountOffered = ExchangeFeatures.IsEnabled()
-        If inputs.AccountOffered Then
-            Try
-                Dim account As ExchangeDeviceStatus = ShareManagerObserve.CurrentExchangeStatus()
-                inputs.AccountConfigured = account IsNot Nothing AndAlso account.Configured
-                If account IsNot Nothing Then inputs.AccountState = account.State
-            Catch ex As Exception
-                AppFileLogger.LogException("Share Manager snapshot: exchange account state", ex)
-            End Try
+            If inputs.LiveRunning Then inputs.LiveSource = live.DisplayTitle()
         End If
         inputs.ExchangeServerInstalled = ExchangeProcess.IsAvailable()
         inputs.ScheduledInstalled = ScheduledHost.IsOffered()
@@ -468,6 +470,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
             .AccountOffered = AccountOffered,
             .AccountConfigured = AccountConfigured,
             .AccountState = AccountState,
+            .ExchangeSharingLive = ExchangeSharingLive,
             .ExchangeServerInstalled = ExchangeServerInstalled,
             .ExchangeServerKind = ExchangeServerKind}
         For Each op As DiagnosticOperationReading In Operations

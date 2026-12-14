@@ -14,6 +14,28 @@ Imports Xunit
 Public NotInheritable Class QuestionDialogFacts
 
     <Fact>
+    Public Sub Details_style_allows_a_display_member_on_record_items()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost(dark:=False, factor:=1.0)
+                Dim entry As New DialogAnswer("review", "Review file", AnswerRole.Affirmative)
+                Dim records As New ListBox With {.ItemsSource = {entry}}
+                records.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.QuestionDetailsList")
+                Assert.NotNull(records.Style)
+
+                records.DisplayMemberPath = NameOf(DialogAnswer.Caption)
+
+                Assert.Null(records.ItemTemplate)
+                Assert.NotNull(records.ItemTemplateSelector)
+
+                Dim question As New QuestionDialog("question", "Confirm", "Continue?") With {
+                    .Details = Function() New String() {"Review file"}}
+                Dim view As New QuestionView(question, host)
+                Assert.NotNull(view.DetailsListBox.ItemTemplate)
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Question_heading_is_semibold_and_detail_has_its_own_text_block()
         Sta.Run(
             Sub()

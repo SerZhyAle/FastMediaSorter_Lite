@@ -114,7 +114,7 @@ Friend NotInheritable Class FoldersPage
                     .Tone = Function() ctx.FolderStateLine().Tone,
                     .Busy = Function() ctx.Folders.Busy OrElse (ctx.WorkerAvailable AndAlso Not ctx.Folders.StatusRead)},
                 New BoolSetting("folders.head.serve", Localization.T("Общий доступ включён")) With {
-                    .Description = Localization.T("Включает SFTP-сервер для отмеченных папок и выключает его. Телефоны подключаются, пока он включён. Чтобы включить, отметьте хотя бы одну папку в списке."),
+                    .Description = Localization.T("Включает общий доступ к отмеченным папкам и выключает его. Телефоны подключаются, пока он включён. Чтобы включить, отметьте хотя бы одну папку в списке."),
                     .Read = Function() ctx.ServerRuns,
                     .Write = Sub(v) ctx.ToggleServingFromPage(v),
                     .EnabledWhen = Function() ctx.CanChangeFolders AndAlso

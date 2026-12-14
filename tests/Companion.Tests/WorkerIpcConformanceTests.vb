@@ -5,6 +5,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Security.Cryptography
 Imports System.Text
+Imports System.Text.Json
 Imports System.Text.RegularExpressions
 Imports FastMediaSorterCompanion
 Imports Xunit
@@ -40,6 +41,8 @@ Imports Xunit
 Public Class WorkerIpcConformanceTests
 
     Private Const RegenerateVariable As String = "FMS_REGENERATE_WORKER_IPC"
+    Private Const GrantVectorPassword As String = "redacted-password"
+    Private Const GrantVectorLogin As String = "g-AAAAAAAAAAAAAAAAAAAAAA"
 
     ' expect.json bodies, compact, fixed key order: {"refused","ok","running","fields"}. In "fields" a value
     ' of null means "the host must read this member as absent" (no data yet, section 6 rule 2; for
@@ -107,6 +110,34 @@ Public Class WorkerIpcConformanceTests
         c("disk-autostart-off") = New VectorCase(New WorkerRequest With {.type = "disk-autostart", .owner = "filedo", .containerPath = "D:\Demo\photos.fdd", .enable = False})
         c("disk-status") = New VectorCase(New WorkerRequest With {.type = "disk-status", .owner = "filedo", .containerPath = "D:\Demo\photos.fdd"})
         c("disk-list") = New VectorCase(New WorkerRequest With {.type = "disk-list", .owner = "filedo"})
+        ' --- the nine per-grant login vectors of WORKER-IPC 0.19 (item H) ---------------------------
+        c("grant-create") = New VectorCase(
+            New WorkerRequest With {.type = "CreateGrantLogin", .root = "Photos", .login = GrantVectorLogin, .password = GrantVectorPassword},
+            "{""refused"":false,""ok"":true,""running"":null,""fields"":{""grantLogin"":{""login"":""g-AAAAAAAAAAAAAAAAAAAAAA"",""root"":""Photos""}}}")
+        c("grant-create-name-taken") = New VectorCase(
+            New WorkerRequest With {.type = "CreateGrantLogin", .root = "Photos", .login = GrantVectorLogin, .password = GrantVectorPassword},
+            "{""refused"":false,""ok"":false,""running"":null,""fields"":{""errorKind"":""name-taken""}}")
+        c("grant-create-other") = New VectorCase(
+            New WorkerRequest With {.type = "CreateGrantLogin", .root = "Photos", .login = "", .password = GrantVectorPassword},
+            "{""refused"":false,""ok"":false,""running"":null,""fields"":{""errorKind"":""other""}}")
+        c("grant-create-password-policy") = New VectorCase(
+            New WorkerRequest With {.type = "CreateGrantLogin", .root = "Photos", .login = GrantVectorLogin, .password = "redact7"},
+            "{""refused"":false,""ok"":false,""running"":null,""fields"":{""errorKind"":""password-policy""}}")
+        c("grant-create-root-not-shared") = New VectorCase(
+            New WorkerRequest With {.type = "CreateGrantLogin", .root = "NotShared", .login = GrantVectorLogin, .password = GrantVectorPassword},
+            "{""refused"":false,""ok"":false,""running"":null,""fields"":{""errorKind"":""root-not-shared""}}")
+        c("grant-list") = New VectorCase(
+            New WorkerRequest With {.type = "ListGrantLogins"},
+            "{""refused"":false,""ok"":true,""running"":null,""fields"":{""grantLogins"":[{""login"":""g-AAAAAAAAAAAAAAAAAAAAAA"",""root"":""Photos""},{""login"":""l-BBBBBBBBBBBBBBBBBBBBBB"",""root"":""Фото""}]}}")
+        c("grant-list-empty") = New VectorCase(
+            New WorkerRequest With {.type = "ListGrantLogins"},
+            "{""refused"":false,""ok"":true,""running"":null,""fields"":{""grantLogins"":[]}}")
+        c("grant-revoke") = New VectorCase(
+            New WorkerRequest With {.type = "RevokeGrantLogin", .login = GrantVectorLogin},
+            "{""refused"":false,""ok"":true,""running"":null,""fields"":{}}")
+        c("grant-revoke-unknown-login") = New VectorCase(
+            New WorkerRequest With {.type = "RevokeGrantLogin", .login = GrantVectorLogin},
+            "{""refused"":false,""ok"":false,""running"":null,""fields"":{""errorKind"":""unknown-login""}}")
         Return c
     End Function
 
@@ -149,6 +180,10 @@ Public Class WorkerIpcConformanceTests
             Dim bytes As Byte() = WorkerIpc.SerializeRequest(kv.Value.Request)
             File.WriteAllBytes(Path.Combine(caseDir, "request.json"), bytes)
             digests.Append(DigestLine(bytes, kv.Key & "/request.json"))
+            Dim responseFile As String = Path.Combine(caseDir, "response.json")
+            If File.Exists(responseFile) Then
+                digests.Append(DigestLine(File.ReadAllBytes(responseFile), kv.Key & "/response.json"))
+            End If
             Dim expectFile As String = Path.Combine(caseDir, "expect.json")
             If kv.Value.Expect IsNot Nothing Then
                 Dim expectBytes As Byte() = Encoding.UTF8.GetBytes(kv.Value.Expect)
@@ -218,6 +253,9 @@ Public Class WorkerIpcConformanceTests
         For Each disk As String In {"disk-share", "disk-open", "disk-close", "disk-autostart", "disk-status", "disk-list"}
             Assert.Contains(disk, sent)
         Next
+        For Each grant As String In {"CreateGrantLogin", "ListGrantLogins", "RevokeGrantLogin"}
+            Assert.Contains(grant, sent)
+        Next
         ' ExportConfig is never sent by this host (it builds the .fmscfg itself): a case for it would be a lie.
         Assert.DoesNotContain("ExportConfig", sent)
         ' The three status cases are the same request - they differ in the worker that answers.
@@ -277,13 +315,10 @@ Public Class WorkerIpcConformanceTests
 
     ''' <summary>
     ''' The response half: recorded worker responses the host must accept, digest-checked against their
-    ''' PROVENANCE.txt before a byte is trusted - the shape of the vendored fd-sec vectors. No case directory
-    ''' holds a response.json until the worker's owner publishes the exchange vectors (catalog proposal
-    ''' sidecar-control/PROPOSAL-2026-09-24-exchange-vectors.md, accepted into 0.11), so this is SKIPPED BY
-    ''' NAME rather than passed on nothing. Vendor the files into TestData/worker-ipc/vectors/&lt;case&gt;/ and
-    ''' remove the Skip.
+    ''' PROVENANCE.txt before a byte is trusted - the shape of the vendored fd-sec vectors. The 9 WORKER-IPC 0.19
+    ''' per-grant login cases carry recorded response.json + expect.json vendored from the worker harness.
     ''' </summary>
-    <Fact(Skip:="WORKER-IPC item A response half: no worker-recorded response.json vendored yet - the worker's harness owns them (0.11)")>
+    <Fact>
     Public Sub ResponseVectors_AreAccepted_AndMatchTheirExpectation()
         Dim dir As String = VectorsDirInOutput()
         Dim provenance As String = File.ReadAllText(Path.Combine(dir, "PROVENANCE.txt"))
@@ -306,10 +341,72 @@ Public Class WorkerIpcConformanceTests
                 refused = True
             End Try
             If File.Exists(expectFile) Then
-                Dim expectText As String = File.ReadAllText(expectFile)
-                Assert.Contains("""refused"":" & If(refused, "true", "false"), expectText)
-                If resp IsNot Nothing Then Assert.Contains("""ok"":" & If(resp.Ok, "true", "false"), expectText)
+                Using expectDoc As JsonDocument = JsonDocument.Parse(File.ReadAllBytes(expectFile))
+                    Dim root As JsonElement = expectDoc.RootElement
+                    Assert.Equal(root.GetProperty("refused").GetBoolean(), refused)
+                    If resp IsNot Nothing Then
+                        Assert.Equal(root.GetProperty("ok").GetBoolean(), resp.Ok)
+                        Dim runningProp As JsonElement = Nothing
+                        If root.TryGetProperty("running", runningProp) AndAlso runningProp.ValueKind <> JsonValueKind.Null Then
+                            Assert.NotNull(resp.Status)
+                            Assert.Equal(runningProp.GetBoolean(), resp.Status.Running)
+                        End If
+                        Dim fields As JsonElement = Nothing
+                        If root.TryGetProperty("fields", fields) AndAlso fields.ValueKind = JsonValueKind.Object Then
+                            AssertExpectedFields(fields, resp)
+                        End If
+                    End If
+                End Using
             End If
+        Next
+    End Sub
+
+    Private Shared Sub AssertExpectedFields(fields As JsonElement, resp As WorkerResponse)
+        For Each prop As JsonProperty In fields.EnumerateObject()
+            Select Case prop.Name
+                Case "errorKind"
+                    If prop.Value.ValueKind = JsonValueKind.Null Then
+                        Assert.False(resp.HasErrorKind)
+                    Else
+                        Assert.True(resp.HasErrorKind)
+                        Assert.Equal(prop.Value.GetString(), resp.ErrorKind)
+                    End If
+                Case "grantLogin"
+                    If prop.Value.ValueKind = JsonValueKind.Null Then
+                        Assert.Null(resp.GrantLogin)
+                    Else
+                        Assert.NotNull(resp.GrantLogin)
+                        Assert.Equal(prop.Value.GetProperty("login").GetString(), resp.GrantLogin.Login)
+                        Assert.Equal(prop.Value.GetProperty("root").GetString(), resp.GrantLogin.Root)
+                    End If
+                Case "grantLogins"
+                    If prop.Value.ValueKind = JsonValueKind.Null Then
+                        Assert.Null(resp.GrantLogins)
+                    Else
+                        Dim expectedItems As List(Of JsonElement) = prop.Value.EnumerateArray().ToList()
+                        Assert.NotNull(resp.GrantLogins)
+                        Assert.Equal(expectedItems.Count, resp.GrantLogins.Count)
+                        For i As Integer = 0 To expectedItems.Count - 1
+                            Assert.Equal(expectedItems(i).GetProperty("login").GetString(), resp.GrantLogins(i).Login)
+                            Assert.Equal(expectedItems(i).GetProperty("root").GetString(), resp.GrantLogins(i).Root)
+                        Next
+                    End If
+                Case "portSupported"
+                    If prop.Value.ValueKind = JsonValueKind.Null Then
+                        Assert.True(resp.Status Is Nothing OrElse Not resp.Status.PortSupported)
+                    Else
+                        Assert.NotNull(resp.Status)
+                        Assert.Equal(prop.Value.GetBoolean(), resp.Status.PortSupported)
+                    End If
+                Case "reachability"
+                    If prop.Value.ValueKind = JsonValueKind.Null Then
+                        Assert.True(resp.Status Is Nothing OrElse resp.Status.Reachability Is Nothing)
+                    End If
+                Case "stats"
+                    If prop.Value.ValueKind = JsonValueKind.Null Then
+                        Assert.True(resp.Status Is Nothing OrElse resp.Status.Stats Is Nothing)
+                    End If
+            End Select
         Next
     End Sub
 
@@ -344,12 +441,12 @@ Public Class WorkerIpcConformanceTests
             "                status-running / status-down). {""refused"":bool,""ok"":bool,""running"":bool|null,",
             "                ""fields"":{..}}; in ""fields"" null means the host must read the member as absent.",
             "                For every other case it carries values of the recorded response and is owed with it.",
-            "response.json - NOT PRESENT. Owed by the worker's harness (the only implementation that produces a",
-            "                response nobody hand-wrote); status-older-worker and higher-schema need a switch in",
-            "                that harness that answers as an older or a newer build. The command is the worker",
-            "                owner's to name and goes on a line here when the files arrive.",
+            "response.json - vendored for the 9 grant-* cases from fms_companion (TestGrantLoginVectors,",
+            "                internal/service; WORKER-IPC 0.19 item H). For the older cases it is NOT PRESENT yet",
+            "                and is owed by the worker's harness (status-older-worker and higher-schema need a",
+            "                switch in that harness that answers as an older or a newer build).",
             "",
-            "Contract   : WORKER-IPC 0.15 + DISK-SHARE 1.4 (pointers: docs/contracts/)",
+            "Contract   : WORKER-IPC 0.19 + DISK-SHARE 1.4 (pointers: docs/contracts/)",
             "Credentials: synthetic vector literals, never user credentials",
             "Host       : FastMediaSorter_Lite, the Share Manager (src/FastMediaSorterCompanion/Core/WorkerIpc.vb)",
             "Generator  : WorkerIpcConformanceTests.Generate_VectorFolder_WhenAsked (tests/Companion.Tests)",

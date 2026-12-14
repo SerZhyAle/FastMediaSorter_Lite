@@ -297,4 +297,23 @@ Public Class ScheduledPageModelTests
         Assert.False(ScheduledFailureEndpoint.TryFind(wall, Nothing, Found("nas.example", 22), host, port))
     End Sub
 
+    ''' <summary>FMSWIN-0773: the name such a resource is kept under is not an address, so the diagnosis asks about its exchange server.</summary>
+    <Fact, Trait("Kind", "Unit")>
+    Public Sub A_resource_with_no_direct_address_is_diagnosed_at_its_exchange_server()
+        Dim host As String = "stale"
+        Dim port As Integer = 99
+        Dim wall As New ScheduledFailureInfo("net", "op-net", ScheduledRunOutcome.Wall, "")
+        Dim away As Func(Of String, ResourceDescriptor) =
+            Function(id As String) New ResourceDescriptor With {.Id = id, .Host = "192.168.1.23", .Port = 2022, .NoDirectAddress = True}
+        Dim server As ExchangeServerAddress = Nothing
+        Assert.True(ExchangeServerAddress.TryParse("exchange.example.net:22022", server))
+        Assert.True(ScheduledFailureEndpoint.TryFind(wall, ResourceOp(), away, host, port, Function(d As ResourceDescriptor) server))
+        Assert.Equal("exchange.example.net", host)
+        Assert.Equal(22022, port)
+
+        Assert.False(ScheduledFailureEndpoint.TryFind(wall, ResourceOp(), away, host, port, Function(d As ResourceDescriptor) CType(Nothing, ExchangeServerAddress)))
+        Assert.Equal("", host)
+        Assert.Equal(0, port)
+    End Sub
+
 End Class

@@ -165,7 +165,7 @@ Friend Interface ISettingsViewerHost
     ''' <summary>FMSWIN-0521: opens the Media Exchange Server window (<c>Main_Form.ActivateExchangeServerEntryPoint</c>).</summary>
     Sub OpenExchangeServerWindow()
     ''' <summary>21-G1: opens a saved resource in the viewer (<c>Main_Form.ConnectAndEnterResource</c>).</summary>
-    Sub ConnectAndEnterResource(descriptor As ResourceDescriptor)
+    Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing)
     ''' <summary>21-G1 / 21-H: tells the viewer that resources changed or were removed (<c>Main_Form.ApplyResourceChanges</c>).</summary>
     Sub ApplyResourceChanges(removedIds As IReadOnlyList(Of String))
     ''' <summary>21-G1: launches Share Manager camera QR scan (<c>Main_Form.ActivateShareEntryPoint</c>).</summary>
@@ -185,8 +185,14 @@ Friend Interface ISettingsViewerHost
     Function IsExchangeEnabled() As Boolean
     ''' <summary>20-E1: creates the backend for the `devices` page (live in the viewer, in-memory in fixtures/tests).</summary>
     Function CreateDevicesBackend() As IDevicesPageBackend
-    ''' <summary>20-E2: creates the ports for the `external-control` page (live in the viewer, in-memory in fixtures/tests).</summary>
+    ''' <summary>20-E2: creates the ports for the `external-control` window (live in the viewer, in-memory in fixtures/tests).</summary>
     Function CreateExternalControlPorts() As ExternalControlPorts
+
+    ''' <summary>FMSWIN-0778: opens the standalone External control kit window (single instance, 720x600).</summary>
+    Sub OpenExternalControlWindow(openedFromSwitchOn As Boolean)
+
+    ''' <summary>FMSWIN-0778: opens the Viewer Settings window on the Devices (exchange accounts) page.</summary>
+    Sub OpenDevicesSettings()
 
 End Interface
 

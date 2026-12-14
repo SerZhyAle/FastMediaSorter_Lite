@@ -16,6 +16,7 @@ import (
 	"fms/exchange-server/internal/config"
 	"fms/exchange-server/internal/deploy"
 	"fms/exchange-server/internal/directory"
+	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/limits"
 	"fms/exchange-server/internal/logx"
 	"fms/exchange-server/internal/notes"
@@ -105,6 +106,12 @@ func openTickets(dir string, l config.Limits) (*tickets.Store, error) {
 		TotalBytes: l.TicketBytesTotal})
 }
 
+func openFiles(dir string, l config.Limits) (*files.Store, error) {
+	return files.Open(dir, nil, files.Options{
+		Retention:  time.Duration(l.FileRetentionSeconds) * time.Second,
+		TotalBytes: l.FileBytesTotal})
+}
+
 // serveCore is the server itself. console is true for a console run: only then does it refuse to
 // start beside the service (133 section 6.1) and listen for the stop event. It refuses to start
 // with no account (Q161-1), never regenerates a TLS identity, and holds the data directory's lock for
@@ -177,8 +184,16 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		printf(stderr, "cannot open the tickets: %v\n", err)
 		return exitConfig
 	}
+	fileStore, err := openFiles(paths.Dir, cfg.Limits)
+	if err != nil {
+		printf(stderr, "cannot open the file transfers: %v\n", err)
+		return exitConfig
+	}
 
 	if console {
+		// Keep a user-session console server alive past ordinary apps and past the Share Manager
+		// (0x140 < 0x180 < 0x280) so remote restart/shutdown answers still flush (FMSWIN-0758).
+		_ = deploy.RequestLateShutdownOrder()
 		// Created here so a stop that arrives while the identity is still being loaded is honoured:
 		// the context is already cancelled when the select below is reached.
 		var stopErr error
@@ -224,6 +239,8 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	// counts only: the records of every stage, the stored packets and the bytes they hold; never a packetId
 	heldPackets, heldBytes := ticketStore.Held()
 	logger.Info("tickets-open", logx.Int("records", ticketStore.Records()), logx.Int("stored", heldPackets), logx.Int("bytes", int(heldBytes)))
+	heldFiles, heldFileBytes := fileStore.Held()
+	logger.Info("files-open", logx.Int("records", fileStore.Records()), logx.Int("stored", heldFiles), logx.Int("bytes", int(heldFileBytes)))
 	if cfg.ObsoletePasswordHash {
 		logger.Warn("obsolete", logx.Text("member", "the server-wide credential of the superseded design is ignored; it is removed when the config is next saved"))
 	}
@@ -270,6 +287,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	params.MaxAccounts, params.ClipboardBytes = l.MaxAccounts, l.ClipboardBytes
 	params.NotesPerAccount, params.NotesMaxBytes = l.NotesPerAccount, l.NotesMaxBytes
 	params.TicketBytes, params.TicketsPerAccount, params.TicketBytesPerAccount = l.TicketBytes, l.TicketsPerAccount, l.TicketBytesPerAccount
+	params.FileBytes, params.FilesPerAccount, params.FileBytesPerAccount = l.FileBytes, l.FilesPerAccount, l.FileBytesPerAccount
 
 	// the relay of ticket 165: it shares the engine's per-address limiter and the directory
 	relayHandler := rendezvous.NewRelay(rendezvous.RelayConfig{Dir: dir, Log: logger, Limiter: limiter,
@@ -280,7 +298,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		Verifier: limits.NewVerifier(nil, l.VerifierConcurrency, 2*time.Second),
 		Limiter:  limiter, LoginLimiter: loginLimiter, Log: logger, Audit: audit,
 		PublicEndpoint: cfg.PublicEndpoint, ServerVersion: version,
-		Features: rendezvous.Features{Cast: true, Sealed: true, Schedule: false, Command: true}, Relay: relayHandler, Settings: standards, Notes: noteStore, Tickets: ticketStore,
+		Features: rendezvous.Features{Cast: true, Sealed: true, Schedule: false, Command: true}, Relay: relayHandler, Settings: standards, Notes: noteStore, Tickets: ticketStore, Files: fileStore,
 	})
 	if err := engine.Ops().ResumeAccountRemovals(); err != nil {
 		printf(stderr, "cannot finish account removal: %v\n", err)

@@ -258,6 +258,230 @@ Public Class SftpProviderTests
         Assert.False(RemoteBatchPolicy.NeedsWarning(0, slow, slow))
     End Sub
 
+    <Fact>
+    Public Sub Silence_timeout_allows_slow_stream_giving_batches_every_3s_for_30s()
+        Dim clock As New ManualTimeProvider()
+        Dim batches As New List(Of String())()
+        For b As Integer = 0 To 9
+            Dim batch(29) As String
+            For i As Integer = 0 To 29
+                batch(i) = $"file_{(b * 30 + i):D3}.jpg"
+            Next
+            batches.Add(batch)
+        Next
+
+        Dim received As New List(Of String)()
+        Dim outcome As SftpProvider.DirectoryReadOutcome = SftpProvider.ReadDirectoryWithSilenceTimeout(
+            Function(token) New TimedBatchEnumerable(clock, batches, TimeSpan.FromSeconds(3), TimeSpan.Zero),
+            TimeSpan.FromSeconds(10),
+            100000,
+            Function(name) name <> "." AndAlso name <> "..",
+            Sub(name) received.Add(name),
+            CancellationToken.None,
+            clock)
+
+        Assert.False(outcome.TimedOut)
+        Assert.False(outcome.Truncated)
+        Assert.Equal(300, received.Count)
+    End Sub
+
+    <Fact>
+    Public Sub Silence_timeout_stops_source_silent_for_10s_with_no_items()
+        Dim clock As New ManualTimeProvider()
+        Dim received As New List(Of String)()
+        Dim outcome As SftpProvider.DirectoryReadOutcome = SftpProvider.ReadDirectoryWithSilenceTimeout(
+            Function(token) New TimedBatchEnumerable(clock, New List(Of String())(), TimeSpan.Zero, TimeSpan.FromSeconds(10)),
+            TimeSpan.FromSeconds(10),
+            100000,
+            Nothing,
+            Sub(name) received.Add(name),
+            CancellationToken.None,
+            clock)
+
+        Assert.True(outcome.TimedOut)
+        Assert.Empty(received)
+    End Sub
+
+    <Fact>
+    Public Sub Silence_timeout_preserves_arrived_items_when_stream_goes_silent_for_10s()
+        Dim clock As New ManualTimeProvider()
+        Dim batches As New List(Of String()) From {
+            New String() {"a.jpg", "b.jpg", "c.jpg"},
+            New String() {"d.jpg", "e.jpg"}
+        }
+        Dim received As New List(Of String)()
+        Dim outcome As SftpProvider.DirectoryReadOutcome = SftpProvider.ReadDirectoryWithSilenceTimeout(
+            Function(token) New TimedBatchEnumerable(clock, batches, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(10)),
+            TimeSpan.FromSeconds(10),
+            100000,
+            Nothing,
+            Sub(name) received.Add(name),
+            CancellationToken.None,
+            clock)
+
+        Assert.True(outcome.TimedOut)
+        Assert.Equal(5, received.Count)
+        Assert.Equal(New String() {"a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"}, received.ToArray())
+    End Sub
+
+    Private NotInheritable Class TimedBatchEnumerable
+        Implements IAsyncEnumerable(Of String)
+
+        Private ReadOnly _clock As ManualTimeProvider
+        Private ReadOnly _batches As IReadOnlyList(Of String())
+        Private ReadOnly _batchDelay As TimeSpan
+        Private ReadOnly _tailSilence As TimeSpan
+
+        Public Sub New(clock As ManualTimeProvider, batches As IReadOnlyList(Of String()), batchDelay As TimeSpan, tailSilence As TimeSpan)
+            _clock = clock
+            _batches = batches
+            _batchDelay = batchDelay
+            _tailSilence = tailSilence
+        End Sub
+
+        Public Function GetAsyncEnumerator(Optional cancellationToken As CancellationToken = Nothing) As IAsyncEnumerator(Of String) Implements IAsyncEnumerable(Of String).GetAsyncEnumerator
+            Return New Enumerator(_clock, _batches, _batchDelay, _tailSilence, cancellationToken)
+        End Function
+
+        Private NotInheritable Class Enumerator
+            Implements IAsyncEnumerator(Of String)
+
+            Private ReadOnly _clock As ManualTimeProvider
+            Private ReadOnly _batches As IReadOnlyList(Of String())
+            Private ReadOnly _batchDelay As TimeSpan
+            Private ReadOnly _tailSilence As TimeSpan
+            Private ReadOnly _ct As CancellationToken
+            Private _batchIndex As Integer = 0
+            Private _itemIndex As Integer = -1
+            Private _current As String = ""
+
+            Public Sub New(clock As ManualTimeProvider, batches As IReadOnlyList(Of String()), batchDelay As TimeSpan, tailSilence As TimeSpan, ct As CancellationToken)
+                _clock = clock
+                _batches = batches
+                _batchDelay = batchDelay
+                _tailSilence = tailSilence
+                _ct = ct
+            End Sub
+
+            Public ReadOnly Property Current As String Implements IAsyncEnumerator(Of String).Current
+                Get
+                    Return _current
+                End Get
+            End Property
+
+            Public Function MoveNextAsync() As ValueTask(Of Boolean) Implements IAsyncEnumerator(Of String).MoveNextAsync
+                While _batchIndex < _batches.Count
+                    If _itemIndex < 0 Then
+                        If _batchDelay > TimeSpan.Zero Then _clock.Advance(_batchDelay)
+                        _ct.ThrowIfCancellationRequested()
+                        _itemIndex = 0
+                    End If
+                    Dim batch As String() = _batches(_batchIndex)
+                    If _itemIndex < batch.Length Then
+                        _current = batch(_itemIndex)
+                        _itemIndex += 1
+                        Return New ValueTask(Of Boolean)(True)
+                    End If
+                    _batchIndex += 1
+                    _itemIndex = -1
+                End While
+
+                If _tailSilence > TimeSpan.Zero Then
+                    _clock.Advance(_tailSilence)
+                    _ct.ThrowIfCancellationRequested()
+                End If
+                Return New ValueTask(Of Boolean)(False)
+            End Function
+
+            Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
+                Return ValueTask.CompletedTask
+            End Function
+        End Class
+    End Class
+
+    Private NotInheritable Class ManualTimeProvider
+        Inherits TimeProvider
+
+        Private ReadOnly _gate As New Object()
+        Private ReadOnly _timers As New List(Of ManualTimer)()
+        Private _nowTicks As Long = 0
+
+        Public Overrides Function GetTimestamp() As Long
+            SyncLock _gate
+                Return _nowTicks
+            End SyncLock
+        End Function
+
+        Public Overrides Function CreateTimer(callback As TimerCallback, state As Object, dueTime As TimeSpan, period As TimeSpan) As ITimer
+            Dim t As New ManualTimer(Me, callback, state)
+            t.Change(dueTime, period)
+            SyncLock _gate
+                _timers.Add(t)
+            End SyncLock
+            Return t
+        End Function
+
+        Public Sub Advance(delta As TimeSpan)
+            Dim toFire As New List(Of ManualTimer)()
+            SyncLock _gate
+                _nowTicks += delta.Ticks
+                For Each t As ManualTimer In _timers
+                    If Not t.Disposed AndAlso t.DueAtTicks <= _nowTicks Then
+                        t.DueAtTicks = Long.MaxValue
+                        toFire.Add(t)
+                    End If
+                Next
+            End SyncLock
+            For Each t As ManualTimer In toFire
+                t.Fire()
+            Next
+        End Sub
+
+        Private NotInheritable Class ManualTimer
+            Implements ITimer
+
+            Private ReadOnly _owner As ManualTimeProvider
+            Private ReadOnly _callback As TimerCallback
+            Private ReadOnly _state As Object
+            Friend DueAtTicks As Long = Long.MaxValue
+            Friend Disposed As Boolean
+
+            Public Sub New(owner As ManualTimeProvider, callback As TimerCallback, state As Object)
+                _owner = owner
+                _callback = callback
+                _state = state
+            End Sub
+
+            Public Function Change(dueTime As TimeSpan, period As TimeSpan) As Boolean Implements ITimer.Change
+                SyncLock _owner._gate
+                    If Disposed Then Return False
+                    If dueTime = Timeout.InfiniteTimeSpan Then
+                        DueAtTicks = Long.MaxValue
+                    Else
+                        DueAtTicks = _owner._nowTicks + Math.Max(0L, dueTime.Ticks)
+                    End If
+                    Return True
+                End SyncLock
+            End Function
+
+            Friend Sub Fire()
+                _callback?.Invoke(_state)
+            End Sub
+
+            Public Sub Dispose() Implements IDisposable.Dispose
+                SyncLock _owner._gate
+                    Disposed = True
+                    DueAtTicks = Long.MaxValue
+                End SyncLock
+            End Sub
+
+            Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
+                Dispose()
+                Return ValueTask.CompletedTask
+            End Function
+        End Class
+    End Class
+
     Private Class MockSecretStore
         Implements IResourceSecretStore
 
@@ -280,6 +504,80 @@ Public Class SftpProviderTests
             Return New List(Of String)(dict.Keys)
         End Function
     End Class
+
+    Private NotInheritable Class SingleProviderDialer
+        Implements IEndpointDialer
+
+        Private ReadOnly _provider As SftpProvider
+        Friend CapturedDialToken As CancellationToken
+
+        Public Sub New(provider As SftpProvider)
+            _provider = provider
+        End Sub
+
+        Public Function DialAsync(endpoint As FmsEndpoint, ct As CancellationToken) As Task(Of DialResult) Implements IEndpointDialer.DialAsync
+            CapturedDialToken = ct
+            Return Task.FromResult(DialResult.Verified(_provider))
+        End Function
+    End Class
+
+    <Fact>
+    Public Async Function HostKey_renewal_after_resolver_race_accepts_pinned_key_and_rejects_different_key() As Task
+        Dim serverKey As Byte() = {10, 20, 30, 40, 50, 60, 70, 80}
+        Dim otherKey As Byte() = {80, 70, 60, 50, 40, 30, 20, 10}
+        Dim pinnedFp As String = SshFingerprint.OfHostKey(serverKey)
+
+        Dim gate As New HostKeyGate(pinnedFp, Function(fp, token) False, Function(fp) False, Function() 0L)
+        Dim desc As New ResourceDescriptor With {
+            .Id = "sftp-renew",
+            .Kind = ResourceKind.Sftp,
+            .Host = "127.0.0.1",
+            .Port = 2222,
+            .UserName = "user",
+            .RootPath = "/media",
+            .PinnedFingerprint = pinnedFp
+        }
+        Using provider As New SftpProvider(desc, "pass", gate)
+            Dim dialer As New SingleProviderDialer(provider)
+            Dim candidates As IReadOnlyList(Of FmsEndpoint) = New FmsEndpoint() {
+                New FmsEndpoint With {.Host = "127.0.0.1", .Port = 2222}
+            }
+            Dim outcome As ResolutionOutcome = Await EndpointResolver.ResolveAsync(candidates, dialer, New InstantClock(), CancellationToken.None)
+            Assert.True(outcome.Succeeded)
+            Assert.True(dialer.CapturedDialToken.IsCancellationRequested)
+
+            Assert.True(provider.EvaluateHostKey(serverKey))
+            Assert.False(provider.EvaluateHostKey(otherKey))
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Pinned_host_key_gate_verifies_without_waiting_on_a_cancelled_token()
+        Dim serverKey As Byte() = {1, 2, 3, 4, 5, 6, 7, 8}
+        Dim otherKey As Byte() = {8, 7, 6, 5, 4, 3, 2, 1}
+        Dim pinnedFp As String = SshFingerprint.OfHostKey(serverKey)
+
+        Dim consentCalls As Integer = 0
+        Dim gate As New HostKeyGate(pinnedFp,
+            Function(fp, token)
+                consentCalls += 1
+                Return False
+            End Function,
+            Function(fp) False,
+            Function() 0L)
+
+        Using cts As New CancellationTokenSource()
+            cts.Cancel()
+            Dim accepted As HostKeyDecision = gate.Verify(serverKey, cts.Token)
+            Assert.Equal(HostKeyVerdict.Accepted, accepted.Verdict)
+            Assert.True(accepted.IsAccepted)
+
+            Dim mismatched As HostKeyDecision = gate.Verify(otherKey, cts.Token)
+            Assert.Equal(HostKeyVerdict.Mismatch, mismatched.Verdict)
+            Assert.False(mismatched.IsAccepted)
+        End Using
+        Assert.Equal(0, consentCalls)
+    End Sub
 
 End Class
 #End If

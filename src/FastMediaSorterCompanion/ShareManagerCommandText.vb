@@ -36,7 +36,12 @@ Friend Module ShareManagerCommandText
     End Function
 
     Friend Function Closed() As String
-        Return Localization.T("Приложение закрыто.")
+        Return Closed(False)
+    End Function
+
+    Friend Function Closed(foldersOpen As Boolean) As String
+        If foldersOpen Then Return Localization.T("Приложение закрыто. Общие папки остались открыты в этой сети.")
+        Return Localization.T("Приложение закрыто. Общие папки закрыты.")
     End Function
 
     Friend Function NotStarted() As String
@@ -109,6 +114,80 @@ Friend Module ShareManagerCommandText
     ''' requests that wait for the person.</summary>
     Friend Function ExchangeState(stateToken As String, pendingRequests As Integer) As String
         Return Localization.TF("Учётная запись обмена настроена. Состояние: {0}. Запросов в ожидании: {1}.", stateToken, pendingRequests)
+    End Function
+
+    ' --- exchange account page CLI verbs (ticket FMSWIN-0753) ---
+
+    Friend Function ExchangeDevicesCount(count As Integer) As String
+        Return Localization.TF("Устройств в учётной записи: {0}.", count)
+    End Function
+
+    Friend Function ExchangeDeviceIsThisDevice() As String
+        Return Localization.T("Это устройство нельзя удалить этой командой. Используйте exchange sign-out.")
+    End Function
+
+    Friend Function ExchangeDeviceAmbiguous(target As String) As String
+        Return Localization.TF("Найдено несколько устройств с именем «{0}». Укажите идентификатор устройства.", target)
+    End Function
+
+    Friend Function ExchangeDeviceRemoved(name As String) As String
+        Return Localization.TF("Устройство «{0}» удалено из учётной записи обмена.", name)
+    End Function
+
+    Friend Function ExchangePairingCodeWritten() As String
+        Return Localization.T("Одноразовый код записан в файл.")
+    End Function
+
+    Friend Function ExchangePairingCodeNotice() As String
+        Return Localization.T("Другая программа запросила одноразовый код для добавления устройства.")
+    End Function
+
+    Friend Function ShareRemoved(folder As String) As String
+        Return Localization.TF("Общий доступ к папке «{0}» отключён.", folder)
+    End Function
+
+    Friend Function ShareNotFound(target As String) As String
+        Return Localization.TF("Общая папка «{0}» не найдена.", target)
+    End Function
+
+    Friend Function ShareAmbiguous(target As String) As String
+        Return Localization.TF("Найдено несколько общих папок с именем «{0}». Укажите полный путь.", target)
+    End Function
+
+    Friend Function ProtectedFolder() As String
+        Return Localization.T("Системные папки и корень профиля нельзя открывать для общего доступа.")
+    End Function
+
+    Friend Function FolderNotFound(folder As String) As String
+        Return Localization.TF("Папка «{0}» не найдена.", folder)
+    End Function
+
+    Friend Function SharingUnavailable() As String
+        Return Localization.T("Общий доступ к папкам на этом компьютере не включён.")
+    End Function
+
+    Friend Function ShareAddedPublished(folder As String) As String
+        Return Localization.TF("Общая папка «{0}» открыта и опубликована в учётной записи обмена.", folder)
+    End Function
+
+    Friend Function ShareAddedLocalOnly(folder As String) As String
+        Return Localization.TF("Общая папка «{0}» открыта только в локальной сети.", folder)
+    End Function
+
+    Friend Function ShareAddedPublishPending(folder As String) As String
+        Return Localization.TF("Общая папка «{0}» открыта; публикация в учётной записи обмена ожидает выполнения.", folder)
+    End Function
+
+    Friend Function BroadcastCount(count As Integer) As String
+        Return Localization.TF("Активных трансляций: {0}.", count)
+    End Function
+
+    Friend Function BroadcastStopped(id As String) As String
+        Return Localization.TF("Трансляция «{0}» остановлена.", id)
+    End Function
+
+    Friend Function BroadcastNotFound(id As String) As String
+        Return Localization.TF("Активная трансляция «{0}» не найдена.", id)
     End Function
 
     ''' <summary>What became of a folder proposal (the closed tokens of <see cref="ShareManagerCommandTable"/>).</summary>

@@ -87,7 +87,7 @@ Friend NotInheritable Class ResourcesPage
                             Function(c)
                                 ctx.Host.OpenShareManagerWindow()
                                 Return Task.CompletedTask
-                            End Function) With {.Glyph = "action.share"}}}}}
+                            End Function) With {.Glyph = "nav.open-external"}}}}}
     End Function
 
     Private Shared Function SharingStateTone(ctx As ViewerPageContext) As Tone
@@ -134,7 +134,11 @@ Friend NotInheritable Class ResourcesPage
                 .Glyph = "action.add"},
             New KitCommand("res_Open", Localization.T("Открыть"),
                 Function(c)
-                    ctx.Host.ConnectAndEnterResource(selected(c).Descriptor)
+                    Dim session As IPageSession = c.Session
+                    ctx.Host.ConnectAndEnterResource(selected(c).Descriptor,
+                        Sub(message As String)
+                            If Not session.Cancel.IsCancellationRequested Then session.Notify(message, Tone.Danger)
+                        End Sub)
                     Return Task.CompletedTask
                 End Function) With {
                 .NeedsSelection = True,
@@ -290,7 +294,19 @@ Friend Module ResourceIntakeCommandsFor
         Return New KitCommand("res_Diagnose", caption,
             Function(c)
                 Dim d As ResourceDescriptor = selected(c).Descriptor
-                Dim diagCtx As New ConnectionDiagnosisContext(d.Host, d.Port, ConnectionDiagnosisTarget.Server,
+                Dim host As String = d.Host
+                Dim port As Integer = d.Port
+                If d.NoDirectAddress Then
+                    ' its only way is the exchange server, so that is the server the steps ask about
+                    Dim exchange As ExchangeServerAddress = ExchangeTunnelSources.ServerOf(d)
+                    If exchange Is Nothing Then
+                        c.Session.Notify(Localization.T("У этого ресурса нет адреса сервера."), Tone.Warning)
+                        Return Task.CompletedTask
+                    End If
+                    host = exchange.Host
+                    port = exchange.Port
+                End If
+                Dim diagCtx As New ConnectionDiagnosisContext(host, port, ConnectionDiagnosisTarget.Server,
                                                               ConnectionDiagnosisMessages.UnreachableServer)
                 Return ctx.Host.RunConnectionDiagnosisAsync(c.Session.OwnerHandle, diagCtx)
             End Function) With {

@@ -155,12 +155,17 @@ Friend NotInheritable Class ResourceParamsDialog
                      ResourceParamsDraft.AccessChoice(_initial), Function() AccessChoices()),
                 softRo,
                 New SecretSetting("resource.pin", Localization.T("PIN для ресурса")) With {
-                    .Description = Localization.T("Если PIN задан, приложение на телефоне попросит его при открытии ресурса. PIN попадает в код подключения и в файл .fmscfg открытым текстом: он только заранее настраивает замок на телефоне."),
+                    .Description = PinDescription(),
                     .ClearCaption = Localization.T("Снять PIN"),
                     .HasValue = Function() Not _pinCleared AndAlso Not String.IsNullOrEmpty(_initial.AccessPin),
                     .Write = Sub(v)
                              End Sub,
                     .Clear = Sub() _pinCleared = True}}}
+    End Function
+
+    ''' <summary>The explanation shown beside the resource PIN field.</summary>
+    Friend Shared Function PinDescription() As String
+        Return Localization.T("Если задан PIN, другие устройства попросят его перед открытием папки.")
     End Function
 
     Private Function MediaGroup() As SettingGroup

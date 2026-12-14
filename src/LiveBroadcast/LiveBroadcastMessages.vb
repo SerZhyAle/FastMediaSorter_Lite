@@ -18,7 +18,7 @@ Friend Module LiveBroadcastMessages
             Case LiveReadStatus.UnsupportedMode
                 Return Localization.T("Этот режим не поддерживается")
             Case LiveReadStatus.LoopbackHost
-                Return Localization.T("Устройство передало локальный адрес (loopback), недоступный с ПК")
+                Return Localization.T("Устройство передало внутренний адрес, недоступный с ПК. Проверьте, что оба устройства в одной сети Wi-Fi, и попробуйте снова.")
             Case LiveReadStatus.TooLarge
                 Return Localization.T("Превышен максимальный размер дескриптора (64 КБ)")
             Case LiveReadStatus.InvalidDocument

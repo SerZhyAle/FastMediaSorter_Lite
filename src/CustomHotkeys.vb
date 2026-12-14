@@ -122,6 +122,7 @@ Public NotInheritable Class CustomHotkeys
             New HotkeyAction("settings", "Настройки", "F2"),
             New HotkeyAction("imagePanel", "Панель изображений", "F3", "G"),
             New HotkeyAction("scheduledOperations", "Операции по расписанию", ""),
+            New HotkeyAction("saveSortingCheckpoint", "Сохранить точку сортировки", ""),
             New HotkeyAction("help", "Справка", "F1"),
             New HotkeyAction("zoomIn", "Увеличить масштаб", "Num +", "Oemplus", "Shift+Oemplus"),
             New HotkeyAction("zoomOut", "Уменьшить масштаб", "Num -", "OemMinus"),

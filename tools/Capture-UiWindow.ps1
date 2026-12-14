@@ -197,7 +197,8 @@ if (-not $rows) {
 
 $blank = @($rows | Where-Object { $_.status -eq 'blank' })
 if ($blank) {
-    Exit-Verdict 'Capture-UiWindow' 2 'blank render'
+    $detail = if ($blank[0].detail) { $blank[0].detail } else { 'blank render' }
+    Exit-Verdict 'Capture-UiWindow' 2 $detail
 }
 $errors = @($rows | Where-Object { $_.status -eq 'error' })
 if ($errors) {

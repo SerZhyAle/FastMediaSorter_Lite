@@ -1,4 +1,5 @@
 Imports System.Windows
+Imports System.Windows.Controls
 Imports System.Windows.Markup
 Imports System.Windows.Media
 
@@ -12,14 +13,15 @@ Namespace Host
         Private Sub New()
         End Sub
 
-        Friend Shared Sub Apply(window As Window, host As IKitHost)
-            If window Is Nothing OrElse host Is Nothing Then Return
-            window.FlowDirection = If(host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
+        ''' <param name="root">A window, or a menu that has no window to inherit from.</param>
+        Friend Shared Sub Apply(root As Control, host As IKitHost)
+            If root Is Nothing OrElse host Is Nothing Then Return
+            root.FlowDirection = If(host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
             If Not String.IsNullOrWhiteSpace(host.FontFamilyName) Then
-                window.FontFamily = New FontFamily(host.FontFamilyName)
+                root.FontFamily = New FontFamily(host.FontFamilyName)
             End If
             If host.UiCulture IsNot Nothing Then
-                window.Language = XmlLanguage.GetLanguage(host.UiCulture.IetfLanguageTag)
+                root.Language = XmlLanguage.GetLanguage(host.UiCulture.IetfLanguageTag)
             End If
         End Sub
 

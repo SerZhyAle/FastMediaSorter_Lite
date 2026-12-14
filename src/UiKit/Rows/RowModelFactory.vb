@@ -81,6 +81,9 @@ Namespace Rows
             Dim meterSet = TryCast(setting, LevelMeterSetting)
             If meterSet IsNot Nothing Then Return New LevelMeterRowModel(meterSet, scope)
 
+            Dim choiceTableSet = TryCast(setting, ChoiceTableSetting)
+            If choiceTableSet IsNot Nothing Then Return New ChoiceTableRowModel(choiceTableSet, scope)
+
             Throw New NotSupportedException("No row model for " & setting.GetType().Name)
         End Function
 

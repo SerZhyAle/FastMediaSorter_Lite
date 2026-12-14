@@ -177,4 +177,12 @@ Friend Interface IFileSystemProvider
     Sub Rename(remotePath As String, newRemotePath As String)
     Sub CreateDirectory(remotePath As String)
 End Interface
+
+''' <summary>Optional seam for providers that can resume an interrupted download from a byte offset.
+''' On a retryable transport/timeout failure, already-written bytes in <paramref name="localPartPath"/>
+''' stay on disk so the transfer executor can verify the source version and continue.</summary>
+Friend Interface IResumableDownloadProvider
+    Sub DownloadRange(remotePath As String, localPartPath As String, offset As Long,
+                      progress As IProgress(Of Long), ct As CancellationToken)
+End Interface
 #End If

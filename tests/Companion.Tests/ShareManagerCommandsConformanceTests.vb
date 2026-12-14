@@ -143,7 +143,7 @@ Public Class ShareManagerCommandsConformanceTests
         Dim text As String = Client()
         Assert.Contains("ProductVersion", Slice(text, "Case ""version""", "End Select"))
         Dim cold As String = Slice(text, "Private Function ColdStart(", "Private Function RunClipboardAlone(")
-        Dim refuse As String = Slice(cold, "Case Else" & vbLf & "                exitCode", "End Select")
+        Dim refuse As String = Slice(cold, "Case Else" & vbLf & "                Return Emit(", "End Select")
         Assert.Contains("CommandReasons.NotRunning", refuse)
         ' The sentence names this program, not the viewer.
         Assert.Contains(ProductNames.ShareManager, ShareManagerCommandText.ForReason(CommandReasons.NotRunning))
@@ -253,8 +253,9 @@ Public Class ShareManagerCommandsConformanceTests
             Assert.Equal(Math.Min(spec.TimeoutMs, CommandBounds.MaxCompletionMs), spec.CompletionMs())
         Next
         Dim text As String = Client()
-        Dim wait As String = Slice(text, "Dim response As CommandResponse = WaitForReply(", "exitCode = Emit(")
+        Dim wait As String = Slice(text, "Dim replyMs As Integer", "exitCode = Emit(")
         Assert.Contains("parsed.Spec.CompletionMs()", wait)
+        Assert.Contains("WaitForReply(request.ReplyPath, replyMs, requestId)", wait)
         Assert.Contains("If response Is Nothing Then", wait)
         Assert.Contains("CommandReasons.Timeout", wait)
         Dim waitFunction As String = Slice(text, "Private Function WaitForReply(", "Private Function Emit(")
@@ -288,8 +289,11 @@ Public Class ShareManagerCommandsConformanceTests
                 Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(claimed, Manifest(), False, False, False).RefusalReason)
             End If
         Next
-        ' FMSWIN-0625: the 15 device verbs add the six `device-power` ones; the other nine are Safe and work with the setting off.
-        Assert.Equal(15, restricted)
+        ' FMSWIN-0625 + FMSWIN-0630: the 17 device verbs add six `device-power`, `device screenshot` (reads-user-data)
+        ' and `device exec` (runs-code); the other nine are Safe and work with the setting off.
+        ' FMSWIN-0746: the two account verbs are leaves-machine. FMSWIN-0747: `setup status` reads-user-data; the four
+        ' other setup verbs are safe, since one of them is how a person turns this setting on without a window.
+        Assert.Equal(20, restricted)
         ' Once in the client, before any cold start can get round it; the manager decides again for what reaches it.
         Dim text As String = Client()
         Dim gate As Integer = text.IndexOf("CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed())", StringComparison.Ordinal)
@@ -331,33 +335,50 @@ Public Class ShareManagerCommandsConformanceTests
     End Function
 
     <Fact>
-    Public Sub C10_start_verbs_become_the_manager_with_the_plan_the_old_launch_made()
+    Public Sub C10_start_verbs_bring_up_a_first_instance_that_runs_them()
+        Dim verbs As String() = VerbsOf("start")
         Assert.Equal({"show", "start", "share add", "resource add", "schedule open", "broadcast open",
-                      "schedule add", "schedule remove", "schedule run"}, VerbsOf("start"))
-        Dim cold As String = Slice(Client(), "Private Function ColdStart(", "Private Function RunClipboardAlone(")
-        Dim start As String = Slice(cold, "Case ""start""", "Case ""oneshot""")
-        Assert.Contains("plan = LaunchArguments.FromCommand(parsed, target)", start)
-        ' This process goes on as the manager: the client returns False, and Program.Main takes the plan to the mutex and the tray.
-        Assert.Contains("Return False", start)
-        ' Schedule management verbs start the manager silently (--tray), deliver the request, wait for the answer and exit.
-        Assert.Contains("IsBackgroundScheduleVerb(parsed.Spec.Name)", start)
-        Assert.Contains("StartSilentManagerAndDeliver(", start)
+                      "exchange sign-in", "exchange sign-out",
+                      "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
+                      "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive",
+                      "schedule add", "schedule remove", "schedule run"}, verbs)
+        ' One bound covers the start of the program, the wait for it and the command (0.4 item AC.3).
+        For Each name As String In verbs
+            Assert.True(Manifest().Find(name).TimeoutMs >= CommandBounds.ColdStartMs, name & " has no room for a cold start")
+        Next
+        Dim handOff As String = Slice(Client(), "Dim mayStart As Boolean", "End Function")
+        ' The manager is started in the tray as a process of its own and the request goes to it. This process never
+        ' becomes the manager, so the caller gets an answer (item AC.1).
+        Assert.Contains("ColdStartHandOff.StartDetached(Environment.ProcessPath, Program.TrayFlag", handOff)
+        Dim bringUpAt As Integer = handOff.IndexOf("TryBringUpManager(", StringComparison.Ordinal)
+        Dim deliverAt As Integer = handOff.IndexOf("Deliver(request)", StringComparison.Ordinal)
+        Assert.True(bringUpAt > 0 AndAlso deliverAt > bringUpAt, "the request is delivered before a manager is brought up")
+        Assert.DoesNotContain("Return False", handOff)
+        ' The started manager says it is coming up before it takes the claim, takes that back when it is not the first,
+        ' and says when it listens.
         Dim program As String = TextOf("src", "FastMediaSorterCompanion", "Program.vb")
-        Dim callAt As Integer = program.IndexOf("ShareManagerCommandClient.TryRun(", StringComparison.Ordinal)
-        Dim takenAt As Integer = program.IndexOf("If(startPlan, LaunchArguments.Classify(args))", StringComparison.Ordinal)
-        Assert.True(callAt > 0 AndAlso takenAt > callAt, "Program.Main does not continue with the plan the start verb handed back")
+        Dim announceAt As Integer = program.IndexOf("ColdStartHandOff.Announce(MutexName)", StringComparison.Ordinal)
+        Dim mutexAt As Integer = program.IndexOf("mtx = New Mutex(True, MutexName, createdNew)", StringComparison.Ordinal)
+        Assert.True(announceAt > 0 AndAlso mutexAt > announceAt, "the start is not announced before the mutex is taken")
+        Assert.Contains("ColdStartHandOff.Withdraw()", program)
+        Assert.Contains("ColdStartHandOff.AnnounceListening()", TextOf("src", "FastMediaSorterCompanion", "TrayContext.vb"))
     End Sub
 
     <Fact>
     Public Sub C10_oneshot_verbs_answer_in_their_own_process_and_start_no_tray_and_hold_no_manager_mutex()
         Assert.Equal({"commands", "version", "quit", "clipboard send", "clipboard get", "schedule list", "exchange status", "schedule history"}, VerbsOf("oneshot"))
         Dim cold As String = Slice(Client(), "Private Function ColdStart(", "Private Function RunClipboardAlone(")
-        Dim oneshot As String = Slice(cold, "Case ""oneshot""", "Case Else" & vbLf & "                exitCode")
+        Dim oneshot As String = Slice(cold, "Case ""oneshot""", "Case Else" & vbLf & "                Return Emit(")
         Assert.True(oneshot.Length > 0, "the oneshot branch is not in the client")
-        Assert.Contains("Return True", oneshot)
+        Assert.Contains("Return Emit(", oneshot)
         Assert.DoesNotContain("TrayContext", oneshot)
         Assert.DoesNotContain("Application.Run", oneshot)
         Assert.DoesNotContain("New Mutex", oneshot)
+        Assert.DoesNotContain("StartDetached", oneshot)
+        ' What the branch returns is the exit code of this process.
+        Dim nothingRunning As String = Slice(Client(), "Case Delivery.NoTarget", "Case Delivery.OlderCopy")
+        Assert.Contains("exitCode = ColdStart(", nothingRunning)
+        Assert.Contains("Return True", nothingRunning)
         ' The list and history verbs answer from the files: nothing starts, nothing runs.
         Assert.Contains("ShareManagerObserve.ScheduleListResponse(request.RequestId)", oneshot)
         Assert.Contains("ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed)", oneshot)
@@ -370,16 +391,16 @@ Public Class ShareManagerCommandsConformanceTests
 
     <Fact>
     Public Sub C10_refuse_verbs_with_nothing_running_are_exit_11()
-        ' FMSWIN-0625: the 15 device verbs refuse on a cold start too (REMOTE-CONTROL 0.11: they are answered by the
-        ' running tray, never by starting the program).
+        ' FMSWIN-0625 + FMSWIN-0630: the 17 device verbs refuse on a cold start too (REMOTE-CONTROL 0.11/0.12: they are
+        ' answered by the running tray, never by starting the program).
         Dim refuse As String() = VerbsOf("refuse")
-        Assert.Equal({"status", "share list",
+        Assert.Equal({"status", "share list", "exchange devices", "setup status",
                       "device status", "device volume-get", "device volume-set", "device media-control",
                       "device lock", "device screen-off", "device keep-awake", "device brightness-set",
-                      "device notify", "device ring", "device sleep", "device hibernate",
-                      "device power-cancel", "device restart", "device shutdown"}, refuse)
+                      "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
+                      "device power-cancel", "device restart", "device shutdown", "device exec"}, refuse)
         Dim cold As String = Slice(Client(), "Private Function ColdStart(", "Private Function RunClipboardAlone(")
-        Dim otherwise As String = Slice(cold, "Case Else" & vbLf & "                exitCode", "End Select")
+        Dim otherwise As String = Slice(cold, "Case Else" & vbLf & "                Return Emit(", "End Select")
         Assert.Contains("CommandReasons.NotRunning", otherwise)
         Assert.Equal(CommandExit.NotReady, CommandReasons.ExitOf(CommandReasons.NotRunning))
         Assert.Equal(Manifest().Commands.Count, VerbsOf("start").Length + VerbsOf("oneshot").Length + refuse.Length)
@@ -407,13 +428,15 @@ Public Class ShareManagerCommandsConformanceTests
         Finally
             Directory.Delete(dir, True)
         End Try
-        ' The Share Manager declares no --out: the half of C11 about a named output file has no verb to apply to here, and the
-        ' shared writer that the viewer's screenshot uses is held by the viewer's suite.
+        ' Only exchange pairing-code declares --out in the Share Manager (FMSWIN-0753).
         For Each spec As CommandSpec In Manifest().Commands
-            Assert.True(spec.FindOption("out") Is Nothing, spec.Name & " declares --out")
+            Assert.Equal(spec.Name = ShareManagerAccountCli.PairingCodeVerb, spec.FindOption("out") IsNot Nothing)
         Next
-        ' The observe, clipboard and schedule verbs offer --result; the client hands it over with the answer's data.
+        ' The observe, clipboard, account and schedule verbs offer --result; the client hands it over with the answer's data.
         For Each name As String In {"status", "clipboard send", "clipboard get", "share list", "schedule list", "exchange status",
+                                    "exchange devices", "exchange sign-in", "exchange sign-out",
+                                    "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
+                                    "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive", "setup status",
                                     "schedule add", "schedule remove", "schedule run", "schedule history"}
             Assert.True(Manifest().Find(name).FindOption("result") IsNot Nothing, name & " has no --result")
         Next
@@ -424,7 +447,15 @@ Public Class ShareManagerCommandsConformanceTests
     <Fact>
     Public Sub C12_what_the_clipboard_carries_is_in_no_log_line_and_no_data()
         For Each spec As CommandSpec In Manifest().Commands
-            Assert.True(spec.FindOption("secret-file") Is Nothing, spec.Name & " takes a secret by file; this program has no such verb")
+            ' FMSWIN-0746 / FMSWIN-0753: the account verbs take secrets from files and never in the command line (rule 5).
+            Dim expectsSecretFile As Boolean = spec.Name = ShareManagerAccountCli.SignInVerb OrElse
+                                               spec.Name = ShareManagerAccountCli.PasswordChangeVerb OrElse
+                                               spec.Name = ShareManagerAccountCli.AccountDeleteVerb
+            Assert.Equal(expectsSecretFile, spec.FindOption("secret-file") IsNot Nothing)
+            Assert.Equal(spec.Name = ShareManagerAccountCli.PasswordChangeVerb, spec.FindOption("new-secret-file") IsNot Nothing)
+            For Each secretName As String In {"password", "pin", "token", "secret"}
+                Assert.True(spec.FindOption(secretName) Is Nothing, spec.Name & " declares --" & secretName)
+            Next
         Next
         ' The clipboard is the only secret this program moves; the answer says what happened and how many bytes, never what.
         Dim outcome As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(ClipboardLineCode.ReceivedValue), 11L)
@@ -472,7 +503,7 @@ Public Class ShareManagerCommandsConformanceTests
 
     <Fact>
     Public Sub C13_every_shipped_spelling_behaves_as_its_verb()
-        SpellingBehavesAsItsVerb("", "", "start")
+        SpellingBehavesAsItsVerb("", "", "show")
         SpellingBehavesAsItsVerb("--tray", "--tray", "start", "--silent")
         SpellingBehavesAsItsVerb("/tray", "/tray", "start", "--silent")
         SpellingBehavesAsItsVerb("--show", "--show", "show")
@@ -497,6 +528,32 @@ Public Class ShareManagerCommandsConformanceTests
         ' The plain-start marker a second launch forwards is the payload of the verb start.
         Assert.Equal("::fms-plain-start::", Program.PlainStartCommand)
         Assert.True(Manifest().Find("start").Aliases.Contains(Program.PlainStartCommand))
+    End Sub
+
+    <Fact>
+    Public Sub C13_every_spelling_that_starts_the_program_itself_says_it_returns_no_answer()
+        For Each spec As CommandSpec In Manifest().Commands
+            If Not String.Equals(spec.ColdStart, "start", StringComparison.Ordinal) Then Continue For
+            For Each spelling As String In spec.Aliases
+                Dim info As CommandAliasInfo = Nothing
+                Assert.True(spec.AliasInfo.TryGetValue(spelling, info), spec.Name & ": '" & spelling & "' says nothing about an answer")
+                Assert.False(info.Answers, spec.Name & ": '" & spelling & "' claims an answer")
+            Next
+        Next
+    End Sub
+
+    ' --- C21 -----------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub C21_the_plain_start_is_a_legacy_alias_of_show_with_no_answer()
+        Dim show As CommandSpec = Manifest().Find("show")
+        Assert.True(show.Aliases.Contains(""), "the plain start is not an alias of show")
+        Dim plain As CommandAliasInfo = show.AliasInfo("")
+        Assert.True(plain.Legacy)
+        Assert.False(plain.Answers)
+        Assert.Contains("A start with no arguments is this verb", show.Summary, StringComparison.Ordinal)
+        ' With a manager already running, the same start brings its window forward.
+        Assert.Equal(Program.ShowWindowCommand, LaunchArguments.Classify(New String() {}).ForwardPayload())
     End Sub
 
 End Class

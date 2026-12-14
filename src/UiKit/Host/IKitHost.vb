@@ -9,6 +9,7 @@ Namespace Host
     Public Enum KitProfile
         Compact = 0
         Ordinary = 1
+        Touch = 2
     End Enum
 
     Public Interface IKitHost

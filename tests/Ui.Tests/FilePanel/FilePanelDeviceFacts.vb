@@ -78,6 +78,56 @@ Namespace FilePanel
                 End Sub)
         End Sub
 
+        <Fact>
+        Public Sub Offline_pane_heals_automatically_when_device_returns_online_and_reenables_to_other_pane()
+            FilePanelThreadFacts.InPaneView(
+                Sub(ctx As ViewerPageContext, view As FilePanelPaneView, win As Window, folder As String)
+                    Dim descriptor As New ResourceDescriptor With {.Id = "saved", .DisplayName = "Phone",
+                        .Kind = ResourceKind.Sftp, .RootPath = "/root", .Origin = ResourceOrigin.Exchange,
+                        .ExchangeEntryId = "entry", .ExchangeDeviceId = "device", .ExchangeResourceId = "resource"}
+                    Dim account As New ExchangeEntry("entry", "example.invalid:1234", "viewer", "", ExchangeCertificateKind.None,
+                                                      "self", "self", "Account", False)
+                    Dim agent As New DeviceAgentFake()
+                    ctx.Panel.ResourceSource = Function() New List(Of ResourceDescriptor) From {descriptor}
+                    ctx.Panel.ExchangeSource = Function() New ManagerExchangePlaces(Function() {account},
+                        Function() {descriptor}, Function(entry) New ManagerExchangeConnection(agent, Nothing))
+                    ctx.Panel.SetTwoPanes(True)
+                    ctx.Panel.Attach(New FixtureSession())
+                    Dim place As ManagerPlace = ManagerPlace.ForResource(descriptor)
+                    WaitUntil(win, Function() ctx.Panel.ExchangeAdapter IsNot Nothing AndAlso
+                                              ctx.Panel.ExchangeAdapter.StateOf(place) = ManagerExchangeAvailability.Available)
+
+                    Dim paneA As PaneModel = ctx.Panel.PaneA
+                    Dim paneB As PaneModel = ctx.Panel.PaneB
+                    Dim provider As New ManagerFakeProvider()
+                    provider.PutFile("/root/a.jpg")
+                    ctx.Panel.PlaceOpener = Function(p, cancel) ManagerOpenResult.Ok(provider)
+                    ListTestHost.WaitFor(paneA.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(place)), win.Dispatcher)
+                    ListTestHost.WaitFor(paneB.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(ManagerPlace.ForDrive(folder, "Local"))), win.Dispatcher)
+                    Assert.Equal(1, paneA.ListModel.Rows.Count)
+
+                    Dim firstRow As PanelFileRow = paneA.ListModel.Rows(0)
+                    ctx.Panel.OnSelectionChanged(paneA, {firstRow.Identity}, {CObj(firstRow)})
+                    Assert.Null(ctx.Panel.ToOtherRefusal(paneA, ManagerCommandKind.Copy))
+
+                    ' Device drops offline: pane records offline state and "To other pane" is disabled.
+                    agent.Vanish()
+                    Dim offlineText As String = FilePanelController.ExchangeStateText(ManagerExchangeAvailability.Offline)
+                    WaitUntil(win, Function() ctx.Panel.ExchangeAdapter.StateOf(place) = ManagerExchangeAvailability.Offline AndAlso
+                                              paneA.PlaceFailureText = offlineText)
+                    Assert.NotNull(ctx.Panel.ToOtherRefusal(paneA, ManagerCommandKind.Copy))
+
+                    ' Device returns online with a new file; pane heals automatically without pressing Refresh.
+                    provider.PutFile("/root/b.jpg")
+                    agent.Restore()
+                    WaitUntil(win, Function() ctx.Panel.ExchangeAdapter.StateOf(place) = ManagerExchangeAvailability.Available AndAlso
+                                              paneA.PlaceFailureText.Length = 0 AndAlso
+                                              paneA.ListModel.Rows.Count = 2)
+                    Assert.DoesNotContain(offlineText, ctx.Panel.Status().Text, StringComparison.Ordinal)
+                    Assert.Null(ctx.Panel.ToOtherRefusal(paneA, ManagerCommandKind.Copy))
+                End Sub)
+        End Sub
+
         ''' <summary>Opens the resource's root over a connection that holds one picture.</summary>
         Private Shared Sub OpenRoot(ctx As ViewerPageContext, pane As PaneModel, win As Window, descriptor As ResourceDescriptor)
             Dim provider As New ManagerFakeProvider()
@@ -103,6 +153,7 @@ Namespace FilePanel
             Implements IExchangeAgentApi
 
             Private _calls As Integer
+            Private _revision As Long = 1L
             Private _snapshot As New ExchangeDirectorySnapshot(1,
                 {New ExchangeDeviceRecord("{}", "device", "Phone", "producer", "1", "android", Array.Empty(Of String)(), "online", "")},
                 {New ExchangeResourceRecord("{}", "resource", "device", ExchangeWire.KindSftpShare, "Folder", "online", "", False, "pin-v1")},
@@ -115,8 +166,17 @@ Namespace FilePanel
             End Property
 
             Friend Sub Vanish()
-                Volatile.Write(_snapshot, New ExchangeDirectorySnapshot(2, Array.Empty(Of ExchangeDeviceRecord)(),
+                Dim rev As Long = Interlocked.Increment(_revision)
+                Volatile.Write(_snapshot, New ExchangeDirectorySnapshot(rev, Array.Empty(Of ExchangeDeviceRecord)(),
                     Array.Empty(Of ExchangeResourceRecord)(), Array.Empty(Of ExchangeBroadcastRecord)()))
+            End Sub
+
+            Friend Sub Restore()
+                Dim rev As Long = Interlocked.Increment(_revision)
+                Volatile.Write(_snapshot, New ExchangeDirectorySnapshot(rev,
+                    {New ExchangeDeviceRecord("{}", "device", "Phone", "producer", "1", "android", Array.Empty(Of String)(), "online", "")},
+                    {New ExchangeResourceRecord("{}", "resource", "device", ExchangeWire.KindSftpShare, "Folder", "online", "", False, "pin-v1")},
+                    Array.Empty(Of ExchangeBroadcastRecord)()))
             End Sub
 
             Public Function GetStateAsync(ct As CancellationToken) As Task(Of ExchangeAgentStateResult) Implements IExchangeAgentApi.GetStateAsync

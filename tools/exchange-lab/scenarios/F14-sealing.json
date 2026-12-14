@@ -1,0 +1,288 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F14",
+  "title": "Keys and sealed content",
+  "note": "What the family space keeps private from whoever runs it. Every folder access, grant, broadcast key and clipboard value that goes through the server is sealed on the sending device to the devices the sender itself lists, and opened only on those; direct access on the person's own network and the Google Drive path do not pass through the server and are judged on their own. The novice never sees a key: the lab judges that the sealing is silent when it works, and that the few sentences of the table (e2e-missing, e2e-missing-peer, key-changed, server-no-e2e, sealed-failed) say what happened and ask for no update. Destructive and older-server cases run on the disposable server 'spare' on MARK with account lab-spare; the honest text is read on every product that describes the server.",
+  "scenarios": [
+    {
+      "id": "F14-01",
+      "title": "Copy here, paste there, and the family computer cannot read it",
+      "kind": "happy",
+      "wish": "I copy a note on my computer and paste it on my phone, and I share a folder. I want to be sure the person who runs our family computer cannot read any of it.",
+      "worlds": ["a"],
+      "roles": {
+        "sender": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "signed in to the spare account; shares a folder and copies text, an image and a small file" },
+        "receiver": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'; reads what it keeps and logs, as the person who runs it would" }
+      },
+      "content": ["clipboard-bounds", "clipboard-file", "photos"],
+      "preconditions": [
+        "both devices are signed in to the spare account on builds that hold a key, and the server lists the sealing feature",
+        "the shared clipboard is on for both devices"
+      ],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "copy a note, then use the program's own send action for the clipboard", "observe": "one action and no question about keys; no word the novice would not know; count actions and screens" },
+        { "by": "receiver", "via": "novice", "do": "use the program's own paste action on the phone", "observe": "the note arrives as it was copied, with its kind and its name; a copy of a file or of an image arrives as the same bytes" },
+        { "by": "sender", "via": "novice", "do": "share the folder with photos and let the phone open it", "observe": "the phone opens the folder without a question about keys; direct access on the same home network still works with no server" },
+        { "by": "operator", "via": "outer", "do": "read the server's data folder, its memory view in the test build and its log while the copy and the folder are in use", "observe": "the server holds the devices' public keys and the sizes and times of the values; it holds no folder access and no clipboard content in clear, no kind or name of a clipboard value, and its log has no box, key or value" },
+        { "by": "operator", "via": "outer", "do": "add a device of the operator's own to the account, as the contract says the operator would have to do", "observe": "the new device appears in the list of devices of the account on every device, and only values sent after it was seen are sealed to it" }
+      ],
+      "decide": [
+        "the person does one action to send and one to receive, and meets no key, no code and no setting",
+        "what the server holds and logs is what the contract lists, and never content",
+        "an operator who wants to look inside appears in the account's device list",
+        "the path on the person's own network stays direct and unchanged"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "bytes", "failure-words"],
+      "failures": [
+        { "case": "the phone's copy of the note is opened on a device that was not in the sealed list of the sender", "expect": "nothing is placed on that device and it shows the sentence that this could not be opened on this device and to try again from the other device", "proves": ["DEVICE-EXCHANGE:DR", "DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:DA"] },
+        { "case": "the value is altered in transit by the lab's own proxy", "expect": "the receiver places nothing and shows the same could-not-be-opened sentence; no partial value reaches the clipboard", "proves": ["DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:DN", "DEVICE-EXCHANGE:DR"] },
+        { "case": "a box is moved from one folder's record to another's", "expect": "it fails to open under the other's context and the phone shows the could-not-be-opened sentence", "proves": ["DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:DI", "DEVICE-EXCHANGE:DR"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:DF", "DEVICE-EXCHANGE:DG", "DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:DI", "DEVICE-EXCHANGE:DN", "DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:DQ", "DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:DR"],
+      "gaps": [
+        "fms-a: the vectors of the e2e command and of the Drive command are open (registry: DEVICE-EXCHANGE fms-a partial 1.32, S5240 release gates), so a sealed command is judged live and not against shared vectors",
+        "fms-lite: the viewer plays a sealed relay (src/LiveBroadcast/LiveHttpPlaybackSession.vb via ExchangeSealedBroadcastReceiver); what is owed is the joint run (rungs 2 to 5) proving sealed playback end to end"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F14-02",
+      "title": "The honest sentence about what the family computer can see",
+      "kind": "edge",
+      "wish": "I want every program to tell me honestly, in my own language, what the person who runs our family computer can and cannot see.",
+      "worlds": ["a", "c"],
+      "roles": {
+        "windows": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA", "MARK"] },
+        "viewer": { "program": "fms-win-viewer", "nodes": ["SZAMEDIA"] },
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "browser": { "program": "fms-web", "nodes": ["MARK"] },
+        "player": { "program": "streams-mob-phone", "nodes": ["phone", "avd-phone"] },
+        "pc-player": { "program": "streams-win", "nodes": ["MARK", "SZAMEDIA"] },
+        "clip": { "program": "cyrflip", "nodes": ["MARK", "SZAMEDIA"] }
+      },
+      "preconditions": [
+        "each program is set to each of the thirteen languages in turn, or to the three the catalog gives in full",
+        "the lab holds the catalog text of the sentence and of the Drive sentence in English, Russian and Ukrainian"
+      ],
+      "steps": [
+        { "by": "windows", "via": "observer", "do": "open the surface that describes the exchange server and read its text", "observe": "the whole text of the honest sentence appears, word for word, and not a paraphrase or a list of points; it says what the server knows by name, what it cannot open, and that looking inside would show a new device in the list" },
+        { "by": "phone", "via": "observer", "do": "read the same sentence on the phone", "observe": "it is the same text in the same language; the watch has no screen for it and points to the phone, as it does for every detail" },
+        { "by": "browser", "via": "observer", "do": "read the same sentence in the page", "observe": "same text, same language" },
+        { "by": "player", "via": "observer", "do": "read the sentence in the program that only plays", "observe": "same text; the program that only signs in shows it before the first sign-in" },
+        { "by": "pc-player", "via": "observer", "do": "read the sentence in StreamsPlayer for Windows", "observe": "same text, same language, shown before the first sign-in" },
+        { "by": "viewer", "via": "observer", "do": "open the surface where the Drive channel is chosen and read the Drive sentence", "observe": "it says that files and the clipboard stay in the person's own Google account like other files there, and that no exchange server takes part; it does not say encrypted" },
+        { "by": "clip", "via": "observer", "do": "look for any sentence about the server in the clipboard program", "observe": "it shows none of its own, or the same text unchanged" }
+      ],
+      "decide": [
+        "every product that describes the server shows the same sentence, word for word, in the person's language",
+        "the Drive path never claims what the sealing claims",
+        "a surface that still shows the older list of points counts as a fail of that surface"
+      ],
+      "measures": ["tech-words", "questions", "screens", "failure-words"],
+      "failures": [
+        { "case": "a surface shows the older seven points or a paraphrase", "expect": "the surface fails this scenario, and the finding names the surface and the language", "proves": ["DEVICE-EXCHANGE:DE"] },
+        { "case": "the Drive sentence appears with the claim of the server's text, or the server sentence appears on the Drive path", "expect": "the surface fails this scenario; a person must never read a promise that the path does not keep", "proves": ["DEVICE-EXCHANGE:DO", "DEVICE-EXCHANGE:DE"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:DO", "DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:DQ"],
+      "gaps": [
+        "fms-lite: verbatim item DE honest text and Drive text are in the tree (Share Manager 13-language Localization.ExchangeHonest.vb via ExchangeStatement.Paragraphs with sealed:=True default and DriveChannelText.PrivacyNote, privacy pages docs/privacy.html and lang/{ru,uk}/privacy.html, exchange-server/internal/statement/honest.go, pinned by ExchangeHonestTextTests; legacy 7-point list kept only for sealed:=False); live observation across locales is owed (FMSWIN-0740, FMSWIN-0741)",
+        "canon: closed by FMSWIN-0730 - the honest text and the Drive text of item DE (EN, RU, UK) are listed in the lexicon as the allowed units honest-text and drive-text (allowedUnits), each measured as one unit and not as word hits; the words around them are still judged"
+      ],
+      "owners": ["fms-lite", "fms-a", "fms-web", "streams-mob", "streams-win", "cyrflip"]
+    },
+    {
+      "id": "F14-03",
+      "title": "A device I add today can use what I shared yesterday",
+      "kind": "edge",
+      "wish": "I got a new phone. I want it to open the folders I shared before, even though they were shared before it existed, but I do not want it to read my old copied text.",
+      "worlds": ["a"],
+      "roles": {
+        "producer": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "first": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "in the account from the start" },
+        "late": { "program": "fms-a-phone", "nodes": ["phone"], "note": "joins after the folder was shared and after the text was copied" },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "content": ["clipboard-bounds", "photos"],
+      "preconditions": [
+        "the producer shares a folder and sends a clipboard value before the late phone exists in the account",
+        "the producer program is on and signed in while the late phone joins"
+      ],
+      "steps": [
+        { "by": "late", "via": "novice", "do": "join the account as in F1-03 on the new phone", "observe": "the new phone appears in the list of devices on the producer and on the first phone" },
+        { "by": "producer", "via": "observer", "do": "read what the producer does when it sees the new phone", "observe": "it publishes the folder again with the new phone among the recipients, with no action by the person; the first phone is unaffected" },
+        { "by": "late", "via": "novice", "do": "open the folder shared yesterday", "observe": "it opens; the new phone was never shown a clear access" },
+        { "by": "late", "via": "novice", "do": "paste the value copied before the phone joined", "observe": "nothing is placed and no frightening sentence appears; the next value copied on the producer arrives and pastes" },
+        { "by": "operator", "via": "observer", "do": "read the server's memory view in the test build", "observe": "the folder's sealed access lists the new phone among its recipients only after the producer published again, and no clear access exists for it" }
+      ],
+      "decide": [
+        "the late device opens a folder as soon as the producer has published again, with no action of the person",
+        "the late device is never a reader of a value that was sealed before it existed",
+        "no clear fallback is used for the late device at any step"
+      ],
+      "measures": ["actions", "wait", "latency", "questions", "failure-words"],
+      "failures": [
+        { "case": "the producer is off when the late phone joins", "expect": "the phone lists the folder as off or unavailable with the first step of the check list, never as a folder that opens with a clear access; it opens as soon as the producer is on and has published again", "proves": ["DEVICE-EXCHANGE:DI", "DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "the new phone is removed from the account an hour later", "expect": "it is no longer a recipient the moment the removal reaches the producer; later values are not sealed to it and the producer publishes again without it", "proves": ["DEVICE-EXCHANGE:DG", "DEVICE-EXCHANGE:DI"] },
+        { "case": "the account already holds forty devices that carry the capability", "expect": "the sender seals to the forty seen most recently and the program does not break; the forty-first is a state in plain words and not an error", "proves": ["DEVICE-EXCHANGE:DH"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DG", "DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:DI", "DEVICE-EXCHANGE:DN", "DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:CZ"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F14-04",
+      "title": "One of my devices cannot receive protected content yet",
+      "kind": "failure",
+      "wish": "One of my old devices does not work with the new way of sharing. I want the others to keep working and to be told, kindly, what is wrong with it.",
+      "worlds": ["a"],
+      "roles": {
+        "keyed": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "holds a key and shares a folder" },
+        "keyless": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "the novice's PC on the released build, which predates the key; when it already holds one the lab enrolls a device with no key from the test client of the server tree" },
+        "reader": { "program": "fms-a-phone", "nodes": ["phone"], "note": "holds a key and asks a producer that has none" },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "preconditions": [
+        "the account lists one device with no key and two devices with a key",
+        "the server lists the sealing feature and the pairing feature"
+      ],
+      "steps": [
+        { "by": "keyed", "via": "novice", "do": "share a folder and send a clipboard value while the keyless device is in the account", "observe": "nothing is sent to the keyless device through the server; the sender shows that device with the sentence that it cannot receive protected content yet" },
+        { "by": "keyless", "via": "novice", "do": "look at the list and try to open the folder of the phone", "observe": "it is told in plain words that it cannot receive protected content yet, asks for no update, and does not use a clear access from any source" },
+        { "by": "reader", "via": "novice", "do": "ask for a folder of the keyless device", "observe": "the reader is told that the device that has this content cannot send it protected yet; the person is not told something is wrong with the reader itself" },
+        { "by": "keyless", "via": "outer", "do": "give the keyless device its first key under its own identity by using a one-time code on itself", "observe": "it keeps its identity, its folders, its grants and its place in the list; its token rotates; the states on the other devices end by themselves and no person types a password" },
+        { "by": "operator", "via": "outer", "do": "try to enroll the same identity with another key", "observe": "the server refuses with the id-collision reason and the device stays as it was; the devices show the key-changed sentence if a directory record ever differs from the kept key" },
+        { "by": "keyed", "via": "novice", "do": "remove the key-changed device from the account and add it again", "observe": "the plain words of the sentence are enough to do it in two actions; the device returns under a new identity with the new key" }
+      ],
+      "decide": [
+        "no content through the server reaches a device with no key, in any form and for any length of time",
+        "a device with no key is never silently dropped from the list and never becomes a way back to clear content",
+        "the sentences say what happened and ask for no update",
+        "the first key of a keyless device costs no person a password"
+      ],
+      "measures": ["questions", "failure-words", "actions", "tech-words", "wait"],
+      "failures": [
+        { "case": "a device is enrolled again with a different key for the same identity", "expect": "the server refuses it as an id collision, the device in the list is unchanged, and the person is told to remove the device and add it again, in the key-changed sentence", "proves": ["DEVICE-EXCHANGE:DF", "DEVICE-EXCHANGE:DG", "DEVICE-EXCHANGE:EZ", "DEVICE-EXCHANGE:G", "DEVICE-EXCHANGE:DR"] },
+        { "case": "the app's data is cleared or the phone is restored from a backup", "expect": "the key does not come back: the device signs in again as a new device; its old record stays until a person removes it; nothing sealed to the old one can be opened by the new one", "proves": ["DEVICE-EXCHANGE:DF"] },
+        { "case": "the one-time code of a device used on itself is refused twice", "expect": "nothing changes, the stream goes on, and the next try is not made within the pace, so the account's budget of failed enrolls is not spent", "proves": ["DEVICE-EXCHANGE:FA", "DEVICE-EXCHANGE:J"] },
+        { "case": "a reader that holds a key cannot tell which side lacks one", "expect": "it shows the sentence for the device without a key, which is what shipped clients do, and never the update sentence", "proves": ["DEVICE-EXCHANGE:FB", "DEVICE-EXCHANGE:DR"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DF", "DEVICE-EXCHANGE:DG", "DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:DR", "DEVICE-EXCHANGE:EZ", "DEVICE-EXCHANGE:FA", "DEVICE-EXCHANGE:FB", "DEVICE-EXCHANGE:J", "DEVICE-EXCHANGE:G", "DEVICE-EXCHANGE:DA"],
+      "gaps": [
+        "fms-lite: the key road of a keyless device (items EZ and FA) is FMS_Win's own order on both of its device hosts, and other products' hosts are not recorded as built; the lab judges each product's keyless state with the sentence it shows (registry: DEVICE-EXCHANGE fms-lite open exceptions, joint rungs 2-5)"
+      ],
+      "owners": ["fms-lite", "fms-a", "fms-web", "streams-mob"]
+    },
+    {
+      "id": "F14-05",
+      "title": "The family computer is old and cannot carry protected content",
+      "kind": "failure",
+      "wish": "My brother's family computer has an old program. I want my devices to say so plainly, not to send my private things through it, and to go on working at home.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', replaced by an older build that does not list the sealing feature" },
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] }
+      },
+      "preconditions": [
+        "both devices are signed in to the spare account and on the same home network",
+        "the older server answers the welcome without the sealing feature"
+      ],
+      "steps": [
+        { "by": "phone", "via": "novice", "do": "open the list of devices and try to share a folder and send a clipboard value", "observe": "the entry keeps its list and its presence; no folder access, no relay, no tunnel and no clipboard value is sent through the server; the phone shows the sentence that this server cannot carry protected content, with the step to ask whoever runs it" },
+        { "by": "pc", "via": "novice", "do": "open the shared folder of the phone on the same home network", "observe": "direct access on the home network does not pass through the server and works as before" },
+        { "by": "phone", "via": "novice", "do": "send a broadcast", "observe": "no broadcast tunnel is offered through the server and the phone says why in the same words; it does not fall back to a clear path" },
+        { "by": "operator", "via": "outer", "do": "put the current server back", "observe": "the phone offers the same folder and the same clipboard without the person re-entering anything; no update is asked of any device" }
+      ],
+      "decide": [
+        "no content goes through a server that does not list the sealing feature",
+        "the sentence says what the server cannot do and what the operator can do about it",
+        "direct access on the person's own network is unchanged",
+        "after the server is current again nothing is lost and nothing must be set up again"
+      ],
+      "measures": ["questions", "failure-words", "tech-words", "actions", "wait"],
+      "failures": [
+        { "case": "the person sends a clipboard value anyway through the program's own action", "expect": "nothing is sent, the sentence of the old server is shown, and the value stays on the device it was copied on", "proves": ["DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:DR"] },
+        { "case": "a clear value for the same account arrives from a device that does not know the capability", "expect": "a conforming client neither places it nor uses it, and shows the state of that device, never the value", "proves": ["DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:DN"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:DR", "DEVICE-EXCHANGE:DA", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:DE"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F14-06",
+      "title": "Over my own Google Drive nothing passes the family computer",
+      "kind": "edge",
+      "wish": "I also send things between my devices through my own Google account. I want to be told honestly what is protected there and what is not.",
+      "worlds": ["c"],
+      "roles": {
+        "sender": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "receiver": { "program": "fms-a-phone", "nodes": ["phone"] }
+      },
+      "preconditions": [
+        "both devices are signed in to the same Google account for the Drive channel and no exchange server is configured",
+        "the lab holds the Drive sentence of the catalog in the three languages"
+      ],
+      "steps": [
+        { "by": "sender", "via": "novice", "do": "send a file and a copied text through the Drive channel", "observe": "the file and the text reach the phone after the channel's own delay; the program does not claim a protection that this path does not give" },
+        { "by": "sender", "via": "observer", "do": "read the surface that offers the Drive channel", "observe": "the Drive sentence is there as it is in the catalog: files and the clipboard are kept in the person's own Google account like other files there, and no exchange server takes part" },
+        { "by": "receiver", "via": "observer", "do": "add an exchange server entry later and send the received file onward through it", "observe": "what goes on through the server is sealed like any other value" }
+      ],
+      "decide": [
+        "the Drive path carries no promise of the sealing and no mention of keys",
+        "what leaves the Drive path for a server is sealed on the server path as any other value",
+        "the person is never told the Drive content is encrypted by this program"
+      ],
+      "measures": ["questions", "tech-words", "latency", "wait", "failure-words"],
+      "failures": [
+        { "case": "the Drive sign-in is lost while a file is on its way", "expect": "the program says in plain words that the Google account must be signed in again and keeps the file where it was; it does not suggest the server", "proves": ["DEVICE-EXCHANGE:DO", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "a Drive record for a folder carries the folder's access", "expect": "it carries it only because the person opted in to that; without the opt-in no access reaches Drive", "proves": ["DEVICE-EXCHANGE:DO"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DO", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:CZ"],
+      "gaps": [
+        "fms-lite, fms-a: the first two-device run of the Drive command channel waits on the Android side (registry: DEVICE-EXCHANGE fms-lite partial 1.30 and fms-a partial 1.32, drive-command-v1 vectors and replay runs open)"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F14-07",
+      "title": "A broadcast the family computer relays but cannot see",
+      "kind": "edge",
+      "wish": "I stream from my phone to my family and I want only my family to watch it, and a person I removed to stop watching at once.",
+      "worlds": ["a"],
+      "roles": {
+        "broadcaster": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "listener": { "program": "streams-mob-phone", "nodes": ["avd-phone"] },
+        "watcher": { "program": "streams-win", "nodes": ["MARK"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', observer" }
+      },
+      "content": ["video-timecode", "audio-tone"],
+      "preconditions": [
+        "the spare account holds the broadcaster, the listener and the watcher, and the broadcaster's own outgoing entry is the spare server",
+        "the broadcast is a live video with a visible timecode and an audio tone"
+      ],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "start a broadcast to the family", "observe": "it starts with no question about keys; the listener and the watcher show the broadcast in their lists" },
+        { "by": "listener", "via": "novice", "do": "listen to it", "observe": "the video and the tone play; the timecode shows the live edge and no delay grows" },
+        { "by": "operator", "via": "outer", "do": "read what the server holds and what its log says while it relays", "observe": "the server holds the broadcast's name and its listener count; it holds no key and no credentials in clear and its relay holds sealed records only; its log has no media and no key" },
+        { "by": "broadcaster", "via": "novice", "do": "remove the watcher from the account while the broadcast runs", "observe": "the broadcast carries on to the listener with a new epoch of keys; the removed watcher stops getting anything it can open and is told the broadcast ended or that the device was removed in plain words" },
+        { "by": "operator", "via": "outer", "do": "make the tunnel of the broadcast present another certificate than the pinned one", "observe": "the listener refuses to play and shows the could-not-be-opened sentence; nothing is played from the other certificate" }
+      ],
+      "decide": [
+        "the family can watch and a removed device cannot, from the next epoch on",
+        "the server relays records it cannot open and logs none of them",
+        "a tunnel whose certificate is not the pinned one is never played"
+      ],
+      "measures": ["latency", "battery", "bytes", "failure-words", "wait", "questions"],
+      "failures": [
+        { "case": "the removed watcher keeps its old keys and tries to read the relay", "expect": "it reads nothing it can open from the new epoch on; the sentence it shows is the could-not-be-opened one", "proves": ["DEVICE-EXCHANGE:DL", "DEVICE-EXCHANGE:DR"] },
+        { "case": "the broadcast's record is read by a device with no key", "expect": "the record is shown with the state of that device, no credentials are used, and nothing plays through the server", "proves": ["DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:DR"] },
+        { "case": "the pinned certificate of the tunnel changes", "expect": "the listener refuses and says it could not be opened on this device", "proves": ["DEVICE-EXCHANGE:DM", "DEVICE-EXCHANGE:DR"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DL", "DEVICE-EXCHANGE:DM", "DEVICE-EXCHANGE:DG", "DEVICE-EXCHANGE:DP", "DEVICE-EXCHANGE:DQ", "DEVICE-EXCHANGE:DR", "DEVICE-EXCHANGE:DE"],
+      "gaps": [
+        "fms-lite: the viewer plays a sealed relay (src/LiveBroadcast/LiveHttpPlaybackSession.vb via ExchangeSealedBroadcastReceiver); what is owed is the joint run (rungs 2 to 5) proving sealed broadcast listening on Windows",
+        "fms-web: the sealing replay of the shared vectors in every engine of the support floor is owed before the first sealed send (registry: fms-web contract sync, S0011)"
+      ],
+      "owners": ["fms-a", "streams-mob", "streams-win", "fms-lite", "fms-web"]
+    }
+  ]
+}

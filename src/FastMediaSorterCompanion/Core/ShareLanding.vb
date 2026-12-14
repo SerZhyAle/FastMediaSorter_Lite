@@ -41,12 +41,13 @@ Friend Enum LandingSource
     ColdStart
 End Enum
 
-''' <summary>W1 <c>share-main</c>, W2 <c>scheduled-manager</c>, W3 <c>exchange-server</c> (KIT_API 7.2).</summary>
+''' <summary>W1 <c>share-main</c>, W2 <c>scheduled-manager</c>, W3 <c>exchange-server</c>, W4 <c>external-control</c>.</summary>
 Friend Enum LandingWindow
     None
     W1
     W2
     W3
+    W4
 End Enum
 
 ''' <summary>The one dialog a landing may post over its page (R6).</summary>
@@ -102,6 +103,7 @@ Friend NotInheritable Class LandingFacts
     ''' <summary><c>ServerFeatures.IsEnabled()</c>.</summary>
     Friend Property GateOpen As Boolean
     Friend Property SignedIn As Boolean
+    Friend Property DriveSignedIn As Boolean
     ''' <summary><c>LiveBroadcastHost.Offered()</c>.</summary>
     Friend Property LiveOffered As Boolean
     ''' <summary><c>BroadcastPage.ShouldOffer</c>.</summary>
@@ -155,6 +157,7 @@ Friend NotInheritable Class Landing
                 Case LandingWindow.W1 : Return "share-main"
                 Case LandingWindow.W2 : Return If(NodeId = "scheduled-history", "scheduled-history", "scheduled-manager")
                 Case LandingWindow.W3 : Return "exchange-server"
+                Case LandingWindow.W4 : Return "external-control"
                 Case Else : Return ""
             End Select
         End Get
@@ -182,19 +185,20 @@ Friend Module ShareLanding
 
     Private ReadOnly W1Pages As String() = {
         "overview", "folders", "phone", "internet", "disks", "exchange-account", "exchange-publishing",
-        "exchange-clipboard", "external-control", "drive", "live", "broadcasts", "startup", "network",
+        "exchange-clipboard", "drive", "live", "broadcasts", "startup", "network",
         "hosting", "help"}
     Private ReadOnly W2Pages As String() = {"scheduled", "scheduled-history"}
     Private ReadOnly W3LocalPages As String() = {
         "exchange", "exchange-network", "exchange-accounts", "exchange-devices", "exchange-invitations",
         "exchange-remote-admin"}
     Private Const W3RemotePage As String = "remote-exchange"
+    Private ReadOnly W4Pages As String() = {"external-control"}
     Private ReadOnly JumpIds As String() = {"jump-scheduled", "jump-exchange", "jump-main"}
     ''' <summary>The pages the tray's «Настройки менеджера» may restore (8.2 row 13).</summary>
     Private ReadOnly SettingsPages As String() = {"startup", "network", "hosting", "help"}
 
     Private ReadOnly _pageIds As ReadOnlyCollection(Of String) = Array.AsReadOnly(
-        W1Pages.Concat(W2Pages).Concat(W3LocalPages).Concat({W3RemotePage}).Concat(JumpIds).ToArray())
+        W1Pages.Concat(W4Pages).Concat(W2Pages).Concat(W3LocalPages).Concat({W3RemotePage}).Concat(JumpIds).ToArray())
 
     ''' <summary>The 28 spellings <c>show --page</c> accepts (structure 8.3 b), in the table's order.</summary>
     Friend ReadOnly Property PageIds As IReadOnlyList(Of String)
@@ -208,6 +212,7 @@ Friend Module ShareLanding
         If Array.IndexOf(W1Pages, pageId) >= 0 Then Return LandingWindow.W1
         If Array.IndexOf(W2Pages, pageId) >= 0 Then Return LandingWindow.W2
         If Array.IndexOf(W3LocalPages, pageId) >= 0 OrElse pageId = W3RemotePage Then Return LandingWindow.W3
+        If Array.IndexOf(W4Pages, pageId) >= 0 Then Return LandingWindow.W4
         Return LandingWindow.None
     End Function
 
@@ -243,8 +248,11 @@ Friend Module ShareLanding
                 Return facts.GateOpen AndAlso facts.BroadcastsDrawn
             Case "exchange-publishing"
                 Return facts.SignedIn AndAlso Has(facts, PartSharing) AndAlso facts.GateOpen
-            Case "exchange-clipboard", "external-control"
-                Return facts.SignedIn
+            Case "exchange-clipboard"
+                Return facts.SignedIn OrElse facts.DriveSignedIn
+            Case "external-control"
+                ' WINDOW.md 0.21 section 2 items 6 and 9: External control always opens even when signed out, showing T1 guidance and T5 log.
+                Return True
             Case "live"
                 Return facts.LiveOffered
             Case W3RemotePage
@@ -401,6 +409,8 @@ Friend Module ShareLanding
                 If facts.LocalServer Then Return Substitute(New Landing With {.Window = LandingWindow.W3, .NodeId = "exchange", .Answer = LandingAnswer.NotDrawn})
                 If facts.RemoteGate Then Return Substitute(New Landing With {.Window = LandingWindow.W3, .NodeId = W3RemotePage, .Answer = LandingAnswer.NotDrawn})
                 Return OnOverview(LandingAnswer.NotInstalled)
+            Case LandingWindow.W4
+                Return OnOverview(LandingAnswer.NotInstalled)
             Case Else
                 Return OnOverview(LandingAnswer.NotDrawn)
         End Select
@@ -422,7 +432,7 @@ Friend Module ShareLanding
                 Return BroadcastsNotDrawn(facts)
             Case "exchange-account", "exchange-publishing", "exchange-clipboard", "external-control", "drive"
                 If Not Has(facts, PartExchangeAccount) Then Return OnOverview(LandingAnswer.NotInstalled)
-                If Not facts.SignedIn Then Return Substitute(OnW1("exchange-account"))   ' the signed-out state says it
+                If Not facts.SignedIn AndAlso Not facts.DriveSignedIn Then Return Substitute(OnW1("exchange-account"))   ' the signed-out state says it
                 Dim account As Landing = Substitute(OnW1("exchange-account"))
                 account.Answer = LandingAnswer.NotDrawn                 ' signed in, nothing to publish
                 Return account

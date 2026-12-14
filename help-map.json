@@ -16,7 +16,8 @@
       "type": "fmsl.Main_Form",
       "name": "Fast Media Sorter & Sharing Viewer",
       "form": "both",
-      "help": "main-viewer"
+      "help": "main-viewer",
+      "reason": "A content window: F1 opens the keyboard help card over the picture instead of this page, and the window has no corner help button. The visible route to the same card is the Help row of the picture menu and of the video menu, opened by pointer or by the Menu key; with no file on screen the panel's More button and the same key open a menu that holds Help (CONTEXT-HELP 0.9 section 14 item T)."
     },
     {
       "id": "settings",
@@ -180,6 +181,14 @@
         { "control": "txt_Manager_Address", "anchor": "navigation" },
         { "control": "lst_Manager_Places", "anchor": "navigation" }
       ]
+    },
+    {
+      "id": "photo-compare",
+      "window": "photo-compare",
+      "name": "Compare photos",
+      "form": "inherit",
+      "parent": "thumbnail-panel",
+      "reason": "Subordinate side-by-side comparison window opened from the thumbnail panel."
     },
     {
       "id": "manager-destination",

@@ -21,9 +21,18 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{DynamicResource Metric.CornerRadius}"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter RecognizesAccessKey="True"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" />
+                        <Grid>
+                            <ContentPresenter RecognizesAccessKey="True"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                            <Rectangle x:Name="FocusRect"
+                                       Fill="Transparent"
+                                       Stroke="{DynamicResource Theme.TextPrimary}"
+                                       StrokeThickness="{DynamicResource Metric.Border}"
+                                       StrokeDashArray="1 2"
+                                       Visibility="Collapsed"
+                                       IsHitTestVisible="False" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -33,7 +42,7 @@
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.ControlPressed}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
@@ -71,7 +80,7 @@
                             Padding="{TemplateBinding Padding}">
                         <dialogs:AnswerSlots>
                             <WrapPanel x:Name="PART_StartAnswers" VerticalAlignment="Center" />
-                            <WrapPanel x:Name="PART_EndAnswers" VerticalAlignment="Center" />
+                            <dialogs:EndWrapPanel x:Name="PART_EndAnswers" VerticalAlignment="Center" />
                         </dialogs:AnswerSlots>
                     </Border>
                 </ControlTemplate>
@@ -143,18 +152,14 @@
                 </Style>
             </Setter.Value>
         </Setter>
-        <!-- A details line may carry a left-to-right value. -->
-        <Setter Property="ItemTemplate">
-            <Setter.Value>
-                <DataTemplate>
-                    <TextBlock host:KitBidi.Text="{Binding}"
-                               TextWrapping="NoWrap"
-                               TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" />
-                </DataTemplate>
-            </Setter.Value>
-        </Setter>
     </Style>
+    <!-- A built-in details line may carry a left-to-right value. -->
+    <DataTemplate x:Key="Dialog.QuestionDetailsText">
+        <TextBlock host:KitBidi.Text="{Binding}"
+                   TextWrapping="NoWrap"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+    </DataTemplate>
     <!-- 04-O end: Question -->
 
     <!-- 04-P begin: Progress -->

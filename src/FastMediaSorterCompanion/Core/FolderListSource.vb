@@ -63,8 +63,9 @@ Friend NotInheritable Class FolderListSource
                 Dim host As String = If(r.hostPath, "")
                 If host.Length = 0 OrElse Not seen.Add(host) Then Continue For
                 Dim prm As ShareRootParams = If(paramsFor(host), New ShareRootParams())
-                ' The worker's name first, as the old list shows it (PopulateFolders).
-                Dim shown As String = If(String.IsNullOrEmpty(r.name), FolderText.DisplayName(host), r.name)
+                ' Saved "Name on phone" overrides the worker's root name for display while the worker root stays unchanged (FMSWIN-0807).
+                Dim label As String = If(prm.Label, "").Trim()
+                Dim shown As String = If(label.Length > 0, label, If(String.IsNullOrEmpty(r.name), FolderText.DisplayName(host), r.name))
                 rows.Add(NewRow(host, shown, prm, True, blocked, network))
             Next
         End If
@@ -73,7 +74,8 @@ Friend NotInheritable Class FolderListSource
                 If String.IsNullOrEmpty(stored) OrElse Not seen.Add(stored) Then Continue For
                 Dim prm As ShareRootParams = If(paramsFor(stored), New ShareRootParams())
                 ' An unserved folder has no worker name: the stored label, else the folder's own name (AddShareRow).
-                Dim shown As String = If(prm.Label.Trim().Length > 0, prm.Label, FolderText.DisplayName(stored))
+                Dim label As String = If(prm.Label, "").Trim()
+                Dim shown As String = If(label.Length > 0, label, FolderText.DisplayName(stored))
                 rows.Add(NewRow(stored, shown, prm, False, blocked, network))
             Next
         End If

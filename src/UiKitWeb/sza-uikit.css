@@ -501,7 +501,7 @@ table.uk-list tbody tr:hover { background: var(--uk-control-hover) }
 
 .uk-dialog-overlay {
   position: fixed; inset: 0;
-  background: color-mix(in srgb, var(--uk-crop-shade) 55%, transparent);
+  background: color-mix(in srgb, var(--uk-surface-sunken) 55%, transparent);
   display: none;
   align-items: center; justify-content: center;
   z-index: 70;

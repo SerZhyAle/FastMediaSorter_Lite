@@ -8,6 +8,26 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 
 ## [Unreleased]
 
+### Changed
+
+- **The perspective background is drawn the same way on both sides of a photo (FMSWIN-0792).** In the 64-bit viewer, if the photo's edge on one side has enough detail for the bar to follow it row by row, the bar on the other side does the same. Before, each side decided for itself, so one bar could be a single flat colour and look as if the effect was missing there.
+- **A photo or a video opened from Explorer appears sooner (FMSWIN-0782).** When the 64-bit viewer is started with a file, the picture is drawn as soon as it has been read, before the side bars, the floating buttons and the list of target folders are prepared, and the reading of the photo or the start of the video player begins while the window is still being built. Measured side by side on one PC, photos appeared in about half the time and a video about 40 % sooner. The program file is about 10 MB larger for it. For a video, part of the gain comes from preparing the graphics card in advance; the new switch "Speed up loading of media with the graphics card" in Settings, page Video, is on by default and turns that part off on a computer it does not suit.
+- **Full-screen button moved to the window controls panel (FMSWIN-0763).** In the 64-bit viewer, the full-screen button now sits beside Minimize, Maximize / Restore and Close in the upper-right window controls panel and switches its picture, name and tooltip between "Full screen" and "Exit full screen" with the live shortcut key. The button is no longer repeated in the top-left toolbar row, and Maximize stays disabled in full screen without showing the restore picture.
+
+### Added
+
+- **Sorting checkpoints for local folders (FMSWIN-0825).** In the 64-bit viewer, save your place from the folder menu and return to it after sorting another folder or restarting the app. Each folder keeps one checkpoint. If its file is missing, the viewer names it and lets you open the folder at the first file or remove the checkpoint.
+
+- **Signing in to the exchange account from the command line (FMSWIN-0746).** `FastMediaSorterCompanion.exe exchange sign-in` connects this PC to an exchange account, or registers a new one from an invitation, and `exchange sign-out --yes` leaves it, with no window opened. The password is read from a file you name, the server's certificate is checked before anything is sent, shared folders are not published, and the setting that lets other programs send commands has to be on.
+- **Preparing a PC for commands without opening a window (FMSWIN-0747).** New commands of `FastMediaSorterCompanion.exe`: `setup allow-commands on --yes` lets other programs on this PC send commands, `setup listen on --yes` accepts commands from your other devices, `setup grant` and `setup revoke` give one device one kind of command or take everything back, and `setup status` shows how it all stands. They work only on the PC itself: a command sent from another device cannot use them. Each change is shown on the screen and written to the list of commands on the External control page.
+
+### Fixed
+
+- **A phone's folder can be attached while the phone is away from home (FMSWIN-0773).** In the 64-bit viewer, the folder of a phone on mobile data is attached and opens through the exchange server at once; before, the folder was listed as online and could not be attached. When the phone comes home or leaves again, the folder stays the same one, with its name, its key and its fast slots. "Attach everything listed" now names every folder it skipped with the reason in plain words, and always says how it ended.
+- **Moving this PC from one exchange account to another on the same server (FMSWIN-0751).** After signing out, or when you replace the account, Share Manager signs in to the second account or registers it from an invitation. Before, the server refused and the program advised removing the server and adding it again, which did not help.
+- **Commands from your other devices do what they say (FMSWIN-0748).** Reading and changing the volume, restarting and shutting down this PC by a command always ended with an error; they work now, and the sound can be switched on again by a command, not only off. "Keep the PC awake" for a number of minutes ends when the time is over, and a new call replaces the one before it. Before the PC locks, switches its screen off, sleeps, restarts or shuts down by a command, its screen always counts down for at least 15 seconds; **Cancel**, the mouse or the keyboard stops it, and so does a cancel command from any device you allowed. If you take the permission back during the countdown, nothing happens. The other device is told that the PC goes to sleep or restarts, and is told of a failure when an open program stopped the restart. The same commands given at this PC now return their result.
+- **Share Manager no longer closes when you turn on publishing (FMSWIN-0779).** On the Publishing page, turning on "Publish my shared folders to my exchange account" could close the program without a word, so the shared folders could not be reached until you started it again. Now the status line says "Publishing.." until the server has answered, and then shows how many folders are published.
+
 ## [26.12.4.1332] - 2026-12-04
 
 ### Added

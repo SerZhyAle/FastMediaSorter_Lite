@@ -331,6 +331,202 @@ func TestAHelloThatNeverSendsAControlEnvelopeIsNotOnline(t *testing.T) {
 	}
 }
 
+func TestSilentAuthenticatedStreamBecomesControlAndReceivesPushes(t *testing.T) {
+	ck := newClock()
+	p := testkit.TestParams()
+	p.FirstFrameTimeout = 200 * time.Millisecond
+	o := looseOpts("alice")
+	o.Params = &p
+	o.Now = ck.Now
+	o.Cast = true
+	env := testkit.StartServer(t, o)
+
+	silent := env.NewDevice("alice")
+	mustEnroll(t, silent)
+	silent.Close()
+	eventually(t, "enrolled stream closes offline", func() bool { return !env.Dir.DeviceOnline("alice", silent.ID) })
+
+	caster := startProducer(t, env, "alice")
+	defer caster.Close()
+	bid := env.NewID()
+	if ans, err := caster.Control().Request(&wire.BroadcastStart{Broadcast: castBroadcast(bid)}, 3*time.Second, wire.TypeBroadcastStarted); err != nil || ans.TypeName() != wire.TypeBroadcastStarted {
+		t.Fatalf("broadcast-start: %v %+v", err, ans)
+	}
+
+	// hello -> welcome -> silence for 25 s (simulated on engine clock after FirstFrameTimeout promotion)
+	conn, err := testkit.DialTLS(env.Addr, env.Fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.Send(&wire.Hello{DeviceID: silent.ID, DeviceToken: silent.Token, ProductVersion: "1.0", KeepaliveSeconds: 30}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := conn.Recv(3 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := r.(*wire.Welcome); !ok || w.KeepaliveSeconds != 30 {
+		t.Fatalf("welcome: %T %+v", r, r)
+	}
+	conn.Authenticated()
+
+	eventually(t, "silent authenticated stream becomes online", func() bool {
+		return env.Dir.DeviceOnline("alice", silent.ID)
+	})
+	if d := findRec(recs(listDirectory(t, caster.Control()).Devices), "deviceId", silent.ID); d == nil {
+		t.Fatal("silent device missing from directory")
+	} else if pres, _ := d.Str("presence"); pres != "online" {
+		t.Fatalf("presence = %q, want online", pres)
+	}
+
+	// 25 s of silence: device stays online and a pushed frame arrives before any client envelope
+	ck.Add(25 * time.Second)
+	env.Engine.Sweep(ck.Now())
+	if !env.Dir.DeviceOnline("alice", silent.ID) {
+		t.Fatal("silent device must stay online across 25 s of silence")
+	}
+	if err := caster.Control().Send(&wire.Cast{BroadcastID: bid, ReceiverDeviceID: silent.ID}); err != nil {
+		t.Fatal(err)
+	}
+	pushed, err := conn.Recv(3 * time.Second)
+	if err != nil {
+		t.Fatalf("pushed frame did not arrive on silent control stream: %v", err)
+	}
+	offer, ok := pushed.(*wire.CastOffer)
+	if !ok || offer.FromDeviceID != caster.ID {
+		t.Fatalf("want cast-offer from %s, got %T %+v", caster.ID, pushed, pushed)
+	}
+	if rec, err := wire.ParseRecord(offer.Broadcast); err != nil {
+		t.Fatalf("parse cast-offer broadcast: %v", err)
+	} else if got, _ := rec.Str("broadcastId"); got != bid {
+		t.Fatalf("cast-offer broadcastId = %q, want %q", got, bid)
+	}
+
+	// keepalive after 25 s of silence is answered and extends the keepalive window
+	if err := conn.Send(&wire.Keepalive{}); err != nil {
+		t.Fatal(err)
+	}
+	if ka, err := conn.Recv(3 * time.Second); err != nil {
+		t.Fatalf("keepalive answer: %v", err)
+	} else if _, ok := ka.(*wire.Keepalive); !ok {
+		t.Fatalf("want keepalive, got %T %+v", ka, ka)
+	}
+	if _, err := caster.Control().Request(&wire.Keepalive{}, 3*time.Second, wire.TypeKeepalive); err != nil {
+		t.Fatal(err)
+	}
+	ck.Add(80 * time.Second) // 105 s since welcome, 80 s since keepalive (< 3 x 30 s)
+	env.Engine.Sweep(ck.Now())
+	if !env.Dir.DeviceOnline("alice", silent.ID) {
+		t.Fatal("keepalive after silent promotion must extend the keepalive window")
+	}
+
+	// a silent stream that never sends any envelope expires at 3 x keepalive from welcome, with lastSeen = welcome time
+	if _, err := caster.Control().Request(&wire.Keepalive{}, 3*time.Second, wire.TypeKeepalive); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	eventually(t, "silent device goes offline after close", func() bool { return !env.Dir.DeviceOnline("alice", silent.ID) })
+
+	authedAt := ck.Now()
+	conn2, err := testkit.DialTLS(env.Addr, env.Fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn2.Close()
+	if err := conn2.Send(&wire.Hello{DeviceID: silent.ID, DeviceToken: silent.Token, ProductVersion: "1.0", KeepaliveSeconds: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if r2, err := conn2.Recv(3 * time.Second); err != nil {
+		t.Fatal(err)
+	} else if w, ok := r2.(*wire.Welcome); !ok || w.KeepaliveSeconds != 10 {
+		t.Fatalf("welcome2: %T %+v", r2, r2)
+	}
+	conn2.Authenticated()
+	eventually(t, "second silent stream promotes", func() bool { return env.Dir.DeviceOnline("alice", silent.ID) })
+
+	ck.Add(29 * time.Second) // < 3 x 10 s from welcome
+	env.Engine.Sweep(ck.Now())
+	if !env.Dir.DeviceOnline("alice", silent.ID) {
+		t.Fatal("silent stream must survive inside its 3 x keepalive window from welcome")
+	}
+	ck.Add(2 * time.Second) // 31 s > 3 x 10 s from welcome
+	env.Engine.Sweep(ck.Now())
+	if !readsEOF(conn2.Conn, 3*time.Second) {
+		t.Fatal("silent stream that never sends keepalive must close after its keepalive window")
+	}
+	eventually(t, "expired silent stream goes offline", func() bool { return !env.Dir.DeviceOnline("alice", silent.ID) })
+	if d := findRec(recs(listDirectory(t, caster.Control()).Devices), "deviceId", silent.ID); d == nil {
+		t.Fatal("expired silent device missing from directory")
+	} else if got, want := func() string { s, _ := d.Str("lastSeen"); return s }(), wire.FormatTime(authedAt); got != want {
+		t.Fatalf("lastSeen = %s, want welcome time %s", got, want)
+	}
+}
+
+func TestSilentControlStreamReplacementAndOlderAbandonedStream(t *testing.T) {
+	p := testkit.TestParams()
+	p.FirstFrameTimeout = 200 * time.Millisecond
+	o := looseOpts("alice")
+	o.Params = &p
+	env := testkit.StartServer(t, o)
+
+	d := env.NewDevice("alice")
+	mustEnroll(t, d)
+	d.Close()
+	eventually(t, "enroll closed", func() bool { return !env.Dir.DeviceOnline("alice", d.ID) })
+
+	// newer silent stream replaces older silent stream (still one control stream per device)
+	c1, _, err := d.Hello()
+	if err != nil || c1 == nil {
+		t.Fatalf("hello 1: %v", err)
+	}
+	defer c1.Close()
+	eventually(t, "first silent stream online", func() bool { return env.Dir.DeviceOnline("alice", d.ID) })
+
+	c2, _, err := d.Hello()
+	if err != nil || c2 == nil {
+		t.Fatalf("hello 2: %v", err)
+	}
+	defer c2.Close()
+	if !readsEOF(c1.Conn, 3*time.Second) {
+		t.Fatal("a newer silent control stream must replace and close the older one")
+	}
+	if !env.Dir.DeviceOnline("alice", d.ID) {
+		t.Fatal("device must remain online on the replacement silent stream")
+	}
+	if err := c2.Send(&wire.Keepalive{}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := c2.Recv(3 * time.Second); err != nil {
+		t.Fatal(err)
+	} else if _, ok := r.(*wire.Keepalive); !ok {
+		t.Fatalf("want keepalive on c2, got %T %+v", r, r)
+	}
+	_ = c2.Close()
+	eventually(t, "c2 closed", func() bool { return !env.Dir.DeviceOnline("alice", d.ID) })
+
+	// an older abandoned silent stream must not replace a newer control stream when its timeout fires
+	stale, _, err := d.Hello()
+	if err != nil || stale == nil {
+		t.Fatalf("stale hello: %v", err)
+	}
+	defer stale.Close()
+	active, err := d.OnlineQuietly()
+	if err != nil {
+		t.Fatalf("active control stream: %v", err)
+	}
+	defer active.Close()
+	if !readsEOF(stale.Conn, 3*time.Second) {
+		t.Fatal("an older silent stream superseded by a newer control stream must close")
+	}
+	if !env.Dir.DeviceOnline("alice", d.ID) {
+		t.Fatal("the newer control stream must stay online")
+	}
+	if _, err := active.Request(&wire.Keepalive{}, 3*time.Second, wire.TypeKeepalive); err != nil {
+		t.Fatalf("the newer control stream must stay usable: %v", err)
+	}
+}
+
 func TestPublishRefusalsAndReplacement(t *testing.T) {
 	env := testkit.StartServer(t, looseOpts("alice"))
 	a, b := startProducer(t, env, "alice"), startProducer(t, env, "alice")

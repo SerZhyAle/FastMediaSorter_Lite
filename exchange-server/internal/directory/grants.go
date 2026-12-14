@@ -14,13 +14,15 @@ import (
 // does not store grants (the accounts store does); it asks a GrantSource, under its own lock, so a
 // source must not call back into the directory.
 
-// Grant is one thing given to a guest.
+// Grant is one thing given to a guest or via a public link.
 type Grant struct {
-	ID        string // the grantId (20 item BD)
+	ID        string // the grantId (20 items BD and BE)
 	Owner     string // the account that gave it
-	Guest     string // the guest account it was given to
+	Guest     string // the guest account it was given to (empty when Link)
 	Target    string // the resourceId or broadcastId
 	Broadcast bool   // true for a broadcast, false for a resource
+	Link      bool   // true for a public link grant (20 item BE)
+	ShareID   string // outsider shareId (Link only)
 }
 
 // GrantSource answers who was given what. Its methods are called under the directory's lock.
@@ -31,6 +33,8 @@ type GrantSource interface {
 	GrantsBy(owner string) []Grant
 	// GrantsOf lists the grants of one target of an owner (one per guest).
 	GrantsOf(owner, target string) []Grant
+	// GrantByShareID finds a link grant by its outsider capability shareId.
+	GrantByShareID(shareID string) (Grant, bool)
 }
 
 // GrantPayload is the one member of a grant that carries a secret (27 item DJ): the box `sealed`, or - from a
@@ -166,6 +170,9 @@ func (d *Dir) grantsOfLocked(owner string) []json.RawMessage {
 	}
 	var out []json.RawMessage
 	for _, g := range d.grants.GrantsBy(owner) {
+		if g.Link || g.Guest == "" {
+			continue
+		}
 		if rec := d.renderGrantLocked(g); rec != nil {
 			out = append(out, rec)
 		}
@@ -319,6 +326,9 @@ func (d *Dir) fanOutToGuestsLocked(owner string, t *tx) map[string]int {
 	}
 	for id, raw := range t.upRes {
 		for _, g := range d.grants.GrantsOf(owner, id) {
+			if g.Link || g.Guest == "" {
+				continue
+			}
 			if rec := d.grantedRecord(raw, g); rec != nil {
 				c := get(g.Guest)
 				c.upRes = append(c.upRes, rec)
@@ -327,12 +337,18 @@ func (d *Dir) fanOutToGuestsLocked(owner string, t *tx) map[string]int {
 	}
 	for id := range t.rmRes {
 		for _, g := range d.grants.GrantsOf(owner, id) {
+			if g.Link || g.Guest == "" {
+				continue
+			}
 			c := get(g.Guest)
 			c.rmRes = append(c.rmRes, id)
 		}
 	}
 	for id, raw := range t.upBro {
 		for _, g := range d.grants.GrantsOf(owner, id) {
+			if g.Link || g.Guest == "" {
+				continue
+			}
 			if rec := d.grantedRecord(raw, g); rec != nil {
 				c := get(g.Guest)
 				c.upBro = append(c.upBro, rec)
@@ -341,6 +357,9 @@ func (d *Dir) fanOutToGuestsLocked(owner string, t *tx) map[string]int {
 	}
 	for id := range t.rmBro {
 		for _, g := range d.grants.GrantsOf(owner, id) {
+			if g.Link || g.Guest == "" {
+				continue
+			}
 			c := get(g.Guest)
 			c.rmBro = append(c.rmBro, id)
 		}
@@ -370,6 +389,9 @@ func (d *Dir) fanOutToGuestsLocked(owner string, t *tx) map[string]int {
 // well, in a `changed` that lists it with the guest's devices; a REPLACING one (replaced) changes nothing
 // the member sees - the box is the guest's - and costs it no revision (item DJ).
 func (d *Dir) GrantAdded(g Grant, p *GrantPayload, replaced bool) {
+	if g.Link || g.Guest == "" {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	ref := grantRef{g.Owner, g.ID}
@@ -410,6 +432,9 @@ func (d *Dir) GrantAdded(g Grant, p *GrantPayload, replaced bool) {
 // member's own devices are told it is gone. The guest's subscribers are told too (tellGuest), unless the
 // record already left with its target in a transaction of the owner that told them.
 func (d *Dir) GrantRemoved(g Grant, tellGuest bool) {
+	if g.Link || g.Guest == "" {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	delete(d.payloads, grantRef{g.Owner, g.ID})
@@ -439,6 +464,9 @@ func (d *Dir) OwnerGone(owner string) {
 	per := map[string]*guestChange{}
 	for _, g := range d.grants.GrantsBy(owner) {
 		delete(d.payloads, grantRef{owner, g.ID})
+		if g.Link || g.Guest == "" {
+			continue
+		}
 		c := per[g.Guest]
 		if c == nil {
 			c = &guestChange{}

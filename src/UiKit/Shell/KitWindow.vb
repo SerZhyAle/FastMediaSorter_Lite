@@ -80,7 +80,9 @@ Namespace Shell
                 Title = ShellRules.ComposeTitle(spec.Kind, Nothing, Nothing, If(spec.Title IsNot Nothing, spec.Title.Invoke(), ""))
                 _view = New ShellView With {
                     .Kind = spec.Kind,
-                    .RailWidth = host.Metrics().RailDefaultWidth
+                    .RailWidth = host.Metrics().RailDefaultWidth,
+                    .NarrowBreakpoint = host.Metrics().DrawerBreakpoint,
+                    .DrawerToggleName = If(host.Strings IsNot Nothing, host.Strings.NavigationName, "Navigation")
                 }
                 Content = _view
 
@@ -92,7 +94,7 @@ Namespace Shell
                 AddHandler _pages.Shown, AddressOf OnPageShown
 
                 If spec.Kind = WindowKind.Shell Then
-                    _rail = New NavRail()
+                    _rail = New NavRail With {.IdentityHost = host}
                     If host.Strings IsNot Nothing Then
                         AutomationProperties.SetName(_rail, host.Strings.NavigationName)
                     End If
@@ -143,6 +145,21 @@ Namespace Shell
             Get
                 Return If(_hasShell, _currentPageId, Nothing)
             End Get
+        End Property
+
+        Public ReadOnly Property IsNarrowMode As Boolean
+            Get
+                Return _view IsNot Nothing AndAlso _view.IsNarrowMode
+            End Get
+        End Property
+
+        Public Property IsDrawerOpen As Boolean
+            Get
+                Return _view IsNot Nothing AndAlso _view.IsDrawerOpen
+            End Get
+            Set(value As Boolean)
+                If _view IsNot Nothing Then _view.IsDrawerOpen = value
+            End Set
         End Property
 
         Friend ReadOnly Property Host As IKitHost
@@ -348,9 +365,29 @@ Namespace Shell
             If hwnd <> IntPtr.Zero Then
                 _host.ApplyTitleBar(hwnd)
             End If
+            ReevaluateComboBrushes(Me)
             If Not _hasShell Then Return
+            _rail?.RefreshIdentityInks()
             If _header IsNot Nothing Then
                 _header.RefreshState()
+            End If
+        End Sub
+
+        ''' <summary>A live theme switch makes every combo box in the window read its style brushes again, so the box
+        ''' never keeps the face of the previous theme (APP-STYLE section 2).</summary>
+        Private Shared Sub ReevaluateComboBrushes(node As DependencyObject)
+            If node Is Nothing Then Return
+            Dim combo As System.Windows.Controls.ComboBox = TryCast(node, System.Windows.Controls.ComboBox)
+            If combo IsNot Nothing Then
+                combo.InvalidateProperty(System.Windows.Controls.Control.BackgroundProperty)
+                combo.InvalidateProperty(System.Windows.Controls.Control.ForegroundProperty)
+                combo.InvalidateProperty(System.Windows.Controls.Control.BorderBrushProperty)
+            End If
+            If TypeOf node Is System.Windows.Media.Visual OrElse TypeOf node Is System.Windows.Media.Media3D.Visual3D Then
+                Dim count As Integer = System.Windows.Media.VisualTreeHelper.GetChildrenCount(node)
+                For i As Integer = 0 To count - 1
+                    ReevaluateComboBrushes(System.Windows.Media.VisualTreeHelper.GetChild(node, i))
+                Next
             End If
         End Sub
 
@@ -359,6 +396,9 @@ Namespace Shell
             MinWidth = _spec.MinWidth * f
             MinHeight = _spec.MinHeight * f
             If Not _hasShell Then Return
+            If _view IsNot Nothing Then
+                _view.NarrowBreakpoint = _host.Metrics().DrawerBreakpoint
+            End If
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
                                    New Action(Sub()
                                                   If _rail IsNot Nothing AndAlso _view IsNot Nothing Then
@@ -381,6 +421,9 @@ Namespace Shell
             End If
 
             ApplySearchBoxStrings()
+            If _view IsNot Nothing AndAlso _host.Strings IsNot Nothing Then
+                _view.DrawerToggleName = _host.Strings.NavigationName
+            End If
             If _rail IsNot Nothing AndAlso _host.Strings IsNot Nothing Then
                 AutomationProperties.SetName(_rail, _host.Strings.NavigationName)
             End If
@@ -784,6 +827,7 @@ Namespace Shell
             If e IsNot Nothing AndAlso e.Row IsNot Nothing Then
                 UserNavigate(e.Row.Id, Nothing)
             End If
+            If _view IsNot Nothing AndAlso _view.IsNarrowMode Then _view.CloseDrawer()
         End Sub
 
         Private Sub OnRailJumpRequested(sender As Object, e As NavRailEventArgs)
@@ -796,6 +840,7 @@ Namespace Shell
                 Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.CommandFailed, "CommandFailed")
                 _sessionImpl.Notify(msg, Tone.Danger)
             End Try
+            If _view IsNot Nothing AndAlso _view.IsNarrowMode Then _view.CloseDrawer()
         End Sub
 
         Private Function SectionExpandedOf(sectionId As String) As Boolean?
@@ -858,6 +903,7 @@ Namespace Shell
             If _searchBox IsNot Nothing Then
                 _searchBox.Clear()
             End If
+            If _view IsNot Nothing AndAlso _view.IsNarrowMode Then _view.CloseDrawer()
         End Sub
 
         Private Sub OnSearchQueryChanged(sender As Object, e As EventArgs)

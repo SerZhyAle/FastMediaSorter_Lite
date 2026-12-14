@@ -58,7 +58,8 @@ Public Class FolderCommandsTests
         Friend ReadOnly Starts As New List(Of Boolean)()
     End Class
 
-    Private Shared Function CommandsOver(store As MemoryStore, log As ServeLog, Optional serving As ShareServing = Nothing) As FolderCommands
+    Private Shared Function CommandsOver(store As MemoryStore, log As ServeLog, Optional serving As ShareServing = Nothing,
+                                         Optional notifyPublished As Action = Nothing) As FolderCommands
         Return New FolderCommands(store,
             Function(served As IEnumerable(Of String), startServing As Boolean) As Task(Of ServeOutcome)
                 Dim sent As List(Of String) = served.ToList()
@@ -68,7 +69,7 @@ Public Class FolderCommandsTests
                 store.ServedHosts.AddRange(sent)
                 Return Task.FromResult(New ServeOutcome With {.Kind = ServeOutcomeKind.Applied})
             End Function,
-            If(serving, New ShareServing()))
+            If(serving, New ShareServing()), Nothing, notifyPublished)
     End Function
 
     Private Shared Function Params(Optional pin As String = "", Optional readOnlyRoot As Boolean = False) As ShareRootParams
@@ -264,5 +265,29 @@ Public Class FolderCommandsTests
         Assert.True(folders(1).readOnly)
         Assert.NotEqual(folders(0).name, folders(1).name)
     End Sub
+
+    <Fact>
+    Public Async Function A_label_only_save_on_a_served_running_folder_notifies_publisher_without_reapplying_worker() As Task
+        Dim store As New MemoryStore()
+        store.ServedHosts.Add("D:\LAB Evening")
+        Dim log As New ServeLog()
+        Dim serving As New ShareServing With {.LastStatus = New WorkerStatus With {.Running = True}}
+        Dim notifications As Integer = 0
+        Dim commands As FolderCommands = CommandsOver(store, log, serving, Sub() notifications += 1)
+
+        Dim before As ShareRootParams = Params()
+        before.Label = "LAB Evening"
+        Dim after As ShareRootParams = Params()
+        after.Label = "LAB Pictures"
+        Dim result As FolderCommandResult = Await commands.SaveParamsAsync("D:\LAB Evening", before, after)
+        Assert.True(result.Done)
+        Assert.Empty(log.Sets)
+        Assert.Equal(1, notifications)
+        Assert.Equal("LAB Pictures", store.Stored("D:\LAB Evening").Label)
+
+        ' Unchanged label does not notify again
+        Await commands.SaveParamsAsync("D:\LAB Evening", after, after.Clone())
+        Assert.Equal(1, notifications)
+    End Function
 
 End Class

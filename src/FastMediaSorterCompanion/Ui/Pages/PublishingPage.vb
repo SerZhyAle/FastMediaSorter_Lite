@@ -68,7 +68,7 @@ Friend NotInheritable Class PublishingPage
         Dim shares As New ListSpec(Of ExchangePublishRow)("px-shares-list", Function(r) r.Name,
             Function(ct) Task.FromResult(p.Shares())) With {
             .Columns = New ListColumn(Of ExchangePublishRow)() {
-                New ListColumn(Of ExchangePublishRow)("name", ExchangePublishText.ColumnFolder(), Function(r) r.Name) With {
+                New ListColumn(Of ExchangePublishRow)("name", ExchangePublishText.ColumnFolder(), Function(r) r.DisplayName) With {
                     .Required = True, .Weight = 2, .MinWidth = 140, .Sortable = False},
                 New ListColumn(Of ExchangePublishRow)("state", Localization.T("Состояние"),
                     Function(r) ExchangePublishText.RowState(r)) With {
@@ -85,8 +85,10 @@ Friend NotInheritable Class PublishingPage
                     .Write = Sub(v) InBackground(p.SetPublishSharesAsync(v, CancellationToken.None))},
                 New StateSetting("px-state", Localization.T("Состояние публикации")) With {
                     .Text = Function() m().StateLine,
-                    .State = Function() PublishState(ctx, p),
-                    .VisibleWhen = Function() m().PublishChecked},
+                    .State = Function() PublishState(m()),
+                    .Tone = Function() PublishTone(m()),
+                    .Busy = Function() m().Phase = ExchangePublishPhase.Applying,
+                    .VisibleWhen = Function() m().PublishChecked OrElse m().Phase <> ExchangePublishPhase.Off},
                 New BoolSetting("px-third", ExchangePublishText.ThirdPartyLabel()) With {
                     .Description = ExchangePublishText.ThirdPartyNote(),
                     .Read = Function() p.ThirdPartyPort(),
@@ -118,7 +120,7 @@ Friend NotInheritable Class PublishingPage
                     .Glyph = "action.upload",
                     .Rank = CommandRank.Primary,
                     .DisabledReason = Function(c)
-                                          If Not p.PublishShares() Then Return Localization.T("Включите публикацию переключателем ниже.")
+                                          If Not p.PublishShares() AndAlso Not p.HasExplicitPublishedFolders() Then Return Localization.T("Включите публикацию переключателем ниже.")
                                           If Not Online(ctx) Then Return Localization.T("Нет связи с сервером обмена.")
                                           Return Nothing
                                       End Function},
@@ -146,22 +148,32 @@ Friend NotInheritable Class PublishingPage
         End Select
     End Function
 
-    Private Shared Function PublishState(ctx As ManagerPageContext, p As ExchangePublishingPageModel) As Availability
-        If Not p.PublishShares() Then Return Availability.Off(Localization.T("Публикация выключена."), Nothing)
-        Dim m As ExchangePublishModel = p.Model()
-        Dim line As String = m.StateLine
-        If Not Online(ctx) Then Return Availability.Broken(line, Nothing)
-        Return If(m.ShowShares OrElse String.Equals(line, ExchangePublishText.StatePublished(0, 0), StringComparison.Ordinal),
-                  Availability.Ready, Availability.Broken(line, Nothing))
+    ''' <summary>The state of the row from ONE read of the model: the producer works on its own thread, so a second read may
+    ''' answer something else than the first. A wait is no fault and carries no reason (FMSWIN-0779).</summary>
+    Friend Shared Function PublishState(m As ExchangePublishModel) As Availability
+        Select Case m.Phase
+            Case ExchangePublishPhase.Off : Return Availability.Off(Localization.T("Публикация выключена."), Nothing)
+            Case ExchangePublishPhase.Blocked : Return Availability.Broken(m.StateLine, Nothing)
+            Case Else : Return Availability.Ready
+        End Select
+    End Function
+
+    ''' <summary>The green mark waits for the producer's answer.</summary>
+    Friend Shared Function PublishTone(m As ExchangePublishModel) As Tone
+        Select Case m.Phase
+            Case ExchangePublishPhase.Published : Return Tone.Ok
+            Case ExchangePublishPhase.Blocked : Return Tone.Danger
+            Case Else : Return Tone.Neutral
+        End Select
     End Function
 
     ' ---- group outside ------------------------------------------------------------------------------------
 
     Private Shared Function OutsideGroup(ctx As ManagerPageContext, p As ExchangePublishingPageModel) As SettingGroup
         Dim links As New ListSpec(Of ExchangePublishRow)("ou-links-list", Function(r) r.Name,
-            Function(ct) Task.FromResult(p.PublishedShares())) With {
+            Function(ct) Task.FromResult(p.LinkableShares())) With {
             .Columns = New ListColumn(Of ExchangePublishRow)() {
-                New ListColumn(Of ExchangePublishRow)("name", ExchangePublishText.ColumnFolder(), Function(r) r.Name) With {
+                New ListColumn(Of ExchangePublishRow)("name", ExchangePublishText.ColumnFolder(), Function(r) r.DisplayName) With {
                     .Required = True, .Weight = 2, .Sortable = False},
                 New ListColumn(Of ExchangePublishRow)("link", ExchangePublishText.ColumnLink(),
                     Function(r) If(r.HasLink, ExchangePublishText.LinkCreatedCell(), Localization.T("не создана"))) With {

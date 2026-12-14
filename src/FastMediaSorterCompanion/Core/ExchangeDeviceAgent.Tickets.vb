@@ -21,7 +21,8 @@ Imports System.Threading.Tasks
 '   `sealed` and `tickets`, AND this device is enrolled WITH the role `ticket-inbox` (TicketAgentState.RoleDeclared: what the last successful
 '   `enroll` declared). The role is declared or withdrawn by the existing re-enrolment road (IsTicketRoleDue joins IsCommandDeclarationDue).
 '
-' What one tick does (on start and every TicketTickMs, and sooner on `ticket-arrived`, which is only a hint and never relied on):
+' What one tick does (on start and every TicketTickMs, and sooner on `ticket-arrived` or a verdict landing in `done/`/`failed/` while
+' TicketAgentState.Pending holds a packet; the tick stays the fallback):
 '   1. `ticket-list` -> per record, in the order of the contract:
 '        - the box is opened under the context `ticket:<packetId>`, its `from` must be the record's `sourceDeviceId`, the key must be the one
 '          trusted for that device (item DG): TicketPacket.OpenBox;
@@ -100,6 +101,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
 
     ''' <summary>The tick of the receiver, in milliseconds (60 s; a test shortens it).</summary>
     Friend Property TicketTickMs As Integer = 60000
+    ''' <summary>Coalescing delay of the inbox verdict watcher, in milliseconds (a test shortens it).</summary>
+    Friend Property TicketWatcherDebounceMs As Integer = TicketInboxWatcher.DefaultDebounceMs
     ''' <summary>How long a tick waits for the directory of this connection (it is not loaded when the welcome is handled).</summary>
     Friend Property TicketDirectoryWaitMs As Integer = 30000
     ''' <summary>The receiver's clock, epoch milliseconds (a test hands in its own).</summary>
@@ -113,6 +116,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private ReadOnly _ticketRefusals As New Dictionary(Of String, TicketVerdict)(StringComparer.Ordinal)
     ''' <summary>Item GS: the frame size a verdict may not reach any more after the server refused `capacity`. Guarded by <c>_ticketLock</c>.</summary>
     Private ReadOnly _ticketFrameLimits As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+    ''' <summary>Watches <c>done/</c> and <c>failed/</c> while <c>TicketAgentState.Pending</c> is non-empty (FMSWIN-0756). Guarded by <c>_ticketLock</c>.</summary>
+    Private _ticketWatcher As TicketInboxWatcher
+    Private _ticketWatcherSession As ExchangeControlSession
+    Private _ticketWatcherDisposed As Boolean
     Private _ticketState As TicketAgentState
     Private _ticketStateDeviceId As String = ""
     Private _hookedTicketSettings As ITicketReceiveSettings
@@ -161,6 +168,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim held As Boolean = _ticketRunGate.Wait(2000)
         Try
             If Not String.IsNullOrEmpty(deviceId) Then TicketStateFor(deviceId).Forget()
+            DisarmTicketWatcher()
             SyncLock _ticketLock
                 _ticketRefusals.Clear()
                 _ticketFrameLimits.Clear()
@@ -188,6 +196,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If wanted = declared Then Return False
         If wanted AndAlso session IsNot Nothing AndAlso Not TicketFeaturesOffered(session) Then Return False
         Return True
+    End Function
+
+    ''' <summary>True when the last successful `enroll` of the current account's device declared the role <c>ticket-inbox</c>.
+    ''' Local read only: creates no file and makes no network call.</summary>
+    Friend Function IsTicketRoleDeclared() As Boolean
+        Dim account As ExchangeAccount = _ports.Accounts.Load()
+        If account Is Nothing OrElse String.IsNullOrEmpty(account.DeviceId) Then Return False
+        Return TicketStateFor(account.DeviceId).RoleDeclared()
     End Function
 
     ' ---------------------------------------------------------------------------------------------- listening to the settings
@@ -314,6 +330,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             ' the connection ended
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             _ports.Log.Invoke("Exchange agent: the ticket receiver stopped on an unexpected " & ex.GetType().Name)
+        Finally
+            DisarmTicketWatcher(session)
         End Try
         _ports.Log.Invoke("Exchange agent: ticket receiver ended")
     End Function
@@ -321,21 +339,87 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private Async Function RunTicketPassAsync(session As ExchangeControlSession, ct As CancellationToken) As Task
         Await _ticketRunGate.WaitAsync(ct).ConfigureAwait(False)
         Try
-            If Not TicketLoopWanted(session) Then Return
-            If Not Await WaitForTicketDirectoryAsync(session, ct).ConfigureAwait(False) Then Return
-            If Not TicketPassAllowed(session) Then Return
+            If Not TicketLoopWanted(session) Then
+                DisarmTicketWatcher(session)
+                Return
+            End If
+            If Not Await WaitForTicketDirectoryAsync(session, ct).ConfigureAwait(False) Then
+                DisarmTicketWatcher(session)
+                Return
+            End If
+            If Not TicketPassAllowed(session) Then
+                DisarmTicketWatcher(session)
+                Return
+            End If
             Dim ownDeviceId As String = session.ConnectionOptions.Credentials.DeviceId
             Using ownKey As ExchangeDeviceKey = KeyStore().TryLoad(ownDeviceId)
-                If ownKey Is Nothing Then Return
+                If ownKey Is Nothing Then
+                    DisarmTicketWatcher(session)
+                    Return
+                End If
                 Dim ctx As New TicketPassContext(session, ownDeviceId, ownKey, _ports.TicketReceive.InboxFolder(), TicketStateFor(ownDeviceId))
                 Await ReceiveTicketQueueAsync(ctx, ct).ConfigureAwait(False)
-                Await SendTicketVerdictsAsync(ctx, ct).ConfigureAwait(False)
+                Dim pending As IReadOnlyList(Of TicketPendingVerdict) = ctx.State.Pending(TicketNow())
+                SyncTicketWatcher(ctx, pending.Count > 0)
+                If pending.Count > 0 Then
+                    Await SendTicketVerdictsAsync(ctx, pending, ct).ConfigureAwait(False)
+                    SyncTicketWatcher(ctx, ctx.State.Pending(TicketNow()).Count > 0)
+                End If
                 Await PublishTicketProjectsAsync(ctx, ct).ConfigureAwait(False)
             End Using
         Finally
             _ticketRunGate.Release()
         End Try
     End Function
+
+    Private Function IsCurrentTicketSession(session As ExchangeControlSession) As Boolean
+        If _disposed OrElse session Is Nothing Then Return False
+        SyncLock _gate
+            Return ReferenceEquals(session, _session)
+        End SyncLock
+    End Function
+
+    ''' <summary>Arms the verdict watcher while <paramref name="hasPending"/> is True and the session is still current; disarms otherwise.</summary>
+    Private Sub SyncTicketWatcher(ctx As TicketPassContext, hasPending As Boolean)
+        If Not hasPending OrElse Not IsCurrentTicketSession(ctx.Session) Then
+            DisarmTicketWatcher(ctx.Session)
+            Return
+        End If
+        SyncLock _ticketLock
+            If _ticketWatcherDisposed OrElse _disposed Then Return
+            If _ticketWatcher Is Nothing Then
+                _ticketWatcher = New TicketInboxWatcher(AddressOf SignalTicketWake, TicketWatcherDebounceMs, AddressOf LogTicketWatcherFallback)
+            End If
+            _ticketWatcherSession = ctx.Session
+            _ticketWatcher.Sync(ctx.InboxRoot, True)
+        End SyncLock
+        If Not IsCurrentTicketSession(ctx.Session) Then DisarmTicketWatcher(ctx.Session)
+    End Sub
+
+    ''' <summary>Disarms the verdict watcher synchronously. When <paramref name="onlySession"/> is given, ignores a watcher already owned by a newer session.</summary>
+    Private Sub DisarmTicketWatcher(Optional onlySession As ExchangeControlSession = Nothing)
+        SyncLock _ticketLock
+            If onlySession IsNot Nothing AndAlso _ticketWatcherSession IsNot Nothing AndAlso Not ReferenceEquals(_ticketWatcherSession, onlySession) Then Return
+            _ticketWatcherSession = Nothing
+            If _ticketWatcher IsNot Nothing Then _ticketWatcher.Disarm()
+        End SyncLock
+    End Sub
+
+    ''' <summary>Permanently disposes the verdict watcher and its coalescing timer during agent disposal.</summary>
+    Private Sub DisposeTicketWatcher()
+        Dim watcher As TicketInboxWatcher = Nothing
+        SyncLock _ticketLock
+            _ticketWatcherDisposed = True
+            _ticketWatcherSession = Nothing
+            watcher = _ticketWatcher
+            _ticketWatcher = Nothing
+        End SyncLock
+        If watcher IsNot Nothing Then watcher.Dispose()
+    End Sub
+
+    Private Sub LogTicketWatcherFallback(kind As String)
+        _ports.Log.Invoke("Exchange agent: ticket inbox watcher fallback (" & If(kind, "error") & ")")
+    End Sub
 
     ''' <summary>The directory is not loaded when the welcome is handled: the pass waits for it, up to <see cref="TicketDirectoryWaitMs"/>.</summary>
     Private Async Function WaitForTicketDirectoryAsync(session As ExchangeControlSession, ct As CancellationToken) As Task(Of Boolean)
@@ -619,8 +703,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
 
     ''' <summary>Every acknowledged packet whose verdict is not yet delivered: the verdict is sealed to the sender alone and sent as
     ''' `ticket-result`.</summary>
-    Private Async Function SendTicketVerdictsAsync(ctx As TicketPassContext, ct As CancellationToken) As Task
-        For Each owed As TicketPendingVerdict In ctx.State.Pending(TicketNow())
+    Private Async Function SendTicketVerdictsAsync(ctx As TicketPassContext, pending As IReadOnlyList(Of TicketPendingVerdict), ct As CancellationToken) As Task
+        For Each owed As TicketPendingVerdict In pending
             If ct.IsCancellationRequested Then Return
             Dim packetId As String = owed.PacketId
             Dim senderId As String = owed.SenderDeviceId

@@ -374,5 +374,59 @@ Public Class ExchangeRegistrationTests
         End Using
     End Function
 
+    <Fact>
+    Public Async Function Shared_word_and_invitation_string_together_are_refused_before_contact() As Task
+        Using acc As New ExchangeStubAccount()
+            acc.SharedInvitationPassword = "Family-Invite-42"
+            Dim ports As ExchangeConsumerPorts = MakePorts()
+            Dim result As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync(
+                InvitationStringOf(acc, "carol"), "carol", NewPassword, "Family-Invite-42", "",
+                ports, Function(host, fp) True, CancellationToken.None)
+            Assert.Equal(ExchangeConnectResultKind.InputRefused, result.Kind)
+            Assert.Empty(acc.Received())
+            Assert.Equal(0, ports.Entries.Count())
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Disabled_or_invalid_shared_word_creates_no_entry_and_rate_limit_recovers() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim ports As ExchangeConsumerPorts = MakePorts()
+            Dim plain As String = PlainStringOf(acc)
+
+            ' Shared word turned off on the server
+            acc.SharedInvitationPassword = ""
+            Dim disabledResult As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync(
+                plain, "carol", NewPassword, "Old-Club-Word", "",
+                ports, Function(host, fp) True, CancellationToken.None)
+            Assert.Equal(ExchangeConnectResultKind.Failed, disabledResult.Kind)
+            Assert.Equal(0, ports.Entries.Count())
+            Assert.Empty(acc.RegisteredLogins())
+
+            acc.SharedInvitationPassword = "Family-Invite-42"
+            acc.RefuseNextRegister("invitation-invalid")
+            Dim wrongResult As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync(
+                plain, "carol", NewPassword, "Wrong-Club-Word", "",
+                ports, Function(host, fp) True, CancellationToken.None)
+            Assert.Equal(ExchangeConnectResultKind.Failed, wrongResult.Kind)
+            Assert.Equal(ExchangeRefusal.InvitationInvalid, wrongResult.Refusal)
+
+            For i As Integer = 1 To 3
+                acc.RefuseNextRegister("rate-limited")
+                Dim rateResult As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync(
+                    plain, "carol", NewPassword, "Wrong-Club-Word", "",
+                    ports, Function(host, fp) True, CancellationToken.None)
+                Assert.Equal(ExchangeConnectResultKind.Failed, rateResult.Kind)
+                Assert.Equal(ExchangeRefusal.RateLimited, rateResult.Refusal)
+            Next
+
+            Dim ok As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync(
+                plain, "carol", NewPassword, "Family-Invite-42", "",
+                ports, Function(host, fp) True, CancellationToken.None)
+            Assert.Equal(ExchangeConnectResultKind.Added, ok.Kind)
+            Assert.Equal(1, ports.Entries.Count())
+        End Using
+    End Function
+
 End Class
 

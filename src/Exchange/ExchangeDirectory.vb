@@ -97,6 +97,8 @@ Friend NotInheritable Class ExchangeResourceRecord
     Public ReadOnly SealedAccessJson As String
     ''' <summary>The record's own `hostKeyFingerprint` (item BA identity pair), or "".</summary>
     Public ReadOnly HostKeyFingerprint As String
+    ''' <summary>The record's own `root` (item BA identity pair), or "".</summary>
+    Public ReadOnly Root As String
     ''' <summary>`grantId` of a record of a member account's `grants` (item DJ), or "".</summary>
     Public ReadOnly GrantId As String
     ''' <summary>The `sealed` box of a granted record (context `grant:&lt;grantId&gt;`) as compact JSON, or "".</summary>
@@ -114,10 +116,12 @@ Friend NotInheritable Class ExchangeResourceRecord
     Public Sub New(raw As String, resourceId As String, deviceId As String, kind As String, name As String, presence As String, accessJson As String,
                    Optional isProtected As Boolean = False, Optional protectionScheme As String = "",
                    Optional sealedAccessJson As String = "", Optional hostKeyFingerprint As String = "",
-                   Optional grantId As String = "", Optional sealedGrantJson As String = "")
+                   Optional grantId As String = "", Optional sealedGrantJson As String = "",
+                   Optional root As String = "")
         Me.Raw = raw
         Me.SealedAccessJson = If(sealedAccessJson, "")
         Me.HostKeyFingerprint = If(hostKeyFingerprint, "")
+        Me.Root = If(root, "")
         Me.GrantId = If(grantId, "")
         Me.SealedGrantJson = If(sealedGrantJson, "")
         Me.ResourceId = resourceId
@@ -266,7 +270,7 @@ Friend NotInheritable Class ExchangeRecordReader
             If root.TryGetProperty("sealedAccess", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedAccess = ExchangeJson.Compact(boxEl.GetRawText())
             If root.TryGetProperty("sealed", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedGrant = ExchangeJson.Compact(boxEl.GetRawText())
             record = New ExchangeResourceRecord(raw, id, Str(root, "deviceId"), Str(root, "kind"), Str(root, "name"), Str(root, "presence"), access, isProtected, scheme,
-                                                sealedAccess, Str(root, "hostKeyFingerprint"), Str(root, "grantId"), sealedGrant)
+                                                sealedAccess, Str(root, "hostKeyFingerprint"), Str(root, "grantId"), sealedGrant, Str(root, "root"))
             Return True
         End Using
     End Function

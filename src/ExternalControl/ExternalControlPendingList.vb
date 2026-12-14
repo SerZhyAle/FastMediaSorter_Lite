@@ -38,11 +38,15 @@ Public NotInheritable Class ExternalControlPendingRequest
     ''' <summary>The kind line: <c>prompt-kind</c> with the class name.</summary>
     Public ReadOnly Property Kind As String
 
-    Public Sub New(id As String, title As String, detail As String, kind As String)
+    ''' <summary>Optional custom caption for the affirmative Allow button (empty = default Allow label).</summary>
+    Public ReadOnly Property AllowLabel As String
+
+    Public Sub New(id As String, title As String, detail As String, kind As String, Optional allowLabel As String = "")
         Me.Id = If(id, String.Empty)
         Me.Title = If(title, String.Empty)
         Me.Detail = If(detail, String.Empty)
         Me.Kind = If(kind, String.Empty)
+        Me.AllowLabel = If(allowLabel, String.Empty)
     End Sub
 
     Public Overrides Function ToString() As String
@@ -99,11 +103,12 @@ Public NotInheritable Class ExternalControlPendingList
     ''' <summary>Opens a request and returns its id. <paramref name="complete"/> is called ONCE, with the answer, by the first
     ''' <see cref="Answer"/> of that id; it never runs for a request that <see cref="Remove"/> took out. It runs on the answering thread
     ''' and does not block.</summary>
-    Public Function Add(title As String, detail As String, kind As String, complete As Action(Of Boolean)) As String
+    Public Function Add(title As String, detail As String, kind As String, complete As Action(Of Boolean),
+                        Optional allowLabel As String = "") As String
         If complete Is Nothing Then Throw New ArgumentNullException(NameOf(complete))
         Dim id As String = "r" & Interlocked.Increment(_last).ToString(CultureInfo.InvariantCulture)
         SyncLock _gate
-            _entries.Add(New Entry(New ExternalControlPendingRequest(id, title, detail, kind), complete))
+            _entries.Add(New Entry(New ExternalControlPendingRequest(id, title, detail, kind, allowLabel), complete))
         End SyncLock
         RaiseChanged()
         Return id

@@ -13,6 +13,13 @@ Friend NotInheritable Class ExchangeViewerHub
     Private Shared ReadOnly Gate As New Object()
     Private Shared _hub As ExchangeEntryHub
 
+    ''' <summary>The hub if already created, or Nothing without creating one (dormant read).</summary>
+    Friend Shared Function Current() As ExchangeEntryHub
+        SyncLock Gate
+            Return _hub
+        End SyncLock
+    End Function
+
     ''' <summary>The hub of this run. Creating it opens nothing: a session connects only while a lease is held.</summary>
     Friend Shared Function Instance() As ExchangeEntryHub
         SyncLock Gate
@@ -65,7 +72,8 @@ Friend NotInheritable Class ExchangeViewerCommands
     End Function
 
     ''' <summary>Creates and starts the host once; a second call returns the running one. The catalogue is built once by the caller.</summary>
-    Friend Shared Function Start(catalogue As IRemoteControlVerbCatalogue, runner As IRemoteControlVerbRunner, prompt As IRemoteControlConsentPrompt, log As Action(Of String)) As ExchangeCommandHost
+    Friend Shared Function Start(catalogue As IRemoteControlVerbCatalogue, runner As IRemoteControlVerbRunner, prompt As IRemoteControlConsentPrompt, log As Action(Of String),
+                                 Optional onNewDevices As Action(Of String, IReadOnlyList(Of ExternalControlController)) = Nothing) As ExchangeCommandHost
         Dim host As ExchangeCommandHost
         SyncLock Gate
             If _host IsNot Nothing Then Return _host
@@ -75,13 +83,51 @@ Friend NotInheritable Class ExchangeViewerCommands
                 .Entries = Function() CType(entries.Load(), IReadOnlyList(Of ExchangeEntry)),
                 .StorageFor = Function(entry) ExchangeCommandEntryStorage.ForFolder(entries.TokenStoreFor(entry.Id).FolderPath),
                 .Hold = Function(entry) CType(New ExchangeEntrySessionHold(ExchangeViewerHub.Instance().SessionFor(entry)), IExchangeCommandHold),
-                .Catalogue = catalogue, .Runner = runner, .Prompt = prompt, .Log = log}
+                .Catalogue = catalogue, .Runner = runner, .Prompt = prompt, .Log = log,
+                .OnNewDevices = onNewDevices}
             _host = New ExchangeCommandHost(ports)
             host = _host
         End SyncLock
         host.Start()
         Return host
     End Function
+
+    ''' <summary>FMSWIN-0726 (REMOTE-CONTROL 0.15 rule 8): true when the first-sign-in prompt should be shown for <paramref name="entryId"/>.</summary>
+    Friend Shared Function ShouldAskFirstSignIn(entryId As String) As Boolean
+        If String.IsNullOrEmpty(entryId) Then Return False
+        Dim folder As String = ExchangeEntryStore.CreateDefault().TokenStoreFor(entryId).FolderPath
+        If String.IsNullOrEmpty(folder) Then Return False
+        Return ExternalControlFirstSignIn.ShouldAskFirstSignIn(New ExternalControlOnboardingFile(folder), ExchangeCommandSwitches.Viewer.IsOn)
+    End Function
+
+    ''' <summary>FMSWIN-0726 (REMOTE-CONTROL 0.15 rule 8): applies the user's answer to the first-sign-in prompt for <paramref name="entryId"/>.</summary>
+    Friend Shared Sub ApplyFirstSignInChoice(entryId As String, accepted As Boolean)
+        If String.IsNullOrEmpty(entryId) Then Return
+        Dim folder As String = ExchangeEntryStore.CreateDefault().TokenStoreFor(entryId).FolderPath
+        If String.IsNullOrEmpty(folder) Then Return
+        Dim store As New ExternalControlOnboardingFile(folder)
+        Dim host As ExchangeCommandHost = Current()
+        Dim controllers As New List(Of ExternalControlController)()
+        If host IsNot Nothing Then
+            For Each d As ExchangeCommandController In host.Controllers(entryId)
+                controllers.Add(New ExternalControlController(d.DeviceId, d.KeyId, d.DeviceName, d.IsOnline, d.LastSeen, d.Program, declaresCommand:=d.DeclaresCommand))
+            Next
+        End If
+        Dim updateSettings As Func(Of Func(Of RemoteControlSettings, RemoteControlSettings), Boolean) =
+            Function(edit)
+                If host IsNot Nothing Then Return host.UpdateSettings(entryId, edit)
+                Dim settingsStore As New ExchangeCommandSettingsStore(folder)
+                settingsStore.Save(edit(settingsStore.Load()))
+                Return True
+            End Function
+        ExternalControlFirstSignIn.ApplyFirstSignInAnswer(
+            accepted,
+            ExchangeCommandSwitches.Viewer,
+            updateSettings,
+            entryId,
+            controllers,
+            store)
+    End Sub
 
     ''' <summary>Stops the host (leases released, asks closed) and forgets it; the next <see cref="Start"/> makes a new one.</summary>
     Friend Shared Sub [Stop]()

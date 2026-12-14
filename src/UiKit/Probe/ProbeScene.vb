@@ -37,7 +37,7 @@ Namespace Probe
         End Function
 
         Friend Function LineFields() As String
-            Dim profileName = If(Profile = KitProfile.Ordinary, "ordinary", "compact")
+            Dim profileName = If(Profile = KitProfile.Touch, "touch", If(Profile = KitProfile.Ordinary, "ordinary", "compact"))
             Return String.Join(" ", Language, ScalePercent.ToString(CultureInfo.InvariantCulture), SetId, profileName, State)
         End Function
     End Class

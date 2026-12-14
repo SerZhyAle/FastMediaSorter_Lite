@@ -51,6 +51,63 @@ Public Class ResourceUiTests
     End Sub
 
     <Fact>
+    Public Sub Protected_resource_PIN_retry_uses_the_inline_PIN_refusal()
+        Dim saved As String = Localization.CurrentCode
+        Try
+            Dim auth As New ResourceFailure(ResourceFailureKind.Auth)
+            Localization.CurrentCode = "en"
+            Dim enMessage As String = ResourceCredentialRules.RetryLine(pinMode:=True)
+            Assert.Contains("PIN", enMessage, StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain("login", enMessage, StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain("password", enMessage, StringComparison.OrdinalIgnoreCase)
+            Assert.NotEqual(ResourceMessages.ForFailure(auth), enMessage)
+
+            Localization.CurrentCode = "ru"
+            Dim ruMessage As String = ResourceCredentialRules.RetryLine(pinMode:=True)
+            Assert.Contains("PIN", ruMessage, StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain("логин", ruMessage, StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain("пароль", ruMessage, StringComparison.OrdinalIgnoreCase)
+            Assert.NotEqual(ResourceMessages.ForFailure(auth), ruMessage)
+        Finally
+            Localization.CurrentCode = saved
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Settings_open_failure_is_forwarded_without_changing_its_reason()
+        Dim saved As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "en"
+            Dim failure As New ResourceFailure(ResourceFailureKind.Transport)
+            Dim message As String = Localization.TF("«{0}»: {1}", "NAS Photos", ResourceMessages.ForFailure(failure))
+            Dim sent As String = Nothing
+
+            ResourceUiRules.NotifySettingsOpenFailure(Sub(value) sent = value, message, failure)
+
+            Assert.Equal(message, sent)
+        Finally
+            Localization.CurrentCode = saved
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Cancelled_and_confirmed_key_mismatch_opens_are_not_forwarded_as_notices()
+        Dim calls As Integer
+        Dim notify As Action(Of String) = Sub(value) calls += 1
+
+        ResourceUiRules.NotifySettingsOpenFailure(notify, "cancelled", New ResourceFailure(ResourceFailureKind.Cancelled))
+        ResourceUiRules.NotifySettingsOpenFailure(notify, "key changed", New ResourceFailure(ResourceFailureKind.KeyMismatch),
+                                                   keyMismatchConfirmationShown:=True)
+
+        Assert.Equal(0, calls)
+    End Sub
+
+    <Fact>
+    Public Sub Viewer_only_open_has_no_settings_callback_to_invoke()
+        ResourceUiRules.NotifySettingsOpenFailure(Nothing, "network failure", New ResourceFailure(ResourceFailureKind.Transport))
+    End Sub
+
+    <Fact>
     Public Sub An_import_that_is_too_new_names_the_way_out_and_the_others_do_not_quote_the_file()
         Dim tooNew As String = ResourceMessages.ForImportFailure(FmsConfigFailure.UpdateRequired)
         Dim broken As String = ResourceMessages.ForImportFailure(FmsConfigFailure.InvalidJson)

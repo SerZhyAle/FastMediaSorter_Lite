@@ -44,6 +44,7 @@ Friend NotInheritable Class DriveChannelPublisherOptions
     ''' <summary>True when a remote exchange-server account is stored: then the server publisher owns the ids file and this class only reads it.</summary>
     Public Property HasServerAccount As Func(Of Boolean) = Function() ExchangeAccountStore.CreateDefault().Load() IsNot Nothing
     Public Property HasPin As Func(Of String, Boolean) = Function(hostPath) Not String.IsNullOrEmpty(ShareRootParamsStore.GetFor(hostPath)?.AccessPin)
+    Public Property LabelFor As Func(Of String, String) = Function(hostPath) If(ShareRootParamsStore.GetFor(hostPath)?.Label, "")
     Public Property NewId As Func(Of String) = AddressOf ExchangeIds.NewId
     ''' <summary>FMSWIN-0625 (DEVICE-EXCHANGE 1.30 item HI): the `kem` of this device's e2e key. The default only READS it (a pure read;
     ''' a record without an `e2eKey` is never a recipient of a command packet and nothing is created by a listing); the production wiring
@@ -258,7 +259,7 @@ Friend NotInheritable Class DriveChannelPublisher
         ct.ThrowIfCancellationRequested()
         Dim mayCreate As Boolean = Not _options.HasServerAccount.Invoke()
         Dim state As ExchangeProducerState = _options.Store.Load(_deviceId)
-        Dim plan As DriveSharePlan = DriveShareRecords.Plan(status, state, _deviceId, mayCreate, _options.NewId, _options.HasPin, _options.NowUtc.Invoke())
+        Dim plan As DriveSharePlan = DriveShareRecords.Plan(status, state, _deviceId, mayCreate, _options.NewId, _options.HasPin, _options.NowUtc.Invoke(), _options.LabelFor)
         If plan.StateChanged AndAlso Not _options.Store.Save(_deviceId, plan.State) Then
             ' an id that cannot be kept would be a different resource after the next start: nothing new is listed this pass
             Note("Drive channel: the folder ids could not be stored under DPAPI, no new folder is listed")

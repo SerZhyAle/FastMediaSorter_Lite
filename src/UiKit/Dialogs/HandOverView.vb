@@ -375,14 +375,19 @@ Namespace Dialogs
         End Sub
 
         ' Ctrl+C and Ctrl+S act without disabling the body, so the focus stays where it is.
-        Private Sub OnPictureKeyDown(sender As Object, e As KeyEventArgs)
+        Private Async Sub OnPictureKeyDown(sender As Object, e As KeyEventArgs)
             If e.Handled OrElse Keyboard.Modifiers <> ModifierKeys.Control Then Return
             If e.Key = Key.C Then
                 ' The value box copies its own selection.
                 If _valueBox IsNot Nothing AndAlso _valueBox.IsKeyboardFocused Then Return
                 e.Handled = True
                 Dim copy = _answers.First(Function(a) String.Equals(a.Id, "copy", StringComparison.Ordinal))
-                AnswerAsync(copy)
+                Try
+                    Await AnswerAsync(copy)
+                Catch ex As Exception
+                    System.Diagnostics.Trace.TraceError("Dialog {0}: copy: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                    ShowFailure()
+                End Try
             ElseIf e.Key = Key.S AndAlso _spec.HandOff IsNot Nothing Then
                 e.Handled = True
                 RunHandOff(HandOffParts.Save)

@@ -29,25 +29,30 @@ func grantPayload(m *wire.Grant) directory.GrantPayload {
 
 // handleGrant answers a `grant` with `granted`, or with `refused`: `not-permitted` from a guest account;
 // `unavailable` for an unknown target, a target of another account, a login that is not a guest of this
-// deployment, or a link (this server serves none); `id-collision` for a grantId that is held by another
-// grant, or a target already given to that guest under another grantId.
+// deployment, or a link without a shareId; `id-collision` for a grantId or shareId that is held by
+// another grant or resource, or a target already given to that guest under another grantId.
 func (e *Engine) handleGrant(cs *ControlStream, sess *Session, m *wire.Grant) bool {
 	acct, dev := sess.Account, sess.DeviceID
 	refuse := func(r wire.Reason, why string) bool {
 		e.cfg.Log.Info("grant-refused", logx.Device(dev), logx.Text("reason", string(r)), logx.Text("why", why))
 		return cs.Send(wire.Refuse(r)) == nil
 	}
-	switch {
-	case e.cfg.Accounts.IsGuest(acct):
+	if e.cfg.Accounts.IsGuest(acct) {
 		return refuse(wire.ReasonNotPermitted, "guest")
-	case m.Kind == wire.GrantKindLink:
-		return refuse(wire.ReasonUnavailable, "link")
 	}
-	kind, target := accounts.GrantResource, m.ResourceID
-	if m.BroadcastID != "" {
-		kind, target = accounts.GrantBroadcast, m.BroadcastID
+	var err error
+	if m.Kind == wire.GrantKindLink {
+		if m.ShareID == "" {
+			return refuse(wire.ReasonUnavailable, "link")
+		}
+		_, err = e.ops.PutLinkGrant(acct, m.GrantID, m.ResourceID, m.ShareID)
+	} else {
+		kind, target := accounts.GrantResource, m.ResourceID
+		if m.BroadcastID != "" {
+			kind, target = accounts.GrantBroadcast, m.BroadcastID
+		}
+		_, err = e.ops.PutGrant(acct, m.GrantID, target, kind, m.Guest, grantPayload(m))
 	}
-	_, err := e.ops.PutGrant(acct, m.GrantID, target, kind, m.Guest, grantPayload(m))
 	switch {
 	case err == nil:
 		return cs.Send(&wire.Granted{GrantID: m.GrantID}) == nil

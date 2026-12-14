@@ -99,8 +99,8 @@ Public Class ReviewCapture
                     Return
                 End If
 
-                Dim prof As KitProfile = If(String.Equals(req.Profile, "ordinary", StringComparison.OrdinalIgnoreCase),
-                                            KitProfile.Ordinary, KitProfile.Compact)
+                Dim prof As KitProfile = If(String.Equals(req.Profile, "touch", StringComparison.OrdinalIgnoreCase), KitProfile.Touch,
+                                            If(String.Equals(req.Profile, "ordinary", StringComparison.OrdinalIgnoreCase), KitProfile.Ordinary, KitProfile.Compact))
 
                 For Each entryPair In entries
                     Dim isDialog As Boolean = entryPair.Item1

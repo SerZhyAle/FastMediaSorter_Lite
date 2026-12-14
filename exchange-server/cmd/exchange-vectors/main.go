@@ -10,9 +10,12 @@
 //	go run ./cmd/exchange-vectors -schedule                       print the separate 1.15 schedule-routing transcript
 //	go run ./cmd/exchange-vectors -command                        print the separate 1.18 command-routing transcript
 //	go run ./cmd/exchange-vectors -tickets                        print the separate 1.21 sealed-ticket transcript
+//	go run ./cmd/exchange-vectors -files                          print the separate 1.36 sealed file-transfer transcript
+//	go run ./cmd/exchange-vectors -admin-ey [-commit <sha>]       print the separate 1.12 extended administration transcript (item EY)
+//	go run ./cmd/exchange-vectors -ws-negatives [-commit <sha>]   print the separate 1.11 WebSocket refusal vectors and tables (item EC)
 //
-// -settings, -settings-sealed, -notes, -schedule, -command and -tickets each print one separate file to standard output and write nothing
-// else: they never touch the adopted 1.1 corpus in -out, ignore -check, -out and -commit, and are not combined with each other.
+// -settings, -settings-sealed, -notes, -schedule, -command, -tickets, -admin-ey and -ws-negatives each print one separate file to standard output and write nothing
+// else: they never touch the adopted 1.1 corpus in -out, ignore -check and -out, and are not combined with each other.
 //
 // The generator is the only author of these files: a hand edit is detected by the hash in PROVENANCE.txt,
 // and regenerating is the only way to change them. They are developer artifacts and do not ship.
@@ -44,17 +47,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 	schedule := fs.Bool("schedule", false, "print the schedule-routing transcript (DEVICE-EXCHANGE 1.15) without changing the adopted 1.1 corpus")
 	command := fs.Bool("command", false, "print the command-routing transcript (DEVICE-EXCHANGE 1.18) without changing the adopted 1.1 corpus")
 	tickets := fs.Bool("tickets", false, "print the sealed-ticket transcript (DEVICE-EXCHANGE 1.21) without changing the adopted 1.1 corpus")
+	filesFlag := fs.Bool("files", false, "print the sealed file-transfer transcript (DEVICE-EXCHANGE 1.36) without changing the adopted 1.1 corpus")
+	adminEY := fs.Bool("admin-ey", false, "print the extended administration transcript (DEVICE-EXCHANGE 1.12 item EY) without changing the adopted 1.1 corpus")
+	wsNegatives := fs.Bool("ws-negatives", false, "print the WebSocket refusal transcripts and tables (DEVICE-EXCHANGE 1.11 item EC) without changing the adopted 1.1 corpus")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	asked := 0
-	for _, on := range []bool{*settings, *settingsSealed, *notes, *schedule, *command, *tickets} {
+	for _, on := range []bool{*settings, *settingsSealed, *notes, *schedule, *command, *tickets, *filesFlag, *adminEY, *wsNegatives} {
 		if on {
 			asked++
 		}
 	}
 	if asked > 1 {
-		fmt.Fprintln(stderr, "-settings, -settings-sealed, -notes, -schedule, -command and -tickets each print one transcript: ask for one of them")
+		fmt.Fprintln(stderr, "-settings, -settings-sealed, -notes, -schedule, -command, -tickets, -files, -admin-ey and -ws-negatives each print one transcript: ask for one of them")
 		return 2
 	}
 	if asked == 1 {
@@ -73,6 +79,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		if *tickets {
 			name, generateOne = "tickets", generateTicketTranscript
+		}
+		if *filesFlag {
+			name, generateOne = "files", generateFilesTranscript
+		}
+		if *adminEY {
+			name, generateOne = "admin-ey", func() ([]byte, error) { return generateAdminEYTranscript(*commit) }
+		}
+		if *wsNegatives {
+			name, generateOne = "ws-negatives", func() ([]byte, error) { return generateWSNegativesTranscript(*commit) }
 		}
 		data, err := generateOne()
 		if err != nil {

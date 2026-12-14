@@ -84,6 +84,7 @@ Namespace Dialogs
                     .HorizontalContentAlignment = HorizontalAlignment.Stretch
                 }
                 _detailsList.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.QuestionDetailsList")
+                _detailsList.SetResourceReference(ItemsControl.ItemTemplateProperty, "Dialog.QuestionDetailsText")
                 AutomationProperties.SetName(_detailsList, If(spec.Title, ""))   ' the question names its list
                 _root.Children.Add(_detailsList)
                 Dim listBox As ListBox = _detailsList

@@ -47,6 +47,11 @@ Friend NotInheritable Class ResourceDescriptor
     ''' (<c>lan</c>, <c>ipv6</c>, <c>portforward</c>) - raced, never indexed (007 §3.1).
     ''' Empty for a resource added by hand: <see cref="Host"/>/<see cref="Port"/> is then the only address.</summary>
     Public Property Endpoints As List(Of ResourceEndpoint)
+    ''' <summary>The producer says this folder has no direct address now (DEVICE-EXCHANGE item HO: a phone on mobile data): nothing is dialled
+    ''' and the tunnel is the way. <see cref="Host"/>/<see cref="Port"/> are then only the NAME the resource is known by in locators - the
+    ''' address it had before, or <see cref="ResourceAddressNames.StandInHost"/> when it never had one.</summary>
+    <JsonIgnore(Condition:=JsonIgnoreCondition.WhenWritingDefault)>
+    Public Property NoDirectAddress As Boolean
     ''' <summary>Nothing = follow the viewer's own "include subfolders" setting; a value is the
     ''' root's own wish from an imported document (<c>scanSubdirectories</c>).</summary>
     Public Property IncludeSubfolders As Boolean?
@@ -129,6 +134,7 @@ Friend Module ResourceOrigin
     ''' exchange lets go of it - a producer's access must never overwrite an address somebody typed.</summary>
     Friend Sub CarryOver(source As ResourceDescriptor, built As ResourceDescriptor)
         If source Is Nothing OrElse built Is Nothing Then Return
+        built.NoDirectAddress = source.NoDirectAddress
         built.Origin = source.Origin
         built.ExchangeResourceId = source.ExchangeResourceId
         built.ExchangeDeviceId = source.ExchangeDeviceId
@@ -158,6 +164,7 @@ Friend Module ResourceOrigin
     ''' <summary>The exchange lets go of this resource: it is an ordinary one from now on (its tunnel's secret is left to the orphan sweep).</summary>
     Friend Sub Detach(resource As ResourceDescriptor)
         If resource Is Nothing Then Return
+        resource.NoDirectAddress = False
         resource.Origin = Nothing
         resource.ExchangeResourceId = Nothing
         resource.ExchangeDeviceId = Nothing
@@ -178,6 +185,47 @@ Friend Module ResourceOrigin
         If String.IsNullOrEmpty(resourceId) Then Return Nothing
         Return resources.FirstOrDefault(Function(r) IsExchange(r) AndAlso String.Equals(r.ExchangeResourceId, resourceId, StringComparison.Ordinal) AndAlso
                                                     String.Equals(If(r.ExchangeEntryId, ""), If(entryId, ""), StringComparison.Ordinal))
+    End Function
+
+End Module
+
+''' <summary>
+''' How a resource is named in a locator when it has no address of its own. A locator (a fast slot, the last folder, a place of the file
+''' manager) must hold a host, and a folder whose access came with an empty host list (DEVICE-EXCHANGE item HO) has none to give. It gets a
+''' STAND-IN under <c>.invalid</c>, which no resolver ever answers (RFC 6761): never dialled, never called an address in a list, and the same
+''' after a later sign-in, because it is made from the producer's own resource id. A hash of it, so the id reaches no log and no folder box.
+''' Pure.
+''' </summary>
+Friend Module ResourceAddressNames
+
+    Private Const StandInSuffix As String = ".tunnel.invalid"
+
+    Friend Function StandInHost(resource As ResourceDescriptor) As String
+        If resource Is Nothing Then Return ""
+        Dim source As String = If(String.IsNullOrEmpty(resource.ExchangeResourceId), If(resource.Id, ""), resource.ExchangeResourceId)
+        Dim hash As Byte() = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source))
+        Return "r-" & Convert.ToHexString(hash, 0, 10).ToLowerInvariant() & StandInSuffix
+    End Function
+
+    Friend Function IsStandIn(host As String) As Boolean
+        Return Not String.IsNullOrEmpty(host) AndAlso host.EndsWith(StandInSuffix, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ''' <summary>Is this one of the resource's names? A stand-in names the resource itself, so it answers even after the producer came home and
+    ''' real addresses replaced it, whatever the port. Any other host is a name only together with its port (none = 22).</summary>
+    Friend Function AnswersTo(resource As ResourceDescriptor, host As String, port As Integer) As Boolean
+        If resource Is Nothing OrElse resource.Kind <> ResourceKind.Sftp OrElse String.IsNullOrEmpty(host) Then Return False
+        If IsStandIn(host) Then
+            Return String.Equals(resource.Host, host, StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(StandInHost(resource), host, StringComparison.OrdinalIgnoreCase)
+        End If
+        If IsAt(resource.Host, resource.Port, host, port) Then Return True
+        If resource.Endpoints Is Nothing Then Return False
+        Return resource.Endpoints.Any(Function(e) e IsNot Nothing AndAlso IsAt(e.Host, e.Port, host, port))
+    End Function
+
+    Private Function IsAt(ownHost As String, ownPort As Integer, host As String, port As Integer) As Boolean
+        Return String.Equals(ownHost, host, StringComparison.OrdinalIgnoreCase) AndAlso If(ownPort > 0, ownPort, 22) = If(port > 0, port, 22)
     End Function
 
 End Module
@@ -373,14 +421,15 @@ Friend Module ResourceLocator
     ''' Do two locators name the same folder of the same server, as the same user? The host is
     ''' compared without case, the path and the user with it (a remote file system decides its
     ''' own case rules - assuming it folds would call two different folders one). A missing port
-    ''' is 22. False when either does not parse. Pure.
+    ''' is 22, and a stand-in host (<see cref="ResourceAddressNames"/>) is compared without its port: it names
+    ''' one resource, not a listener. False when either does not parse. Pure.
     ''' </summary>
     Friend Function SameFolder(a As String, b As String) As Boolean
         Dim userA As String = "", hostA As String = "", portA As Integer = 0, pathA As String = "/"
         Dim userB As String = "", hostB As String = "", portB As Integer = 0, pathB As String = "/"
         If Not TryParse(a, userA, hostA, portA, pathA) OrElse Not TryParse(b, userB, hostB, portB, pathB) Then Return False
         Return String.Equals(hostA, hostB, StringComparison.OrdinalIgnoreCase) AndAlso
-               If(portA > 0, portA, 22) = If(portB > 0, portB, 22) AndAlso
+               (ResourceAddressNames.IsStandIn(hostA) OrElse If(portA > 0, portA, 22) = If(portB > 0, portB, 22)) AndAlso
                String.Equals(userA, userB, StringComparison.Ordinal) AndAlso
                String.Equals(pathA, pathB, StringComparison.Ordinal)
     End Function
@@ -631,17 +680,24 @@ Friend Module ResourceRegistry
 
         ' Merge Endpoints
         If target.Endpoints Is Nothing Then target.Endpoints = New List(Of ResourceEndpoint)()
-        
-        If Not String.IsNullOrEmpty(target.Host) Then
+
+        ' The name of a side with no direct address is not an address: it never becomes an endpoint, and it gives way to a real one.
+        If target.NoDirectAddress AndAlso Not incoming.NoDirectAddress Then
+            target.Host = incoming.Host
+            target.Port = incoming.Port
+            target.NoDirectAddress = False
+        End If
+
+        If Not target.NoDirectAddress AndAlso Not String.IsNullOrEmpty(target.Host) Then
             AddEndpointUnique(target.Endpoints, New ResourceEndpoint With {.Host = target.Host, .Port = If(target.Port > 0, target.Port, 22), .Kind = ChannelPriorityRules.NormalizeKind("", target.Host)})
         End If
 
         ' Ensure incoming's primary address is in endpoints if different
-        If Not String.IsNullOrEmpty(incoming.Host) Then
+        If Not incoming.NoDirectAddress AndAlso Not String.IsNullOrEmpty(incoming.Host) Then
             AddEndpointUnique(target.Endpoints, New ResourceEndpoint With {.Host = incoming.Host, .Port = If(incoming.Port > 0, incoming.Port, 22), .Kind = ChannelPriorityRules.NormalizeKind("", incoming.Host)})
         End If
 
-        If incoming.Endpoints IsNot Nothing Then
+        If Not incoming.NoDirectAddress AndAlso incoming.Endpoints IsNot Nothing Then
             For Each ep In incoming.Endpoints
                 AddEndpointUnique(target.Endpoints, ep)
             Next

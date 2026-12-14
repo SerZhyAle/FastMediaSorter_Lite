@@ -27,15 +27,17 @@ var (
 const (
 	GrantResource  = "resource"
 	GrantBroadcast = "broadcast"
+	GrantLink      = "link"
 )
 
 // Grant gives ONE resource or ONE broadcast of a member account to ONE guest account (DEVICE-EXCHANGE 19
-// item AO, 20 item BD). The grant is the guest's whole view of the account that gave it.
+// item AO, 20 item BD), or gives a public link to one resource (item BE).
 type Grant struct {
 	GrantID   string `json:"grantId,omitempty"` // the id the giving device chose (item BD); an older file's rows get one on load
 	TargetID  string `json:"targetId"`          // resourceId or broadcastId
-	Kind      string `json:"kind,omitempty"`    // GrantResource or GrantBroadcast
-	Account   string `json:"account"`           // the guest account's login
+	Kind      string `json:"kind,omitempty"`    // GrantResource, GrantBroadcast, or GrantLink
+	Account   string `json:"account"`           // the guest account's login (empty for GrantLink)
+	ShareID   string `json:"shareId,omitempty"` // outsider capability id (GrantLink only)
 	GrantedBy string `json:"grantedBy"`         // the giving account's login
 	GrantedAt string `json:"grantedAt"`
 }
@@ -54,6 +56,17 @@ func grantKey(owner, targetID, guestAccount string) string {
 	return strings.ToLower(strings.TrimSpace(owner)) + "\x00" + targetID + "\x00" + strings.ToLower(strings.TrimSpace(guestAccount))
 }
 
+func linkGrantKey(owner, grantID string) string {
+	return strings.ToLower(strings.TrimSpace(owner)) + "\x00link\x00" + grantID
+}
+
+func grantMapKey(g Grant) string {
+	if g.Kind == GrantLink {
+		return linkGrantKey(g.GrantedBy, g.GrantID)
+	}
+	return grantKey(g.GrantedBy, g.TargetID, g.Account)
+}
+
 func (s *Store) saveGrantsLocked() error {
 	f := grantsFile{
 		StoreVersion: StoreVersion,
@@ -70,7 +83,10 @@ func (s *Store) saveGrantsLocked() error {
 		if a.GrantedBy != b.GrantedBy {
 			return a.GrantedBy < b.GrantedBy
 		}
-		return a.TargetID < b.TargetID
+		if a.TargetID != b.TargetID {
+			return a.TargetID < b.TargetID
+		}
+		return a.GrantID < b.GrantID
 	})
 	return s.writeAtomic(GrantsFile, f)
 }
@@ -140,6 +156,61 @@ func (s *Store) putGrant(owner, grantID, targetID, kind, guest string, byDevice 
 	return *made, false, nil
 }
 
+// PutLinkGrant records a public link grant with a shareId of its own (item BE). Re-sending the same
+// grantId for the same owner, resource and shareId is idempotent; any other collision is ErrGrantID.
+func (s *Store) PutLinkGrant(owner, grantID, targetID, shareID string) (Grant, bool, error) {
+	owner, ok := NormalizeLogin(owner)
+	if !ok {
+		return Grant{}, false, ErrNoAccount
+	}
+	if !wire.ValidID(grantID) || !wire.ValidID(targetID) || !wire.ValidID(shareID) {
+		return Grant{}, false, ErrBadGrantTarget
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	o := s.accounts[owner]
+	if o == nil || s.removing[owner] {
+		return Grant{}, false, ErrNoAccount
+	}
+	if o.Kind == KindGuest {
+		return Grant{}, false, ErrNotMember
+	}
+	for _, other := range s.grants {
+		if other.GrantID == grantID {
+			if other.GrantedBy == owner && other.Kind == GrantLink && other.TargetID == targetID && other.ShareID == shareID {
+				return *other, true, nil
+			}
+			return Grant{}, false, ErrGrantID
+		}
+		if other.Kind == GrantLink && other.ShareID == shareID {
+			return Grant{}, false, ErrGrantID
+		}
+	}
+	made := &Grant{GrantID: grantID, TargetID: targetID, Kind: GrantLink, ShareID: shareID, GrantedBy: owner, GrantedAt: wire.FormatTime(s.now())}
+	key := linkGrantKey(owner, grantID)
+	s.grants[key] = made
+	if err := s.saveGrantsLocked(); err != nil {
+		delete(s.grants, key)
+		return Grant{}, false, err
+	}
+	return *made, false, nil
+}
+
+// GrantByShareID finds a link grant by its outsider capability shareId.
+func (s *Store) GrantByShareID(shareID string) (Grant, bool) {
+	if !wire.ValidID(shareID) {
+		return Grant{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, g := range s.grants {
+		if g.Kind == GrantLink && g.ShareID == shareID {
+			return *g, true
+		}
+	}
+	return Grant{}, false
+}
+
 // GrantByID finds a grant of one giving account by the grantId (item BD).
 func (s *Store) GrantByID(owner, grantID string) (Grant, bool) {
 	owner, ok := NormalizeLogin(owner)
@@ -156,13 +227,32 @@ func (s *Store) GrantByID(owner, grantID string) (Grant, bool) {
 	return Grant{}, false
 }
 
-// RemoveGrantByID takes a grant back by its grantId and returns it; ErrNoGrant when the account holds none.
+// RemoveGrantByID takes a grant (guest or link) back by its grantId and returns it; ErrNoGrant when the account holds none.
 func (s *Store) RemoveGrantByID(owner, grantID string) (Grant, error) {
-	g, ok := s.GrantByID(owner, grantID)
+	owner, ok := NormalizeLogin(owner)
 	if !ok {
 		return Grant{}, ErrNoGrant
 	}
-	return s.RemoveGrant(g.GrantedBy, g.TargetID, g.Account)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var old *Grant
+	var oldKey string
+	for k, g := range s.grants {
+		if g.GrantedBy == owner && g.GrantID == grantID {
+			old = g
+			oldKey = k
+			break
+		}
+	}
+	if old == nil {
+		return Grant{}, ErrNoGrant
+	}
+	delete(s.grants, oldKey)
+	if err := s.saveGrantsLocked(); err != nil {
+		s.grants[oldKey] = old
+		return Grant{}, err
+	}
+	return *old, nil
 }
 
 // RemoveGrant takes a grant back and returns it (so the directory can tell the guest what it lost).
@@ -200,7 +290,7 @@ func (s *Store) GrantsForGuest(guestAccount string) []Grant {
 	defer s.mu.RUnlock()
 	var out []Grant
 	for _, g := range s.grants {
-		if g.Account == guest {
+		if g.Kind != GrantLink && g.Account == guest {
 			out = append(out, *g)
 		}
 	}
@@ -243,7 +333,7 @@ func (s *Store) GuestsOf(owner, target string) []string {
 	defer s.mu.RUnlock()
 	var out []string
 	for _, g := range s.grants {
-		if g.TargetID == target && g.GrantedBy == owner {
+		if g.Kind != GrantLink && g.TargetID == target && g.GrantedBy == owner {
 			out = append(out, g.Account)
 		}
 	}

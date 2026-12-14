@@ -66,6 +66,7 @@ Namespace AppCommands
                 .Description = "The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several)."})
             volumeGet.Returns.Add(New CommandReturn With {.Name = "level", .Kind = "int", .Description = "the master volume, 0 to 100; -1 when it cannot be read"})
             volumeGet.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted"})
+            volumeGet.Examples.Add(Sample(exeName, "device volume-get", "exit 0 and the master volume level and mute state"))
             m.Commands.Add(volumeGet)
 
             Dim volumeSet As CommandSpec = Spec("device volume-set", "Set the device's master volume, change it by a delta, or mute it.",
@@ -82,6 +83,7 @@ Namespace AppCommands
             volumeSet.OneOf.Add({"level", "delta", "mute"})
             volumeSet.Returns.Add(New CommandReturn With {.Name = "level", .Kind = "int", .Description = "the master volume now, 0 to 100; -1 when it cannot be read"})
             volumeSet.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted now"})
+            volumeSet.Examples.Add(Sample(exeName, "device volume-set --level 50", "exit 0 and the master volume set to 50"))
             m.Commands.Add(volumeSet)
 
             Dim media As CommandSpec = Spec("device media-control", "Control media playback: play or pause, next, previous, stop.",
@@ -91,13 +93,14 @@ Namespace AppCommands
             media.Examples.Add(Sample(exeName, "device media-control --action next", "exit 0 and the next track of what plays"))
             m.Commands.Add(media)
 
-            Dim lockSpec As CommandSpec = Spec("device lock", "Lock this device.",
-                "device lock", CommandRisk.DevicePower, remote, since, 5000, True)
+            Dim lockSpec As CommandSpec = PowerSpec("device lock", "Lock this device after a countdown of 15 seconds.",
+                "device lock", remote, since, CountdownTimeoutMs, True, endsSession:=False)
             lockSpec.Examples.Add(Sample(exeName, "device lock", "exit 0 and the desktop locked"))
             m.Commands.Add(lockSpec)
 
-            Dim screenOff As CommandSpec = Spec("device screen-off", "Turn the device's screens off.",
-                "device screen-off", CommandRisk.DevicePower, remote, since, 5000, True)
+            Dim screenOff As CommandSpec = PowerSpec("device screen-off", "Turn the device's screens off after a countdown of 15 seconds.",
+                "device screen-off", remote, since, CountdownTimeoutMs, True, endsSession:=False)
+            screenOff.Examples.Add(Sample(exeName, "device screen-off", "exit 0 and the screens turned off"))
             m.Commands.Add(screenOff)
 
             Dim keepAwake As CommandSpec = Spec("device keep-awake", "Keep the device awake while this program runs, or let it sleep again.",
@@ -107,12 +110,14 @@ Namespace AppCommands
             keepAwake.Args.Add(New CommandArg With {.Name = "minutes", .Kind = "int", .Required = False,
                 .Description = "How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends."})
             keepAwake.Returns.Add(New CommandReturn With {.Name = "keepAwake", .Kind = "bool", .Description = "whether this program keeps the device awake now"})
+            keepAwake.Examples.Add(Sample(exeName, "device keep-awake --enabled --minutes 30", "exit 0 and the device kept awake for 30 minutes"))
             m.Commands.Add(keepAwake)
 
             Dim brightness As CommandSpec = Spec("device brightness-set", "Set the screens' brightness over DDC-CI, where a screen answers it.",
                 "device brightness-set --level <0..100>", CommandRisk.Safe, remote, since, 10000, True)
             brightness.Args.Add(New CommandArg With {.Name = "level", .Kind = "int", .Required = True,
                 .Description = "The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value."})
+            brightness.Examples.Add(Sample(exeName, "device brightness-set --level 70", "exit 0 and supported screens set to 70 percent brightness"))
             m.Commands.Add(brightness)
 
             Dim notify As CommandSpec = Spec("device notify", "Show a notification on this device, in this program's own news surface.",
@@ -123,6 +128,7 @@ Namespace AppCommands
                 .Description = "The text of the notice, at most 500 characters."})
             notify.Args.Add(New CommandArg With {.Name = "sound", .Kind = "bool", .Required = False, .DefaultValue = False,
                 .Description = "Play the notice sound with it."})
+            notify.Examples.Add(Sample(exeName, "device notify --title ""Backup done""", "exit 0 and the notice shown on this device"))
             m.Commands.Add(notify)
 
             Dim ring As CommandSpec = Spec("device ring", "Play a chime on this device to find it.",
@@ -131,6 +137,7 @@ Namespace AppCommands
                 .Description = "How long the chime plays, 5 to 60 seconds; 5 when absent."})
             ring.Args.Add(New CommandArg With {.Name = "stop", .Kind = "bool", .Required = False, .DefaultValue = False,
                 .Description = "Stop the chime that is playing."})
+            ring.Examples.Add(Sample(exeName, "device ring --seconds 10", "exit 0 and the chime playing for 10 seconds"))
             m.Commands.Add(ring)
 
             Dim screenshot As CommandSpec = Spec("device screenshot", "Capture the whole screen of this device once and save it as one PNG into the received-files folder.",
@@ -140,29 +147,35 @@ Namespace AppCommands
             screenshot.Examples.Add(Sample(exeName, "device screenshot", "exit 0 and the PNG path in the answer"))
             m.Commands.Add(screenshot)
 
-            Dim sleepSpec As CommandSpec = Spec("device sleep", "Put this device to sleep.",
-                "device sleep [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            Dim sleepSpec As CommandSpec = PowerSpec("device sleep", "Put this device to sleep.",
+                "device sleep [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             sleepSpec.Args.Add(DelayArg())
+            sleepSpec.Examples.Add(Sample(exeName, "device sleep --delay-seconds 30", "exit 0 and the device entering sleep after the delay and countdown"))
             m.Commands.Add(sleepSpec)
 
-            Dim hibernate As CommandSpec = Spec("device hibernate", "Hibernate this device.",
-                "device hibernate [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            Dim hibernate As CommandSpec = PowerSpec("device hibernate", "Hibernate this device.",
+                "device hibernate [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             hibernate.Args.Add(DelayArg())
+            hibernate.Examples.Add(Sample(exeName, "device hibernate --delay-seconds 30", "exit 0 and the device hibernating after the delay and countdown"))
             m.Commands.Add(hibernate)
 
             Dim powerCancel As CommandSpec = Spec("device power-cancel", "Cancel a pending power action on this device (REMOTE-CONTROL rule 22).",
                 "device power-cancel", CommandRisk.Safe, remote, since, 5000, True)
             powerCancel.Returns.Add(New CommandReturn With {.Name = "cancelled", .Kind = "bool",
                 .Description = "true when a power countdown stood and was cancelled; false when nothing stood"})
+            powerCancel.Examples.Add(Sample(exeName, "device power-cancel", "exit 0 and any pending power countdown cancelled"))
             m.Commands.Add(powerCancel)
 
-            Dim restart As CommandSpec = Spec("device restart", "Restart this device, closing nothing by force.",
-                "device restart [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            Dim restart As CommandSpec = PowerSpec("device restart", "Restart this device, closing nothing by force.",
+                "device restart [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             restart.Args.Add(DelayArg())
+            restart.Returns.Add(New CommandReturn With {.Name = "returns", .Kind = "string",
+                .Description = "by-itself when Windows will sign the user in again without a person and bring this program back; after-sign-in when someone must sign in on the device first"})
+            restart.Examples.Add(Sample(exeName, "device restart --delay-seconds 30", "exit 0 and the system restarting after the delay and countdown; a program with unsaved work still stops it"))
             m.Commands.Add(restart)
 
-            Dim shutdown As CommandSpec = Spec("device shutdown", "Shut this device down, closing nothing by force.",
-                "device shutdown [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            Dim shutdown As CommandSpec = PowerSpec("device shutdown", "Shut this device down, closing nothing by force.",
+                "device shutdown [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             shutdown.Args.Add(DelayArg())
             shutdown.Examples.Add(Sample(exeName, "device shutdown", "exit 0 and the system shutting down; a program with unsaved work still stops it"))
             m.Commands.Add(shutdown)
@@ -170,7 +183,7 @@ Namespace AppCommands
             Dim exec As CommandSpec = Spec("device exec", "Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.",
                 "device exec --command <text> [--timeout <10..600>]", CommandRisk.RunsCode, remote, since, 600000, False)
             exec.Args.Add(New CommandArg With {.Name = "command", .Kind = "string", .Required = True,
-                .Description = "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated."})
+                .Description = "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused."})
             exec.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 120,
                 .Description = "How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout)."})
 
@@ -194,13 +207,39 @@ Namespace AppCommands
             Return entry
         End Function
 
+        ''' <summary>A verb of the class `device-power`: its countdown can be stopped (REMOTE-CONTROL rule 22), and one that ends the
+        ''' session answers that Windows took the request, never that it happened.</summary>
+        Private Function PowerSpec(name As String, summary As String, synopsis As String, remote As CommandRemote, since As String,
+                                   timeoutMs As Integer, idempotent As Boolean, endsSession As Boolean) As CommandSpec
+            Dim entry As CommandSpec = Spec(name, summary, synopsis, CommandRisk.DevicePower, remote, since, timeoutMs, idempotent)
+            If endsSession Then entry.Wait = CommandStatus.Accepted
+            entry.ExitCodes.Add(New CommandExitCode With {.Code = 16, .Meaning = "a person at the device or device power-cancel stopped it during its countdown; nothing ran"})
+            Return entry
+        End Function
+
+        ''' <summary>How long a verb that only counts down its 15 seconds and then calls Windows may take.</summary>
+        Private Const CountdownTimeoutMs As Integer = 30000
+
         Private Function DelayArg() As CommandArg
             Return New CommandArg With {.Name = "delay-seconds", .Kind = "int", .Required = False,
-                .Description = "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."}
+                .Description = "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."}
         End Function
 
         Private Function Sample(exeName As String, line As String, expect As String) As CommandExample
             Return New CommandExample With {.Shell = "cmd", .Line = "start /wait " & exeName & " " & line, .Expect = expect}
+        End Function
+
+    End Module
+
+    ''' <summary>The closed return-state tokens of <c>device restart</c> (REMOTE-CONTROL 0.17 rules 7 and 22, FMSWIN-0759).</summary>
+    Friend Module DeviceRestartReturn
+
+        Friend Const ByItself As String = "by-itself"
+        Friend Const AfterSignIn As String = "after-sign-in"
+
+        Friend Function IsKnown(value As String) As Boolean
+            Return String.Equals(value, ByItself, StringComparison.Ordinal) OrElse
+                   String.Equals(value, AfterSignIn, StringComparison.Ordinal)
         End Function
 
     End Module
@@ -237,6 +276,31 @@ Namespace AppCommands
             command = If(text, String.Empty)
             If command.Length = 0 Then Return False
             Return System.Text.Encoding.UTF8.GetByteCount(command) <= ExecCommandMaxBytes
+        End Function
+
+        ''' <summary>The environment variable the shell of <c>device exec</c> carries, so every program started in it knows that another
+        ''' device asked (FMSWIN-0747): the Share Manager's <c>setup</c> verbs do not exist there.</summary>
+        Friend Const ExecMarkVariable As String = "FMS_REMOTE_EXEC"
+
+        ''' <summary>One of this product's programs followed by its <c>setup</c> verb, in the spellings cmd.exe and PowerShell take.</summary>
+        Private ReadOnly OwnSetup As New System.Text.RegularExpressions.Regex(
+            "(?:^|[\\/\s(&|])(?:FastMediaSorterCompanion|FastMediaSorter_LITE)(?:\.exe)?\s+(?:(?:-[A-Za-z]+|--%)\s+)*@?\(?\s*setup(?:\s|$)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase Or System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+
+        ''' <summary>Whether a command line for <c>device exec</c> calls this product's own <c>setup</c> verbs: a controller would widen its
+        ''' own rights with them, so the request is refused before a shell starts (FMSWIN-0747, canon:CANONR-0402). A line that hides the
+        ''' call in a script or a variable is met by <see cref="ExecMarkVariable"/>.</summary>
+        Friend Function StartsOwnSetup(command As String) As Boolean
+            If String.IsNullOrEmpty(command) Then Return False
+            Dim plain As New System.Text.StringBuilder(command.Length)
+            For Each c As Char In command
+                Select Case c
+                    Case "^"c, """"c, "'"c, "`"c ' quoting and escapes: they change nothing in the words themselves
+                    Case ","c, ";"c, "="c : plain.Append(" "c) ' cmd.exe reads them as separators, PowerShell as a list
+                    Case Else : plain.Append(c)
+                End Select
+            Next
+            Return OwnSetup.IsMatch(plain.ToString())
         End Function
 
         ''' <summary>Rule 27: --timeout is 10 to 600 whole seconds, the default when absent.</summary>

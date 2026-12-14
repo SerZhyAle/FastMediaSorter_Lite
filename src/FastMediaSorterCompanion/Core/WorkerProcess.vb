@@ -214,6 +214,32 @@ Public Module WorkerProcess
         Return Exchange(New WorkerRequest With {.type = "GetStatus"}, connectTimeoutMs, pipeName)
     End Function
 
+    ''' <summary>Creates a per-grant login confined to one shared virtual root (WORKER-IPC 0.19 item B).</summary>
+    Friend Function CreateGrantLogin(root As String, login As String, password As String,
+                                     Optional timeoutMs As Integer = 5000,
+                                     Optional pipeName As String = WorkerIpc.PipeName) As WorkerResponse
+        Return Exchange(New WorkerRequest With {
+            .type = "CreateGrantLogin",
+            .root = root,
+            .login = login,
+            .password = password}, timeoutMs, pipeName)
+    End Function
+
+    ''' <summary>Lists active per-grant logins without secrets (WORKER-IPC 0.19 item B).</summary>
+    Friend Function ListGrantLogins(Optional timeoutMs As Integer = 5000,
+                                    Optional pipeName As String = WorkerIpc.PipeName) As WorkerResponse
+        Return Exchange(New WorkerRequest With {.type = "ListGrantLogins"}, timeoutMs, pipeName)
+    End Function
+
+    ''' <summary>Revokes one per-grant login and closes its active/pending sessions (WORKER-IPC 0.19 item B/D).</summary>
+    Friend Function RevokeGrantLogin(login As String,
+                                     Optional timeoutMs As Integer = 5000,
+                                     Optional pipeName As String = WorkerIpc.PipeName) As WorkerResponse
+        Return Exchange(New WorkerRequest With {
+            .type = "RevokeGrantLogin",
+            .login = login}, timeoutMs, pipeName)
+    End Function
+
     ''' <summary>
     ''' The most recent version refusal (WORKER-IPC section 6 rule 3), or Nothing once any
     ''' later exchange was understood or nobody answered at all. The pipe is a machine-wide
@@ -283,7 +309,10 @@ Public Module WorkerProcess
             Dim resp As WorkerResponse = WorkerIpc.Send(request, timeoutMs, pipeName)
             If String.Equals(pipeName, WorkerIpc.PipeName, StringComparison.Ordinal) Then
                 StateLog.CommandCompleted(request.type, resp.Ok)
-                If resp.Ok Then StateLog.Observe(resp.Status)
+                If resp.Ok Then
+                    StateLog.Observe(resp.Status)
+                    If resp.Status IsNot Nothing Then OutwardAccessFeatures.ObserveWorkerStatus(resp.Status)
+                End If
             End If
             last_Refusal = Nothing
             last_Problem = WorkerExchangeProblem.None

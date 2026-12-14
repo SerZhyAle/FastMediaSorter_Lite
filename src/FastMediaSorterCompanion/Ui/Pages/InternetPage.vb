@@ -39,7 +39,7 @@ Friend NotInheritable Class InternetPage
             .CanRun = Function(c) ctx.ServerRuns AndAlso m.HasOutsideAddress AndAlso Not probe.IsBusy,
             .DisabledReason = Function(c) If(m.HasOutsideAddress, Nothing, Localization.T("Адрес из интернета ещё не определён."))}
 
-        Dim repair As New KitCommand("internet.state.firewall.repair", Localization.T("Открыть порт.."),
+        Dim repair As New KitCommand("internet.state.firewall.repair", Localization.T("Разрешить доступ.."),
             Async Function(c)
                 Await c.Session.RunAsync(RepairJob(ctx))
                 Await c.Session.RefreshAsync()
@@ -75,7 +75,7 @@ Friend NotInheritable Class InternetPage
                     .Description = Localization.T("Порт, который телефон использует снаружи. «Автоматически» значит, что роутер открыл его по запросу программы; точный результат подтверждает только проверка снаружи."),
                     .Value = Function() m.PortText()},
                 New StateSetting("internet.state.firewall", Localization.T("Брандмауэр Windows")) With {
-                    .Description = Localization.T("Правило брандмауэра, которое пропускает телефоны к серверу. Если оно закрыто, телефон не подключится ни из дома, ни из интернета."),
+                    .Description = Localization.T("Правило брандмауэра для прямых подключений к серверу. Если порт закрыт, устройства в этой сети не подключатся напрямую; устройства учётной записи всё равно подключаются через сервер обмена."),
                     .Text = Function() m.FirewallText(),
                     .Tone = Function() If(m.Verdict = PortVerdict.Blocked, Tone.Danger,
                                           If(m.Verdict = PortVerdict.Open, Tone.Ok, Tone.Neutral)),

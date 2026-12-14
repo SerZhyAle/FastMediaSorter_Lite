@@ -241,9 +241,12 @@ Public Class LiveFfmpegArgsTests
             .VideoBitrateKbps = 2000, .SampleRate = 44100, .Channels = 1
         }
         Dim args As String = LiveFfmpegArgs.VideoToMpegts(options, "\\.\pipe\fms-live-test")
+        Assert.Contains("-f matroska -fflags nobuffer -probesize 1024 -analyzeduration 0 -i pipe:0", args)
         Assert.Contains("-c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -pix_fmt yuv420p", args)
         ' The 1 s keyframe interval of section 3.2: 25 fps x 1 s = one keyframe a second.
         Assert.Contains("-g 25", args)
+        ' On-demand IDR signaling via odd 0.1 ms ticks (FMSWIN-0738, LIVE-BROADCAST item I).
+        Assert.Contains("-forced-idr 1 -fps_mode passthrough -enc_time_base 1/10000 -force_key_frames ""expr:mod(round(t*10000),2)""", args)
         Assert.Contains("-f mpegts -muxdelay 0.1 -pat_period 0.1 -flush_packets 1 pipe:1", args)
         Assert.Contains("\\.\pipe\fms-live-test", args)
     End Sub
@@ -267,7 +270,7 @@ Public Class LiveFfmpegArgsTests
             .InputVideoWidth = 1920, .InputVideoHeight = 1080
         }
         Dim args As String = LiveFfmpegArgs.VideoToMpegts(options, "\\.\pipe\fms-live-test")
-        Assert.Contains("-f rawvideo -pix_fmt bgra -s 1920x1080", args)
+        Assert.Contains("-f matroska", args)
         Assert.Contains("-vf scale=1280:720", args)
         Assert.Contains("-c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -pix_fmt yuv420p", args)
     End Sub
@@ -276,7 +279,7 @@ Public Class LiveFfmpegArgsTests
     Public Sub An_input_already_at_the_shapes_size_carries_no_scale_filter()
         Dim options As New LiveEncoderOptions With {.WithVideo = True, .WithAudio = False, .VideoFps = 25}
         Dim args As String = LiveFfmpegArgs.VideoToMpegts(options, "\\.\pipe\fms-live-test")
-        Assert.Contains("-f rawvideo -pix_fmt bgra -s 1280x720", args)
+        Assert.Contains("-f matroska", args)
         Assert.DoesNotContain("-vf", args)
     End Sub
 

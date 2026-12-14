@@ -496,6 +496,26 @@ Partial Public NotInheritable Class Localization
             "Pronto, em pausa: {0}", "جاهز، متوقف مؤقتاً: {0}", "तैयार, रुका हुआ: {0}",
             "প্রস্তুত, বিরতিতে: {0}", "تیار، رکا ہوا: {0}", "已就绪，已暂停：{0}")
 
+        ' --- FMSWIN-0782: the display driver loaded ahead for a start with a video, the Settings row ----
+        Add("Ускорять загрузку медиаконтента за счёт видеокарты",
+            "Speed up loading of media with the graphics card", "Прискорювати завантаження медіаконтенту за рахунок відеокарти", "Laden von Medien mit der Grafikkarte beschleunigen",
+            "Accelera il caricamento dei contenuti multimediali con la scheda video", "Acelerar la carga de contenido multimedia con la tarjeta gráfica", "Accélérer le chargement des médias avec la carte graphique",
+            "Acelerar o carregamento de mídia com a placa de vídeo", "تسريع تحميل الوسائط باستخدام بطاقة الرسومات", "ग्राफ़िक्स कार्ड से मीडिया लोड होना तेज़ करें",
+            "গ্রাফিক্স কার্ড দিয়ে মিডিয়া লোড দ্রুত করুন", "گرافکس کارڈ کے ذریعے میڈیا تیزی سے لوڈ کریں", "利用显卡加快媒体加载")
+        Add("Если программа запускается сразу с видео, видеокарта готовится к нему заранее, и первый кадр появляется раньше. Действует со следующего запуска.",
+            "When the program is started with a video, the graphics card is prepared for it in advance, and the first picture appears sooner. Takes effect at the next start.",
+            "Якщо програма запускається одразу з відео, відеокарта готується до нього заздалегідь, і перший кадр з'являється раніше. Діє з наступного запуску.",
+            "Wird das Programm direkt mit einem Video gestartet, wird die Grafikkarte im Voraus vorbereitet, und das erste Bild erscheint früher. Gilt ab dem nächsten Start.",
+            "Quando il programma si avvia direttamente con un video, la scheda video viene preparata in anticipo e la prima immagine appare prima. Vale dal prossimo avvio.",
+            "Cuando el programa se inicia directamente con un vídeo, la tarjeta gráfica se prepara de antemano y la primera imagen aparece antes. Se aplica desde el próximo inicio.",
+            "Quand le programme démarre directement avec une vidéo, la carte graphique est préparée à l'avance et la première image apparaît plus tôt. Prend effet au prochain démarrage.",
+            "Quando o programa é iniciado diretamente com um vídeo, a placa de vídeo é preparada com antecedência e a primeira imagem aparece mais cedo. Vale a partir da próxima inicialização.",
+            "عند تشغيل البرنامج مباشرةً مع فيديو، تُجهَّز بطاقة الرسومات مسبقًا فتظهر الصورة الأولى أسرع. يسري ذلك من التشغيل التالي.",
+            "जब प्रोग्राम सीधे किसी वीडियो के साथ शुरू होता है, तो ग्राफ़िक्स कार्ड पहले से तैयार हो जाता है और पहली तस्वीर जल्दी दिखती है। अगली बार शुरू करने पर लागू होगा।",
+            "প্রোগ্রাম সরাসরি কোনো ভিডিও দিয়ে চালু হলে গ্রাফিক্স কার্ড আগেই প্রস্তুত হয় এবং প্রথম ছবি তাড়াতাড়ি দেখা যায়। পরের বার চালু করলে কার্যকর হবে।",
+            "جب پروگرام براہِ راست کسی ویڈیو کے ساتھ شروع ہوتا ہے تو گرافکس کارڈ پہلے سے تیار ہو جاتا ہے اور پہلی تصویر جلد نظر آتی ہے۔ اگلی بار شروع کرنے پر لاگو ہوگا۔",
+            "直接用视频启动程序时，显卡会提前准备好，第一帧画面出现得更早。下次启动时生效。")
+
         ' --- spec 242: animated graphics through a temporary video, the Settings rows (rules 2, 30) ----
         ' The two FFmpeg state texts start with a Latin word, so the Arabic and Urdu ones carry a leading
         ' right-to-left mark, as the Ollama status texts in Localization.Ocr.vb do.

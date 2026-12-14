@@ -1,0 +1,278 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F8",
+  "title": "Remote schedule",
+  "note": "One device asks another device of the account to list, save, delete, run or report on its scheduled operations, through the sealed schedule-request and schedule-result frames of the control stream (not through the REMOTE-CONTROL verbs: of the Share Manager's schedule verbs only open is remote). The target is FMS_Win's Share Manager or FMS_A's phone; the watch declares nothing and is not a target. The target's person is asked by default (ask lasts at most 60 seconds and then counts as declined), the asking device gives up after 90 seconds, and a time of day is always the target's wall clock. Until a product has a requester, the lab's agent client stands in for it and the scenario names that role as the controller.",
+  "scenarios": [
+    {
+      "id": "F8-01",
+      "title": "See what my other devices do on their own",
+      "kind": "happy",
+      "wish": "I want to see, from one place, which things my computer and my phone do by themselves at night.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "controller": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "agent client in lab-main driving REMOTE-CONTROL verbs" },
+        "page": { "program": "fms-web", "nodes": ["MARK"], "note": "browser requester on #/exchange (web/ui/schedule-view.js) driving sealed schedule-request frames" },
+        "target_pc": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "target_phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] }
+      },
+      "preconditions": [
+        "all devices are in lab-main on the server live, with the feature offered because the account is sealed",
+        "the PC holds three scheduled operations and the phone holds two (content schedules)",
+        "for REMOTE-CONTROL verbs, each target grants the controller \"ask about everything\" (a newly allowed controller starts with \"safe only\", where \"schedule list\" is refused at once with not-permitted and no question until the person chooses \"ask about everything\"); for schedule-request frames (DEVICE-EXCHANGE item FT), each target keeps its schedule consent at ask every time, which is the default"
+      ],
+      "content": ["schedules"],
+      "steps": [
+        { "by": "controller", "via": "remote", "do": "ask the PC for the places it offers, then for its list of operations", "observe": "the PC asks its person first; after the answer the places and the list arrive" },
+        { "by": "target_pc", "via": "novice", "do": "answer the question the PC shows", "observe": "the question names the asking device and says what it wants, in plain words; accept this once" },
+        { "by": "controller", "via": "remote", "do": "ask the phone for its list of operations", "observe": "the phone asks its person; after the answer the list arrives" },
+        { "by": "target_phone", "via": "novice", "do": "answer the question on the phone", "observe": "the question is in plain words and names the asking device" },
+        { "by": "controller", "via": "observer", "do": "read both lists", "observe": "each operation is in words: what it does, from where to where, at what time on that device's clock, and whether it is on; no id or member name is shown" }
+      ],
+      "decide": [
+        "both lists arrive after the persons answered, within 90 seconds, with the wall clock of each target stated",
+        "no raw member name, id or code is on the controller's screen",
+        "when asked by the page (fms-web) through the schedule-request list action (DEVICE-EXCHANGE item FR), a list of more than 100 operations says in words that it is cut and shows the first 100; the REMOTE-CONTROL verb \"schedule list\" returns all operations without a 100-item cap"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the person at the PC answers no", "expect": "the controller says the PC did not allow it; it does not ask again by itself", "proves": ["DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the PC holds more than 100 operations (asked by the page via schedule-request list)", "expect": "the list is marked as cut (truncated); the page says only the first schedules fit and does not pretend the 100 are all (the REMOTE-CONTROL verb \"schedule list\" has no 100-item limit)", "proves": ["DEVICE-EXCHANGE:FR"] },
+        { "case": "nobody answers at the phone", "expect": "the phone's question ends after 60 seconds as declined; the controller says the phone did not allow it", "proves": ["DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:FU"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:FR", "DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FT", "DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:DA"],
+      "gaps": [
+        "fms-web: the browser requester exists (web/ui/schedule-view.js, FMSWEB-0136 in the registry, moving item FV from never to planned); live server/lab run F8-01 using the page and release smoke tests/remote-schedule.html remain open"
+      ],
+      "owners": ["fms-lite", "fms-a", "fms-web"]
+    },
+    {
+      "id": "F8-02",
+      "title": "Set up a nightly copy on my computer from my phone",
+      "kind": "happy",
+      "wish": "I want my computer to copy my new photos to the big disk every night, and I want to set it up from my phone, lying on the sofa.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "controller": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "target": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] }
+      },
+      "preconditions": [
+        "F8-01 passed for this pair; the PC offers a photos folder and a big disk as places, one place read-only",
+        "the PC's person is at the PC"
+      ],
+      "content": ["schedules", "photos", "tree-wide"],
+      "steps": [
+        { "by": "controller", "via": "novice", "do": "choose the PC and a new scheduled operation on the phone", "observe": "the phone lists the PC's places by their names; count screens until the form is filled" },
+        { "by": "controller", "via": "novice", "do": "pick copy from the photos folder to the big disk, every night at 02:00, then save", "observe": "the form says that the time is the PC's own clock; it does not offer an interval under 15 minutes" },
+        { "by": "target", "via": "novice", "do": "answer the question the PC shows", "observe": "plain words; names the phone and says a new operation is to be saved" },
+        { "by": "target", "via": "outer", "do": "open the Share Manager's scheduled operations window", "observe": "the new operation is listed with the same words as on the phone, with the next run time" },
+        { "by": "controller", "via": "novice", "do": "look at the list on the phone", "observe": "the new operation is in it, on, with its next run time" }
+      ],
+      "decide": [
+        "a nightly copy is made from the phone in at most five screens without a technical word",
+        "the PC's person is asked once and the question names what is saved",
+        "the operation is the same on both devices and its time is the PC's clock",
+        "the saved operation runs at the next due time (checked in F8-05)"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the destination is a place the PC marked read-only", "expect": "the phone says the PC does not allow writing there and points to another place; nothing is saved", "proves": ["DEVICE-EXCHANGE:FT", "DEVICE-EXCHANGE:FU"] },
+        { "case": "the folder is protected and the PC has no kept PIN for it", "expect": "the phone says the folder needs its PIN set up on the PC first; nothing is saved", "proves": ["DEVICE-EXCHANGE:FT", "DEVICE-EXCHANGE:FU"] },
+        { "case": "the interval is set to 5 minutes", "expect": "the form does not offer it; asked anyway the PC says the value is not valid and nothing is saved", "proves": ["DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FU"] },
+        { "case": "a folder that is not one of the PC's offered places is named", "expect": "the PC says it does not know that place; it never goes to a path the person did not offer", "proves": ["DEVICE-EXCHANGE:FT", "DEVICE-EXCHANGE:FU"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:FR", "DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FT", "DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:BG", "DEVICE-EXCHANGE:BH", "DEVICE-EXCHANGE:O"],
+      "gaps": [
+        "fms-lite: DEVICE-EXCHANGE items FQ to FV are closed in the registry as present on the Share Manager side (CANONR-0234 S8) and FMSWIN-0338 still owns the device-to-device run, so this is the first run of the pair"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F8-03",
+      "title": "Change a schedule, pause it, remove it",
+      "kind": "happy",
+      "wish": "I want to move my computer's nightly copy to a different hour, switch it off for the holidays and get rid of an old one.",
+      "worlds": ["a"],
+      "roles": {
+        "controller": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the page" },
+        "target": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] }
+      },
+      "preconditions": [
+        "F8-02 passed: the nightly copy exists on the PC",
+        "a second, old operation exists on the PC"
+      ],
+      "content": ["schedules"],
+      "steps": [
+        { "by": "controller", "via": "remote", "do": "save the nightly copy again with a new hour", "observe": "the PC asks its person once; the list shows the new hour" },
+        { "by": "controller", "via": "remote", "do": "save it again, paused", "observe": "the list shows it as off, and it keeps its place and its history" },
+        { "by": "controller", "via": "remote", "do": "delete the old operation", "observe": "the list no longer holds it; the PC asks its person in words that name what is going to be removed" },
+        { "by": "target", "via": "novice", "do": "answer the questions on the PC", "observe": "each question names the asking device and the operation" },
+        { "by": "controller", "via": "remote", "do": "send the same delete twice with the same request id (as after a network blip)", "observe": "the second answer is the first answer repeated; nothing more is removed" }
+      ],
+      "decide": [
+        "change, pause and removal take effect on the PC and are shown in the same words on both",
+        "a repeated request is answered with the stored answer and runs once",
+        "a delete asks the PC's person, naming the operation",
+        "pausing keeps the operation's history"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the operation named is not on the PC any more", "expect": "the controller is told the operation is not there, in plain words; nothing else is changed", "proves": ["DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FU"] },
+        { "case": "the PC is restarted between the first send and the repeat", "expect": "the repeat is treated as new, as the contract says its ring is emptied by a restart; the controller shows what the PC answers without hiding it", "proves": ["DEVICE-EXCHANGE:FQ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:FT", "DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:FR"],
+      "owners": ["fms-lite", "fms-web"]
+    },
+    {
+      "id": "F8-04",
+      "title": "A phone says what it cannot do, it does not pretend",
+      "kind": "edge",
+      "wish": "I want to ask my phone for something it cannot do, and I want it to tell me plainly instead of doing half of it.",
+      "worlds": ["a"],
+      "roles": {
+        "controller": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "asks from the PC" },
+        "target": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "watch": { "program": "fms-a-watch", "nodes": ["watch"], "note": "declares nothing for schedules" }
+      },
+      "preconditions": [
+        "F8-01 passed for the phone",
+        "the lab has a definition that keeps both copies on a clash and one that checks a copy before it deletes the original (content schedules)"
+      ],
+      "content": ["schedules"],
+      "steps": [
+        { "by": "controller", "via": "remote", "do": "ask the phone to save an operation whose clash rule is keep both", "observe": "the phone answers that it does not do this, naming the part it cannot do; nothing is saved" },
+        { "by": "controller", "via": "remote", "do": "ask the phone to save an operation that checks the copy before deleting the original", "observe": "the same kind of answer; the controller says it in plain words" },
+        { "by": "controller", "via": "remote", "do": "ask the phone to save a plain copy", "observe": "saved, after the question to the phone's person" },
+        { "by": "controller", "via": "remote", "do": "ask the watch for its list", "observe": "the answer says the watch does not do this; nobody is asked on the watch" }
+      ],
+      "decide": [
+        "every refusal names the part that is not supported, in words",
+        "nothing is saved in part",
+        "the watch is never asked and answers that it does not do this",
+        "the plain copy is saved after one question to the phone's person"
+      ],
+      "measures": ["actions", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "the controller sends a member the phone has never heard of", "expect": "the phone refuses it as not supported and names the member; it does not drop it quietly and save the rest", "proves": ["DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FU"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:CH", "DEVICE-EXCHANGE:CE", "DEVICE-EXCHANGE:BM"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F8-05",
+      "title": "Run it now on the other device and read what happened",
+      "kind": "happy",
+      "wish": "I want to tell my computer to do its copy right now, and then see on my phone whether it worked.",
+      "worlds": ["a"],
+      "roles": {
+        "controller": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "target": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] }
+      },
+      "preconditions": [
+        "F8-02 passed: the nightly copy exists on the PC with a folder of photos to copy (content photos, tree-wide)",
+        "the PC's person is at the PC"
+      ],
+      "content": ["schedules", "photos", "tree-wide"],
+      "steps": [
+        { "by": "controller", "via": "novice", "do": "pick the nightly copy on the phone and choose run now", "observe": "the PC asks its person; the phone says it asked" },
+        { "by": "target", "via": "novice", "do": "answer the question on the PC", "observe": "names the phone and the operation" },
+        { "by": "controller", "via": "novice", "do": "look at the operation on the phone while it runs and when it ends", "observe": "it shows running, then finished, in words, without the person pressing a refresh" },
+        { "by": "controller", "via": "novice", "do": "open its history", "observe": "the last runs are listed with the outcome in words (done, failed, refused, skipped, stopped) and what started it (the clock, run now, catching up)" },
+        { "by": "target", "via": "outer", "do": "count the files the copy moved and compare with the history's words", "observe": "the history's words fit the disk" },
+        { "by": "controller", "via": "novice", "do": "ask for a second run while the first still runs", "observe": "the second waits its turn or is told in plain words that one is running; it never runs at the same time" }
+      ],
+      "decide": [
+        "run now starts after the PC's person answers and ends with a visible outcome",
+        "the history says what happened and what started it, in words",
+        "two requests for one device are handled one after the other",
+        "the history shows at most the last 50 entries and the screen says it is cut"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the PC goes to sleep after the question was answered and before the run is over", "expect": "the phone says in plain words that the PC is not reachable now and that the run may have been cut; the history tells the truth when the PC is back", "proves": ["DEVICE-EXCHANGE:DC", "DEVICE-EXCHANGE:FU"] },
+        { "case": "the operation's source folder was removed from the PC", "expect": "the run is recorded as not done with a reason in plain words, and the operation shows that it has halted; the phone says so", "proves": ["DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FU"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:FR", "DEVICE-EXCHANGE:FS", "DEVICE-EXCHANGE:FT", "DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:DH", "DEVICE-EXCHANGE:DA"],
+      "gaps": [
+        "fms-lite: the Share Manager verbs for schedules add, remove, run and history are local only and are not offered to REMOTE-CONTROL, so a run of an operation on the PC has no other remote route than the sealed schedule frames"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F8-06",
+      "title": "The remote control cannot change schedules, and says so",
+      "kind": "failure",
+      "wish": "I let my phone control my computer; I do not expect it to be able to rewrite its schedules, and I want it to be clear about that.",
+      "worlds": ["a"],
+      "roles": {
+        "controller": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "the lab's agent client under REMOTE-CONTROL" },
+        "target": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "external control is on and the controller is ticked" }
+      },
+      "preconditions": [
+        "F7-01 passed: external control is on and the controller is ticked with the default grants"
+      ],
+      "content": ["schedules"],
+      "steps": [
+        { "by": "controller", "via": "remote", "do": "list the remote verbs of the target", "observe": "the target's list shows which schedule verb is offered; record the list" },
+        { "by": "controller", "via": "remote", "do": "ask the target for the schedule verbs that are not on the list: add, remove, run, history", "observe": "each is refused as not available remotely, in plain words; nothing is run on the PC" },
+        { "by": "controller", "via": "remote", "do": "ask for the schedule open verb", "observe": "the PC asks its person to confirm; after the answer the window opens on the PC" },
+        { "by": "controller", "via": "remote", "do": "ask for a verb that exists nowhere", "observe": "refused the same way; no technical word in the controller's words" }
+      ],
+      "decide": [
+        "only the verbs the target lists are accepted; the others change nothing",
+        "the refusal names the reason in plain words, not a code",
+        "opening the window needs the person's answer on the PC",
+        "the scenario records, for each of the five schedule verbs, where it is remote and where it is not"
+      ],
+      "measures": ["actions", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "a verb that is in no manifest is sent", "expect": "it is turned away as unknown; the PC does nothing and shows nothing", "proves": ["REMOTE-CONTROL:R4"] },
+        { "case": "an unknown argument is added to the open verb", "expect": "the request is refused and the window is not opened", "proves": ["REMOTE-CONTROL:R5"] }
+      ],
+      "proves": ["REMOTE-CONTROL:R4", "REMOTE-CONTROL:R5", "REMOTE-CONTROL:R3", "REMOTE-CONTROL:R11", "REMOTE-CONTROL:R12", "DEVICE-EXCHANGE:CO"],
+      "gaps": [
+        "fms-lite: the Share Manager's schedule verbs add, remove, run and history are local only; only schedule open is remote with a confirmation on the device (REMOTE-CONTROL manifest, cliVersion 1.7), so any remote change of a schedule rests on the sealed schedule frames of items FQ to FV"
+      ],
+      "owners": ["fms-lite"]
+    },
+    {
+      "id": "F8-07",
+      "title": "Why a schedule request was not done",
+      "kind": "failure",
+      "wish": "When I cannot change my computer's schedule from somewhere, I want to be told why and what to do, in simple words.",
+      "worlds": ["a", "c"],
+      "roles": {
+        "requester": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "signed in as lab-main; a second run signed in as lab-guest" },
+        "target": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "target_phone": { "program": "fms-a-phone", "nodes": ["avd-phone"] },
+        "watch": { "program": "fms-a-watch", "nodes": ["avd-watch"] }
+      },
+      "preconditions": [
+        "world a: the server live holds the account; world c: no server, Drive only",
+        "the PC is set to ask every time"
+      ],
+      "content": ["schedules"],
+      "steps": [
+        { "by": "requester", "via": "remote", "do": "world c: ask the PC for its list", "observe": "the requester says in plain words that another device's schedules need the server; it offers no spinner; record whether the Drive channel carries it" },
+        { "by": "requester", "via": "remote", "do": "signed in as a guest, ask the PC for its list", "observe": "refused by the server in clear as not allowed; the PC is not asked" },
+        { "by": "requester", "via": "remote", "do": "ask a device that is switched off, and then a device that is not in the account", "observe": "both get the same plain answer, so a name that is not in the account is not revealed" },
+        { "by": "requester", "via": "remote", "do": "ask the watch for its list", "observe": "refused as not supported" },
+        { "by": "target", "via": "novice", "do": "do not answer the PC's question for 60 seconds", "observe": "the question goes away by itself; the requester is told the PC did not allow it" },
+        { "by": "requester", "via": "remote", "do": "ask the phone, then disconnect the phone from the network during the question", "observe": "after 90 seconds the requester gives up and says the phone did not answer; the phone still shows no question" },
+        { "by": "target_phone", "via": "outer", "do": "reconnect the phone and look at it", "observe": "it holds no leftover question and no half-saved operation" }
+      ],
+      "decide": [
+        "each of the eight reasons reads as a sentence in plain words with a next step",
+        "an offline device and a device not in the account get the same words",
+        "a guest is stopped before the PC is asked",
+        "no request is left half-done on the target"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the requester repeats a refused request at once, many times", "expect": "each answer is the same plain one; the target is asked at most as the consent rule allows and nothing is run", "proves": ["DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:FU", "DEVICE-EXCHANGE:FQ", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DR", "DEVICE-EXCHANGE:CO", "DEVICE-EXCHANGE:DC", "DEVICE-EXCHANGE:FV"],
+      "owners": ["fms-lite", "fms-a", "fms-web"]
+    }
+  ]
+}

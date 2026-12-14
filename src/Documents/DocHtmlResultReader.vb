@@ -75,6 +75,13 @@ Public NotInheritable Class DocHtmlResult
     Public Property OutputDirectory As String = ""
     ''' <summary>The verified <c>index.html</c>, set only for <see cref="DocHtmlResultState.Completed"/>.</summary>
     Public Property EntryPath As String = ""
+    ''' <summary>The verified page to show in the script-free viewer (<c>complete.entry</c>, the redirect stub's target,
+    ''' or <see cref="EntryPath"/>), set only for <see cref="DocHtmlResultState.Completed"/>.</summary>
+    Public Property PagePath As String = ""
+    ''' <summary>The optional <c>complete.entry</c> relative path from the record, or "" when absent.</summary>
+    Public Property CompleteEntry As String = ""
+    ''' <summary>The <c>source</c> path recorded by the converter, or "" when absent.</summary>
+    Public Property SourcePath As String = ""
     Public Property SchemaVersion As Integer = 1
     Public Property ToolVersion As String = ""
     ''' <summary><c>none</c>, <c>google</c> or <c>ollama</c>; "" when the record has no completion.</summary>
@@ -99,6 +106,8 @@ Public NotInheritable Class DocHtmlResultReader
     Public Const KnownSchemaVersion As Integer = 1
     ''' <summary>A record is a few hundred bytes; anything above this is not the converter's.</summary>
     Public Const MaxRecordBytes As Integer = 64 * 1024
+    ''' <summary>An item C redirect stub is a tiny file; anything larger is a real page, not a stub.</summary>
+    Public Const MaxRedirectStubBytes As Integer = 4 * 1024
     ''' <summary>Upper bounds of the output tree walked before it is opened (section 6: bounded output).</summary>
     Public Const MaxTreeFiles As Integer = 200000
     Public Const MaxTreeBytes As Long = 8L * 1024 * 1024 * 1024
@@ -122,23 +131,59 @@ Public NotInheritable Class DocHtmlResultReader
                 End If
             Next
             If candidate.Length = 0 Then Return result
-            result.OutputDirectory = candidate
+            Return ReadOutputDirectory(candidate, expectedSource)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is System.Security.SecurityException OrElse TypeOf ex Is ArgumentException OrElse
+                                   TypeOf ex Is NotSupportedException
+            Return result
+        End Try
+    End Function
 
-            Dim recordPath = Path.Combine(candidate, RecordFileName)
+    ''' <summary>Reads and verifies a converter output directory directly (for example one named by <c>output status</c>).
+    ''' Never throws: an unreadable or non-conforming directory is reported via <see cref="DocHtmlResultState"/>.</summary>
+    Public Shared Function ReadOutputDirectory(outputDir As String, expectedSource As String) As DocHtmlResult
+        Return ReadOutputDirectoryCore(outputDir, expectedSource, requireSourceMatch:=True)
+    End Function
+
+    ''' <summary>Reads and verifies a standalone converter output directory without requiring a caller-known source path
+    ''' (OCR-INVOCATION 1.3 Part 2 section 4: <c>page open --in &lt;folder&gt;</c>). Never throws and never writes to the folder.</summary>
+    Public Shared Function ReadStandaloneOutputDirectory(outputDir As String) As DocHtmlResult
+        Return ReadOutputDirectoryCore(outputDir, "", requireSourceMatch:=False)
+    End Function
+
+    Private Shared Function ReadOutputDirectoryCore(outputDir As String, expectedSource As String, requireSourceMatch As Boolean) As DocHtmlResult
+        Dim result As New DocHtmlResult()
+        Try
+            If String.IsNullOrEmpty(outputDir) OrElse Not Directory.Exists(outputDir) Then Return result
+            If IsReparsePoint(outputDir) Then
+                result.State = DocHtmlResultState.Unsafe
+                Return result
+            End If
+            Dim recordPath = Path.Combine(outputDir, RecordFileName)
+            If Not File.Exists(recordPath) Then Return result
+            result.OutputDirectory = outputDir
+
             If New FileInfo(recordPath).Length > MaxRecordBytes Then
                 result.State = DocHtmlResultState.Foreign
                 result.Fault = DocHtmlRecordFault.Oversized
                 Return result
             End If
-            ParseRecord(File.ReadAllText(recordPath), expectedSource, result)
+            ParseRecordCore(File.ReadAllText(recordPath), expectedSource, requireSourceMatch, result)
             If result.State <> DocHtmlResultState.Completed Then Return result
 
-            Dim entry = Path.Combine(candidate, EntryFileName)
-            If Not IsSafeTree(candidate) OrElse Not File.Exists(entry) OrElse Not IsInside(candidate, entry) Then
+            Dim entry = Path.Combine(outputDir, EntryFileName)
+            If Not IsSafeTree(outputDir) OrElse Not File.Exists(entry) OrElse Not IsInside(outputDir, entry) Then
                 result.State = DocHtmlResultState.Unsafe
                 Return result
             End If
-            result.EntryPath = Path.GetFullPath(entry)
+            Dim fullEntry = Path.GetFullPath(entry)
+            Dim page = ResolvePagePath(outputDir, fullEntry, result.CompleteEntry)
+            If page.Length = 0 Then
+                result.State = DocHtmlResultState.Unsafe
+                Return result
+            End If
+            result.EntryPath = fullEntry
+            result.PagePath = page
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
                                    TypeOf ex Is System.Security.SecurityException OrElse TypeOf ex Is ArgumentException OrElse
                                    TypeOf ex Is NotSupportedException
@@ -151,6 +196,7 @@ Public NotInheritable Class DocHtmlResultReader
                 result.Fault = DocHtmlRecordFault.Unreadable
             End If
             result.EntryPath = ""
+            result.PagePath = ""
         End Try
         Return result
     End Function
@@ -158,6 +204,16 @@ Public NotInheritable Class DocHtmlResultReader
     ''' <summary>The pure half of <see cref="Read"/>: fills <paramref name="result"/> from the record's text.
     ''' <c>Completed</c> here means only "the record says finished"; the caller still checks the files.</summary>
     Public Shared Sub ParseRecord(json As String, expectedSource As String, result As DocHtmlResult)
+        ParseRecordCore(json, expectedSource, requireSourceMatch:=True, result)
+    End Sub
+
+    ''' <summary>The pure half of <see cref="ReadStandaloneOutputDirectory"/>: validates the record without comparing
+    ''' <c>source</c> against a caller-owned input path.</summary>
+    Public Shared Sub ParseStandaloneRecord(json As String, result As DocHtmlResult)
+        ParseRecordCore(json, "", requireSourceMatch:=False, result)
+    End Sub
+
+    Private Shared Sub ParseRecordCore(json As String, expectedSource As String, requireSourceMatch As Boolean, result As DocHtmlResult)
         result.State = DocHtmlResultState.Foreign
         result.Fault = DocHtmlRecordFault.Unparseable
         If String.IsNullOrWhiteSpace(json) Then Return
@@ -180,9 +236,20 @@ Public NotInheritable Class DocHtmlResultReader
                     result.Fault = DocHtmlRecordFault.None
                     Return
                 End If
-                If Not SamePath(StringMember(root, "source"), expectedSource) Then
-                    result.Fault = DocHtmlRecordFault.OtherSource
-                    Return
+                Dim sourceElement As JsonElement
+                Dim sourceValue As String = ""
+                If root.TryGetProperty("source", sourceElement) Then
+                    If sourceElement.ValueKind <> JsonValueKind.String Then Return
+                    sourceValue = If(sourceElement.GetString(), "")
+                End If
+                result.SourcePath = sourceValue
+                If requireSourceMatch Then
+                    If Not SamePath(sourceValue, expectedSource) Then
+                        result.Fault = DocHtmlRecordFault.OtherSource
+                        Return
+                    End If
+                Else
+                    If String.IsNullOrWhiteSpace(sourceValue) Then Return
                 End If
                 result.Fault = DocHtmlRecordFault.None
 
@@ -192,6 +259,7 @@ Public NotInheritable Class DocHtmlResultReader
                     Return
                 End If
                 result.ToolVersion = StringMember(complete, "toolVersion")
+                result.CompleteEntry = StringMember(complete, "entry")
                 result.Translation = StringMember(complete, "translation")
                 Dim options As JsonElement
                 Dim ocr As Boolean
@@ -320,6 +388,110 @@ Public NotInheritable Class DocHtmlResultReader
             Next
         End While
         Return True
+    End Function
+
+    Private Shared Function ResolvePagePath(outputDir As String, entryPath As String, completeEntry As String) As String
+        Dim target As String = ""
+        If Not String.IsNullOrEmpty(completeEntry) Then
+            target = completeEntry
+        ElseIf Not TryReadRedirectStub(entryPath, target) Then
+            Return entryPath
+        End If
+        Dim resolved = ResolveRelativeTarget(outputDir, target)
+        If resolved.Length = 0 Then Return ""
+        Dim nested As String = ""
+        If TryReadRedirectStub(resolved, nested) Then Return ""
+        Return resolved
+    End Function
+
+    ''' <summary>Reads a redirect stub of <c>OCR-INVOCATION</c> item C: a small file containing one
+    ''' <c>location.replace(&lt;JSON string&gt;)</c>. Returns <c>False</c> for any normal page.</summary>
+    Public Shared Function TryParseRedirectStub(text As String, ByRef target As String) As Boolean
+        target = ""
+        If String.IsNullOrEmpty(text) Then Return False
+        Const Marker As String = "location.replace("
+        Dim first = text.IndexOf(Marker, StringComparison.Ordinal)
+        If first < 0 Then Return False
+        If text.IndexOf(Marker, first + Marker.Length, StringComparison.Ordinal) >= 0 Then Return False
+        Dim i = first + Marker.Length
+        While i < text.Length AndAlso Char.IsWhiteSpace(text(i))
+            i += 1
+        End While
+        If i >= text.Length OrElse text(i) <> """"c Then Return False
+        Dim startQuote = i
+        i += 1
+        Dim escaped = False
+        While i < text.Length
+            Dim ch = text(i)
+            If escaped Then
+                escaped = False
+            ElseIf ch = "\"c Then
+                escaped = True
+            ElseIf ch = """"c Then
+                Exit While
+            End If
+            i += 1
+        End While
+        If i >= text.Length OrElse text(i) <> """"c Then Return False
+        Dim literal = text.Substring(startQuote, i - startQuote + 1)
+        i += 1
+        While i < text.Length AndAlso Char.IsWhiteSpace(text(i))
+            i += 1
+        End While
+        If i >= text.Length OrElse text(i) <> ")"c Then Return False
+        Try
+            Using doc = JsonDocument.Parse(literal)
+                If doc.RootElement.ValueKind <> JsonValueKind.String Then Return False
+                target = If(doc.RootElement.GetString(), "")
+                Return True
+            End Using
+        Catch ex As JsonException
+            Return False
+        End Try
+    End Function
+
+    Private Shared Function TryReadRedirectStub(filePath As String, ByRef target As String) As Boolean
+        target = ""
+        Dim info As New FileInfo(filePath)
+        If Not info.Exists OrElse info.Length > MaxRedirectStubBytes Then Return False
+        Return TryParseRedirectStub(File.ReadAllText(filePath), target)
+    End Function
+
+    ''' <summary>Resolves a relative target (from <c>complete.entry</c> or a redirect stub) inside
+    ''' <paramref name="root"/>, unescaping percent-encoded characters and refusing schemes, absolute paths,
+    ''' parent-directory escapes, missing files and reparse points.</summary>
+    Public Shared Function ResolveRelativeTarget(root As String, rawTarget As String) As String
+        If String.IsNullOrWhiteSpace(root) OrElse String.IsNullOrWhiteSpace(rawTarget) Then Return ""
+        Dim pathPart = rawTarget
+        Dim cut = pathPart.IndexOfAny(New Char() {"#"c, "?"c})
+        If cut >= 0 Then pathPart = pathPart.Substring(0, cut)
+        If String.IsNullOrWhiteSpace(pathPart) Then Return ""
+        If pathPart.StartsWith("/", StringComparison.Ordinal) OrElse pathPart.StartsWith("\", StringComparison.Ordinal) Then Return ""
+        If pathPart.Contains(":"c) Then Return ""
+        Dim unescaped As String
+        Try
+            unescaped = Uri.UnescapeDataString(pathPart)
+        Catch ex As UriFormatException
+            Return ""
+        End Try
+        If String.IsNullOrWhiteSpace(unescaped) OrElse unescaped.IndexOf(ChrW(0)) >= 0 Then Return ""
+        If unescaped.StartsWith("/", StringComparison.Ordinal) OrElse unescaped.StartsWith("\", StringComparison.Ordinal) Then Return ""
+        If unescaped.Contains(":"c) OrElse Path.IsPathRooted(unescaped) Then Return ""
+        For Each seg In unescaped.Split(New Char() {"/"c, "\"c}, StringSplitOptions.None)
+            If seg = ".." Then Return ""
+        Next
+        Try
+            Dim combined = Path.Combine(root, unescaped.Replace("/"c, Path.DirectorySeparatorChar))
+            Dim full = Path.GetFullPath(combined)
+            If Not IsInside(root, full) Then Return ""
+            If Not File.Exists(full) Then Return ""
+            If IsReparsePoint(full) Then Return ""
+            Return full
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException OrElse
+                                   TypeOf ex Is PathTooLongException OrElse TypeOf ex Is IOException OrElse
+                                   TypeOf ex Is UnauthorizedAccessException
+            Return ""
+        End Try
     End Function
 
     Private Shared Function IsReparsePoint(path As String) As Boolean

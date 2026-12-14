@@ -200,6 +200,7 @@ Public Module IconMap
         {"collapsibleSection", New IconMeaning("collapsibleSection", "nav.expand", "Развернуть", IconRole.Content, surface:=SM)},
         {"collapsibleSectionOpen", New IconMeaning("collapsibleSectionOpen", "nav.collapse", "Свернуть", IconRole.Content, surface:=SM)},
         {"chkbox_Top_Most", New IconMeaning("chkbox_Top_Most", "view.always-on-top", "Поверх всех окон", IconRole.Content)},
+        {"win_Full_Screen", New IconMeaning("win_Full_Screen", "media.fullscreen", "Во весь экран", IconRole.Content)},
         {"win_Minimize", New IconMeaning("win_Minimize", "nav.minimize", "Свернуть окно", IconRole.Content)},
         {"win_Maximize", New IconMeaning("win_Maximize", "nav.maximize", "Развернуть окно", IconRole.Content)},
         {"win_Restore", New IconMeaning("win_Restore", "nav.restore", "Восстановить окно", IconRole.Content)},

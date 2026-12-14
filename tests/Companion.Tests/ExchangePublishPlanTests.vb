@@ -293,4 +293,72 @@ Public Class ExchangePublishPlanTests
         Assert.DoesNotContain(plan.Shares(0).ResourceId, plan.State.ToString(), StringComparison.Ordinal)
     End Sub
 
+    <Fact>
+    Public Sub Encrypted_disk_roots_publish_to_own_devices_but_are_marked_external_and_strip_links()
+        Dim worker As WorkerStatus = Status("Photos", "Vault")
+        worker.Roots(1).owner = "filedo"
+        Dim staleEntry As New ExchangeProducerEntry("EBESExQVFhcYGRobHB0eHw", "q3Vb7YtK0xP2mN9sLfR4wA", "", "grant-1", "l-grant-1")
+        Dim state As ExchangeProducerState = ExchangeProducerState.Empty.WithEntry("Vault", staleEntry)
+
+        Dim plan As ExchangePublishPlan = ExchangePublishPlan.Build(Inputs(worker, state:=state))
+        Assert.Equal(ExchangePublishBlock.None, plan.Block)
+        Assert.Equal(2, plan.Shares.Count)
+
+        Dim folderShare As ExchangePlannedShare = plan.Find("Photos")
+        Assert.False(folderShare.ExternalRoot)
+
+        Dim diskShare As ExchangePlannedShare = plan.Find("Vault")
+        Assert.True(diskShare.ExternalRoot)
+        Assert.Equal(staleEntry.ResourceId, diskShare.ResourceId)
+        Assert.Equal("", diskShare.ShareId)
+        Assert.Equal("", diskShare.LinkGrantId)
+        Assert.Equal("", diskShare.LinkLogin)
+        Assert.Equal("", plan.State.Get("Vault").ShareId)
+        Assert.Equal("", plan.State.Get("Vault").LinkGrantId)
+        Assert.Equal("", plan.State.Get("Vault").LinkLogin)
+        Assert.Equal("", ReadCode(diskShare.AccessJson, "Vault").ShareId)
+    End Sub
+
+    <Fact>
+    Public Sub Missing_other_devices_blocks_with_NoOtherDevice_and_uses_the_contract_row()
+        Dim p As ExchangePublishInputs = Inputs(Status("Photos"))
+        p.HasOtherDevices = False
+        Dim plan As ExchangePublishPlan = ExchangePublishPlan.Build(p)
+        Assert.Equal(ExchangePublishBlock.NoOtherDevice, plan.Block)
+        InEnglish(Sub()
+                      Assert.Equal(
+                          ConnectionDiagnosisLocalization.GetMessageText("no-other-device", "en"),
+                          ExchangePublishText.StateBlocked(ExchangePublishBlock.NoOtherDevice))
+                  End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub A_changed_label_updates_display_name_while_keeping_resource_id_and_root()
+        Dim worker As WorkerStatus = Status("LAB Evening")
+        Dim first As ExchangePublishPlan = ExchangePublishPlan.Build(Inputs(worker))
+        Dim before As ExchangePlannedShare = Assert.Single(first.Shares)
+        Assert.Equal("LAB Evening", before.Name)
+        Assert.Equal("LAB Evening", before.DisplayName)
+        Assert.Equal("/LAB Evening", ExchangeResourceAccessRoot(before, before.Name))
+
+        Dim nextInputs As ExchangePublishInputs = Inputs(worker, state:=first.State)
+        nextInputs.LabelFor = Function(hostPath) If(hostPath.EndsWith("LAB Evening", StringComparison.OrdinalIgnoreCase), "  LAB Pictures  ", "")
+        Dim second As ExchangePublishPlan = ExchangePublishPlan.Build(nextInputs)
+        Dim after As ExchangePlannedShare = Assert.Single(second.Shares)
+        Assert.Equal("LAB Evening", after.Name)
+        Assert.Equal("LAB Pictures", after.DisplayName)
+        Assert.Equal(before.ResourceId, after.ResourceId)
+        Assert.Equal("/LAB Evening", ExchangeResourceAccessRoot(after, after.Name))
+    End Sub
+
+    Private Shared Sub InEnglish(act As Action)
+        Dim previous As String = Localization.CurrentLanguage
+        Try
+            Localization.SetLanguage("en")
+            act()
+        Finally
+            Localization.SetLanguage(previous)
+        End Try
+    End Sub
+
 End Class

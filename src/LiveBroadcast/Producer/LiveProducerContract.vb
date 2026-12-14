@@ -56,6 +56,17 @@ Friend NotInheritable Class LiveProducerContract
     ''' <summary>The cadence limit the tests flag: a stream with no IDR inside 2 s is a producer defect.</summary>
     Public Const KeyframeGapLimitMs As Integer = 2000
 
+    ''' <summary>Minimum spacing between on-demand IDR requests triggered by late-joining video listeners
+    ''' (LIVE-BROADCAST item I). Caps forced-keyframe rate during connection bursts while keeping isolated
+    ''' joins responsive to the next captured frame.</summary>
+    Public Const OnDemandKeyframeCooldownMs As Integer = 250
+
+    ''' <summary>Matroska TimestampScale in nanoseconds (0.1 ms per tick, 10 000 ticks/s) used on the
+    ''' internal stdin pipe to FFmpeg so an odd tick (+0.1 ms) signals an on-demand IDR without audible
+    ''' or visible drift.</summary>
+    Public Const MkvTimestampScaleNs As Integer = 100000
+    Public Const MkvTicksPerSecond As Integer = 10000
+
     ' --- the hub, section 3.5 ---
 
     ''' <summary>Safety rule 3 (no recording): nothing a broadcast carries is written to disk; the hub keeps

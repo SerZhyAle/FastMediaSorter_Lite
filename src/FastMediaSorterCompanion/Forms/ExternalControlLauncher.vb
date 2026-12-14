@@ -33,6 +33,8 @@ Friend NotInheritable Class ExternalControlLauncher
 
     ''' <summary>The registry value that keeps the window's rectangle (the window writes and reads its own text format).</summary>
     Friend Const BoundsKey As String = "Share_ExternalControlBounds"
+    Friend Const LastTargetKey As String = "Share_ExternalControlLastTarget"
+    Friend Const LastViewKey As String = "Share_ExternalControlLastView"
 
     ''' <summary>The Manager settings page that holds the exchange account (Share_Settings_Form.ExchangeAccount.vb).</summary>
     Friend Const AccountPage As String = "exchange-account"
@@ -44,6 +46,15 @@ Friend NotInheritable Class ExternalControlLauncher
 
     Private Shared ReadOnly Catalogue As New Lazy(Of RemoteControlVerbCatalogue)(Function() RemoteVerbCatalogue.Build(ShareManagerCommandTable.Build()))
     Private Shared ReadOnly Ports As New Lazy(Of ExternalControlPorts)(AddressOf CreatePorts)
+    Private Shared _openedFromSwitchOn As Integer
+
+    Friend Shared Sub MarkOpenedFromSwitchOn()
+        System.Threading.Interlocked.Exchange(_openedFromSwitchOn, 1)
+    End Sub
+
+    Friend Shared Function ConsumeOpenedFromSwitchOn() As Boolean
+        Return System.Threading.Interlocked.Exchange(_openedFromSwitchOn, 0) = 1
+    End Function
 
     ''' <summary>FMSWIN-0402 13-I: the ports the kit page <c>external-control</c> reads.</summary>
     Friend Shared Function PagePorts() As ExternalControlPorts
@@ -62,29 +73,62 @@ Friend NotInheritable Class ExternalControlLauncher
             .SignIn = AddressOf ShowAccountPage,
             .LoadBounds = Function() GetSetting(App_name, Second_App_Name, BoundsKey, String.Empty),
             .SaveBounds = Sub(text) SaveSetting(App_name, Second_App_Name, BoundsKey, text),
+            .LoadLastView = Function() GetSetting(App_name, Second_App_Name, LastViewKey, String.Empty),
+            .SaveLastView = Sub(viewKey) SaveSetting(App_name, Second_App_Name, LastViewKey, If(viewKey, String.Empty)),
+            .OpenedFromSwitchOn = AddressOf ConsumeOpenedFromSwitchOn,
             .Ask = Function(parent, spec) ManagerBox.Choose(parent, spec),
             .ShowWindow = AddressOf ShowTopLevel,
             .Controller = ExternalControlManagerController.Current().Runtime}
     End Function
 
-    ''' <summary>The one entry of this program: the agent's account. None while the agent does not exist (nothing was ever signed in) or has no
-    ''' account configured; a read creates nothing.</summary>
+    ''' <summary>The command carrier entries of this program: the exchange server account (when configured) and Google Drive
+    ''' (when signed in). Reading creates no agent when dormant; if Drive is signed in and no agent exists yet, starts the Drive-only agent.</summary>
     Private Shared Function EntriesNow() As IReadOnlyList(Of ExternalControlEntry)
+        Dim list As New List(Of ExternalControlEntry)()
         Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-        If agent Is Nothing Then Return Array.Empty(Of ExternalControlEntry)()
-        Dim status As ExchangeDeviceStatus = agent.GetStatus()
-        If Not status.Configured Then Return Array.Empty(Of ExternalControlEntry)()
-        Return {New ExternalControlEntry(ExchangeDeviceAgent.CommandEntryId, status.Server,
-            Function() ControllersOf(agent),
-            Function() agent.CommandSnapshot(),
-            Function(edit) agent.UpdateCommandSettings(edit),
-            Function() agent.GetStatus().State = ExchangeAgentState.SignInAgain,
-            Function() agent.GetStatus().State = ExchangeAgentState.Online)}
+        If agent IsNot Nothing Then
+            Dim status As ExchangeDeviceStatus = agent.GetStatus()
+            If status IsNot Nothing AndAlso status.Configured Then
+                Dim serverAgent As ExchangeDeviceAgent = agent
+                list.Add(New ExternalControlEntry(ExchangeDeviceAgent.CommandEntryId, status.Server,
+                    Function() ServerControllersOf(serverAgent),
+                    Function() serverAgent.CommandSnapshot(),
+                    Function(edit) serverAgent.UpdateCommandSettings(edit),
+                    Function() serverAgent.GetStatus().State = ExchangeAgentState.SignInAgain,
+                    Function() serverAgent.GetStatus().State = ExchangeAgentState.Online,
+                    RemoteControlTransportKind.Server))
+            End If
+        End If
+        If DriveChannelHosts.IsSignedInNow() Then
+            If agent Is Nothing Then
+                ExchangeDeviceHost.DriveSignInChanged()
+                agent = ExchangeDeviceHost.Current
+            End If
+            If agent IsNot Nothing Then
+                Dim driveAgent As ExchangeDeviceAgent = agent
+                list.Add(New ExternalControlEntry(ExchangeDeviceAgent.DriveCommandEntryId, DriveChannelText.PageTitle(),
+                    Function() DriveControllersOf(driveAgent),
+                    Function() driveAgent.CommandSnapshot(),
+                    Function(edit) driveAgent.UpdateCommandSettings(edit),
+                    Function() False,
+                    Function() DriveChannelHosts.IsActiveNow(),
+                    RemoteControlTransportKind.Drive))
+            End If
+        End If
+        Return list.AsReadOnly()
     End Function
 
-    Private Shared Function ControllersOf(agent As ExchangeDeviceAgent) As IReadOnlyList(Of ExternalControlController)
+    Private Shared Function ServerControllersOf(agent As ExchangeDeviceAgent) As IReadOnlyList(Of ExternalControlController)
         Return agent.CommandControllerCandidates().Select(
-            Function(device) New ExternalControlController(device.DeviceId, device.KeyId, device.DeviceName, device.IsOnline, device.LastSeen, device.Program)).
+            Function(device) New ExternalControlController(device.DeviceId, device.KeyId, device.DeviceName, device.IsOnline, device.LastSeen, device.Program,
+                                                           RemoteControlTransportKind.Server, declaresCommand:=device.DeclaresCommand)).
+            ToList().AsReadOnly()
+    End Function
+
+    Private Shared Function DriveControllersOf(agent As ExchangeDeviceAgent) As IReadOnlyList(Of ExternalControlController)
+        Return agent.DriveCommandControllerCandidates().Select(
+            Function(device) New ExternalControlController(device.DeviceId, device.KeyId, device.DeviceName, device.IsOnline, device.LastSeen, device.Program,
+                                                           RemoteControlTransportKind.Drive, declaresCommand:=device.DeclaresCommand)).
             ToList().AsReadOnly()
     End Function
 
@@ -128,6 +172,8 @@ Friend NotInheritable Class ExternalControlManagerController
         Runtime.Devices = Function() Devices()
         Runtime.CarrierOf = Function(device) CarrierFor(device)
         Runtime.DriveDelayMinutes = Function(device) DriveDelayMinutes(device)
+        Runtime.LoadLastTargetId = Function() GetSetting(App_name, Second_App_Name, ExternalControlLauncher.LastTargetKey, String.Empty)
+        Runtime.SaveLastTargetId = Sub(id) SaveSetting(App_name, Second_App_Name, ExternalControlLauncher.LastTargetKey, If(id, String.Empty))
         Runtime.Log = Sub(line As String) AppFileLogger.WriteLine(line)
     End Sub
 

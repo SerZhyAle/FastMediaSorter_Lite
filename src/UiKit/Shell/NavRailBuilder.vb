@@ -81,7 +81,8 @@ Namespace Shell
                         End If
                         result.Add(New NavRailRow(RailRowKind.Heading, section.Id, ShellRules.PlainCaption(section.Caption)) With {
                             .IsCollapsible = isCollapsible,
-                            .IsExpanded = isExpanded
+                            .IsExpanded = isExpanded,
+                            .PageIds = DrawnPageIds(sectionRows)
                         })
                         If isExpanded Then
                             result.AddRange(sectionRows)

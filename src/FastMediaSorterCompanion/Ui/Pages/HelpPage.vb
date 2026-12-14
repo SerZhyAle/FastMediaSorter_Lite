@@ -151,7 +151,7 @@ Friend NotInheritable Class HelpPage
                                ProductLinks.DocHtml, ""),
                 ProductLinkRow("managerRelatedPortal",
                                Localization.T("Портал обмена медиа"),
-                               Localization.T("Как открыть папки ПК и телефона на других устройствах: домашняя сеть, проброс порта, постоянный сервер."),
+                               Localization.T("Как открыть папки ПК и телефона на других устройствах: домашняя сеть, доступ вне дома, постоянный сервер."),
                                ProductLinks.Portal, "")}}
 
         Return New SettingsPage With {

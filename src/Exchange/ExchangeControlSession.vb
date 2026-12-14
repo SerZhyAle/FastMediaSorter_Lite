@@ -44,6 +44,8 @@ Friend NotInheritable Class ExchangeControlOptions
     Public Property Backoff As Func(Of Integer, TimeSpan) = Function(attempt) ExchangeBackoff.Delay(attempt, Random.Shared.NextDouble())
     ''' <summary>The monotonic clock in milliseconds.</summary>
     Public Property Clock As Func(Of Long) = Function() Environment.TickCount64
+    ''' <summary>Wall-clock UTC time used to stamp <see cref="ExchangeControlSession.ConnectedSinceUtc"/> on <c>welcome</c> (REMOTE-CONTROL 0.23 rule 29).</summary>
+    Public Property UtcClock As Func(Of DateTimeOffset) = Function() DateTimeOffset.UtcNow
     ''' <summary>Waits; the production one is Task.Delay.</summary>
     Public Property Delay As Func(Of TimeSpan, CancellationToken, Task) = Function(t, ct) Task.Delay(t, ct)
     ''' <summary>A line for the log. The session passes only names, states and ids already reduced to their log form - never a
@@ -201,6 +203,10 @@ Friend NotInheritable Class ExchangeControlSession
     Private _publicEndpoint As String = ""
     ' True between a `welcome` and the end of that connection: the features are then the server's own word.
     Private _welcomed As Boolean
+    Private _connectedSinceUtc As DateTimeOffset?
+    Private _fileBytes As Long = ExchangeWire.DefaultFileBytes
+    Private _filesPerAccount As Integer = ExchangeWire.DefaultFilesPerAccount
+    Private _fileBytesPerAccount As Long = ExchangeWire.DefaultFileBytesPerAccount
     Private ReadOnly _sealed As ExchangeSealedRecipients
 
     ''' <summary>The state or its reason changed (raised on the session's own thread).</summary>
@@ -268,6 +274,56 @@ Friend NotInheritable Class ExchangeControlSession
             End SyncLock
         End Get
     End Property
+
+    ''' <summary>Largest single sealed file transfer advertised in `welcome` (item HT).</summary>
+    Public ReadOnly Property FileBytes As Long
+        Get
+            SyncLock _gate
+                Return _fileBytes
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Maximum `stored` file transfers per account advertised in `welcome` (item HT).</summary>
+    Public ReadOnly Property FilesPerAccount As Integer
+        Get
+            SyncLock _gate
+                Return _filesPerAccount
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Maximum total `stored` file-transfer bytes per account advertised in `welcome` (item HT).</summary>
+    Public ReadOnly Property FileBytesPerAccount As Long
+        Get
+            SyncLock _gate
+                Return _fileBytesPerAccount
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>UTC instant when the current welcomed control stream became live, or Nothing while disconnected (REMOTE-CONTROL 0.23 rule 29).</summary>
+    Public ReadOnly Property ConnectedSinceUtc As DateTimeOffset?
+        Get
+            SyncLock _gate
+                Return _connectedSinceUtc
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Atomic snapshot of a welcomed live control stream for REMOTE-CONTROL 0.23 rule 29.</summary>
+    Public Function TryGetConnectedInfo(ByRef server As String, ByRef sinceUtc As DateTimeOffset?) As Boolean
+        SyncLock _gate
+            If Not _welcomed Then
+                server = ""
+                sinceUtc = Nothing
+                Return False
+            End If
+            server = If(_options.Server Is Nothing, "", _options.Server.ToString())
+            sinceUtc = _connectedSinceUtc
+            Return True
+        End SyncLock
+    End Function
 
     Public ReadOnly Property Model As ExchangeDirectoryModel
         Get
@@ -370,6 +426,10 @@ Friend NotInheritable Class ExchangeControlSession
             _writer = Nothing
             _features = Array.Empty(Of String)()
             _welcomed = False
+            _connectedSinceUtc = Nothing
+            _fileBytes = ExchangeWire.DefaultFileBytes
+            _filesPerAccount = ExchangeWire.DefaultFilesPerAccount
+            _fileBytesPerAccount = ExchangeWire.DefaultFileBytesPerAccount
         End SyncLock
         Dim p As TaskCompletionSource(Of ExchangeEnvelope) = Interlocked.Exchange(_pending, Nothing)
         If p IsNot Nothing Then p.TrySetCanceled()
@@ -386,7 +446,14 @@ Friend NotInheritable Class ExchangeControlSession
                 _writer = open.Writer
                 _features = New List(Of String)(welcome.TextList("features"))
                 _welcomed = True
+                _connectedSinceUtc = If(_options.UtcClock Is Nothing, DateTimeOffset.UtcNow, _options.UtcClock.Invoke().ToUniversalTime())
                 _publicEndpoint = welcome.Text("publicEndpoint")
+                Dim fb As Long? = welcome.NumberOrNothing("fileBytes")
+                _fileBytes = If(fb.HasValue AndAlso fb.Value >= 0L, fb.Value, ExchangeWire.DefaultFileBytes)
+                Dim fpa As Long? = welcome.NumberOrNothing("filesPerAccount")
+                _filesPerAccount = If(fpa.HasValue AndAlso fpa.Value >= 0L AndAlso fpa.Value <= Integer.MaxValue, CInt(fpa.Value), ExchangeWire.DefaultFilesPerAccount)
+                Dim fbpa As Long? = welcome.NumberOrNothing("fileBytesPerAccount")
+                _fileBytesPerAccount = If(fbpa.HasValue AndAlso fbpa.Value >= 0L, fbpa.Value, ExchangeWire.DefaultFileBytesPerAccount)
             End SyncLock
             _sealed.Refresh()
             _lastEcho = _options.Clock.Invoke()
@@ -520,31 +587,35 @@ Friend NotInheritable Class ExchangeControlSession
     ''' <summary>Sends an envelope and waits for the next one of the given types, or `refused`. Nothing when there is no stream,
     ''' no answer in time, or the stream died.</summary>
     Public Async Function RequestAsync(env As ExchangeEnvelope, expectedTypes As String(), timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeEnvelope)
-        Await _requestGate.WaitAsync(ct).ConfigureAwait(False)
-        Try
-            Dim w As ExchangeFrameWriter = CurrentWriter()
-            If w Is Nothing Then Return Nothing
-            Dim tcs As New TaskCompletionSource(Of ExchangeEnvelope)(TaskCreationOptions.RunContinuationsAsynchronously)
-            _pendingTypes = expectedTypes
-            _pending = tcs
-            Try
-                Await w.WriteAsync(env, ct).ConfigureAwait(False)
-                Using deadline As New CancellationTokenSource(timeoutMs)
-                    Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token)
+        Using deadline As New CancellationTokenSource(timeoutMs)
+            Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token)
+                Try
+                    Await _requestGate.WaitAsync(linked.Token).ConfigureAwait(False)
+                Catch ex As OperationCanceledException
+                    Return Nothing
+                End Try
+                Try
+                    Dim w As ExchangeFrameWriter = CurrentWriter()
+                    If w Is Nothing Then Return Nothing
+                    Dim tcs As New TaskCompletionSource(Of ExchangeEnvelope)(TaskCreationOptions.RunContinuationsAsynchronously)
+                    _pendingTypes = expectedTypes
+                    _pending = tcs
+                    Try
+                        Await w.WriteAsync(env, linked.Token).ConfigureAwait(False)
                         Using linked.Token.Register(Sub() tcs.TrySetCanceled())
                             Return Await tcs.Task.ConfigureAwait(False)
                         End Using
-                    End Using
-                End Using
-            Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
-                Return Nothing
-            Finally
-                _pending = Nothing
-                _pendingTypes = Nothing
-            End Try
-        Finally
-            _requestGate.Release()
-        End Try
+                    Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
+                        Return Nothing
+                    Finally
+                        _pending = Nothing
+                        _pendingTypes = Nothing
+                    End Try
+                Finally
+                    _requestGate.Release()
+                End Try
+            End Using
+        End Using
     End Function
 
     ''' <summary>`pairing-request` -> `pairing-code` (or a refusal): the code another device enrolls with, valid until `expiresAt`.</summary>
@@ -634,7 +705,7 @@ Friend NotInheritable Class ExchangeControlSession
         If Not OffersSettings() Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NotOffered)
         If formatVersion = 2 AndAlso Not OffersSealedSettings() Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NotOffered)
         Dim reply As ExchangeEnvelope = Await RequestAsync(ExchangeMessages.SettingsSaveStandard(appId, formatVersion, settingsPayload, timestamp),
-                                                           {ExchangeEnvelopeTypes.SettingsSaved}, 15000, ct).ConfigureAwait(False)
+                                                           {ExchangeEnvelopeTypes.SettingsSaved}, 10000, ct).ConfigureAwait(False)
         If reply Is Nothing Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NoAnswer)
         If reply.Is(ExchangeEnvelopeTypes.Refused) Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.Refused, reply.Refusal())
         Dim version As Long = reply.Number("version", 0)
@@ -647,7 +718,7 @@ Friend NotInheritable Class ExchangeControlSession
     Public Async Function GetSettingsStandardAsync(appId As String, ct As CancellationToken) As Task(Of ExchangeSettingsRequestResult)
         If Not OffersSettings() Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NotOffered)
         Dim reply As ExchangeEnvelope = Await RequestAsync(ExchangeMessages.SettingsGetStandard(appId),
-                                                           {ExchangeEnvelopeTypes.SettingsStandardPayload}, 15000, ct).ConfigureAwait(False)
+                                                           {ExchangeEnvelopeTypes.SettingsStandardPayload}, 10000, ct).ConfigureAwait(False)
         If reply Is Nothing Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NoAnswer)
         If reply.Is(ExchangeEnvelopeTypes.Refused) Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.Refused, reply.Refusal())
         If Not String.Equals(reply.Text("appId"), appId, StringComparison.Ordinal) Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.Protocol)

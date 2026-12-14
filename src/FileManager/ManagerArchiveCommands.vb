@@ -55,7 +55,7 @@ Friend NotInheritable Class ManagerArchiveJob
     End Property
     Friend ReadOnly Property ManifestText As String
         Get
-            Return Localization.TF("Файлов: {0}; папок: {1}; байт: {2}", captured.FileCount, captured.FolderCount, captured.TotalBytes)
+            Return ManagerListingText.ManifestText(captured.FileCount, captured.FolderCount, captured.TotalBytes)
         End Get
     End Property
 

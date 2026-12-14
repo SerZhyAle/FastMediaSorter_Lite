@@ -1,11 +1,32 @@
 Option Strict On
 
+Imports System.Windows
+Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
 Public NotInheritable Class AnswerRulesFacts
+
+    <Fact>
+    Public Sub Every_line_of_a_wrapped_answer_group_finishes_at_the_reading_end()
+        Sta.Run(
+            Sub()
+                Dim panel As New EndWrapPanel()
+                For Each side As Double In {100.0, 100.0, 60.0}
+                    panel.Children.Add(New Border With {.Width = side, .Height = 20})
+                Next
+                panel.Measure(New Size(210, 200))
+                panel.Arrange(New Rect(0, 0, 210, panel.DesiredSize.Height))
+
+                Dim slots = panel.Children.Cast(Of FrameworkElement)().
+                    Select(Function(child) LayoutInformation.GetLayoutSlot(child)).ToArray()
+                Assert.Equal({10.0, 110.0, 150.0}, slots.Select(Function(slot) slot.X).ToArray())
+                Assert.Equal({0.0, 0.0, 20.0}, slots.Select(Function(slot) slot.Y).ToArray())
+            End Sub)
+    End Sub
 
     <Fact>
     Public Sub Reading_order_vectors_match_G37()

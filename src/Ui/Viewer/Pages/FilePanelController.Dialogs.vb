@@ -137,12 +137,14 @@ Partial Friend NotInheritable Class FilePanelController
         Await RefreshExchangeAsync()
     End Function
 
-    ' Nothing when attached, else the sentence for the PIN frame or the status line.
+    ' Nothing when attached, else the sentence for the PIN frame or the status line. FMSWIN-0826: a wrong PIN on a
+    ' protected folder returns the PIN retry line (the prompt stays open), every other refusal its own sentence.
     Private Async Function AttachRefusalAsync(node As ManagerExchangeNode, pin As String, ct As CancellationToken) As Task(Of String)
         Try
-            Dim result As ExchangeAttachOutcome = Await _exchange.AttachAsync(node, pin, ct)
+            Dim failure As ResourceFailure = Nothing
+            Dim result As ExchangeAttachOutcome = Await _exchange.AttachAsync(node, pin, ct, Sub(f) failure = f)
             If result = ExchangeAttachOutcome.Attached OrElse result = ExchangeAttachOutcome.AlreadyAttached Then Return Nothing
-            Return ExchangeResourceText.AttachFailure(result)
+            Return ExchangeResourceText.AttachFailure(node.PinProtected, result, failure)
         Catch ex As OperationCanceledException
             Throw
         Catch ex As Exception

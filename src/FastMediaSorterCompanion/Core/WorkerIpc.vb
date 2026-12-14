@@ -131,6 +131,7 @@ Public NotInheritable Class WorkerIpc
         End If
         If response.Disks IsNot Nothing AndAlso response.Disks.Count > 1024 Then Throw New WorkerExchangeException(WorkerExchangeProblem.Malformed, "Too many disk records.")
         If response.Status?.Roots IsNot Nothing AndAlso response.Status.Roots.Count > 1024 Then Throw New WorkerExchangeException(WorkerExchangeProblem.Malformed, "Too many roots.")
+        If response.GrantLogins IsNot Nothing AndAlso response.GrantLogins.Count > 4096 Then Throw New WorkerExchangeException(WorkerExchangeProblem.Malformed, "Too many grant logins.")
         Return response
     End Function
 
@@ -474,6 +475,10 @@ Public Class WorkerRequest
     Public Property ttlSeconds As Long?
     ''' <summary>RefreshBroadcast / RevokeBroadcast: ID of target broadcast.</summary>
     Public Property id As String
+    ''' <summary>CreateGrantLogin: virtual root name (ShareFolder.name, without leading slash).</summary>
+    Public Property root As String
+    ''' <summary>CreateGrantLogin / RevokeGrantLogin: per-grant login name.</summary>
+    Public Property login As String
 
     ' There is NO exchange member on this request (ticket 170 section 5: SetExchange, registerHost, registerPort, certFingerprint, reissue
     ' retired). The worker is not told about an exchange server, and no exchange secret can be carried to it: the device agent publishes
@@ -541,6 +546,38 @@ Public Class WorkerBroadcastItem
     Public Property Size As Long
 End Class
 
+''' <summary>A per-grant confined login returned by CreateGrantLogin / ListGrantLogins (WORKER-IPC 0.19). Never carries a password or verifier.</summary>
+Public Class WorkerGrantLogin
+    Public Property Login As String = ""
+    Public Property Root As String = ""
+
+    Public Overrides Function ToString() As String
+        Return "WorkerGrantLogin"
+    End Function
+End Class
+
+''' <summary>The vocabulary of response <c>errorKind</c> for per-grant login requests (WORKER-IPC 0.19 item B).</summary>
+Public NotInheritable Class GrantLoginErrorKinds
+    Public Const None As String = ""
+    Public Const RootNotShared As String = "root-not-shared"
+    Public Const NameTaken As String = "name-taken"
+    Public Const PasswordPolicy As String = "password-policy"
+    Public Const UnknownLogin As String = "unknown-login"
+    Public Const Other As String = "other"
+
+    Private Sub New()
+    End Sub
+
+    Public Shared Function Normalize(token As String) As String
+        Select Case token
+            Case RootNotShared, NameTaken, PasswordPolicy, UnknownLogin, Other
+                Return token
+            Case Else
+                Return Other
+        End Select
+    End Function
+End Class
+
 ' --- response DTOs (WORKER-IPC section 3 envelope + section 5 status) ---------
 
 Public Class WorkerResponse
@@ -556,9 +593,69 @@ Public Class WorkerResponse
     Public Property Export As WorkerExport
     Public Property Broadcast As WorkerBroadcast
     Public Property Broadcasts As List(Of WorkerBroadcast)
+    Public Property GrantLogin As WorkerGrantLogin
+    Public Property GrantLogins As List(Of WorkerGrantLogin)
     Public Property Disk As SharedDisk
     Public Property Disks As List(Of SharedDisk)
     Public Property OutcomeClass As Integer
+
+    Private _errorKind As String = GrantLoginErrorKinds.None
+    Private _errorKindRaw As String = ""
+    Private _hasErrorKind As Boolean
+
+    ''' <summary>Structured refusal kind for per-grant login requests (WORKER-IPC 0.19 item B):
+    ''' <c>root-not-shared</c>, <c>name-taken</c>, <c>password-policy</c>, <c>unknown-login</c>, or <c>other</c>.
+    ''' Absent/null leaves <see cref="HasErrorKind"/> False; any unknown string or non-string JSON token reads as <c>other</c>.</summary>
+    <JsonIgnore>
+    Public Property ErrorKind As String
+        Get
+            Return _errorKind
+        End Get
+        Set(value As String)
+            If value Is Nothing Then
+                _errorKind = GrantLoginErrorKinds.None
+                _errorKindRaw = ""
+                _hasErrorKind = False
+                Return
+            End If
+            _hasErrorKind = True
+            _errorKindRaw = value
+            _errorKind = GrantLoginErrorKinds.Normalize(value)
+        End Set
+    End Property
+
+    <JsonPropertyName("errorKind")>
+    <JsonIgnore(Condition:=JsonIgnoreCondition.WhenWritingDefault)>
+    Public Property ErrorKindWire As JsonElement
+        Get
+            Return Nothing
+        End Get
+        Set(value As JsonElement)
+            Select Case value.ValueKind
+                Case JsonValueKind.Undefined, JsonValueKind.Null
+                    ErrorKind = Nothing
+                Case JsonValueKind.String
+                    ErrorKind = value.GetString()
+                Case Else
+                    Dim raw As String = value.GetRawText()
+                    ErrorKind = If(raw.Length > 64, raw.Substring(0, 64), raw)
+            End Select
+        End Set
+    End Property
+
+    <JsonIgnore>
+    Public ReadOnly Property ErrorKindRaw As String
+        Get
+            Return _errorKindRaw
+        End Get
+    End Property
+
+    <JsonIgnore>
+    Public ReadOnly Property HasErrorKind As Boolean
+        Get
+            Return _hasErrorKind
+        End Get
+    End Property
 
     ''' <summary>Set only on a response the HOST built: the worker answered with a newer
     ''' protocol version, so nothing it said was read (<see cref="Ok"/> is False and
@@ -737,6 +834,9 @@ Public Class WorkerStatus
     ''' from a refusal's wording.</summary>
     Public Property BroadcastSupported As Boolean
     Public Property BroadcastReachability As WorkerReachability
+    ''' <summary>True when this worker serves CreateGrantLogin, ListGrantLogins and RevokeGrantLogin
+    ''' (WORKER-IPC 0.19 item A). Absent on an older worker = False.</summary>
+    Public Property GrantLoginsSupported As Boolean
     ' No `exchange` / `exchangeSupported` member (ticket 170 section 5): the worker is not told about an exchange server, so its status
     ' has nothing to say about one. A worker that still reports such a member has it ignored (an unknown member is never an error).
 End Class

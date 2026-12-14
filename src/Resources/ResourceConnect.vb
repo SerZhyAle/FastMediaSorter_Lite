@@ -191,9 +191,11 @@ Friend Module ResourceConnect
         Return New ConnectOutcome(Nothing, failure, gate.LastRefusal)
     End Function
 
-    ''' <summary>The addresses to race: primary candidate first, then endpoints in descriptor.</summary>
+    ''' <summary>The addresses to race: primary candidate first, then endpoints in descriptor. None for a resource whose producer says it has no
+    ''' direct address now (item HO): the tunnel is then the first candidate and starts at once, and nothing dials the name.</summary>
     Friend Function CandidatesOf(descriptor As ResourceDescriptor) As List(Of FmsEndpoint)
         Dim list As New List(Of FmsEndpoint)()
+        If descriptor.NoDirectAddress Then Return list
         Dim port As Integer = If(descriptor.Port > 0, descriptor.Port, 22)
         If descriptor.Endpoints IsNot Nothing AndAlso descriptor.Endpoints.Count > 0 Then
             Dim primaryKind As String = "primary"

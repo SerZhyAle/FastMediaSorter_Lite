@@ -405,4 +405,41 @@ Partial Public NotInheritable Class Localization
         Return T(ru)
     End Function
 
+    ''' <summary>Resolves the 0-based index inside <see cref="Codes"/> for a BCP-47 language tag (falling back to English).</summary>
+    Private Shared Function ResolveLanguageIndex(langTag As String) As Integer
+        If String.IsNullOrWhiteSpace(langTag) Then Return English
+        Dim trimmed As String = langTag.Trim()
+        Dim idx As Integer = IndexOf(trimmed)
+        If idx <> English OrElse String.Equals(trimmed, "en", StringComparison.OrdinalIgnoreCase) Then Return idx
+        Dim sep As Integer = trimmed.IndexOfAny(New Char() {"-"c, "_"c})
+        If sep > 0 Then Return IndexOf(trimmed.Substring(0, sep))
+        Return English
+    End Function
+
+    ''' <summary>Translates a Russian source string for the given language tag without changing <see cref="CurrentCode"/>.</summary>
+    Public Shared Function TFor(langTag As String, ru As String) As String
+        If ru Is Nothing OrElse ru.Length = 0 Then Return ru
+        Dim index As Integer = ResolveLanguageIndex(langTag)
+        If index = 0 Then Return ru
+        Dim values As String() = Nothing
+        If Not Map.TryGetValue(ru, values) Then Return ru
+        Dim value As String = values(index - 1)
+        If value.Length = 0 Then value = values(English - 1)
+        Return If(value.Length = 0, ru, value)
+    End Function
+
+    ''' <summary>Translates within a context for the given language tag without changing <see cref="CurrentCode"/>.</summary>
+    Public Shared Function TCFor(langTag As String, context As String, ru As String) As String
+        If ru Is Nothing OrElse ru.Length = 0 Then Return ru
+        Dim index As Integer = ResolveLanguageIndex(langTag)
+        If index = 0 Then Return ru
+        Dim values As String() = Nothing
+        If Map.TryGetValue(context & ContextSeparator & ru, values) Then
+            Dim scoped As String = values(index - 1)
+            If scoped.Length = 0 Then scoped = values(English - 1)
+            If scoped.Length > 0 Then Return scoped
+        End If
+        Return TFor(langTag, ru)
+    End Function
+
 End Class

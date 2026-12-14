@@ -867,6 +867,7 @@ Partial Public Class Main_Form
         current_Loaded_File_Name = filePath
         UpdateControlVisibility()
         ApplyNewImageScaleMode()
+        PaintFirstPicture()
         If is_form_shown Then Draw_Perspective(animate:=True)
 
         AnnounceSecureContent(trueName)

@@ -301,4 +301,44 @@ Public Class CopyDataTransportTests
         Assert.True(p.Disposed)
     End Sub
 
+    <Fact>
+    Public Sub CandidateHandles_tries_main_window_first_then_remaining_top_level_windows_without_duplicates()
+        Dim popup As New IntPtr(101)
+        Dim settings As New IntPtr(202)
+        Dim mainForm As New IntPtr(303)
+        Dim target As New ViewerProcessTarget With {
+            .Pid = 42,
+            .MainWindowHandle = popup,
+            .TopLevelHandles = New List(Of IntPtr) From {settings, popup, mainForm, settings}
+        }
+
+        Dim result As List(Of IntPtr) = ViewerProcessDiscovery.CandidateHandles(target)
+
+        Assert.Equal({popup, settings, mainForm}, result.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub CandidateHandles_skips_zero_handles_and_tolerates_missing_top_level_list()
+        Dim mainForm As New IntPtr(303)
+        Dim zeroMain As New ViewerProcessTarget With {
+            .Pid = 42,
+            .MainWindowHandle = IntPtr.Zero,
+            .TopLevelHandles = New List(Of IntPtr) From {IntPtr.Zero, mainForm, IntPtr.Zero}
+        }
+        Dim nullList As New ViewerProcessTarget With {
+            .Pid = 42,
+            .MainWindowHandle = mainForm,
+            .TopLevelHandles = Nothing
+        }
+        Dim emptyTarget As New ViewerProcessTarget With {
+            .Pid = 42,
+            .MainWindowHandle = IntPtr.Zero,
+            .TopLevelHandles = Nothing
+        }
+
+        Assert.Equal({mainForm}, ViewerProcessDiscovery.CandidateHandles(zeroMain).ToArray())
+        Assert.Equal({mainForm}, ViewerProcessDiscovery.CandidateHandles(nullList).ToArray())
+        Assert.Empty(ViewerProcessDiscovery.CandidateHandles(emptyTarget))
+    End Sub
+
 End Class

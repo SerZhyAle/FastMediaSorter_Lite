@@ -622,19 +622,19 @@ Partial Public NotInheritable Class Localization
             "شیڈول کام بنانے کے لیے Share Manager کا شیڈولنگ جزو انسٹال کریں۔",
             "请安装 Share Manager 计划组件以创建定时任务。")
 
-        Add("Открыть доступ к папке (SFTP / Android)",
-            "Share folder (SFTP / Android)",
-            "Відкрити доступ до теки (SFTP / Android)",
-            "Ordner freigeben (SFTP / Android)",
-            "Condividi cartella (SFTP / Android)",
-            "Compartir carpeta (SFTP / Android)",
-            "Partager le dossier (SFTP / Android)",
-            "Compartilhar pasta (SFTP / Android)",
-            "مشاركة المجلد (SFTP / Android)",
-            "फ़ोल्डर साझा करें (SFTP / Android)",
-            "ফোল্ডার শেয়ার করুন (SFTP / Android)",
-            "فولڈر شیئر کریں (SFTP / Android)",
-            "共享文件夹 (SFTP / Android)")
+        Add("Открыть доступ к папке для телефона",
+            "Share folder with phone",
+            "Відкрити доступ до теки для телефону",
+            "Ordner für Telefon freigeben",
+            "Condividi cartella con il telefono",
+            "Compartir carpeta con el teléfono",
+            "Partager le dossier avec le téléphone",
+            "Compartilhar pasta com o celular",
+            "مشاركة المجلد مع الهاتف",
+            "फ़ोन के साथ फ़ोल्डर साझा करें",
+            "ফোনের সাথে ফোল্ডার শেয়ার করুন",
+            "فون کے ساتھ فولڈر شیئر کریں",
+            "向手机共享文件夹")
 
         Add("Открывает диалог подтверждения доступа для выбранной папки в Share Manager.",
             "Opens the sharing confirmation dialog for the selected folder in Share Manager.",

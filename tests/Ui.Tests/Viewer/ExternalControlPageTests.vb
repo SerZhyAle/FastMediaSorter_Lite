@@ -1,6 +1,9 @@
 Option Strict On
 
+Imports System.Collections.Generic
 Imports System.Linq
+Imports System.Text
+Imports System.Text.Json
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports fmsl
@@ -36,28 +39,35 @@ Public NotInheritable Class ExternalControlPageTests
             .Pending = pending}
 
         Dim page = ExternalControlPage.Build(fx.Context(), ports)
-        Assert.Equal({"ec-device", "ec-controllers", "ec-recent"}, page.Groups.Select(Function(g) g.Id).ToArray())
+        Assert.Equal({"t1", "t2", "t3", "t4", "t5"}, page.Groups.Select(Function(g) g.Id).ToArray())
+        Assert.Equal({"close"}, page.Commands.Select(Function(c) c.Id).ToArray())
 
         Dim deviceGroup = page.Groups(0)
-        Dim controllersGroup = page.Groups(1)
+        Dim waitingGroup = page.Groups(1)
+        Dim controllersGroup = page.Groups(2)
         Assert.Null(controllersGroup.OpenWhen.Invoke())
 
-        Dim swRow = Assert.IsType(Of BoolSetting)(deviceGroup.Rows.Single(Function(r) r.Id = "external_control_switch"))
+        Dim swRow = Assert.IsType(Of BoolSetting)(deviceGroup.Rows.Single(Function(r) r.Id = "switch"))
         Assert.False(swRow.Read.Invoke())
         swRow.Write.Invoke(True)
         Assert.True(swRow.Read.Invoke())
         Assert.Equal(CType(True, Boolean?), controllersGroup.OpenWhen.Invoke())
 
-        Dim reqRows = deviceGroup.DynamicRows.Invoke()
+        Dim stateRows = deviceGroup.DynamicRows.Invoke()
+        Assert.Single(stateRows)
+        Assert.Equal("state-no-server", stateRows(0).Id)
+
+        Dim reqRows = waitingGroup.DynamicRows.Invoke()
         Assert.Single(reqRows)
         Dim reqAction = Assert.IsType(Of ActionSetting)(reqRows(0))
-        Assert.Equal(2, reqAction.Commands.Length)
+        Assert.Equal({"allow", "decline"}, reqAction.Commands.Select(Function(c) c.Id).ToArray())
         Await reqAction.Commands(0).Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession()))
         Assert.Equal(CType(True, Boolean?), answered)
 
-        Dim logRow = Assert.IsType(Of ListSetting)(page.Groups(2).Rows.Single(Function(r) r.Id = "ec-log-list"))
+        Dim logRow = Assert.IsType(Of ListSetting)(page.Groups(4).Rows.Single(Function(r) r.Id = "t5-list"))
         Dim logList = Assert.IsType(Of ListSpec(Of ExternalControlLogRow))(logRow.List)
         Assert.Equal("externalControlLog", logList.Id)
+        Assert.Equal("t5-empty", logList.Empty.Invoke().AutomationId)
         Assert.Equal({"time", "device", "request", "result"}, logList.Columns.Select(Function(c) c.Id).ToArray())
         Dim logRows = Await logList.Load.Invoke(CancellationToken.None)
         Assert.Equal(2, logRows.Count)
@@ -71,6 +81,253 @@ Public NotInheritable Class ExternalControlPageTests
         Assert.True(q.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
         Assert.False(q.Answers.Single(Function(a) a.Id = "always").IsDefault)
     End Sub
+
+    <Fact>
+    Public Sub Bulk_always_question_defaults_to_cancel()
+        Dim q = ExternalControlDialogs.BulkAlwaysQuestion("Phone", {"Safe commands", "Commands that read your data"})
+        Assert.Equal("dlg-ec-bulk-always", q.Id)
+        Assert.True(q.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
+        Assert.False(q.Answers.Single(Function(a) a.Id = "always").IsDefault)
+        Assert.Contains("Phone", q.Body)
+        Assert.Contains("Safe commands", q.Body)
+    End Sub
+
+    <Fact>
+    Public Async Function Controllers_t3_table_supports_picker_bulk_ops_and_undo() As Task
+        Dim fx As New ViewerFixture()
+        Dim port As New InMemoryExchangeSettingsPort("1")
+        Dim settings As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True)
+        Dim controllers As ExternalControlController() = {
+            New ExternalControlController("dev-1", "key-1", "Phone", True, String.Empty, "fms-android"),
+            New ExternalControlController("dev-2", "key-2", "Tablet", False, String.Empty, "fms-windows")}
+        Dim entry As New ExternalControlEntry("entry-1", "server-1",
+            Function() controllers,
+            Function() settings,
+            Function(edit)
+                settings = edit(settings)
+                Return True
+            End Function)
+        Dim ports As New ExternalControlPorts With {
+            .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.Viewer, port),
+            .Entries = Function() New ExternalControlEntry() {entry},
+            .Verbs = Function() New RemoteControlVerbInfo() {
+                New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)()),
+                New RemoteControlVerbInfo("device screenshot", RemoteControlRisk.ReadsUserData, RemoteControlConfirm.Grant, Array.Empty(Of String)())},
+            .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
+            .ReadLog = Function(n) Array.Empty(Of String)()}
+
+        Dim page = ExternalControlPage.Build(fx.Context(), ports)
+        Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
+        Dim rows = controllersGroup.DynamicRows.Invoke()
+        Dim picker = DirectCast(rows.Single(Function(r) r.Id = "t3-for"), ChoiceSetting)
+        Assert.Equal(ExternalControlAccessModel.AllDevicesPickerId, picker.Read.Invoke())
+        Dim pickerItems = picker.Choices.Invoke()
+        Assert.Equal(3, pickerItems.Length)
+        Assert.Equal({"all-devices", "device.1", "device.2"}, pickerItems.Select(Function(i) i.AutomationId).ToArray())
+
+        Dim bulkRow = DirectCast(rows.Single(Function(r) r.Id = "t3-bulk"), ActionSetting)
+        Dim allowCmd = bulkRow.Commands.Single(Function(c) c.Id = "bulk-always")
+        Dim ctx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession())
+        Assert.True(allowCmd.CanRun.Invoke(ctx))
+        Dim confirmDlg = allowCmd.Confirm.Invoke(ctx)
+        Assert.NotNull(confirmDlg)
+        Assert.Equal("dlg-ec-bulk-always", confirmDlg.Id)
+
+        Dim tableRow = DirectCast(rows.Single(Function(r) r.Id = "t3-table"), ChoiceTableSetting)
+        Dim tableData = tableRow.Read.Invoke()
+        Assert.Equal(2, tableData.Groups.Length)
+        Assert.Equal("class-safe", tableData.Groups(0).AutomationId)
+        Assert.Equal("cell.class-safe", tableData.Groups(0).CellIdPrefix)
+        Assert.Equal("row.row-basics", tableData.Groups(0).Rows(0).AutomationId)
+        Assert.Equal("cell.row-basics", tableData.Groups(0).Rows(0).CellIdPrefix)
+        Assert.Equal("row.device-screenshot", tableData.Groups(1).Rows(0).AutomationId)
+        Assert.Equal("cell.device-screenshot", tableData.Groups(1).Rows(0).CellIdPrefix)
+
+        Await allowCmd.Run.Invoke(ctx)
+        Dim verbs = ports.Verbs.Invoke()
+        Assert.Equal(RemoteControlGrantLevel.Always, settings.Controller("entry-1", "dev-1").LevelFor(verbs(1), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, settings.Controller("entry-1", "dev-2").LevelFor(verbs(1), verbs))
+        Assert.False(allowCmd.CanRun.Invoke(ctx))
+
+        Dim afterRows = controllersGroup.DynamicRows.Invoke()
+        Dim undoRow = DirectCast(afterRows.Single(Function(r) r.Id = "bulk-done"), ActionSetting)
+        Await undoRow.Commands.Single(Function(c) c.Id = "undo").Run.Invoke(ctx)
+        Assert.Null(settings.Controller("entry-1", "dev-1"))
+        Assert.Empty(controllersGroup.DynamicRows.Invoke().Where(Function(r) r.Id = "bulk-done"))
+    End Function
+
+    <Fact>
+    Public Async Function Dual_role_page_exposes_two_views_t2_above_both_c1_picker_c2_intent_groups_and_closed_c3() As Task
+        Dim fx As New ViewerFixture()
+        Dim port As New InMemoryExchangeSettingsPort("0")
+        Dim pending As New ExternalControlPendingList()
+        pending.Add("Phone asks Viewer", "show", "Safe", Sub(ok) Return)
+
+        Dim savedView As String = Nothing
+        Dim savedTarget As String = Nothing
+        Dim sentVerbs As New List(Of String)()
+
+        Dim reachOnline As New RemoteControlTargetDevice("dev-reach", "Laptop", "FastMediaSorter", RemoteControlTransportKind.Server, True, "", "KEM-1")
+        Dim reachOffline As New RemoteControlTargetDevice("dev-off", "Desktop", "FastMediaSorter", RemoteControlTransportKind.Server, False, "2026-12-13T00:00:00Z", "KEM-2")
+        Dim keyless As New RemoteControlTargetDevice("dev-nokey", "Tablet", "fms-android", RemoteControlTransportKind.Server, True, "", "")
+
+        Dim manifestJson As String = "{""product"":""FastMediaSorter"",""exe"":""FastMediaSorter_LITE.exe"",""cliVersion"":""1.10"",""commands"":[" &
+            "{""name"":""commands"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.2"",""access"":""always""},""args"":[{""name"":""lang"",""kind"":""string"",""required"":false}]}," &
+            "{""name"":""status"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.2"",""access"":""always""}}," &
+            "{""name"":""device status"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""}}," &
+            "{""name"":""device volume-get"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""}}," &
+            "{""name"":""device volume-set"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""}}," &
+            "{""name"":""device media-control"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""}}," &
+            "{""name"":""device lock"",""risk"":""device-power"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""ask""}}," &
+            "{""name"":""device power-cancel"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""}}," &
+            "{""name"":""broadcast list"",""risk"":""reads-user-data"",""remote"":{""confirm"":""grant"",""since"":""1.11"",""access"":""always""}}," &
+            "{""name"":""broadcast stop"",""risk"":""writes-user-data"",""remote"":{""confirm"":""grant"",""since"":""1.11"",""access"":""ask""}}," &
+            "{""name"":""device message"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""},""args"":[{""name"":""text"",""kind"":""string"",""required"":true},{""name"":""seconds"",""kind"":""integer"",""required"":false}]}," &
+            "{""name"":""device exec"",""risk"":""runs-code"",""remote"":{""confirm"":""grant"",""since"":""1.6"",""access"":""no-access""}}" &
+            "]}"
+
+        Dim carrier As New StubRemoteCarrier(
+            Function(verb, argsJson)
+                sentVerbs.Add(verb)
+                Select Case verb
+                    Case "commands"
+                        Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done(manifestJson))
+                    Case "status"
+                        Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done("{""ready"":true}"))
+                    Case "device status"
+                        Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done("{""batteryPercent"":85,""charging"":true,""volumePercent"":40,""muted"":false}"))
+                    Case "device volume-get"
+                        Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done("{""volumePercent"":40,""muted"":false}"))
+                    Case "broadcast list"
+                        Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done("{""broadcasts"":[{""id"":""b-1"",""title"":""Photo stream""}]}"))
+                    Case Else
+                        Return RemoteControlCarrierReply.Sealed(RemoteControlAnswer.Done(Nothing))
+                End Select
+            End Function)
+
+        Dim controller As New ExternalControlControllerHost With {
+            .Devices = Function() New RemoteControlTargetDevice() {reachOffline, reachOnline, keyless},
+            .CarrierOf = Function(d) carrier,
+            .LoadLastTargetId = Function() Nothing,
+            .SaveLastTargetId = Sub(id) savedTarget = id,
+            .CurrentLanguage = Function() "en"}
+
+        Dim ports As New ExternalControlPorts With {
+            .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.Viewer, port),
+            .Entries = Function() Array.Empty(Of ExternalControlEntry)(),
+            .Verbs = Function() New RemoteControlVerbInfo() {
+                New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)())},
+            .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
+            .ReadLog = Function(n) Array.Empty(Of String)(),
+            .Pending = pending,
+            .Controller = controller,
+            .LoadLastView = Function() savedView,
+            .SaveLastView = Sub(v) savedView = v,
+            .OpenedFromSwitchOn = Function() False}
+
+        Dim page = ExternalControlPage.Build(fx.Context(), ports)
+        Assert.Equal({"ec-view", "t2", "c1", "c2", "not-allowed-there", "c3", "t1", "t3", "t4", "t5"},
+                     page.Groups.Select(Function(g) g.Id).ToArray())
+
+        Dim viewGroup = page.Groups.Single(Function(g) g.Id = "ec-view")
+        Dim waitingGroup = page.Groups.Single(Function(g) g.Id = "t2")
+        Dim c1Group = page.Groups.Single(Function(g) g.Id = "c1")
+        Dim c2Group = page.Groups.Single(Function(g) g.Id = "c2")
+        Dim disallowedGroup = page.Groups.Single(Function(g) g.Id = "not-allowed-there")
+        Dim c3Group = page.Groups.Single(Function(g) g.Id = "c3")
+        Dim deviceGroup = page.Groups.Single(Function(g) g.Id = "t1")
+        Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
+
+        ' Initial view is ControlOthers; T2 has no view filter so it stands above both views.
+        Assert.Null(waitingGroup.VisibleWhen)
+        Assert.True(c1Group.VisibleWhen.Invoke())
+        Assert.False(deviceGroup.VisibleWhen.Invoke())
+        Assert.False(c3Group.InitiallyOpen)
+
+        ' C1 puts reachable devices in the picker and unreachable ones at the bottom without pickability.
+        Dim c1Rows = c1Group.DynamicRows.Invoke()
+        Dim c1Picker = Assert.IsType(Of ChoiceSetting)(c1Rows.Single(Function(r) r.Id = "c1-picker"))
+        Dim choices = c1Picker.Choices.Invoke()
+        Assert.Single(choices)
+        Assert.Equal("dev-reach", choices(0).Id)
+        Assert.Equal("device.1", choices(0).AutomationId)
+        Assert.Contains(c1Rows, Function(r) r.Id = "device.2")
+        Assert.Contains(c1Rows, Function(r) r.Id = "device.3")
+        Assert.False(controller.Pick("dev-off"))
+
+        ' Load manifest and check intent groups, sliders, inline fields with More, inline row button, and disabled disallowed group.
+        Await controller.LoadCommandsAsync(CancellationToken.None)
+        Dim c2Rows = c2Group.DynamicRows.Invoke()
+        Assert.IsType(Of SliderSetting)(c2Rows.Single(Function(r) r.Id = "do.device-volume-set"))
+        Assert.Contains(c2Rows, Function(r) r.Id = "g-sound")
+        Assert.Contains(c2Rows, Function(r) r.Id = "g-power")
+        Assert.DoesNotContain(c2Rows, Function(r) r.Id = "do.device-power-cancel")
+        Assert.Contains("commands", sentVerbs)
+        Assert.Contains("device status", sentVerbs)
+
+        ' Expand inline .. form (`device message`) -> required field shown, optional behind `More`.
+        Dim cmdCtx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession())
+        Dim findRow = Assert.IsType(Of ActionSetting)(c2Rows.Single(Function(r) r.Id = "g-find"))
+        Dim msgBtn = findRow.Commands.Single(Function(c) c.Id = "do.device-message")
+        Await msgBtn.Run.Invoke(cmdCtx)
+        Dim expandedRows = c2Group.DynamicRows.Invoke()
+        Assert.Contains(expandedRows, Function(r) r.Id = "arg.device-message.text")
+        Assert.DoesNotContain(expandedRows, Function(r) r.Id = "arg.device-message.seconds")
+        Dim formActions = Assert.IsType(Of ActionSetting)(expandedRows.Single(Function(r) r.Id = "arg-actions.device-message"))
+        Await formActions.Commands.Single(Function(c) c.Id = "more").Run.Invoke(cmdCtx)
+        Assert.Contains(c2Group.DynamicRows.Invoke(), Function(r) r.Id = "arg.device-message.seconds")
+        Assert.Contains(formActions.Commands, Function(c) c.Id = "send")
+
+        ' Fetch broadcast list -> inline row Stop button appears with do.broadcast-stop.1 and answer.broadcast-list.
+        Dim bcastGrpRow = Assert.IsType(Of ActionSetting)(expandedRows.Single(Function(r) r.Id = "g-broadcasts"))
+        Assert.Contains(bcastGrpRow.Commands, Function(c) c.Id = "do.broadcast-list")
+        Await controller.SendWithArgsAsync(controller.OfferedManifest().Verbs.Single(Function(v) v.Name = "broadcast list"), Nothing, CancellationToken.None)
+        Dim afterListRows = c2Group.DynamicRows.Invoke()
+        Dim listRow = Assert.IsType(Of ActionSetting)(afterListRows.Single(Function(r) r.Id = "list-row.broadcast-list.1"))
+        Assert.Contains(listRow.Commands, Function(c) c.Id = "do.broadcast-stop.1")
+        Assert.Contains(afterListRows, Function(r) r.Id = "answer.broadcast-list")
+
+        ' Disallowed verb sits in closed disabled group not-allowed-there with id do.device-exec.
+        Assert.True(disallowedGroup.VisibleWhen.Invoke())
+        Assert.False(disallowedGroup.InitiallyOpen)
+        Dim disallowedRows = disallowedGroup.DynamicRows.Invoke()
+        Dim disList = Assert.IsType(Of ActionSetting)(disallowedRows.Single(Function(r) r.Id = "not-allowed-list"))
+        Assert.Equal("do.device-exec", disList.Commands.Single().Id)
+        Assert.False(disList.Commands.Single().CanRun.Invoke(cmdCtx))
+
+        ' Switching views works, and turning the switch ON switches to ThisDevice and opens T3.
+        Dim viewChoice = Assert.IsType(Of ChoiceSetting)(viewGroup.Rows.Single(Function(r) r.Id = "ec-view-choice"))
+        viewChoice.Write.Invoke(ExternalControlKeys.ViewThis)
+        Assert.True(deviceGroup.VisibleWhen.Invoke())
+        Assert.False(c1Group.VisibleWhen.Invoke())
+        viewChoice.Write.Invoke(ExternalControlKeys.ViewControl)
+        Assert.True(c1Group.VisibleWhen.Invoke())
+
+        Dim swRow = Assert.IsType(Of BoolSetting)(deviceGroup.Rows.Single(Function(r) r.Id = "switch"))
+        swRow.Write.Invoke(True)
+        Assert.True(deviceGroup.VisibleWhen.Invoke())
+        Assert.Equal(CType(True, Boolean?), controllersGroup.OpenWhen.Invoke())
+    End Function
+
+    Private NotInheritable Class StubRemoteCarrier
+        Implements IRemoteCommandCarrier
+
+        Private ReadOnly _respond As Func(Of String, String, RemoteControlCarrierReply)
+
+        Public Sub New(respond As Func(Of String, String, RemoteControlCarrierReply))
+            _respond = respond
+        End Sub
+
+        Public Function AskAsync(target As RemoteControlTargetDevice, requestId As String, clear As Byte(), ttlSeconds As Integer,
+                                 ct As CancellationToken) As Task(Of RemoteControlCarrierReply) Implements IRemoteCommandCarrier.AskAsync
+            Using doc As JsonDocument = JsonDocument.Parse(Encoding.UTF8.GetString(clear))
+                Dim verb As String = doc.RootElement.GetProperty("verb").GetString()
+                Dim argsJson As String = doc.RootElement.GetProperty("args").GetRawText()
+                Return Task.FromResult(_respond.Invoke(verb, argsJson))
+            End Using
+        End Function
+
+    End Class
 
     Private NotInheritable Class DummySession
         Implements IPageSession

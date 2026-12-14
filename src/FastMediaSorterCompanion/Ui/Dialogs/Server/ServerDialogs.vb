@@ -69,6 +69,9 @@ Friend NotInheritable Class ServerDialogs
                                 New ServerActionResult("", True), FixtureInviteCode, FixtureConnString,
                                 ExchangeServerRows.KindCaption(InvitationDialogs.KindMember), InvitationDialogs.KindMember))) With {
                 .States = New String() {"default"}},
+            New DialogScene(InvitationDialogs.NoAddressId, winId,
+                            Function(state) InvitationDialogs.NoAddress()) With {
+                .States = New String() {"default"}},
             New DialogScene(HandOverDialogs.AdminPasswordId, winId,
                             Function(state) HandOverDialogs.AdminPassword(isSignIn:=False,
                                                                           check:=Function(s, ct) Task.FromResult(Of String)(Nothing))) With {
@@ -206,6 +209,9 @@ Friend NotInheritable Class KitServerSetupDialogs
             End Try
         End If
         r.Wipe()
+        If Not firstRun AndAlso run.OpenAddressSettings AndAlso r.AccountCreated AndAlso String.IsNullOrEmpty(r.PublicEndpoint) Then
+            KitShellSession.OpenServerWindow?.Invoke(ExchangeNetworkPage.PageId)
+        End If
         Return r
     End Function
 

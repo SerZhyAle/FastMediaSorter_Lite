@@ -130,7 +130,11 @@ Namespace Rows
 
     ''' <summary>Command buttons for setting rows and groups.</summary>
     Friend NotInheritable Class RowCommandStrip
-        Inherits WrapPanel
+        Inherits Panel
+
+        Private Shared ReadOnly GapProperty As DependencyProperty =
+            DependencyProperty.Register("Gap", GetType(Double), GetType(RowCommandStrip),
+                                        New FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure))
 
         Private _commands As IReadOnlyList(Of KitCommand)
         Private ReadOnly _contextFactory As Func(Of CommandContext)
@@ -140,8 +144,8 @@ Namespace Rows
 
         Friend Sub New(commands As IReadOnlyList(Of KitCommand), contextFactory As Func(Of CommandContext),
                        parts As IInstalledParts, Optional glyphOnly As Boolean = False)
-            Orientation = Orientation.Horizontal
             VerticalAlignment = VerticalAlignment.Center
+            SetResourceReference(GapProperty, If(glyphOnly, "Metric.GroupGap", "Metric.Gap"))
             _commands = If(commands, Array.Empty(Of KitCommand)())
             _contextFactory = contextFactory
             _parts = parts
@@ -164,16 +168,54 @@ Namespace Rows
         End Property
 
         Protected Overrides Function MeasureOverride(constraint As Size) As Size
-            Dim maxW As Double = If(Not Double.IsInfinity(constraint.Width) AndAlso constraint.Width > 0.0, constraint.Width, Double.PositiveInfinity)
-            For Each pair As Tuple(Of KitCommand, Button) In _buttons
-                If Double.IsInfinity(maxW) Then
-                    If Not Double.IsInfinity(pair.Item2.MaxWidth) Then pair.Item2.ClearValue(FrameworkElement.MaxWidthProperty)
-                ElseIf Math.Abs(pair.Item2.MaxWidth - maxW) > 0.5 Then
-                    pair.Item2.MaxWidth = maxW
-                End If
+            For Each child As UIElement In InternalChildren
+                child.Measure(New Size(constraint.Width, Double.PositiveInfinity))
             Next
-            Return MyBase.MeasureOverride(constraint)
+            Return LayoutLines(constraint.Width, arrange:=False)
         End Function
+
+        Protected Overrides Function ArrangeOverride(finalSize As Size) As Size
+            LayoutLines(finalSize.Width, arrange:=True)
+            Return finalSize
+        End Function
+
+        Private Function LayoutLines(availableWidth As Double, arrange As Boolean) As Size
+            Dim gap As Double = CDbl(GetValue(GapProperty))
+            Dim line As New List(Of UIElement)
+            Dim width As Double = 0.0
+            Dim height As Double = 0.0
+            Dim widest As Double = 0.0
+            Dim y As Double = 0.0
+            For Each child As UIElement In InternalChildren
+                If child.Visibility = Visibility.Collapsed Then Continue For
+                Dim childWidth As Double = Math.Min(availableWidth, child.DesiredSize.Width)
+                If line.Count > 0 AndAlso width + gap + childWidth > availableWidth Then
+                    If arrange Then ArrangeLine(line, availableWidth, gap, y, height)
+                    widest = Math.Max(widest, width)
+                    y += height + gap
+                    line.Clear()
+                    width = 0.0
+                    height = 0.0
+                End If
+                If line.Count > 0 Then width += gap
+                line.Add(child)
+                width += childWidth
+                height = Math.Max(height, child.DesiredSize.Height)
+            Next
+            If arrange Then ArrangeLine(line, availableWidth, gap, y, height)
+            Return New Size(Math.Max(widest, width), y + height)
+        End Function
+
+        Private Shared Sub ArrangeLine(line As List(Of UIElement), availableWidth As Double, gap As Double,
+                                       y As Double, height As Double)
+            ' WPF mirrors the panel coordinates for right-to-left flow.
+            Dim x As Double = 0.0
+            For Each child As UIElement In line
+                Dim width As Double = Math.Min(availableWidth, child.DesiredSize.Width)
+                child.Arrange(New Rect(x, y, width, height))
+                x += width + gap
+            Next
+        End Sub
 
         Friend Sub RefreshEnabled()
             Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
@@ -181,8 +223,9 @@ Namespace Rows
                 Dim cmd As KitCommand = pair.Item1
                 Dim btn As Button = pair.Item2
                 Dim avail As Availability = ModelWalk.StateOf(cmd, _parts)
-                If avail.State = PartState.Absent Then
+                If avail.State = PartState.Absent OrElse Not ModelWalk.CommandIsVisible(cmd) Then
                     btn.Visibility = Visibility.Collapsed
+                    btn.IsEnabled = False
                     Continue For
                 End If
                 btn.Visibility = Visibility.Visible
@@ -220,14 +263,14 @@ Namespace Rows
                     End If
                 End If
             Next
+            Visibility = If(_buttons.Any(Function(pair) pair.Item2.Visibility = Visibility.Visible),
+                            Visibility.Visible, Visibility.Collapsed)
         End Sub
 
         ''' <summary>Gives the drawn buttons new command objects, in place, so the keyboard focus stays on them. False,
         ''' with nothing changed, when the line is not the same buttons: the caller builds a new strip.</summary>
         Friend Function Retarget(commands As IReadOnlyList(Of KitCommand)) As Boolean
-            Dim drawn As KitCommand() = commands.
-                Where(Function(c) c IsNot Nothing AndAlso ModelWalk.StateOf(c, _parts).State <> PartState.Absent).
-                ToArray()
+            Dim drawn As KitCommand() = commands.Where(Function(c) c IsNot Nothing).ToArray()
             If drawn.Length <> _buttons.Count Then Return False
             For i As Integer = 0 To drawn.Length - 1
                 Dim old As KitCommand = _buttons(i).Item1
@@ -246,21 +289,11 @@ Namespace Rows
         End Function
 
         Private Sub BuildButtons()
-            Dim addedCount As Integer = 0
             For Each cmd As KitCommand In _commands
                 If cmd Is Nothing Then Continue For
-                If ModelWalk.StateOf(cmd, _parts).State = PartState.Absent Then Continue For
-
-                If addedCount > 0 Then
-                    Dim spacer As New Border With {.IsHitTestVisible = False}
-                    spacer.SetResourceReference(WidthProperty, If(_glyphOnly, "Metric.GroupGap", "Metric.Gap"))
-                    Children.Add(spacer)
-                End If
-
                 Dim btn As Button = CreateButton(cmd)
                 _buttons.Add(Tuple.Create(cmd, btn))
                 Children.Add(btn)
-                addedCount += 1
             Next
         End Sub
 
@@ -339,13 +372,15 @@ Namespace Rows
                 Async Sub(s, e)
                     ' Read at click time: Retarget may have given this button a newer command.
                     Dim captured As KitCommand = _buttons.FirstOrDefault(Function(p) p.Item2 Is btn)?.Item1
-                    If running OrElse captured?.Run Is Nothing Then Return
+                    If running OrElse captured?.Run Is Nothing OrElse Not ModelWalk.CommandIsVisible(captured) Then Return
                     running = True
                     Dim ctx As CommandContext = Nothing
                     Try
                         ctx = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
                         If captured.CanRun IsNot Nothing AndAlso Not captured.CanRun.Invoke(ctx) Then Return
                         If Not Await CommandRunner.ConfirmAsync(captured, ctx, ctx.Session) Then Return
+                        If captured.Visible IsNot Nothing AndAlso Not ModelWalk.CommandIsVisible(captured) Then Return
+                        If ModelWalk.StateOf(captured, _parts).State = PartState.Absent Then Return
                         If ctx.Session IsNot Nothing Then ctx.Session.Cancel.ThrowIfCancellationRequested()
                         Await captured.Run.Invoke(ctx)
                     Catch ex As OperationCanceledException When ctx?.Session IsNot Nothing AndAlso ctx.Session.Cancel.IsCancellationRequested

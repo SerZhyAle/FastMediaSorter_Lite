@@ -401,6 +401,7 @@ Partial Public Class Main_Form
         If total_File_Count > 0 Then
             lbl_File_Number.Text = Localization.TF("{0} из {1}", current_File_Index + 1, total_File_Count)
         End If
+        ScheduleBackgroundPreload()
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1112: live folder list +" & change.Added.ToString() &
                         " -" & change.Removed.ToString() & ", now " & total_File_Count.ToString())
     End Sub

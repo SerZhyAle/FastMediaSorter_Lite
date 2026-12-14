@@ -96,9 +96,10 @@ Friend NotInheritable Class ExchangeNetworkPage
                     .Read = Function() s.Network.BaselineEndpoint,
                     .Validate = AddressOf ExchangeNetworkSettings.ValidateEndpoint,
                     .Availability = Function() s.Row("exchange.ports.endpoint")},
-                New ActionSetting("exchange.ports.endpoint.suggest", Localization.T("Подставить адрес этого ПК")) With {
+                New ActionSetting("exchange.ports.endpoint.suggest", Localization.T("Подставить адрес")) With {
+                    .Description = Localization.T("Домашний адрес подходит для устройств в вашей сети Wi-Fi. Внешний адрес нужен для подключения вне дома."),
                     .Availability = Function() s.Row("exchange.ports.endpoint.suggest"),
-                    .Commands = New KitCommand() {SuggestEndpointCommand(s)}},
+                    .Commands = New KitCommand() {SuggestHomeEndpointCommand(s), SuggestOutsideEndpointCommand(s)}},
                 PortRangeEditor.CreateSetting(s),
                 New ActionSetting("exchange.ports.check", ConnectionDiagnosisLocalization.GetUiText("check_visibility", Localization.CurrentCode)) With {
                     .Availability = Function() s.Row("exchange.ports.check"),
@@ -117,12 +118,33 @@ Friend NotInheritable Class ExchangeNetworkPage
                     .VisibleWhen = Function() s.LastResult(PageId).Text <> ""}}}
     End Function
 
-    Private Shared Function SuggestEndpointCommand(s As ServerAdminContext) As KitCommand
-        Return New KitCommand("exchange.ports.endpoint.suggest.run", Localization.T("Подставить адрес этого ПК"),
+    Private Shared Function SuggestHomeEndpointCommand(s As ServerAdminContext) As KitCommand
+        Return New KitCommand("exchange.ports.endpoint.suggest.home", Localization.T("Домашний адрес (Wi-Fi)"),
                               Async Function(c As CommandContext) As Task
-                                  Dim suggestion As String = s.SuggestEndpoint(s.Network.BaselinePort)
+                                  Dim suggestion As String = s.SuggestHomeEndpoint(s.Network.BaselinePort)
                                   If String.IsNullOrEmpty(suggestion) Then
                                       c.Session.Notify(ExchangeAdminText.EndpointNote(), Tone.Neutral)
+                                      Return
+                                  End If
+                                  Dim results = Await s.Network.ApplyAsync(
+                                      s.Network.BaselinePort, suggestion, s.Network.BaselineRangeLow, s.Network.BaselineRangeHigh,
+                                      s.Model, c.Session.Cancel)
+                                  If results.Count > 0 Then s.SetResult(PageId, results(0))
+                                  Await c.Session.RefreshAsync()
+                              End Function) With {
+            .Availability = Function() s.Row("exchange.ports.endpoint.suggest")}
+    End Function
+
+    Private Shared Function SuggestOutsideEndpointCommand(s As ServerAdminContext) As KitCommand
+        Return New KitCommand("exchange.ports.endpoint.suggest.outside", Localization.T("Внешний адрес (интернет)"),
+                              Async Function(c As CommandContext) As Task
+                                  Dim suggestion As String = ""
+                                  Await c.Session.RunInStatusAsync(Localization.T("Определяю внешний адрес.."),
+                                      Async Function(progress, ct)
+                                          suggestion = Await s.SuggestOutsideEndpointAsync(s.Network.BaselinePort, ct)
+                                      End Function)
+                                  If String.IsNullOrEmpty(suggestion) Then
+                                      c.Session.Notify(Localization.T("Не удалось узнать внешний адрес. Проверьте интернет или введите адрес вручную."), Tone.Warning)
                                       Return
                                   End If
                                   Dim results = Await s.Network.ApplyAsync(

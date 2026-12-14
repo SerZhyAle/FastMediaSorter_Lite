@@ -6,7 +6,8 @@
 .DESCRIPTION
     Reads the two program project files (src/Modern/FastMediaSorter.Modern.vbproj,
     src/FastMediaSorterCompanion/FastMediaSorterCompanion.vbproj), the UI test project
-    (tests/Ui.Tests/Ui.Tests.vbproj), the net48 fallback project, the repository-root
+    (tests/Ui.Tests/Ui.Tests.vbproj), the independent native consumer project
+    (tests/UiKit.NativeConsumer/UiKit.NativeConsumer.vbproj), the net48 fallback project, the repository-root
     nuget.config, build.ps1, .github/workflows/release.yml and .gitignore, and scans
     every project and solution file of the tree for references to the kit's source
     project (src/UiKit/Sza.UiKit.vbproj).
@@ -57,13 +58,14 @@ Write-Subject 'Test-UiKitConsumption' "kit consumed as the versioned package, no
 $modernPath  = Join-Path $Root 'src\Modern\FastMediaSorter.Modern.vbproj'
 $compPath    = Join-Path $Root 'src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj'
 $uiTestsPath = Join-Path $Root 'tests\Ui.Tests\Ui.Tests.vbproj'
+$nativeConsumerPath = Join-Path $Root 'tests\UiKit.NativeConsumer\UiKit.NativeConsumer.vbproj'
 $net48Path   = Join-Path $Root 'src\FastMediaSorter.vbproj'
 $nugetConfig = Join-Path $Root 'nuget.config'
 $buildPs1    = Join-Path $Root 'build.ps1'
 $releaseYml  = Join-Path $Root '.github\workflows\release.yml'
 $gitignore   = Join-Path $Root '.gitignore'
 
-foreach ($p in @($modernPath, $compPath, $uiTestsPath, $net48Path, $nugetConfig, $buildPs1, $releaseYml, $gitignore)) {
+foreach ($p in @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath, $net48Path, $nugetConfig, $buildPs1, $releaseYml, $gitignore)) {
     if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
         Exit-Verdict 'Test-UiKitConsumption' 2 "required input missing: $($p.Substring($Root.Length + 1))"
     }
@@ -76,7 +78,7 @@ $problems = [Collections.Generic.List[string]]::new()
 $rxPackage = '<PackageReference\s+Include="Sza\.UiKit"\s+Version="([^"]*)"'
 $rxKitProjectRef = '<ProjectReference\s+Include="[^"]*Sza\.UiKit\.vbproj"'
 $pinned = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-foreach ($p in @($modernPath, $compPath, $uiTestsPath)) {
+foreach ($p in @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath)) {
     $rel = $p.Substring($Root.Length + 1)
     $text = [IO.File]::ReadAllText($p)
     $m = [regex]::Match($text, $rxPackage)
@@ -87,6 +89,14 @@ foreach ($p in @($modernPath, $compPath, $uiTestsPath)) {
     }
     if ([regex]::IsMatch($text, $rxKitProjectRef)) {
         $problems.Add("${rel}: project reference to the kit's source folder (src\UiKit) - a private fork of the package")
+    }
+}
+$nativeConsumerDir = Split-Path $nativeConsumerPath -Parent
+foreach ($consumerFile in Get-ChildItem -LiteralPath $nativeConsumerDir -Recurse -File | Where-Object { $_.Extension -in '.vb', '.vbproj' }) {
+    $consumerText = [IO.File]::ReadAllText($consumerFile.FullName)
+    if ([regex]::IsMatch($consumerText, 'InternalsVisibleTo')) {
+        $rel = $consumerFile.FullName.Substring($Root.Length + 1)
+        $problems.Add("${rel}: a consumer assembly must not receive an InternalsVisibleTo grant")
     }
 }
 if ($pinned.Count -gt 1) {
@@ -219,8 +229,8 @@ if ($problems.Count -gt 0) {
         Write-Host "  - $p"
         $shown++
     }
-    Exit-Verdict 'Test-UiKitConsumption' 1 "$($problems.Count) violation(s) across 3 consumers, the feed registration and $($projectFiles.Count) scanned project files"
+    Exit-Verdict 'Test-UiKitConsumption' 1 "$($problems.Count) violation(s) across 4 consumers, the feed registration and $($projectFiles.Count) scanned project files"
 }
 
 $version = if ($pinned.Count -eq 1) { @($pinned)[0] } else { '(none)' }
-Exit-Verdict 'Test-UiKitConsumption' 0 "3 consumers pin Sza.UiKit $version from the local feed; no kit source in the program or the fallback; $($projectFiles.Count) project files scanned, the kit's source project named only by its own side"
+Exit-Verdict 'Test-UiKitConsumption' 0 "4 consumers pin Sza.UiKit $version from the local feed; no kit source in the program or the fallback; $($projectFiles.Count) project files scanned, the kit's source project named only by its own side"

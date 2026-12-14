@@ -8,6 +8,7 @@ Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
 Imports System.Windows.Threading
+Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
@@ -16,6 +17,35 @@ Imports Xunit
 <Trait("Kind", "UiKit")>
 <Collection("UiSerial")>
 Public NotInheritable Class NavRailFacts
+
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub Identity_ink_keeps_contrast_on_each_fill_and_respects_high_contrast(dark As Boolean)
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost(dark:=dark)
+                Dim palette = host.Palette()
+                host.IdentityInks("low") = palette.ColorOf("SurfaceRaised")
+                Dim page As New PageNode("folders", "Folders", "content.folder") With {.IdentityInk = "low"}
+                Dim row As New NavRailRow(RailRowKind.Page, page.Id, page.Caption) With {.Entry = page}
+                Dim rail As New NavRail With {.IdentityHost = host}
+                rail.SetRows({row})
+
+                Assert.True(KitPalette.Contrast(DirectCast(row.IdentityGlyphInk, SolidColorBrush).Color,
+                                                palette.ColorOf("SurfaceRaised")) >= 3.0)
+                Assert.True(KitPalette.Contrast(DirectCast(row.HoveredIdentityGlyphInk, SolidColorBrush).Color,
+                                                palette.ColorOf("ControlHover")) >= 3.0)
+                Assert.True(KitPalette.Contrast(DirectCast(row.SelectedIdentityGlyphInk, SolidColorBrush).Color,
+                                                palette.ColorOf("SelectionFill")) >= 3.0)
+
+                host.IsHighContrast = True
+                rail.RefreshIdentityInks()
+                Assert.Null(row.IdentityGlyphInk)
+                Assert.Null(row.HoveredIdentityGlyphInk)
+                Assert.Null(row.SelectedIdentityGlyphInk)
+            End Sub)
+    End Sub
 
     Private Shared Sub PumpFor(ms As Integer)
         Dim stopAt As Long = Environment.TickCount64 + ms
@@ -322,6 +352,58 @@ Public NotInheritable Class NavRailFacts
                 Dim r2 As NavRailRow() = {New NavRailRow(RailRowKind.Page, "folders", "Folders 2") With {.Glyph = "content.folder"}}
                 rail.SetRows(r2)
                 Assert.True(r2(0).IsOpen)
+            End Sub)
+    End Sub
+
+    ''' <summary>SETTINGS-NAVIGATION 2.8 item X: a folded section that holds the open page says so by a mark of
+    ''' its own; the heading is neither open nor selected by it, and unfolding the section takes the mark away.</summary>
+    <Fact>
+    Public Sub FoldedHeading_HoldingTheOpenPage_CarriesItsOwnMark()
+        Sta.Run(
+            Sub()
+                Dim tree As New NavTree With {
+                    .Sections = New NavSection() {
+                        New NavSection("a", "A") With {.Entries = New NavEntry() {New PageNode("p1", "P1", "app.info")}},
+                        New NavSection("b", "B") With {.Entries = New NavEntry() {New PageNode("p2", "P2", "app.info")}}
+                    }
+                }
+                Dim folded = NavRailBuilder.Build(tree, Nothing, Nothing, Nothing, Function(id) False)
+                Dim headingA = folded.First(Function(r) r.Id = "a")
+                Dim headingB = folded.First(Function(r) r.Id = "b")
+
+                Dim rail As New NavRail()
+                rail.SetRows(folded)
+                rail.OpenPageId = "p1"
+                Assert.True(headingA.HoldsOpenPage)
+                Assert.False(headingB.HoldsOpenPage)
+                Assert.False(headingA.IsOpen)
+                Assert.NotSame(headingA, rail.SelectedItem)
+
+                rail.OpenPageId = "p2"
+                Assert.False(headingA.HoldsOpenPage)
+                Assert.True(headingB.HoldsOpenPage)
+
+                Dim unfolded = NavRailBuilder.Build(tree, Nothing, Nothing, Nothing, Function(id) True)
+                rail.SetRows(unfolded)
+                Assert.All(unfolded, Sub(r) Assert.False(r.HoldsOpenPage))
+                Assert.True(unfolded.First(Function(r) r.Id = "p2").IsOpen)
+            End Sub)
+    End Sub
+
+    ''' <summary>SETTINGS-NAVIGATION 2.8 item T: the triangle of a folded section points to the reading end.</summary>
+    <Fact>
+    Public Sub FoldedMarker_PointsToTheReadingEnd()
+        Sta.Run(
+            Sub()
+                For Each direction In {FlowDirection.LeftToRight, FlowDirection.RightToLeft}
+                    Dim host As New Grid With {.FlowDirection = direction}
+                    Dim marker As New Sza.UiKit.Glyphs.KitGlyph()
+                    host.Children.Add(marker)
+                    DisclosureMarker.SetIsExpanded(marker, True)
+                    DisclosureMarker.SetIsExpanded(marker, False)
+                    Dim expected As Double = If(direction = FlowDirection.RightToLeft, 90.0, -90.0)
+                    Assert.Equal(expected, DirectCast(marker.RenderTransform, RotateTransform).Angle)
+                Next
             End Sub)
     End Sub
 

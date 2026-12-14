@@ -116,6 +116,30 @@ Friend NotInheritable Class ExchangeResourceText
         End Select
     End Function
 
+    ''' <summary>The sentence for an exchange-folder attach refusal: a rejected PIN on a protected folder names the PIN,
+    ''' while an unprotected authentication refusal keeps the server login/password sentence.</summary>
+    Friend Shared Function AttachFailure(isProtected As Boolean, outcome As ExchangeAttachOutcome, failure As ResourceFailure) As String
+        If ExchangeSync.ShouldRetryPin(isProtected, outcome, failure) Then
+            Return ResourceCredentialRules.RetryLine(pinMode:=True)
+        End If
+        If outcome = ExchangeAttachOutcome.ConnectionFailed Then Return ResourceMessages.ForFailure(failure)
+        Return AttachFailure(outcome)
+    End Function
+
+    ''' <summary>Why "attach everything listed" left this folder alone, in the words its own row would use.</summary>
+    Friend Shared Function SkipReason(folder As ExchangeSkippedFolder) As String
+        If folder.SharePaused Then Return SharePaused()
+        Select Case folder.Outcome
+            Case ExchangeAttachOutcome.PinNeeded
+                Return Localization.T("Папка защищена PIN-кодом. Отметьте её в списке отдельно и введите PIN.")
+            Case ExchangeAttachOutcome.ConnectionFailed
+                Return ResourceMessages.ForFailure(folder.Failure)
+            Case ExchangeAttachOutcome.NoAccess
+                If folder.DeviceOnline Then Return Localization.T("Устройство в сети, но ещё не открыло доступ к этой папке. Попробуйте чуть позже.")
+        End Select
+        Return AttachFailure(folder.Outcome)
+    End Function
+
     ''' <summary>The row of the common connection-message table for a sealed state (items DI, DJ, DG, DP), in the current language. A code
     ''' the table does not know reads as its generic refusal, never as the code itself; no new string is added for it.</summary>
     Friend Shared Function SealedText(message As ConnectionDiagnosisMessage) As String
@@ -128,8 +152,8 @@ Friend NotInheritable Class ExchangeResourceText
     End Function
 
     Friend Shared Function CertificateQuestion(host As String, fingerprint As String) As String
-        Return Localization.TF("Сертификат сервера обмена {0} программе незнаком.{1}Его отпечаток:{1}{2}{1}{1}Сверьте его с тем, что дал человек, приславший ссылку. Доверять этому серверу и запомнить его для этой ссылки?",
-                               host, vbLf, fingerprint)
+        Return Localization.TF("Программа ещё не знает сервер обмена {0}. Продолжайте, только если доверяете человеку, который прислал ссылку. Доверять этому серверу и запомнить его для этой ссылки?",
+                               host)
     End Function
 
     Friend Shared Function CertificateTitle() As String

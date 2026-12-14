@@ -11,6 +11,7 @@ Public Enum ConnectionDiagnosisKind
     State = 4
     Result = 5
     Schedule = 6
+    File = 7
 End Enum
 
 ''' <summary>
@@ -91,6 +92,7 @@ Public NotInheritable Class ConnectionDiagnosisMessages
     Public Shared ReadOnly Unanswered As New ConnectionDiagnosisMessage("unanswered", ConnectionDiagnosisKind.Local, ConnectionDiagnosisStep.Operator, True)
     Public Shared ReadOnly TlsFailed As New ConnectionDiagnosisMessage("tls-failed", ConnectionDiagnosisKind.Local, ConnectionDiagnosisStep.DeviceClock, True)
     Public Shared ReadOnly CertificateChanged As New ConnectionDiagnosisMessage("certificate-changed", ConnectionDiagnosisKind.Local, ConnectionDiagnosisStep.Certificate, False)
+    Public Shared ReadOnly CertificateNotNamed As New ConnectionDiagnosisMessage("certificate-not-named", ConnectionDiagnosisKind.Local, ConnectionDiagnosisStep.Invitation, False)
     Public Shared ReadOnly EmptyCredential As New ConnectionDiagnosisMessage("empty-credential", ConnectionDiagnosisKind.Local, Nothing, False)
 
     Public Shared ReadOnly ServerOffline As New ConnectionDiagnosisMessage("server-offline", ConnectionDiagnosisKind.State, ConnectionDiagnosisStep.PcAsleep, False)
@@ -100,6 +102,7 @@ Public NotInheritable Class ConnectionDiagnosisMessages
     ' Extended states (item DD & DR)
     Public Shared ReadOnly SharePaused As New ConnectionDiagnosisMessage("share-paused", ConnectionDiagnosisKind.State, Nothing, False)
     Public Shared ReadOnly E2eMissing As New ConnectionDiagnosisMessage("e2e-missing", ConnectionDiagnosisKind.State, Nothing, False)
+    Public Shared ReadOnly NoOtherDevice As New ConnectionDiagnosisMessage("no-other-device", ConnectionDiagnosisKind.State, Nothing, False)
     ' DEVICE-EXCHANGE 1.12 item FB: a local state row, not a wire reason (7.10 does not change). It is shown only by a reader that holds
     ' a key and whose own listed record carries `e2eKey`, when the content cannot come from a source without one; a client that cannot
     ' tell which side lacks the key keeps `e2e-missing`. The words ask for no update (items DP and CK).
@@ -115,6 +118,11 @@ Public NotInheritable Class ConnectionDiagnosisMessages
     ' has no entry in `box.keys` and cannot open it; kind local, step `-`.
     Public Shared ReadOnly SettingsNotAddressed As New ConnectionDiagnosisMessage("settings-not-addressed", ConnectionDiagnosisKind.Local, Nothing, False)
 
+    ' DEVICE-EXCHANGE 1.36 item HY (FMSWIN-0801): Kind: file refusal rows
+    Public Shared ReadOnly NoReceiverFile As New ConnectionDiagnosisMessage("no-receiver-file", ConnectionDiagnosisKind.File, Nothing, False)
+    Public Shared ReadOnly LimitReachedFile As New ConnectionDiagnosisMessage("limit-reached-file", ConnectionDiagnosisKind.File, Nothing, False)
+    Public Shared ReadOnly CapacityFile As New ConnectionDiagnosisMessage("capacity-file", ConnectionDiagnosisKind.File, Nothing, False)
+
     ' Fallback generic refusal (DEVICE-EXCHANGE 7.10)
     Public Shared ReadOnly Refused As New ConnectionDiagnosisMessage("refused", ConnectionDiagnosisKind.Wire, ConnectionDiagnosisStep.Operator, False)
 
@@ -123,10 +131,10 @@ Public NotInheritable Class ConnectionDiagnosisMessages
         TlsRequired, IdCollision, Capacity, PortUnavailable, Unavailable, RateLimited,
         ProtectionUnsupported, InvitationInvalid, LoginTaken, PasswordPolicy, LimitReached,
         LimitReachedClipboard, NotPermitted, Declined, Timeout, Unsupported,
-        UnreachableServer, UnreachableDevice, Unanswered, TlsFailed, CertificateChanged,
+        UnreachableServer, UnreachableDevice, Unanswered, TlsFailed, CertificateChanged, CertificateNotNamed,
         EmptyCredential, ServerOffline, ResourceLocked, ClipboardEmpty,
-        SharePaused, E2eMissing, E2eMissingPeer, KeyChanged, ServerNoE2e, SealedFailed, FormatUnsupported, SettingsNotAddressed, AdminDisabled,
-        NotFound, InvalidPayload, AppIdMismatch, VersionIncompatible, Refused
+        SharePaused, E2eMissing, NoOtherDevice, E2eMissingPeer, KeyChanged, ServerNoE2e, SealedFailed, FormatUnsupported, SettingsNotAddressed, AdminDisabled,
+        NotFound, InvalidPayload, AppIdMismatch, VersionIncompatible, NoReceiverFile, LimitReachedFile, CapacityFile, Refused
     }
 
     Public Shared Function OfCode(code As String) As ConnectionDiagnosisMessage
@@ -217,6 +225,27 @@ Public NotInheritable Class ConnectionDiagnosisMessages
             Case "pin-required" : Return SchedulePinRequired
             Case "timeout" : Return ScheduleTimeout
             Case Else : Return Refused
+        End Select
+    End Function
+
+    Public Shared Function OfFile(reason As String) As ConnectionDiagnosisMessage
+        If String.IsNullOrWhiteSpace(reason) Then Return Refused
+        Select Case reason.Trim().ToLowerInvariant()
+            Case "no-receiver" : Return NoReceiverFile
+            Case "limit-reached" : Return LimitReachedFile
+            Case "capacity" : Return CapacityFile
+            Case "not-permitted" : Return NotPermitted
+            Case Else : Return OfWire(reason)
+        End Select
+    End Function
+
+    Friend Shared Function ForFileRefusal(refusal As ExchangeRefusal) As ConnectionDiagnosisMessage
+        Select Case refusal
+            Case ExchangeRefusal.NoReceiver : Return NoReceiverFile
+            Case ExchangeRefusal.LimitReached : Return LimitReachedFile
+            Case ExchangeRefusal.Capacity : Return CapacityFile
+            Case ExchangeRefusal.NotPermitted : Return NotPermitted
+            Case Else : Return OfWire(ExchangeRefusals.WireName(refusal))
         End Select
     End Function
 

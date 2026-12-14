@@ -16,10 +16,13 @@ Friend NotInheritable Class ScheduledFailureEndpoint
 
     ''' <summary>True when the failure is one the connection diagnosis explains: outcome Wall, Failed or Refused and a
     ''' registered resource with a host on either side. The run's own detail is a folder or a reason, never a host, so it is
-    ''' not used. False for two local folders, Drive and a resource since removed.</summary>
+    ''' not used. False for two local folders, Drive and a resource since removed. A resource with no direct address of its own
+    ''' (DEVICE-EXCHANGE item HO) is reached through its exchange server, so that server is the one to ask about.</summary>
+    ''' <param name="exchangeServerOf">Nothing = <see cref="ExchangeTunnelSources.ServerOf"/>.</param>
     Friend Shared Function TryFind(failure As ScheduledFailureInfo, operation As ScheduledOperation,
                                    find As Func(Of String, ResourceDescriptor),
-                                   ByRef host As String, ByRef port As Integer) As Boolean
+                                   ByRef host As String, ByRef port As Integer,
+                                   Optional exchangeServerOf As Func(Of ResourceDescriptor, ExchangeServerAddress) = Nothing) As Boolean
         host = ""
         port = 0
         If failure Is Nothing OrElse operation Is Nothing OrElse find Is Nothing Then Return False
@@ -28,6 +31,13 @@ Friend NotInheritable Class ScheduledFailureEndpoint
         For Each side As ScheduledLocation In {operation.Source, operation.Destination}
             If side Is Nothing OrElse side.Kind <> ScheduledLocationKind.Resource Then Continue For
             Dim descriptor As ResourceDescriptor = find(side.ResourceId)
+            If descriptor IsNot Nothing AndAlso descriptor.NoDirectAddress Then
+                Dim server As ExchangeServerAddress = If(exchangeServerOf Is Nothing, ExchangeTunnelSources.ServerOf(descriptor), exchangeServerOf(descriptor))
+                If server Is Nothing Then Continue For
+                host = server.Host
+                port = server.Port
+                Return True
+            End If
             If descriptor IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(descriptor.Host) Then
                 host = descriptor.Host
                 port = descriptor.Port

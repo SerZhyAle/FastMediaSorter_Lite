@@ -196,12 +196,18 @@ Public Module ShareText
     ''' port when there is one, else the listen port). "" when there is nothing to say yet.</summary>
     Public Function AccessStateLine(reach As WorkerReachability, port As Integer,
                                     Optional portVerdict As PortVerdict = PortVerdict.NotChecked,
-                                    Optional listenPort As Integer = 0) As String
+                                    Optional listenPort As Integer = 0,
+                                    Optional viaExchange As Boolean = False) As String
         If reach Is Nothing Then Return Localization.T("Проверяем, что доступно с телефона..")
         ' Ticket FMSWIN-0372: the PC's own firewall outranks every network fact below.
         If portVerdict = PortVerdict.Blocked Then
-            Return Localization.TF("Сейчас не работает ни в сети Wi-Fi, ни через интернет: брандмауэр Windows на этом ПК закрывает порт {0}.",
-                                   If(listenPort > 0, listenPort, port))
+            Dim blockedPort As Integer = If(listenPort > 0, listenPort, port)
+            If viaExchange Then
+                Return Localization.TF("Прямое подключение по Wi-Fi и через интернет не работает: брандмауэр Windows на этом ПК закрывает порт {0}; устройства учётной записи подключаются через сервер обмена.",
+                                       blockedPort)
+            End If
+            Return Localization.TF("Прямое подключение по Wi-Fi и через интернет не работает: брандмауэр Windows на этом ПК закрывает порт {0}.",
+                                   blockedPort)
         End If
         Dim lan As String = If(reach.LanAddress, "")
         Dim ext As String = If(reach.ExternalHost, "")
@@ -387,7 +393,7 @@ Public Module ShareText
     ''' check that run once sharing starts, and it promised "for reading" while a newly
     ''' added folder is shared writable by default. It also says how to take it back.</summary>
     Public Function ServerEnableBody() As String
-        Return Localization.T("Чтобы делиться папками с телефоном Android, нужен небольшой фоновый SFTP-сервер и разрешение в брандмауэре Windows - для этого один раз понадобятся права администратора. Пока раздача включена, выбранные вами папки доступны по сети для чтения, а папки с разрешённой записью - и для записи. Если не отмечено «Только локальная сеть», программа также просит роутер открыть порт (UPnP/NAT-PMP) и проверяет через внешний сервис check-host.net, виден ли он из интернета. Всё это можно выключить в любой момент: Настройки менеджера - Сеть - «Выключить функции сервера..». Продолжить?")
+        Return Localization.T("Чтобы делиться папками с телефоном Android, нужна небольшая фоновая служба и разрешение сетевого доступа Windows - для этого один раз понадобятся права администратора. Пока раздача включена, выбранные вами папки доступны по сети для чтения, а папки с разрешённой записью - и для записи. Если не отмечено «Только локальная сеть», программа также автоматически открывает доступ из интернета и проверяет его через внешний сервис. Всё это можно выключить в любой момент: Настройки менеджера - Сеть - «Выключить функции сервера..». Продолжить?")
     End Function
 
     ''' <summary>The link under every in-app elevation (ticket 037 Ф-4, INSTALL-TRUST rule 7):
@@ -404,7 +410,7 @@ Public Module ShareText
 
     ''' <summary>The withdrawal of that consent (ticket 028 Ф-6): what it stops and what it removes.</summary>
     Public Function ServerDisableQuestion() As String
-        Return Localization.T("Выключить функции сервера? Раздача остановится, подключённые телефоны будут отключены, а разрешение в брандмауэре Windows будет удалено - для этого понадобятся права администратора. Список папок и пароль сохранятся; включить всё снова можно в любой момент.")
+        Return Localization.T("Выключить функции сервера? Раздача остановится, подключённые телефоны будут отключены, а разрешение сетевого доступа Windows будет удалено - для этого понадобятся права администратора. Список папок и пароль сохранятся; включить всё снова можно в любой момент.")
     End Function
 
     ''' <summary>Shorter intro for the Settings tab's enablement panel (the primary,
@@ -435,7 +441,7 @@ Public Module ShareText
     End Function
 
     Public Function ServerEnableFailed() As String
-        Return Localization.T("Не удалось настроить брандмауэр. Попробуйте ещё раз; если не выйдет - отправьте журнал автору: Настройки менеджера - Справка - «Экспорт журналов для анализа».")
+        Return Localization.T("Не удалось настроить сетевой доступ Windows. Попробуйте ещё раз; если не выйдет - отправьте журнал автору: Настройки менеджера - Справка - «Экспорт журналов для анализа».")
     End Function
 
     ''' <summary>Worker payload missing - nothing to enable (a fresh clone / a build
@@ -512,8 +518,19 @@ Public Module ShareText
     End Function
 
     ''' <summary>The port self-check said Blocked (ticket FMSWIN-0372); the line is clickable and runs the repair.</summary>
-    Public Function PortBlockedLine(port As Integer) As String
-        Return Localization.TF("Брандмауэр Windows закрывает порт {0} - телефоны не подключатся. Нажмите здесь, чтобы открыть порт.", port)
+    Public Function PortBlockedLine(port As Integer, Optional viaExchange As Boolean = False) As String
+        If viaExchange Then
+            Return Localization.TF("Брандмауэр Windows закрывает порт {0} - устройства в этой сети не подключатся напрямую; устройства учётной записи подключаются через сервер обмена. Нажмите здесь, чтобы открыть порт.", port)
+        End If
+        Return Localization.TF("Брандмауэр Windows закрывает порт {0} - устройства в этой сети не подключатся напрямую. Нажмите здесь, чтобы открыть порт.", port)
+    End Function
+
+    ''' <summary>The blocked-port status line without the click-to-open hint (Internet access page).</summary>
+    Public Function FirewallBlockedLine(port As Integer, Optional viaExchange As Boolean = False) As String
+        If viaExchange Then
+            Return Localization.TF("Брандмауэр Windows закрывает порт {0} - устройства в этой сети не подключатся напрямую; устройства учётной записи подключаются через сервер обмена.", port)
+        End If
+        Return Localization.TF("Брандмауэр Windows закрывает порт {0} - устройства в этой сети не подключатся напрямую.", port)
     End Function
 
     ''' <summary>The firewall policy could not be read: reachability is not proven either way.</summary>

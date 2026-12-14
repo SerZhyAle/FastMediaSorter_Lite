@@ -46,7 +46,7 @@ Friend NotInheritable Class ExchangeAccountsPage
                 New ListColumn(Of ExchangeAccountRow)("login", ExchangeAdminText.ColumnLogin(), Function(r) r.Login) With {
                     .MinWidth = 160, .Weight = 2, .Required = True, .LtrValue = True},
                 New ListColumn(Of ExchangeAccountRow)("kind", Localization.T("Тип"), Function(r) r.KindText) With {
-                    .MinWidth = 110, .Weight = 1, .Priority = 2},
+                    .MinWidth = 190, .Weight = 1, .Priority = 2},
                 New ListColumn(Of ExchangeAccountRow)("devices", ExchangeAdminText.ColumnDevices(),
                     Function(r) r.DeviceCount.ToString(CultureInfo.CurrentCulture)) With {
                     .MinWidth = 70, .MaxWidth = 110, .Align = ColumnAlign.End, .Priority = 1,

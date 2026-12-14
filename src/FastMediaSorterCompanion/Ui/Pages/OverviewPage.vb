@@ -123,7 +123,7 @@ Friend NotInheritable Class OverviewPage
     Private Shared Function StateRows(ctx As ManagerPageContext) As SettingBase()
         Dim snap As ManagerSnapshot = SnapshotOf(ctx).Current
         Dim rows As New List(Of SettingBase)
-        AddPartRow(rows, ctx, snap, "state.sharing", Localization.T("Папки для телефона (SFTP)"), "sharing",
+        AddPartRow(rows, ctx, snap, "state.sharing", Localization.T("Папки для телефона"), "sharing",
                    targetPage:="folders")
         AddPartRow(rows, ctx, snap, "state.scheduling", Localization.T("Операции по расписанию"), "scheduling",
                    targetWindow:="scheduled-manager")

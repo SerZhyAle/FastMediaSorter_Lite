@@ -88,7 +88,21 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <!-- The viewer's own assembly is published with ready machine code, so a start does not translate the methods of
+         the window first (FMSWIN-0782: a tenth of a second or more sooner to the first picture, about 10 MB more). Not
+         composite: the SDK's default for a single file takes the whole framework in (FMSWIN-0393 measured 52 MB for
+         that). No other assembly: KeepOtherAssembliesAsTheyAre below. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
   </PropertyGroup>
+
+  <!-- _PrepareForReadyToRunCompilation reads PublishReadyToRunExclude as a list of file names. -->
+  <Target Name="KeepOtherAssembliesAsTheyAre" BeforeTargets="_PrepareForReadyToRunCompilation" Condition="'$(PublishReadyToRun)' == 'true'">
+    <ItemGroup>
+      <_OtherAssemblyToPublish Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')" Exclude="$(AssemblyName).dll" Condition="'%(Extension)' == '.dll'" />
+      <PublishReadyToRunExclude Include="@(_OtherAssemblyToPublish->Distinct())" />
+    </ItemGroup>
+  </Target>
 
   <!-- x64-only build: skip the win-x86 half of the LibVLC payload. -->
   <PropertyGroup>
@@ -224,7 +238,7 @@
          nuget.config; dist\nuget is packed by tools/Pack-UiKit.ps1). No project reference to
          the kit's source folder, and the compile glob above keeps excluding ..\UiKit\** so
          no kit source compiles into the program (tools/Test-UiKitConsumption.ps1). -->
-    <PackageReference Include="Sza.UiKit" Version="0.3.2" />
+    <PackageReference Include="Sza.UiKit" Version="0.10.0" />
     <InternalsVisibleTo Include="Ui.Tests" />
   </ItemGroup>
 

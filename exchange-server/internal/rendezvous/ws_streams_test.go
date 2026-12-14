@@ -771,3 +771,21 @@ func TestTheFirstFrameOfAWebSocketIsJudgedLikeTheOneOfATLSStream(t *testing.T) {
 	c.send(&wire.Bye{})
 	c.expectClosedWith(5 * time.Second)
 }
+
+func TestSilentAuthenticatedWebSocketStreamBecomesControl(t *testing.T) {
+	p := testkit.TestParams()
+	p.FirstFrameTimeout = 200 * time.Millisecond
+	o := looseOpts("alice")
+	o.Params = &p
+	env := testkit.StartServer(t, o)
+	d := webDevice(t, env, "alice")
+
+	c, _ := wsHello(t, env, d, 30)
+	eventually(t, "silent WebSocket becomes online", func() bool {
+		return env.Dir.DeviceOnline("alice", d.ID)
+	})
+	c.send(&wire.Keepalive{})
+	wsExpect[*wire.Keepalive](t, c)
+	c.send(&wire.Bye{})
+	c.expectClosedWith(5 * time.Second)
+}

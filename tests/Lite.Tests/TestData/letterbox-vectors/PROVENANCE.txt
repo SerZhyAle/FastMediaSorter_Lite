@@ -19,11 +19,12 @@ script - and only then this file.
 
 Source
 ------
-  contract ids : LETTERBOX-BARS 0.2, LETTERBOX-HALO 0.2 (both draft; owner FastMediaSorter_Lite)
+  contract ids : LETTERBOX-BARS 0.4, LETTERBOX-HALO 0.2 (both draft; owner FastMediaSorter_Lite)
   artifact     : letterbox-fill/vectors/letterbox-fill-vectors.json, in the shared contracts catalog
   generator    : letterbox-fill/reference/letterbox-fill.ps1 -WriteVectors
-                 (SHA-256 f3b6682dfa8a58fc9e777b3fe1ab224f750de96237c1bde85f58bbc826163958, not vendored)
-  taken on     : 2026-10-13 (0.1); re-taken 2026-11-17 at 0.2 (ticket L0330)
+                 (SHA-256 4c14b554376f3a460229da97800058f69c9c11938783d337f6954a03258e1e5c, not vendored)
+  taken on     : 2026-10-13 (0.1); re-taken 2026-11-17 at 0.2 (ticket L0330);
+                 re-taken 2026-12-13 at LETTERBOX-BARS 0.4 (FMSWIN-0792)
 
 Digest
 ------
@@ -32,7 +33,11 @@ instead of quietly redefining what "conformant" means. Re-taking the artifact is
 updates this file with it. The bytes are the catalog's own (CRLF, as generated), which is why
 .gitattributes marks this folder -text.
 
-  SHA-256  243c5a03176d3017df591fb069ee472e324f7ee0ba088416883955f275819e7a  letterbox-fill-vectors.json
+  SHA-256  557c84074d82a24a844bc9b8a0f125a7c7ebaab48cca7a17367b46a6a2ceb318  letterbox-fill-vectors.json
+
+The 0.4 vectors add one group, bars.frameModes: the mode both bands of a frame share (catalog
+letterbox-fill section 11). No older value changed. The 0.2 file they replaced had SHA-256
+243c5a03176d3017df591fb069ee472e324f7ee0ba088416883955f275819e7a.
 
 The 0.2 vectors were regenerated after the amendment of 2026-11-15 (catalog letterbox-fill section 8
 item A, recorded with the regeneration in section 9 on 2026-11-16): the reference interpolates on exact

@@ -322,6 +322,8 @@ Friend Enum ExchangeClipboardOutcome
     ''' <summary>A CLEAR put or get against a server that lists `sealed` (item DP): nothing was sent and nothing was placed. The Share
     ''' Manager never asks for it; the guard is for a caller that forgets.</summary>
     ClearRefused = 14
+    ''' <summary>Item HQ: a sealed put when this device holds a key and the directory lists no other device (`no-other-device`).</summary>
+    NoOtherDevice = 15
 End Enum
 
 Friend NotInheritable Class ExchangeClipboardResult
@@ -574,7 +576,8 @@ Friend NotInheritable Class ExchangeClipboardClient
 
             Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) =
                 If(sealing.Directory Is Nothing, Array.Empty(Of ExchangeSealedRecipient)(), sealing.Directory.Recipients(True))
-            If sealing.OwnKey Is Nothing OrElse recipients.Count = 0 Then Return ExchangeClipboardResult.Plain(ExchangeClipboardOutcome.E2eMissing)
+            If sealing.OwnKey Is Nothing Then Return ExchangeClipboardResult.Plain(ExchangeClipboardOutcome.E2eMissing)
+            If recipients.Count = 0 Then Return ExchangeClipboardResult.Plain(NoRecipientOutcome(sealing.Directory))
 
             Dim payloadJson As Byte() = payload.ToJsonBytes()
             Dim sealResult As ExchangeSealResult = Nothing
@@ -585,7 +588,7 @@ Friend NotInheritable Class ExchangeClipboardClient
             End Try
             Dim boxJson As String = ""
             Try
-                If sealResult.Outcome = ExchangeSealOutcome.NoRecipients Then Return ExchangeClipboardResult.Plain(ExchangeClipboardOutcome.E2eMissing)
+                If sealResult.Outcome = ExchangeSealOutcome.NoRecipients Then Return ExchangeClipboardResult.Plain(NoRecipientOutcome(sealing.Directory))
                 If Not sealResult.Succeeded Then Return ExchangeClipboardResult.Plain(ExchangeClipboardOutcome.SealedFailed)
                 valueKey = ExchangeClipboardSeal.ValueKey(sealResult.ContentKey)
                 boxJson = sealResult.Box.ToJson()
@@ -633,6 +636,13 @@ Friend NotInheritable Class ExchangeClipboardClient
             If valueKey IsNot Nothing Then Array.Clear(valueKey, 0, valueKey.Length)
             session.Dispose()
         End Try
+    End Function
+
+    Private Shared Function NoRecipientOutcome(directory As IExchangeSealedDirectory) As ExchangeClipboardOutcome
+        If ExchangeSealedRecipients.NoRecipientMessage(True, directory) Is ConnectionDiagnosisMessages.NoOtherDevice Then
+            Return ExchangeClipboardOutcome.NoOtherDevice
+        End If
+        Return ExchangeClipboardOutcome.E2eMissing
     End Function
 
     ''' <summary>What the server holds, without its bytes: `hello`, `clipboard-info`, `clipboard-state`. A result of

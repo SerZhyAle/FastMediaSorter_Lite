@@ -134,6 +134,9 @@ Partial Public Class Main_Form
             End If
         End If
         AddMenuItem(video_Menu.Items, Localization.T("Открыть URL.."), Sub() ShowOpenUrlPrompt())
+
+        video_Menu.Items.Add(New ToolStripSeparator())
+        AddHelpItem(video_Menu.Items)
     End Sub
 
     ''' <summary>The end-of-file modes as ONE radio-style group: the row that is ticked is what happens when the file

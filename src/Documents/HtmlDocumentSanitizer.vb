@@ -46,6 +46,8 @@ Friend NotInheritable Class HtmlSanitizeResult
     Public Property ExternalOrigins As IReadOnlyList(Of String) = Array.Empty(Of String)()
     ' Elements of the final tree.
     Public Property ElementCount As Integer
+    ' True when the sanitized body has non-whitespace text or an image/visual element.
+    Public Property HasVisibleContent As Boolean
 End Class
 
 Friend Module HtmlDocumentSanitizer
@@ -124,7 +126,8 @@ Friend Module HtmlDocumentSanitizer
                     .BlockedResources = walker.BlockedResources,
                     .RemovedActiveElements = walker.RemovedActive,
                     .ExternalOrigins = walker.ExternalOrigins,
-                    .ElementCount = elements}
+                    .ElementCount = elements,
+                    .HasVisibleContent = HasVisibleBodyContent(document.Body)}
                 Return result
             End Using
         Catch ex As OperationCanceledException
@@ -138,6 +141,12 @@ Friend Module HtmlDocumentSanitizer
 
     Private Function Failed(status As HtmlOutcome) As HtmlSanitizeResult
         Return New HtmlSanitizeResult With {.Status = status}
+    End Function
+
+    Private Function HasVisibleBodyContent(body As IElement) As Boolean
+        If body Is Nothing Then Return False
+        If Not String.IsNullOrWhiteSpace(body.TextContent) Then Return True
+        Return body.QuerySelector("img, svg, canvas, picture") IsNot Nothing
     End Function
 
     Private NotInheritable Class BudgetExceededException

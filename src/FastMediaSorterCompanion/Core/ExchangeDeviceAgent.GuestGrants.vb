@@ -10,9 +10,30 @@ Imports System.Threading
 Imports System.Threading.Tasks
 
 Partial Friend NotInheritable Class ExchangeDeviceAgent
+    Private NotInheritable Class GuestResourceLogin
+        Public ReadOnly VirtualRoot As String
+        Public ReadOnly Login As String
+        Public Password As String
+
+        Public Sub New(virtualRoot As String, login As String, password As String)
+            Me.VirtualRoot = virtualRoot
+            Me.Login = login
+            Me.Password = password
+        End Sub
+
+        Public Sub Wipe()
+            Password = ""
+        End Sub
+
+        Public Overrides Function ToString() As String
+            Return "GuestResourceLogin"
+        End Function
+    End Class
+
     Private ReadOnly _guestGate As New SemaphoreSlim(1, 1)
     Private ReadOnly _guestStamps As New Dictionary(Of String, String)(StringComparer.Ordinal)
     Private ReadOnly _guestKeys As New Dictionary(Of String, Tuple(Of ExchangeSealedBroadcastSession, String))(StringComparer.Ordinal)
+    Private ReadOnly _guestResourceLogins As New Dictionary(Of String, GuestResourceLogin)(StringComparer.Ordinal)
     Private _guestSession As ExchangeControlSession
     Private _guestGeneration As Integer
     Private _guestSeenGeneration As Integer
@@ -44,7 +65,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                     Await RefreshGuestGrantsAsync().ConfigureAwait(False)
                     Return ""
                 End If
-                Return If(Await session.SendAsync(ExchangeMessages.Ungrant(GrantText(g, "grantId")), ct).ConfigureAwait(False), "", "not-connected")
+                Dim existingGrantId As String = GrantText(g, "grantId")
+                Dim sent As Boolean = Await session.SendAsync(ExchangeMessages.Ungrant(existingGrantId), ct).ConfigureAwait(False)
+                If sent AndAlso Not broadcast Then Await RevokeGuestResourceLoginAsync(existingGrantId).ConfigureAwait(False)
+                Return If(sent, "", "not-connected")
             End Using
         Next
         If remove Then Return "no-access"
@@ -117,7 +141,15 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                             If record Is Nothing Then Continue For
                             Dim access = ExchangeSealedAccess.Resolve(record, view, TrustStore(), key)
                             If Not access.Opened Then Continue For
-                            payload = ExchangeSealedGrants.ResourcePayload(access.AccessJson)
+                            Dim accessInfo As ExchangeAccessInfo = Nothing
+                            If Not ExchangeResourceAccess.TryRead(access.AccessJson, record.Name, accessInfo) Then Continue For
+                            Dim virtualRoot As String = GrantLoginHelper.NormalizeVirtualRoot(accessInfo.Root)
+                            If virtualRoot.Length = 0 Then Continue For
+                            Dim grantLogin As GuestResourceLogin = Await EnsureGuestResourceLoginAsync(id, virtualRoot).ConfigureAwait(False)
+                            If grantLogin Is Nothing Then Continue For
+                            Dim grantedAccessJson As String = ""
+                            If Not GrantLoginHelper.ReplaceAccessCredentials(access.AccessJson, record.Name, grantLogin.Login, grantLogin.Password, grantedAccessJson) Then Continue For
+                            payload = ExchangeSealedGrants.ResourcePayload(grantedAccessJson)
                         Else
                             Dim record = snapshot.Broadcasts.FirstOrDefault(Function(b) b.BroadcastId = broadcastId AndAlso b.DeviceId = view.OwnDeviceId)
                             live = CurrentSealed()
@@ -151,10 +183,71 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 DropGuestKey(id)
                 _guestStamps.Remove(id)
             Next
+            For Each id In _guestResourceLogins.Keys.Where(Function(k) Not present.Contains(k)).ToArray()
+                Await RevokeGuestResourceLoginAsync(id).ConfigureAwait(False)
+                _guestStamps.Remove(id)
+            Next
         Catch ex As OperationCanceledException
         Catch ex As ObjectDisposedException
         Catch ex As JsonException
         End Try
+    End Function
+
+    Private Async Function EnsureGuestResourceLoginAsync(grantId As String, virtualRoot As String) As Task(Of GuestResourceLogin)
+        Dim existing As GuestResourceLogin = Nothing
+        If _guestResourceLogins.TryGetValue(grantId, existing) Then
+            If String.Equals(existing.VirtualRoot, virtualRoot, StringComparison.Ordinal) Then Return existing
+            Await RevokeGuestResourceLoginAsync(grantId).ConfigureAwait(False)
+        End If
+        Dim creator = _ports.CreateGrantLogin
+        If creator Is Nothing Then Return Nothing
+        Dim login As String = GrantLoginHelper.GuestLoginName(grantId)
+        If login.Length = 0 Then Return Nothing
+        Dim generated As String = GrantLoginHelper.GenerateGuestPassword()
+        Try
+            Dim resp As WorkerResponse = Await creator(virtualRoot, login, generated).ConfigureAwait(False)
+            If resp IsNot Nothing AndAlso Not resp.Ok AndAlso String.Equals(resp.ErrorKind, GrantLoginErrorKinds.NameTaken, StringComparison.Ordinal) Then
+                Dim revoker = _ports.RevokeGrantLogin
+                If revoker IsNot Nothing Then
+                    Await revoker(login).ConfigureAwait(False)
+                    resp = Await creator(virtualRoot, login, generated).ConfigureAwait(False)
+                End If
+            End If
+            If resp Is Nothing OrElse Not resp.Ok Then Return Nothing
+            Dim created As New GuestResourceLogin(virtualRoot, login, generated)
+            _guestResourceLogins(grantId) = created
+            Return created
+        Catch ex As OperationCanceledException
+            Throw
+        Catch ex As Exception
+            Return Nothing
+        Finally
+            generated = ""
+        End Try
+    End Function
+
+    Private Async Function RevokeGuestResourceLoginAsync(grantId As String) As Task
+        Dim login As String = GrantLoginHelper.GuestLoginName(grantId)
+        Dim tracked As GuestResourceLogin = Nothing
+        If _guestResourceLogins.TryGetValue(grantId, tracked) Then
+            login = tracked.Login
+            tracked.Wipe()
+            _guestResourceLogins.Remove(grantId)
+        End If
+        If String.IsNullOrEmpty(login) Then Return
+        Dim revoker = _ports.RevokeGrantLogin
+        If revoker Is Nothing Then Return
+        Try
+            Await revoker(login).ConfigureAwait(False)
+        Catch
+        End Try
+    End Function
+
+    Private Async Function DropAllGuestResourceLoginsAsync() As Task
+        For Each id As String In _guestResourceLogins.Keys.ToArray()
+            Await RevokeGuestResourceLoginAsync(id).ConfigureAwait(False)
+        Next
+        _guestStamps.Clear()
     End Function
 
     Private Sub DropGuestKey(id As String)

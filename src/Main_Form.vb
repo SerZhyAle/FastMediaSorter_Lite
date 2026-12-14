@@ -366,6 +366,9 @@ Public Class Main_Form
     Private WithEvents gif_Restart_Timer As New System.Windows.Forms.Timer()
     Private gif_Total_Duration_Ms As Integer = 0
     Private gif_Restart_Image_Ref As Image = Nothing
+    ' LETTERBOX-BARS 0.3 section 2: standalone frame-0 snapshot of the playing GIF so a resize
+    ' or trailing perspective redraw never samples a later animation frame or disturbs playback.
+    Private gif_First_Frame_Snapshot As Bitmap = Nothing
 
 
 

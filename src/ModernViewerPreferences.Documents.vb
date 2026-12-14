@@ -83,6 +83,8 @@ Partial Public NotInheritable Class ModernViewerPreferences
     Public Property DocumentKeepCompletedResults As Boolean
     ' Step 5.1: the per-run cap of the paid mode in whole US dollars; 0 = not set, and then no paid job starts from the viewer.
     Public Property DocumentPaidCostLimit As Integer
+    ' FMSWIN-0765: remembered answer to the one-step "convert and show here" offer (ask | accepted | declined).
+    Public Property DocumentConvertShowHereChoice As String = DocHtmlViewerSetup.ChoiceAsk
 
     ' An explicit allow-list keeps unrelated preference keys out of this plumbing.
     Private Shared ReadOnly documentPreferenceNames As String() = (
@@ -93,7 +95,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         "EpubHyphenation EpubUseBookStyles EpubUseEmbeddedFonts EpubTocDepth EpubSearchScope DocumentMemoryCacheMb " &
         "DocumentDiskCacheMb DocumentBookmarks DocumentAppearanceHistory DocumentConverterEnabled DocumentConverterLocation " &
         "DocumentProcessingMode DocumentOpenResultAutomatically DocumentOcrMode DocumentOcrLanguages DocumentSourceLanguage " &
-        "DocumentTargetLanguage DocumentLocalModel DocumentJobTimeoutMinutes DocumentResultCacheMb DocumentResultRetentionDays DocumentReuseResults DocumentResultDestination DocumentKeepCompletedResults DocumentPaidCostLimit").Split(" "c)
+        "DocumentTargetLanguage DocumentLocalModel DocumentJobTimeoutMinutes DocumentResultCacheMb DocumentResultRetentionDays DocumentReuseResults DocumentResultDestination DocumentKeepCompletedResults DocumentPaidCostLimit DocumentConvertShowHereChoice").Split(" "c)
 
     Private Sub LoadDocumentPreferences()
         For Each name In documentPreferenceNames
@@ -191,6 +193,8 @@ Partial Public NotInheritable Class ModernViewerPreferences
         DocumentResultRetentionDays = Clamp(DocumentResultRetentionDays, 1, 90)
         DocumentResultDestination = ChoiceValue(DocumentResultDestination, "browser", "browser", "viewer")
         DocumentPaidCostLimit = Clamp(DocumentPaidCostLimit, 0, CInt(DocHtmlJobArguments.MaxPaidCostLimit))
+        DocumentConvertShowHereChoice = ChoiceValue(DocumentConvertShowHereChoice, DocHtmlViewerSetup.ChoiceAsk,
+                                                    DocHtmlViewerSetup.ChoiceAsk, DocHtmlViewerSetup.ChoiceAccepted, DocHtmlViewerSetup.ChoiceDeclined)
         DocumentBookmarks = JsonSerializer.Serialize(ReadDocumentBookmarks())
         DocumentAppearanceHistory = JsonSerializer.Serialize(ReadDocumentAppearances())
     End Sub

@@ -77,7 +77,6 @@ Friend NotInheritable Class SettingsRoute
         {"recipients", "recipients"},
         {"resources", "resources"},
         {"devices", "resources/devices"},
-        {"external-control", "resources/external_control_switch"},
         {"documents", "documents"},
         {"documents-pdf", "documents/pdf"},
         {"documents-epub", "documents/epub"},
@@ -163,8 +162,8 @@ Friend NotInheritable Class SettingsRoute
         {"translation/overlay", "translation/basic"},
         {"storage/ocr", "storage/basic"},
         {"resources/resources_intro", "resources"},
-        {"resources/external_control_switch", "external-control/external_control_switch"},
-        {"resources/external_control_open", "external-control"},
+        {"resources/external_control_switch", "devices/switch"},
+        {"resources/external_control_open", "devices/name"},
         {"resources/android_app", "about/related_android"}}
 
     ''' <summary>Resolves any valid Settings node (and optional row or legacy moved row) onto its kit page and row;

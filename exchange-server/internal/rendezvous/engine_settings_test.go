@@ -530,3 +530,354 @@ func TestSettingsSealedTransitionErasureAndOperatorOpacity(t *testing.T) {
 		t.Fatalf("bob fms_web lost on alice RemoveAccount: %v", err)
 	}
 }
+
+// TestSettingsConformanceCase4AppIdMismatch covers SETTINGS-STANDARD-2026-11-12 conformance case 4:
+// an unregistered appId, an appId belonging to another product, or a device whose product has no
+// registered appId (fms-wear) is refused app-id-mismatch on both save and get, storing nothing.
+func TestSettingsConformanceCase4AppIdMismatch(t *testing.T) {
+	env := testkit.StartServer(t, settingsOpts("alice"))
+	win := env.NewDevice("alice")
+	win.Product = "fms-windows"
+	if _, err := win.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlWin, err := win.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, badApp := range []string{"fms_a", "unknown_app"} {
+		refusedWith(t, saveStd(t, ctlWin, badApp, stdPayload), wire.ReasonAppIDMismatch)
+		ans, err := ctlWin.Request(&wire.SettingsGetStandard{AppID: badApp}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refusedWith(t, ans, wire.ReasonAppIDMismatch)
+	}
+
+	wear := env.NewDevice("alice")
+	wear.Product = "fms-wear"
+	if _, err := wear.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlWear, err := wear.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, saveStd(t, ctlWear, "fms_win", stdPayload), wire.ReasonAppIDMismatch)
+	ans, err := ctlWear.Request(&wire.SettingsGetStandard{AppID: "fms_win"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, ans, wire.ReasonAppIDMismatch)
+
+	for _, app := range []string{"fms_win", "fms_a"} {
+		if _, err := env.Settings.Get("alice", app); err != settings.ErrNotFound {
+			t.Fatalf("app-id-mismatch stored a standard for %s: %v", app, err)
+		}
+	}
+}
+
+// TestSettingsConformanceCase5InvalidPayloadOnWire covers SETTINGS-STANDARD-2026-11-12 conformance case 5
+// over real TLS: non-object, version mismatch, missing groups, non-object group, and >65536 bytes are
+// refused invalid-payload while staying within the 262144-byte frame limit and leaving the stored standard
+// and its version untouched.
+func TestSettingsConformanceCase5InvalidPayloadOnWire(t *testing.T) {
+	env := testkit.StartServer(t, settingsOpts("alice"))
+	d := env.NewDevice("alice")
+	if _, err := d.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctl, err := d.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := savedVersion(t, saveStd(t, ctl, "fms_win", stdPayload)); v != 1 {
+		t.Fatalf("baseline save: version %d, want 1", v)
+	}
+
+	head, tail := `{"version":1,"groups":{"general":{"k":"`, `"}}}`
+	over := head + strings.Repeat("a", wire.MaxSettingsPayload-len(head)-len(tail)+1) + tail
+	frame, err := wire.Frame(&wire.SettingsSaveStandard{AppID: "fms_win", FormatVersion: intOf(1), SettingsPayload: strOf(over)})
+	if err != nil || len(frame)-4 > wire.MaxFrameAuth {
+		t.Fatalf("oversize payload frame must fit 262144-byte frame limit: len=%d err=%v", len(frame), err)
+	}
+
+	for _, bad := range []string{
+		`[1,2]`,
+		`{"version":2,"groups":{}}`,
+		`{"version":1}`,
+		`{"version":1,"groups":[]}`,
+		`{"version":1,"groups":{"general":1}}`,
+		over,
+	} {
+		refusedWith(t, saveStd(t, ctl, "fms_win", bad), wire.ReasonInvalidPayload)
+	}
+
+	ans, err := ctl.Request(&wire.SettingsGetStandard{AppID: "fms_win"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := ans.(*wire.SettingsStandardPayload); !ok || p.SettingsPayload != stdPayload {
+		t.Fatalf("invalid-payload refusals altered stored standard: %+v", ans)
+	}
+	if v := savedVersion(t, saveStd(t, ctl, "fms_win", `{"version":1,"groups":{}}`)); v != 2 {
+		t.Fatalf("next accepted save after refusals: version %d, want 2", v)
+	}
+}
+
+// TestSettingsConformanceCase6AccountAndAppIdIsolation covers SETTINGS-STANDARD-2026-11-12 conformance case 6:
+// one account never reads another's standard, and two appId values of one account keep independent standards
+// and independent version counters.
+func TestSettingsConformanceCase6AccountAndAppIdIsolation(t *testing.T) {
+	env := testkit.StartServer(t, settingsOpts("alice", "bob"))
+
+	aliceWin := env.NewDevice("alice")
+	aliceWin.Product = "fms-windows"
+	if _, err := aliceWin.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlAliceWin, err := aliceWin.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aliceAndroid := env.NewDevice("alice")
+	aliceAndroid.Product = "fms-android"
+	if _, err := aliceAndroid.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlAliceAndroid, err := aliceAndroid.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bobWin := env.NewDevice("bob")
+	bobWin.Product = "fms-windows"
+	if _, err := bobWin.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlBobWin, err := bobWin.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aliceWinPayload := `{"version":1,"groups":{"general":{"owner":"alice-win"}}}`
+	aliceAndroidPayload := `{"version":1,"groups":{"general":{"owner":"alice-android"}}}`
+	bobWinPayload := `{"version":1,"groups":{"general":{"owner":"bob-win"}}}`
+
+	if v := savedVersion(t, saveStd(t, ctlAliceWin, "fms_win", stdPayload)); v != 1 {
+		t.Fatalf("alice fms_win v1: %d", v)
+	}
+	if v := savedVersion(t, saveStd(t, ctlAliceWin, "fms_win", aliceWinPayload)); v != 2 {
+		t.Fatalf("alice fms_win v2: %d", v)
+	}
+
+	// Bob does not see Alice's fms_win standard.
+	ans, err := ctlBobWin.Request(&wire.SettingsGetStandard{AppID: "fms_win"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, ans, wire.ReasonNotFound)
+
+	// Alice's Android appId does not see Alice's Windows appId.
+	ans, err = ctlAliceAndroid.Request(&wire.SettingsGetStandard{AppID: "fms_a"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, ans, wire.ReasonNotFound)
+
+	// Each pair has its own counter starting at 1 and keeps its own payload.
+	if v := savedVersion(t, saveStd(t, ctlBobWin, "fms_win", bobWinPayload)); v != 1 {
+		t.Fatalf("bob fms_win version %d, want 1", v)
+	}
+	if v := savedVersion(t, saveStd(t, ctlAliceAndroid, "fms_a", aliceAndroidPayload)); v != 1 {
+		t.Fatalf("alice fms_a version %d, want 1", v)
+	}
+
+	for _, check := range []struct {
+		name string
+		ctl  *testkit.Control
+		app  string
+		want string
+	}{
+		{"alice-win", ctlAliceWin, "fms_win", aliceWinPayload},
+		{"alice-android", ctlAliceAndroid, "fms_a", aliceAndroidPayload},
+		{"bob-win", ctlBobWin, "fms_win", bobWinPayload},
+	} {
+		got, err := check.ctl.Request(&wire.SettingsGetStandard{AppID: check.app}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+		if err != nil {
+			t.Fatalf("%s: %v", check.name, err)
+		}
+		if p, ok := got.(*wire.SettingsStandardPayload); !ok || p.SettingsPayload != check.want || p.AppID != check.app {
+			t.Fatalf("%s: got %+v, want %s", check.name, got, check.want)
+		}
+	}
+}
+
+// TestSettingsConformanceCase7GuestRefusedBeforeOtherChecks covers SETTINGS-STANDARD-2026-11-12 conformance case 7
+// on formatVersion 1: a guest account is refused not-permitted on both save and get before appId, formatVersion,
+// and payload checks, and nothing is stored.
+func TestSettingsConformanceCase7GuestRefusedBeforeOtherChecks(t *testing.T) {
+	env := testkit.StartServer(t, settingsOpts("alice"))
+	if _, _, err := env.Ops.AddAccountKind("visitor", testkit.TestPassword, accounts.KindGuest); err != nil {
+		t.Fatal(err)
+	}
+	g := env.NewDevice("visitor")
+	g.Product = "fms-windows"
+	if _, err := g.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctl, err := g.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, saveStdV(t, ctl, "unknown_app", 99, "[]"), wire.ReasonNotPermitted)
+	refusedWith(t, saveStd(t, ctl, "fms_win", stdPayload), wire.ReasonNotPermitted)
+	ans, err := ctl.Request(&wire.SettingsGetStandard{AppID: "fms_win"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, ans, wire.ReasonNotPermitted)
+	if _, err := env.Settings.Get("visitor", "fms_win"); err != settings.ErrNotFound {
+		t.Fatalf("guest stored a settings standard: %v", err)
+	}
+}
+
+// TestSettingsConformanceCase8And9RestartAndHolderAccountDelete covers cases 8 and 9 including
+// RFC 3339 UTC updatedAt, unchanged version across a refused save and server restart, and holder-initiated
+// account-delete (item AU) erasing both formatVersion 1 and formatVersion 2 standards.
+func TestSettingsConformanceCase8And9RestartAndHolderAccountDelete(t *testing.T) {
+	env := testkit.StartServer(t, settingsSealedOpts("alice", "bob"))
+	win := env.NewDevice("alice")
+	if _, err := win.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlWin, err := win.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved1 := saveStd(t, ctlWin, "fms_win", stdPayload)
+	s1, ok := saved1.(*wire.SettingsSaved)
+	if !ok || s1.Version != 1 {
+		t.Fatalf("first save: %+v", saved1)
+	}
+	if ts, err := time.Parse(time.RFC3339, s1.UpdatedAt); err != nil || !strings.HasSuffix(s1.UpdatedAt, "Z") {
+		t.Fatalf("updatedAt must be RFC 3339 UTC, got %q (ts=%v err=%v)", s1.UpdatedAt, ts, err)
+	}
+	refusedWith(t, saveStdV(t, ctlWin, "fms_win", 99, stdPayload), wire.ReasonVersionIncompatible)
+	if v := savedVersion(t, saveStd(t, ctlWin, "fms_win", stdPayload)); v != 2 {
+		t.Fatalf("second save after refusal: version %d, want 2", v)
+	}
+	ctlWin.Close()
+	env.Stop()
+
+	env2 := testkit.StartServer(t, func() testkit.Options { o := settingsSealedOpts("alice", "bob"); o.DataDir = env.DataDir; return o }())
+	win.Rebind(env2)
+	ctlWin, err = win.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := savedVersion(t, saveStd(t, ctlWin, "fms_win", stdPayload)); v != 3 {
+		t.Fatalf("third save after restart: version %d, want 3", v)
+	}
+	web := env2.NewDevice("alice")
+	web.Product = "fms-web"
+	if _, err := web.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlWeb, err := web.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := savedVersion(t, saveStdV(t, ctlWeb, "fms_web", 2, sealedWebPayload)); v != 1 {
+		t.Fatalf("alice fms_web v2 save: %d", v)
+	}
+	bob := env2.NewDevice("bob")
+	if _, err := bob.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlBob, err := bob.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := savedVersion(t, saveStd(t, ctlBob, "fms_win", stdPayload)); v != 1 {
+		t.Fatalf("bob fms_win save: %d", v)
+	}
+
+	delReply, err := ctlWin.Request(&wire.AccountDelete{Password: testkit.TestPassword}, 5*time.Second, wire.TypeAccountDeleted, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := delReply.(*wire.AccountDeleted); !ok {
+		t.Fatalf("holder account-delete: got %+v, want account-deleted", delReply)
+	}
+	for _, app := range []string{"fms_win", "fms_web"} {
+		if _, err := env2.Settings.Get("alice", app); err != settings.ErrNotFound {
+			t.Fatalf("holder account-delete left alice %s standard: %v", app, err)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(env2.DataDir, settings.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"account": "alice"`) {
+		t.Fatal("holder account-delete left alice standard on disk")
+	}
+	if _, err := env2.Settings.Get("bob", "fms_win"); err != nil {
+		t.Fatalf("bob standard lost on alice holder account-delete: %v", err)
+	}
+}
+
+// TestSettingsConformanceCase14FeatureAdvertisementAndIgnore covers SETTINGS-STANDARD-2026-11-12 conformance case 14
+// on the server side: both enrolled.features and welcome.features advertise settings iff enabled, and a server
+// without settings silently ignores both settings_save_standard and settings_get_standard while keeping the stream open.
+func TestSettingsConformanceCase14FeatureAdvertisementAndIgnore(t *testing.T) {
+	on := testkit.StartServer(t, settingsOpts("alice"))
+	dOn := on.NewDevice("alice")
+	enOn := mustEnroll(t, dOn)
+	if !hasFeature(enOn.Features, wire.FeatureSettings) {
+		t.Fatalf("enrolled.features must list settings when enabled: %v", enOn.Features)
+	}
+	cOn, wOn, err := dOn.Hello()
+	if err != nil || cOn == nil {
+		t.Fatalf("hello: %v", err)
+	}
+	defer cOn.Close()
+	if wl, ok := wOn.(*wire.Welcome); !ok || !hasFeature(wl.Features, wire.FeatureSettings) {
+		t.Fatalf("welcome.features must list settings when enabled: %+v", wOn)
+	}
+
+	off := testkit.StartServer(t, looseOpts("alice"))
+	dOff := off.NewDevice("alice")
+	enOff := mustEnroll(t, dOff)
+	if hasFeature(enOff.Features, wire.FeatureSettings) {
+		t.Fatalf("enrolled.features must omit settings when disabled: %v", enOff.Features)
+	}
+	cOff, wOff, err := dOff.Hello()
+	if err != nil || cOff == nil {
+		t.Fatalf("hello off: %v", err)
+	}
+	defer cOff.Close()
+	if wl, ok := wOff.(*wire.Welcome); !ok || hasFeature(wl.Features, wire.FeatureSettings) {
+		t.Fatalf("welcome.features must omit settings when disabled: %+v", wOff)
+	}
+	ctlOff, err := dOff.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ctlOff.Request(&wire.SettingsSaveStandard{AppID: "fms_win", FormatVersion: intOf(1), SettingsPayload: strOf(stdPayload)},
+		300*time.Millisecond, wire.TypeSettingsSaved, wire.TypeRefused); err == nil {
+		t.Fatal("server without settings answered settings_save_standard")
+	}
+	if _, err := ctlOff.Request(&wire.Keepalive{}, 3*time.Second, wire.TypeKeepalive); err != nil {
+		t.Fatalf("stream closed after ignored settings_save_standard: %v", err)
+	}
+	if _, err := ctlOff.Request(&wire.SettingsGetStandard{AppID: "fms_win"},
+		300*time.Millisecond, wire.TypeSettingsStandardPayload, wire.TypeRefused); err == nil {
+		t.Fatal("server without settings answered settings_get_standard")
+	}
+	if _, err := ctlOff.Request(&wire.Keepalive{}, 3*time.Second, wire.TypeKeepalive); err != nil {
+		t.Fatalf("stream closed after ignored settings_get_standard: %v", err)
+	}
+}

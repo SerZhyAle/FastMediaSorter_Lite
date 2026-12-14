@@ -40,7 +40,7 @@ Public Class CliManifestStaticTests
     ''' <summary>The inventory of the Share Manager's entry points (L0314, section 4.2: S1 to S10) as it shipped.</summary>
     Private Shared Function ShareManagerInventory() As List(Of KeyValuePair(Of String, String))
         Return New List(Of KeyValuePair(Of String, String)) From {
-            Pair("", "start"), Pair("::fms-plain-start::", "start"),
+            Pair("", "show"), Pair("::fms-plain-start::", "start"),
             Pair("--tray", "start"), Pair("/tray", "start"),
             Pair("--show", "show"), Pair("/show", "show"), Pair("::fms-show-window::", "show"),
             Pair("<folder>", "share add"),
@@ -152,7 +152,8 @@ Public Class CliManifestStaticTests
                                                         "wait", "timeoutMs", "interactive", "idempotent", "exitCodes", "examples", "since"}
 
     Private Shared ReadOnly ColdStartModes As String() = {"start", "oneshot", "refuse"}
-    Private Shared ReadOnly RiskClasses As String() = {CommandRisk.Safe, CommandRisk.ReadsUserData, CommandRisk.WritesUserData, CommandRisk.LeavesMachine}
+    Private Shared ReadOnly RiskClasses As String() = {CommandRisk.Safe, CommandRisk.ReadsUserData, CommandRisk.WritesUserData,
+                                                       CommandRisk.LeavesMachine, CommandRisk.DevicePower, CommandRisk.RunsCode}
     Private Shared ReadOnly WaitModes As String() = {"done", "accepted"}
 
     ''' <summary>One line per fault in a manifest document: a missing field of rule 18, an empty summary, synopsis or example list,

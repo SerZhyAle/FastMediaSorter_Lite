@@ -17,11 +17,11 @@ is a dated exception in the registry or a proposal to the owner, never a local e
 
 Source
 ------
-  contract id  : INPUT-CHORD 0.3 (draft; owner CyrFlip)
+  contract id  : INPUT-CHORD 0.7 (draft; owner CyrFlip)
   artifact     : input-controls/vectors/chord-tokens.jsonl, in the shared contracts catalog
   generator    : CyrFlip's InputChordContractTests (not vendored)
-  rows         : 52 (34 keyboard, 18 mouse); the mouse rows bind nothing in this product
-  taken on     : 2026-10-13
+  rows         : 100 (82 keyboard, 18 mouse); the mouse rows bind nothing in this product
+  taken on     : 2026-12-13 (FMSWIN-0794; originally 2026-10-13)
 
 Digest
 ------
@@ -30,4 +30,4 @@ instead of quietly redefining what "conformant" means. Re-taking the artifact is
 updates this file, and the test's table of recorded deviations, with it. The bytes are the catalog's
 own (LF, as generated), which is why .gitattributes marks this folder -text.
 
-  SHA-256  10fa0a6ab6a07ab5f8a722884d389e6934ae0a1d465e1eb6e1292a9bfe532a99  chord-tokens.jsonl
+  SHA-256  62a14b9b9ae27a6cd1dc27bb092879a5200c1b6bfc8a508a99b2901ed3c5c25d  chord-tokens.jsonl

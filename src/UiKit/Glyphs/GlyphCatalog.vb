@@ -15,12 +15,18 @@ Namespace Glyphs
         Private Shared ReadOnly NumberPattern As New Regex("[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", RegexOptions.Compiled)
 
         Private ReadOnly _host As Global.Sza.UiKit.Host.IKitHost
+        Private ReadOnly _geometryProvider As Func(Of String, Geometry)
         Private ReadOnly _cache As New Dictionary(Of String, Geometry)(StringComparer.Ordinal)
         Private ReadOnly _sync As New Object()
 
         Public Sub New(host As Global.Sza.UiKit.Host.IKitHost)
+            Me.New(host, Nothing)
+        End Sub
+
+        Public Sub New(host As Global.Sza.UiKit.Host.IKitHost, geometryProvider As Func(Of String, Geometry))
             If host Is Nothing Then Throw New ArgumentNullException(NameOf(host))
             _host = host
+            _geometryProvider = geometryProvider
         End Sub
 
         Public ReadOnly Property ViewBox As Double
@@ -46,12 +52,34 @@ Namespace Glyphs
             Return Find(glyphId) IsNot Nothing
         End Function
 
+        ''' <summary>True when <paramref name="glyphId"/> has the ICON-SET &lt;group&gt;.&lt;name&gt; shape.</summary>
+        Public Shared Function IsVocabularyId(glyphId As String) As Boolean
+            If String.IsNullOrWhiteSpace(glyphId) Then Return False
+            Dim dotIdx As Integer = glyphId.IndexOf("."c)
+            If dotIdx <= 0 OrElse dotIdx >= glyphId.Length - 1 Then Return False
+            For i As Integer = 0 To glyphId.Length - 1
+                Dim ch As Char = glyphId(i)
+                If ch = "."c Then
+                    If i <> dotIdx Then Return False
+                ElseIf ch = "-"c OrElse (ch >= "a"c AndAlso ch <= "z"c) OrElse (ch >= "0"c AndAlso ch <= "9"c) Then
+                    Continue For
+                Else
+                    Return False
+                End If
+            Next
+            Return True
+        End Function
+
         Private Function LoadGeometry(glyphId As String) As Geometry
             Try
-                Dim assetPath As String = If(String.Equals(glyphId, "exchange-mark", StringComparison.Ordinal),
-                                             "exchange-mark/svg/exchange-mark-mono.svg",
-                                             "glyphs/" & glyphId & ".svg")
-                Using stream As Stream = _host.OpenAsset(assetPath)
+                Dim precompiled As Geometry = ResolvePrecompiledGeometry(glyphId)
+                If precompiled IsNot Nothing Then
+                    If precompiled.IsFrozen Then Return precompiled
+                    Dim copy As Geometry = precompiled.Clone()
+                    If copy.CanFreeze Then copy.Freeze()
+                    Return copy
+                End If
+                Using stream As Stream = _host.OpenAsset("glyphs/" & glyphId & ".svg")
                     If stream Is Nothing Then Return Nothing
                     Using reader As New StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks:=True)
                         Return ParseSvg(reader.ReadToEnd())
@@ -60,6 +88,17 @@ Namespace Glyphs
             Catch
                 Return Nothing
             End Try
+        End Function
+
+        Private Function ResolvePrecompiledGeometry(glyphId As String) As Geometry
+            If _geometryProvider IsNot Nothing Then
+                Return _geometryProvider.Invoke(glyphId)
+            End If
+            Dim provider As Global.Sza.UiKit.Host.IKitGlyphProvider = TryCast(_host, Global.Sza.UiKit.Host.IKitGlyphProvider)
+            If provider IsNot Nothing Then
+                Return provider.TryGetGlyphGeometry(glyphId)
+            End If
+            Return Nothing
         End Function
 
         Friend Shared Function ParseSvg(svg As String) As Geometry

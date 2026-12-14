@@ -33,7 +33,7 @@ Public Class ExchangeRecordReplayTests
         Dim provenance As String = File.ReadAllText(Path.Combine(CorpusDirectory(), "PROVENANCE.txt"))
         Assert.Equal(File.ReadAllBytes(Path.Combine(root, "exchange-server", "testdata", "vectors", "PROVENANCE.txt")),
                      File.ReadAllBytes(Path.Combine(CorpusDirectory(), "PROVENANCE.txt")))
-        For Each name As String In {"frames-v2.json", "records-v1.json", "connection-string-v1.json", "protection-v1.json"}
+        For Each name As String In {"frames-v2.json", "fmsw-records-v1.json", "connection-string-v1.json", "fmsw-protection-v1.json"}
             Dim bytes As Byte() = File.ReadAllBytes(Path.Combine(CorpusDirectory(), name))
             Assert.Equal(File.ReadAllBytes(Path.Combine(root, "exchange-server", "testdata", "vectors", name)), bytes)
             Assert.Matches("(?m)^\s*" & System.Text.RegularExpressions.Regex.Escape(name) & "\s+" & Hash(bytes) & "\s*$", provenance)
@@ -46,7 +46,7 @@ Public Class ExchangeRecordReplayTests
     <Fact>
     Public Sub Protected_resource_vectors_preserve_the_lock_and_the_per_client_access_gate()
         Dim seen As Integer = 0
-        Using corpus As JsonDocument = JsonDocument.Parse(File.ReadAllText(Path.Combine(CorpusDirectory(), "protection-v1.json")))
+        Using corpus As JsonDocument = JsonDocument.Parse(File.ReadAllText(Path.Combine(CorpusDirectory(), "fmsw-protection-v1.json")))
             For Each transcript As JsonElement In corpus.RootElement.GetProperty("transcripts").EnumerateArray()
                 For Each stepValue As JsonElement In transcript.GetProperty("steps").EnumerateArray()
                     Dim jsonValue As JsonElement
@@ -92,7 +92,7 @@ Public Class ExchangeRecordReplayTests
     Public Sub Every_accepted_record_keeps_all_members_through_reader_and_directory_wire_round_trip()
         Dim accepted As Integer = 0
         Dim oversized As Integer = 0
-        Using corpus As JsonDocument = JsonDocument.Parse(File.ReadAllText(Path.Combine(CorpusDirectory(), "records-v1.json")))
+        Using corpus As JsonDocument = JsonDocument.Parse(File.ReadAllText(Path.Combine(CorpusDirectory(), "fmsw-records-v1.json")))
             For Each item As JsonElement In corpus.RootElement.GetProperty("cases").EnumerateArray()
                 Dim name As String = item.GetProperty("name").GetString()
                 Dim kind As String = item.GetProperty("kind").GetString()

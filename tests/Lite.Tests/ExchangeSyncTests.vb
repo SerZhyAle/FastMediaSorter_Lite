@@ -330,6 +330,34 @@ Public Class ExchangeSyncTests
         Assert.Equal(1, reg.Commits)
     End Function
 
+    <Fact>
+    Public Async Function Follow_corrects_a_wrong_stored_root_when_access_omits_root() As Task
+        Dim api As New FakeApi()
+        Dim reg As New Registry()
+        Dim text As String = Nothing
+        Assert.True(New FmsSftpCode({"192.168.1.23"}, 2022, "fms", Password, Fp, "", "", False).TryBuild(text))
+        Dim accessWithoutRoot As String = "{""descriptor"":""" & text & """}"
+        api.Access(Rid) = New ExchangeAgentAccessResult(New ExchangeAgentReply(ExchangeAgentReplyKind.Ok, "", accessWithoutRoot), accessWithoutRoot)
+        Dim listed As New ExchangeResourceRecord("{}", Rid, Did, "sftp-share", "SM-S731B", "online", "", hostKeyFingerprint:=Fp, root:="/")
+        api.Snapshot = New ExchangeDirectorySnapshot(5, Dir().Devices, New List(Of ExchangeResourceRecord) From {listed}, New List(Of ExchangeBroadcastRecord))
+
+        ' Simulate a resource attached before the fix with the invented "/<record name>" root.
+        Dim preFix As New ResourceDescriptor With {
+            .Id = "res:t1", .DisplayName = "SM-S731B", .Kind = ResourceKind.Sftp,
+            .Host = "192.168.1.23", .Port = 2022, .UserName = "fms", .RootPath = "/SM-S731B",
+            .PinnedFingerprint = Fp,
+            .Endpoints = New List(Of ResourceEndpoint) From {New ResourceEndpoint With {.Kind = "lan", .Host = "192.168.1.23", .Port = 2022}},
+            .Origin = ResourceOrigin.Exchange, .ExchangeResourceId = Rid, .ExchangeDeviceId = Did, .ExchangeDeviceName = "SM-S731B"}
+        reg.Items.Add(preFix)
+        reg.Passwords(preFix.Id) = Password
+
+        Dim outcome As ExchangeFollowOutcome = Await reg.Sync(api).FollowOneAsync(preFix, "SM-S731B", CancellationToken.None)
+        Assert.True(outcome.Changed)
+        Assert.Equal("/", outcome.Descriptor.RootPath)
+        Assert.Equal("/", reg.Items.Single().RootPath)
+        Assert.Equal(1, reg.Commits)
+    End Function
+
     Private Const OtherFp As String = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
     ''' <summary>Ticket 239 CR-22, `DEVICE-EXCHANGE` item DI: a record that names a `hostKeyFingerprint` other than the `fp` of the access the

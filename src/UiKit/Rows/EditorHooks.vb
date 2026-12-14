@@ -39,6 +39,14 @@ Namespace Rows
             DependencyProperty.RegisterAttached("Placeholder", GetType(String), GetType(EditorHooks),
                                                 New PropertyMetadata(Nothing))
 
+        Public Shared ReadOnly GuardDisabledChoicesProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("GuardDisabledChoices", GetType(Boolean), GetType(EditorHooks),
+                                                New PropertyMetadata(False, AddressOf OnGuardDisabledChoicesChanged))
+
+        Private Shared ReadOnly RevertingChoiceProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("RevertingChoice", GetType(Boolean), GetType(EditorHooks),
+                                                New PropertyMetadata(False))
+
         Public Shared Function GetCommitOn(element As DependencyObject) As CommitTrigger
             Return CType(element.GetValue(CommitOnProperty), CommitTrigger)
         End Function
@@ -69,6 +77,14 @@ Namespace Rows
 
         Public Shared Sub SetPlaceholder(element As DependencyObject, value As String)
             element.SetValue(PlaceholderProperty, value)
+        End Sub
+
+        Public Shared Function GetGuardDisabledChoices(element As DependencyObject) As Boolean
+            Return CBool(element.GetValue(GuardDisabledChoicesProperty))
+        End Function
+
+        Public Shared Sub SetGuardDisabledChoices(element As DependencyObject, value As Boolean)
+            element.SetValue(GuardDisabledChoicesProperty, value)
         End Sub
 
         ''' <summary>Discards cached WPF TextBoxView line metrics for <paramref name="tb"/> without altering
@@ -317,6 +333,117 @@ Namespace Rows
             End While
             Return False
         End Function
+
+        Private Shared Sub OnGuardDisabledChoicesChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim combo As ComboBox = TryCast(d, ComboBox)
+            If combo Is Nothing Then Return
+            Dim oldVal As Boolean = CBool(e.OldValue)
+            Dim newVal As Boolean = CBool(e.NewValue)
+            If oldVal = newVal Then Return
+            If newVal Then
+                AddHandler combo.PreviewKeyDown, AddressOf OnChoiceComboPreviewKeyDown
+                AddHandler combo.SelectionChanged, AddressOf OnChoiceComboSelectionChanged
+            Else
+                RemoveHandler combo.PreviewKeyDown, AddressOf OnChoiceComboPreviewKeyDown
+                RemoveHandler combo.SelectionChanged, AddressOf OnChoiceComboSelectionChanged
+            End If
+        End Sub
+
+        Private Shared Function IsChoiceSelectable(item As Object) As Boolean
+            Dim choice As ChoiceItem = TryCast(item, ChoiceItem)
+            Return choice Is Nothing OrElse choice.IsEnabled
+        End Function
+
+        Private Shared Function HasDisabledChoice(combo As ComboBox) As Boolean
+            For Each item As Object In combo.Items
+                Dim choice As ChoiceItem = TryCast(item, ChoiceItem)
+                If choice IsNot Nothing AndAlso Not choice.IsEnabled Then Return True
+            Next
+            Return False
+        End Function
+
+        Private Shared Sub OnChoiceComboPreviewKeyDown(sender As Object, e As KeyEventArgs)
+            Dim combo As ComboBox = TryCast(sender, ComboBox)
+            If combo Is Nothing OrElse e Is Nothing OrElse Not combo.IsEnabled OrElse combo.IsDropDownOpen Then Return
+            If (Keyboard.Modifiers And (ModifierKeys.Alt Or ModifierKeys.Control)) <> 0 Then Return
+            If Not HasDisabledChoice(combo) Then Return
+
+            Dim count As Integer = combo.Items.Count
+            If count = 0 Then Return
+
+            Select Case e.Key
+                Case Key.Down, Key.Right, Key.PageDown
+                    Dim startIdx As Integer = Math.Max(0, combo.SelectedIndex + 1)
+                    For i As Integer = startIdx To count - 1
+                        If IsChoiceSelectable(combo.Items(i)) Then
+                            combo.SelectedIndex = i
+                            Exit For
+                        End If
+                    Next
+                    e.Handled = True
+                Case Key.Up, Key.Left, Key.PageUp
+                    Dim startIdx As Integer = If(combo.SelectedIndex < 0, count - 1, combo.SelectedIndex - 1)
+                    For i As Integer = startIdx To 0 Step -1
+                        If IsChoiceSelectable(combo.Items(i)) Then
+                            combo.SelectedIndex = i
+                            Exit For
+                        End If
+                    Next
+                    e.Handled = True
+                Case Key.Home
+                    For i As Integer = 0 To count - 1
+                        If IsChoiceSelectable(combo.Items(i)) Then
+                            combo.SelectedIndex = i
+                            Exit For
+                        End If
+                    Next
+                    e.Handled = True
+                Case Key.End
+                    For i As Integer = count - 1 To 0 Step -1
+                        If IsChoiceSelectable(combo.Items(i)) Then
+                            combo.SelectedIndex = i
+                            Exit For
+                        End If
+                    Next
+                    e.Handled = True
+            End Select
+        End Sub
+
+        Private Shared Sub OnChoiceComboSelectionChanged(sender As Object, e As SelectionChangedEventArgs)
+            Dim combo As ComboBox = TryCast(sender, ComboBox)
+            If combo Is Nothing OrElse CBool(combo.GetValue(RevertingChoiceProperty)) Then Return
+            Dim chosen As ChoiceItem = TryCast(combo.SelectedItem, ChoiceItem)
+            If chosen Is Nothing OrElse chosen.IsEnabled Then Return
+
+            Dim row As ChoiceRowModel = TryCast(combo.DataContext, ChoiceRowModel)
+            If row IsNot Nothing AndAlso String.Equals(row.Value, chosen.Id, StringComparison.Ordinal) Then
+                Return
+            End If
+
+            Dim previous As Object = Nothing
+            If e IsNot Nothing AndAlso e.RemovedItems IsNot Nothing AndAlso e.RemovedItems.Count > 0 Then
+                Dim prevCandidate As Object = e.RemovedItems(0)
+                If IsChoiceSelectable(prevCandidate) AndAlso combo.Items.Contains(prevCandidate) Then
+                    previous = prevCandidate
+                End If
+            End If
+            If previous Is Nothing AndAlso row IsNot Nothing AndAlso row.Value IsNot Nothing Then
+                For Each item As Object In combo.Items
+                    Dim ci As ChoiceItem = TryCast(item, ChoiceItem)
+                    If ci IsNot Nothing AndAlso String.Equals(ci.Id, row.Value, StringComparison.Ordinal) Then
+                        previous = ci
+                        Exit For
+                    End If
+                Next
+            End If
+
+            combo.SetValue(RevertingChoiceProperty, True)
+            Try
+                combo.SelectedItem = previous
+            Finally
+                combo.SetValue(RevertingChoiceProperty, False)
+            End Try
+        End Sub
 
     End Class
 

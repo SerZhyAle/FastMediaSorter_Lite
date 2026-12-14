@@ -45,6 +45,31 @@ Friend Module PanelText
         Return If(unit = 0, CInt(size).ToString(CultureInfo.InvariantCulture), size.ToString("0.0", CultureInfo.InvariantCulture)) & " " & units(unit)
     End Function
 
+    Friend Function FormatSpeed(bytesPerSecond As Double) As String
+        If Double.IsNaN(bytesPerSecond) OrElse Double.IsInfinity(bytesPerSecond) OrElse bytesPerSecond <= 0.0 Then Return ""
+        Return FormatSize(CLng(Math.Round(bytesPerSecond))) & "/s"
+    End Function
+
+    Friend Function FormatBatchProgress(index As Integer, total As Integer, name As String, bytesDone As Long, totalBytes As Long,
+                                          Optional bytesPerSecond As Double = 0.0, Optional waitingForConnection As Boolean = False) As String
+        Dim result As String = Localization.TF("Файл {0} из {1}: {2}", index, total, Localization.LtrValue(If(name, "")))
+        If totalBytes > 0 Then
+            Dim clampedDone As Long = Math.Max(0L, Math.Min(totalBytes, bytesDone))
+            Dim pct As Integer = CInt(Math.Round((clampedDone / CDbl(totalBytes)) * 100.0))
+            Dim details As String = FormatSize(clampedDone) & " / " & FormatSize(totalBytes) & " (" & pct.ToString(CultureInfo.InvariantCulture) & "%)"
+            If Not waitingForConnection Then
+                Dim speed As String = FormatSpeed(bytesPerSecond)
+                If speed.Length > 0 Then details &= ", " & speed
+            End If
+            result &= " - " & details
+        End If
+        If waitingForConnection Then
+            Dim waitingText As String = Localization.T("Ожидание связи..")
+            result = String.Join(" - ", New String() {result, waitingText})
+        End If
+        Return result
+    End Function
+
     Friend Function FormatDate(modified As DateTime, hasMetadata As Boolean) As String
         If Not hasMetadata OrElse modified = DateTime.MinValue Then Return ""
         Return modified.ToString("g", CultureInfo.CurrentCulture)

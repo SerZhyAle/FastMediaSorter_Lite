@@ -13,6 +13,7 @@ Imports Xunit
 ''' The notice itself (RemotePowerNotice) is checked for its words and its surface kind statically: it shows no literal of
 ''' its own, and the runner of the device verbs names no shell, no script and no elevation (rule 6). Pure: no window, no clock.
 ''' </summary>
+<Collection("Remote power pending")>
 Public Class RemoteControlPowerTests
 
     Private Shared ReadOnly Now0 As New DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero)
@@ -23,17 +24,20 @@ Public Class RemoteControlPowerTests
 
     <Fact>
     Public Sub The_action_runs_after_the_delay_and_the_countdown_is_its_last_15_seconds()
-        Assert.Equal(Now0, RemotePowerCountdown.RunAt(Now0, 0))
+        ' Never less than 15 seconds, also with no delay: the person needs that time to stop it (rule 22, effectiveWait).
+        Assert.Equal(Now0.AddSeconds(15), RemotePowerCountdown.RunAt(Now0, 0))
+        Assert.Equal(Now0.AddSeconds(15), RemotePowerCountdown.RunAt(Now0, 14))
+        Assert.Equal(Now0.AddSeconds(16), RemotePowerCountdown.RunAt(Now0, 16))
         Assert.Equal(Now0.AddSeconds(600), RemotePowerCountdown.RunAt(Now0, 600))
         ' The bounds of rule 22: --delay-seconds is 0 to 600, and an out-of-range value is refused by the reader, not clamped here.
         Assert.Equal(Now0.AddSeconds(600), RemotePowerCountdown.RunAt(Now0, 700))
-        Assert.Equal(Now0, RemotePowerCountdown.RunAt(Now0, -5))
+        Assert.Equal(Now0.AddSeconds(15), RemotePowerCountdown.RunAt(Now0, -5))
 
         Dim runAt As DateTimeOffset = RemotePowerCountdown.RunAt(Now0, 120)
         Assert.Equal(Now0.AddSeconds(105), RemotePowerCountdown.CountdownStart(runAt))
         Assert.False(RemotePowerCountdown.InCountdown(runAt, Now0.AddSeconds(104)))
         Assert.True(RemotePowerCountdown.InCountdown(runAt, Now0.AddSeconds(105)))
-        ' A delay under 15 seconds: the whole wait is the countdown, the last part of a longer one.
+        ' A delay under 15 seconds: the whole wait is the countdown.
         Assert.True(RemotePowerCountdown.InCountdown(RemotePowerCountdown.RunAt(Now0, 5), Now0))
 
         ' The seconds the countdown line shows: capped at the constant of rule 22, 0 once the moment has come.
@@ -64,14 +68,14 @@ Public Class RemoteControlPowerTests
     ' ---------------------------------------------------------------------------------------------
 
     <Fact>
-    Public Sub The_pending_state_holds_one_countdown_and_a_second_power_verb_does_not_queue_behind_it()
+    Public Sub The_pending_state_holds_one_countdown_at_a_time()
         RemotePowerPending.Completed()
         Assert.False(RemotePowerPending.Standing)
         Assert.True(RemotePowerPending.TryBegin("device sleep", "put to sleep", "Phone", Now0.AddSeconds(15)))
         Assert.True(RemotePowerPending.Standing)
         Assert.Equal("device sleep", RemotePowerPending.Verb)
         Assert.Equal(Now0.AddSeconds(15), RemotePowerPending.RunAt)
-        ' busy, never queued (the runner answers busy; a refusal is the answer, the state stays)
+        ' one countdown at a time: the second waits for its turn in the guard and begins only after this one is over
         Assert.False(RemotePowerPending.TryBegin("device shutdown", "shut down", "Phone", Now0.AddSeconds(15)))
         Assert.Equal("device sleep", RemotePowerPending.Verb)
         RemotePowerPending.Completed()
@@ -122,13 +126,29 @@ Public Class RemoteControlPowerTests
         Assert.Contains("ExternalControlKeys.PowerCancel", notice)
         Assert.False(Regex.IsMatch(notice, "[А-Яа-яЁё]{3,}"), "the notice carries a literal word of its own")
 
-        ' REMOTE-CONTROL rule 6: no verb of the namespace runs a shell, a script, a path to an executable; rule 19 names
-        ' one platform API per verb. The runner is scanned, not trusted.
+        ' REMOTE-CONTROL rule 6: no verb of the namespace runs a shell, a script, a path to an executable - with the one
+        ' exception of `device exec` (0.12 rule 27) inside RunExecAsync; rule 19 names one platform API per verb.
         Dim runner As String = ConformanceSupport.TextOf("src", "AppCommands", "DeviceVerbs.vb")
         Assert.DoesNotContain("Process.Start", runner)
-        For Each forbidden As String In New String() {"cmd.exe", "powershell", "Shell(", "runas", "StartShell", "WScript"}
+        For Each forbidden As String In New String() {"powershell", "Shell(", "runas", "StartShell", "WScript"}
             Assert.DoesNotContain(forbidden, runner)
         Next
+        Dim execStart As Integer = runner.IndexOf("Private Async Function RunExecAsync(", StringComparison.Ordinal)
+        Dim execEnd As Integer = runner.IndexOf("End Function", execStart, StringComparison.Ordinal)
+        Assert.True(execStart > 0 AndAlso execEnd > execStart, "RunExecAsync not found in DeviceVerbs.vb")
+        Dim execBody As String = runner.Substring(execStart, execEnd - execStart + "End Function".Length)
+        Assert.Contains("New System.Diagnostics.ProcessStartInfo(""cmd.exe"", ""/d /c "" & command)", execBody)
+        Assert.Contains(".UseShellExecute = False", execBody)
+        Assert.Contains("IsProcessElevated()", execBody)
+        Dim outsideExec As String = runner.Substring(0, execStart) & runner.Substring(execEnd + "End Function".Length)
+        Dim outsideCodeLines As New System.Text.StringBuilder()
+        For Each rawLine As String In outsideExec.Split(New String() {vbCrLf, vbLf}, StringSplitOptions.None)
+            If rawLine.TrimStart().StartsWith("'", StringComparison.Ordinal) Then Continue For
+            outsideCodeLines.AppendLine(rawLine)
+        Next
+        Dim outsideCode As String = outsideCodeLines.ToString()
+        Assert.DoesNotContain("cmd.exe", outsideCode)
+        Assert.DoesNotContain("ProcessStartInfo", outsideCode)
         ' The countdown guard is fail closed: no bound host answers a power verb failed (the runner reads it).
         Assert.Contains("PowerGuard", runner)
     End Sub

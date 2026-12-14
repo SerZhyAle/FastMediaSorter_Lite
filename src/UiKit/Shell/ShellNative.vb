@@ -4,7 +4,7 @@ Imports System.Windows
 Namespace Shell
 
     ''' <summary>The Win32 calls of the shell. Nothing else in src/UiKit/Shell declares a native call.</summary>
-    Friend NotInheritable Class ShellNative
+    Partial Friend NotInheritable Class ShellNative
 
         Private Const SwpNosize As UInteger = &H1UI
         Private Const SwpNomove As UInteger = &H2UI
@@ -83,6 +83,20 @@ Namespace Shell
             Dim h As Integer = r.Bottom - r.Top
             If w <= 0 OrElse h <= 0 Then Return Int32Rect.Empty
             Return New Int32Rect(r.Left, r.Top, w, h)
+        End Function
+
+        ''' <summary>True while Windows holds the window maximized or minimized. WPF reports the move of a maximize
+        ''' before it changes WindowState, so the window handle is the one to ask.</summary>
+        Friend Shared Function IsMaximizedOrMinimized(hwnd As IntPtr) As Boolean
+            Return IsZoomed(hwnd) OrElse IsIconic(hwnd)
+        End Function
+
+        <DllImport("user32.dll")>
+        Private Shared Function IsZoomed(hwnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
+        End Function
+
+        <DllImport("user32.dll")>
+        Private Shared Function IsIconic(hwnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
         End Function
 
         Friend Shared Function WorkAreaOf(hwnd As IntPtr) As Int32Rect

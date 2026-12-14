@@ -4,6 +4,9 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Collections.Generic
+Imports System.Diagnostics
+Imports System.IO
+Imports System.Linq
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
@@ -53,6 +56,14 @@ Partial Friend NotInheritable Class ManagerPageContext
     Friend Property PickExportPath As Func(Of IntPtr, String)
     ''' <summary>Replaces <c>ScheduledFileDialogs.AskImportPath</c>; Nothing = stock open dialog.</summary>
     Friend Property PickImportPath As Func(Of IntPtr, String)
+    ''' <summary>Replaces <c>ScheduledBackupCopies.Scan</c>; Nothing = live destination scan.</summary>
+    Friend Property ReadBackupCopies As Func(Of ScheduledOperation, ScheduledBackupScanResult)
+    ''' <summary>Replaces <c>ScheduledBackupRestoreValidator.ValidateAll</c>; Nothing = live validation.</summary>
+    Friend Property ValidateBackupRestoreHook As Func(Of ScheduledOperation, ScheduledBackupCopy, String, BackupRestoreValidationResult)
+    ''' <summary>Replaces <c>ScheduledBackupRestoreRunner.RunAsync</c>; Nothing = live FileDO restore.</summary>
+    Friend Property RunBackupRestoreHook As Func(Of ScheduledOperation, ScheduledBackupCopy, String, Action(Of Integer, Double?, String), CancellationToken, Task(Of BackupRestoreRunResult))
+    ''' <summary>Replaces Explorer launch for the restored folder; Nothing = open in Explorer.</summary>
+    Friend Property OpenRestoredFolderHook As Func(Of String, IPageSession, Task)
 
     ''' <summary>The rows of the last load of the list; the first read loads them from the in-memory snapshot.</summary>
     Friend ReadOnly Property LastRows As IReadOnlyList(Of ScheduledListRow)
@@ -218,6 +229,80 @@ Partial Friend NotInheritable Class ManagerPageContext
     Friend Function AskImportPath(owner As IntPtr) As String
         If PickImportPath IsNot Nothing Then Return If(PickImportPath.Invoke(owner), "")
         Return ScheduledFileDialogs.AskImportPath(owner)
+    End Function
+
+    Friend Function FindScheduledOperationState(operationId As String) As ScheduledOperationState
+        If String.IsNullOrEmpty(operationId) Then Return Nothing
+        Dim listed As ScheduledListRow = LastRows.FirstOrDefault(
+            Function(r) String.Equals(r.Id, operationId, StringComparison.Ordinal))
+        If listed IsNot Nothing Then Return listed.State
+        If Engine IsNot Nothing Then
+            Dim op As ScheduledOperation = Engine.TryGet(operationId)
+            If op IsNot Nothing Then Return New ScheduledOperationState(op, False, False)
+        End If
+        Return Nothing
+    End Function
+
+    Friend Function ScanBackupCopies(op As ScheduledOperation) As ScheduledBackupScanResult
+        If ReadBackupCopies IsNot Nothing Then
+            Dim scan As ScheduledBackupScanResult = ReadBackupCopies.Invoke(op)
+            Return If(scan, New ScheduledBackupScanResult())
+        End If
+        Return ScheduledBackupCopies.Scan(op)
+    End Function
+
+    Friend Function ValidateBackupRestore(op As ScheduledOperation, copy As ScheduledBackupCopy,
+                                          rawTarget As String) As BackupRestoreValidationResult
+        If ValidateBackupRestoreHook IsNot Nothing Then
+            Return ValidateBackupRestoreHook.Invoke(op, copy, rawTarget)
+        End If
+        Return ScheduledBackupRestoreValidator.ValidateAll(
+            op, copy, rawTarget, CreateVolumeProbe().FileDoPresent(), ProtectedFolders.ForThisMachine())
+    End Function
+
+    Friend Function RunBackupRestoreAsync(op As ScheduledOperation, copy As ScheduledBackupCopy, targetFolder As String,
+                                          onProgress As Action(Of Integer, Double?, String),
+                                          ct As CancellationToken) As Task(Of BackupRestoreRunResult)
+        If RunBackupRestoreHook IsNot Nothing Then
+            Return RunBackupRestoreHook.Invoke(op, copy, targetFolder, onProgress, ct)
+        End If
+        Return ScheduledBackupRestoreRunner.RunAsync(op, copy, targetFolder, onProgress, ct)
+    End Function
+
+    Friend Async Function OpenRestoredFolderAsync(folderPath As String, session As IPageSession) As Task
+        If OpenRestoredFolderHook IsNot Nothing Then
+            Await OpenRestoredFolderHook.Invoke(folderPath, session)
+            Return
+        End If
+        If String.IsNullOrWhiteSpace(folderPath) Then
+            session?.Notify(Localization.T("Путь не найден"), Tone.Warning)
+            Return
+        End If
+        Dim exists As Boolean = Await Task.Run(Function() Directory.Exists(folderPath))
+        If Not exists Then
+            session?.Notify(Localization.T("Путь не найден"), Tone.Warning)
+            Return
+        End If
+        Process.Start(New ProcessStartInfo("explorer.exe", $"""{folderPath}""") With {.UseShellExecute = True})
+    End Function
+
+    ''' <summary>Opens the guided backup restore picker, then runs FileDO restore with progress and completion report.</summary>
+    Friend Async Function RestoreBackupAsync(session As IPageSession, op As ScheduledOperation,
+                                             Optional preferredArtifactPath As String = "") As Task
+        If session Is Nothing OrElse op Is Nothing Then Return
+        Dim scan As ScheduledBackupScanResult = Await Task.Run(Function() ScanBackupCopies(op))
+        Dim chosenCopy As ScheduledBackupCopy = Nothing
+        Dim chosenTarget As String = ""
+        Dim picker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(
+            Me, op, scan, preferredArtifactPath, "",
+            Sub(copy, target)
+                chosenCopy = copy
+                chosenTarget = target
+            End Sub)
+        Dim outcome As DialogOutcome = Await session.ShowAsync(picker)
+        If outcome Is Nothing OrElse Not outcome.IsAffirmative Then Return
+        If chosenCopy Is Nothing OrElse String.IsNullOrEmpty(chosenTarget) Then Return
+        Await session.RunAsync(ScheduledBackupRestoreDialog.BuildProgress(Me, op, chosenCopy, chosenTarget))
     End Function
 
     ''' <summary>Opens D5 «Операция по расписанию» (slices 14-D..14-F). A new operation when <paramref name="operationId"/>

@@ -124,6 +124,12 @@ Friend NotInheritable Class HtmlDocumentHost
         End Get
     End Property
 
+    Public ReadOnly Property HasVisibleContent As Boolean
+        Get
+            Return pageResult IsNot Nothing AndAlso pageResult.HasVisibleContent
+        End Get
+    End Property
+
     Public ReadOnly Property CurrentLocation As String
         Get
             Return currentPageKey

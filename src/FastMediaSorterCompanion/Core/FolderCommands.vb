@@ -5,6 +5,7 @@ Option Infer On
 
 Imports System.Collections.Generic
 Imports System.Linq
+Imports System.Threading
 Imports System.Threading.Tasks
 
 ''' <summary>The end of one folder command (ticket FMSWIN-0400, slice 11-B2).</summary>
@@ -100,25 +101,36 @@ Friend NotInheritable Class FolderCommands
     Private ReadOnly _apply As Func(Of IEnumerable(Of String), Boolean, Task(Of ServeOutcome))
     Private ReadOnly _serving As ShareServing
     Private ReadOnly _networkFolder As Func(Of String, Boolean)
+    Private ReadOnly _notifyPublished As Action
 
     ''' <summary>The program's commands: the registry store and <see cref="ShareServing.Current"/>, every apply
     ''' asking <paramref name="ask"/> for the access grant.</summary>
     Friend Sub New(ask As Func(Of FolderAccessQuestion, Task(Of Boolean)))
         Me.New(New RegistryFolderStore(),
                Function(served As IEnumerable(Of String), startServing As Boolean) ShareServing.Current.ApplyAsync(served, startServing, ask),
-               ShareServing.Current, AddressOf IsNetworkFolderInService)
+               ShareServing.Current, AddressOf IsNetworkFolderInService, AddressOf NotifyExchangePublisher)
     End Sub
 
     ''' <param name="store">Where parameters, the served set and the known folders live.</param>
     ''' <param name="apply">The serve step: the served set after the change and whether serving starts.</param>
     ''' <param name="serving">The holder of the "PIN cleared" memory and the last status (Nothing = the process's).</param>
     ''' <param name="networkFolder">The network-folder check of an add (Nothing = never a network folder).</param>
+    ''' <param name="notifyPublished">Notifies the exchange publisher when a served folder's display label changed without re-applying the worker.</param>
     Friend Sub New(store As IFolderStore, apply As Func(Of IEnumerable(Of String), Boolean, Task(Of ServeOutcome)),
-                   Optional serving As ShareServing = Nothing, Optional networkFolder As Func(Of String, Boolean) = Nothing)
+                   Optional serving As ShareServing = Nothing, Optional networkFolder As Func(Of String, Boolean) = Nothing,
+                   Optional notifyPublished As Action = Nothing)
         _store = store
         _apply = apply
         _serving = If(serving, ShareServing.Current)
         _networkFolder = networkFolder
+        _notifyPublished = notifyPublished
+    End Sub
+
+    Private Shared Sub NotifyExchangePublisher()
+        Dim pub As ExchangePublisher = ExchangeDeviceHost.Current?.Publisher
+        If pub IsNot Nothing Then
+            Dim unused As Task = pub.ApplyNowAsync(CancellationToken.None)
+        End If
     End Sub
 
     ''' <summary>True when the Windows service hosts sharing and <paramref name="path"/> is a network folder it
@@ -198,9 +210,18 @@ Friend NotInheritable Class FolderCommands
         Dim result As New FolderCommandResult With {.Done = True}
         Dim changed As Boolean = before Is Nothing OrElse before.IsWritable() <> after.IsWritable() OrElse
                                  Not String.Equals(pinBefore, pinAfter, StringComparison.Ordinal)
+        Dim labelBefore As String = If(before?.Label, "").Trim()
+        Dim labelAfter As String = If(after.Label, "").Trim()
+        Dim labelChanged As Boolean = before Is Nothing OrElse Not String.Equals(labelBefore, labelAfter, StringComparison.Ordinal)
         Dim runs As Boolean = _serving.LastStatus IsNot Nothing AndAlso _serving.LastStatus.Running
         Dim served As IReadOnlyList(Of String) = _store.Served()
-        If changed AndAlso runs AndAlso Contains(served, path) Then result.Outcome = Await _apply(served, True)
+        If runs AndAlso Contains(served, path) Then
+            If changed Then
+                result.Outcome = Await _apply(served, True)
+            ElseIf labelChanged Then
+                _notifyPublished?.Invoke()
+            End If
+        End If
         Return result
     End Function
 

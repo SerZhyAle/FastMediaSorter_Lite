@@ -297,17 +297,15 @@ Public Class ChromeWindowControlsTests
 
     <Fact>
     Public Sub The_minimum_window_footprint_holds_the_pin_the_handle_three_commands_and_the_grip()
-        ' Width: the panel's (horizontal) padding, the pin slot, the move handle's slot (L0281 T-5: the window
-        ' commands are movable, so the panel gained one MinTarget + Gap slot beside the pin - the expectation moved
-        ' deliberately, by exactly that slot, from 192 to 224 logical px), three command buttons, the drag grip
-        ' (2026-10-12 owner revision: one virtual button wider) and their gaps. The height keeps the STANDARD
-        ' padding: the panel shares the toolbar rows' height at the same top edge.
+        ' Width: the panel's (horizontal) padding, the pin slot, the move handle's slot (L0281 T-5), the drag grip
+        ' and the four command buttons (Full screen, Minimize, Maximize / Restore, Close; FMSWIN-0763) and their gaps.
+        ' The height keeps the STANDARD padding: the panel shares the toolbar rows' height at the same top edge.
         Dim button As Integer = Math.Max(ChromeMetrics.ItemHeight, ChromeMetrics.MinTarget)
         Dim pad As Integer = ChromeMetrics.PanelPadding + ChromeMetrics.WindowControlsExtraPadding
         Dim slot As Integer = ChromeMetrics.MinTarget + ChromeMetrics.Gap
-        Dim expectedWidth As Integer = 2 * pad + slot + slot + 4 * button + 3 * ChromeMetrics.Gap
+        Dim expectedWidth As Integer = 2 * pad + slot + slot + 5 * button + 4 * ChromeMetrics.Gap
         Assert.Equal(expectedWidth, ChromeMetrics.WindowControlsLogicalWidth())
-        Assert.Equal(184, ChromeMetrics.WindowControlsLogicalWidth())
+        Assert.Equal(212, ChromeMetrics.WindowControlsLogicalWidth())
         Assert.Equal(button + 2 * ChromeMetrics.PanelPadding, ChromeMetrics.WindowControlsLogicalHeight())
     End Sub
 

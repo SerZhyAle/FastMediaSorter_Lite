@@ -136,6 +136,8 @@ In the 64-bit viewer, right-click a video or audio file or its folder and choose
 
 ## Usage
 
+In the 64-bit viewer, use **Save sorting checkpoint** in the folder menu to save your place in a local photo or video folder. Open **Sorting checkpoints** to resume a folder, remove a checkpoint, or clear the list. You can assign a key to the save command in Hotkeys.
+
 1. Select a folder containing your media files (yes, that one).
 2. Navigate files using keyboard, mouse, or on-screen buttons - whatever your hands prefer.
 3. Use the panel and recent files features for quick access.

@@ -1,0 +1,264 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F6",
+  "title": "Cast",
+  "note": "Cast hands a live broadcast to another device of the same account to play. It runs on the control stream of the server, so it needs the server (worlds a and b; world c has no server and no cast). Reasons the sender can be told: unavailable (the receiver is offline, answered at once), declined, timeout (after 60 seconds) and unsupported. Cast and hand-off are two acts: casting never moves the broadcast, it only starts a second listener on another device. The sources of the broadcasts that are cast are other lab devices; their delay is read by the time code of video-timecode and audio-tone against the source's clock.",
+  "scenarios": [
+    {
+      "id": "F6-01",
+      "title": "Send what I am watching on my phone to the big screen",
+      "kind": "happy",
+      "wish": "I am watching a live picture on my phone and I want it on the big screen of my computer without any setup.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "source": { "program": "streams-win", "nodes": ["MARK"], "note": "produces a broadcast with a time code" },
+        "caster": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"], "note": "plays the broadcast and offers it to the PC" },
+        "receiver": { "program": "fms-win-viewer", "nodes": ["SZAMEDIA"], "note": "the released viewer, signed in to the account and running" }
+      },
+      "preconditions": [
+        "all three are in lab-main; the receiver's viewer is running with the account signed in",
+        "the receiver has never been asked to play a cast, so it asks every time",
+        "world b: the server is the novice's own, on MARK"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "source", "via": "novice", "do": "start a broadcast from the PC's screen with the time code on it", "observe": "on air and listed on the account" },
+        { "by": "caster", "via": "novice", "do": "open the broadcast on the phone, then look for the way to play it on another device of mine", "observe": "count screens until the receiver is picked; the PC is listed by the name the person gave it, with whether it is on" },
+        { "by": "receiver", "via": "novice", "do": "answer the question the PC shows", "observe": "the PC names the asking phone and what is offered, in plain words, and offers to accept this time or always; it asks once" },
+        { "by": "receiver", "via": "observer", "do": "read the picture and the time code on the PC and compare with the source's clock after 10 seconds and 5 minutes", "observe": "the difference is within the endpoint's targetLatencyMs and not growing" },
+        { "by": "caster", "via": "novice", "do": "look at the phone while the PC plays", "observe": "the phone says in words where it is playing, not a code; record whether the phone's own picture continues, without judging it" }
+      ],
+      "decide": [
+        "the PC is picked from a list of the person's own devices by name, in at most three screens",
+        "the PC asks once, in plain words, and the question names the phone and the broadcast",
+        "the picture appears on the PC within 10 seconds of the answer",
+        "the delay on the PC is within the endpoint's target and does not grow"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "latency", "failure-words"],
+      "failures": [
+        { "case": "the PC is off or its viewer is closed", "expect": "the phone says at once, in plain words, that the PC cannot be reached now; it does not wait for the full minute", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DC"] },
+        { "case": "the person at the PC answers no", "expect": "the phone says the PC did not want it; it does not ask again by itself", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "nobody is at the PC to answer", "expect": "after 60 seconds the phone says the PC did not answer and offers one way to try again; the PC's question is gone from the screen", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CJ", "DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:E", "DEVICE-EXCHANGE:AF", "DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:CE", "DEVICE-EXCHANGE:DA", "LIVE-BROADCAST:item D"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F6-02",
+      "title": "Send a broadcast from the PC to my phone",
+      "kind": "happy",
+      "wish": "I am at my computer and want to send what is playing to my phone, so I can go on listening in the kitchen.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "source": { "program": "streams-win", "nodes": ["MARK"], "note": "produces audio and video with a time code" },
+        "caster": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "receiver": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] }
+      },
+      "preconditions": [
+        "all three are in lab-main; the phone is online with the app open",
+        "the phone has never been offered a cast"
+      ],
+      "content": ["audio-tone", "video-timecode"],
+      "steps": [
+        { "by": "source", "via": "novice", "do": "start the broadcast", "observe": "on air and in the account's list" },
+        { "by": "caster", "via": "novice", "do": "pick the broadcast in the Share Manager and choose to play it on the phone", "observe": "the phone is listed by its own name; the window says where it is playing in words (Playing on: and the name)" },
+        { "by": "receiver", "via": "novice", "do": "answer the question on the phone", "observe": "the phone names the asking PC and what is offered, once, in plain words" },
+        { "by": "receiver", "via": "observer", "do": "read the time code on the phone against the source's clock after 10 seconds", "observe": "the difference is within the endpoint's targetLatencyMs" }
+      ],
+      "decide": [
+        "the Share Manager shows where the broadcast is playing in plain words",
+        "the phone asks once and names the PC",
+        "the delay on the phone is within the endpoint's target",
+        "when the phone cannot play the broadcast the Share Manager says so in plain words and does not stay on a spinner"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "wait", "failure-words"],
+      "failures": [
+        { "case": "the phone cannot play this broadcast (no route it can use)", "expect": "the Share Manager says that the broadcast could not be played on the phone, and why in plain words; the phone shows nothing half-started", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the phone is asleep with the app closed", "expect": "the Share Manager says at once that the phone cannot be reached now; it does not wake the phone and does not wait a minute", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:DC"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CJ", "DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:E", "DEVICE-EXCHANGE:CE", "DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DA", "LIVE-BROADCAST:item N"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F6-03",
+      "title": "Send a broadcast from my phone to the player on the computer",
+      "kind": "happy",
+      "wish": "I want the broadcast I found on my phone to open in the player on my computer, and I do not want to type anything.",
+      "worlds": ["a"],
+      "roles": {
+        "source": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "produces a protected broadcast with a time code" },
+        "caster": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "receiver_win": { "program": "streams-win", "nodes": ["MARK"] },
+        "receiver_mob": { "program": "streams-mob-phone", "nodes": ["avd-phone"] }
+      },
+      "preconditions": [
+        "all are in lab-main; both players are running",
+        "the broadcast has a link password, so the cast deals with a protected broadcast"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "source", "via": "novice", "do": "start a broadcast with a generated password", "observe": "on air; the password is not in the list" },
+        { "by": "caster", "via": "novice", "do": "open the broadcast on the phone and send it to the player on the computer", "observe": "the player is listed by its own name; no password is typed anywhere" },
+        { "by": "receiver_win", "via": "novice", "do": "answer the question in the player", "observe": "the player names the phone and the broadcast; it does not show the password" },
+        { "by": "receiver_win", "via": "observer", "do": "read the time code against the source's clock after 10 seconds", "observe": "within the endpoint's targetLatencyMs" },
+        { "by": "caster", "via": "novice", "do": "send the same broadcast to the player on the second phone", "observe": "the second player asks once and plays; no password is typed" },
+        { "by": "receiver_mob", "via": "observer", "do": "read the time code against the source's clock after 10 seconds", "observe": "within the endpoint's targetLatencyMs" }
+      ],
+      "decide": [
+        "both players take the cast with one question each and no typing",
+        "the password of the protected broadcast is shown nowhere in the cast flow",
+        "the server sees that a cast was offered, between which devices and when, and no broadcast name or password"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "wait", "failure-words"],
+      "failures": [
+        { "case": "the player on the computer is closed", "expect": "the phone says at once that the player cannot be reached now and offers no retry loop", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the protected broadcast is cast to a player that checks no passwords", "expect": "the player says in plain words that it cannot open this broadcast; it does not play a blank picture and the phone is told the cast was not taken", "proves": ["DEVICE-EXCHANGE:BF", "LIVE-BROADCAST:item M"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CJ", "DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:BF", "DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:CE", "DEVICE-EXCHANGE:CZ", "LIVE-BROADCAST:item M"],
+      "gaps": [
+        "streams-win: LIVE-BROADCAST is partial at 1.9 in the registry (section 6 runs STRWIN-0239 item 10 open); the cast of a protected broadcast to the Windows player has no recorded run yet",
+        "streams-mob: item R auth and seal are pending in the registry (STRMOB-0028, STRMOB-0032); the Android player's reading of a protected broadcast is open"
+      ],
+      "owners": ["fms-a", "streams-win", "streams-mob"]
+    },
+    {
+      "id": "F6-04",
+      "title": "Let my watch play what my phone is playing",
+      "kind": "edge",
+      "wish": "I am going out for a run and I want what I am hearing on my phone to go on playing on my watch.",
+      "worlds": ["a"],
+      "roles": {
+        "source": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "produces a sound broadcast and, in a second run, a picture broadcast" },
+        "caster": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "receiver": { "program": "fms-a-watch", "nodes": ["watch", "avd-watch"], "note": "plays sound only, through the server route" }
+      },
+      "preconditions": [
+        "all are in lab-main; the watch is on and online by itself",
+        "the watch is charged to a known level"
+      ],
+      "content": ["audio-tone", "video-timecode"],
+      "steps": [
+        { "by": "source", "via": "novice", "do": "start the sound broadcast", "observe": "on air" },
+        { "by": "caster", "via": "novice", "do": "open the sound broadcast on the phone and send it to the watch", "observe": "the watch is listed among the receivers by its name" },
+        { "by": "receiver", "via": "novice", "do": "answer the question on the watch", "observe": "short words in the watch's form; one press to accept" },
+        { "by": "receiver", "via": "observer", "do": "read the audio-tone's time code against the source's clock after 10 seconds", "observe": "within 2000 ms and not growing" },
+        { "by": "receiver", "via": "outer", "do": "read the watch's battery level before and 15 minutes after", "observe": "the drop is recorded" },
+        { "by": "source", "via": "novice", "do": "start the picture broadcast and send it from the phone to the watch", "observe": "the watch cannot play a picture; the phone is told so in plain words" }
+      ],
+      "decide": [
+        "a sound broadcast is accepted on the watch with one press and plays within 5 seconds",
+        "a picture broadcast is turned away with the word that the watch plays sound only",
+        "the battery drop of the watch over 15 minutes is recorded"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "battery", "wait", "failure-words"],
+      "failures": [
+        { "case": "a picture broadcast is sent to the watch", "expect": "the phone is told the watch plays sound only, in plain words; the watch shows no half-started player", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ", "LIVE-BROADCAST:item O"] },
+        { "case": "the watch's screen is off and nobody answers", "expect": "after 60 seconds the phone says the watch did not answer; the watch holds no question when it wakes", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CJ", "DEVICE-EXCHANGE:CH", "DEVICE-EXCHANGE:CF", "DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:E", "LIVE-BROADCAST:item O", "LIVE-BROADCAST:item P"],
+      "owners": ["fms-a"]
+    },
+    {
+      "id": "F6-05",
+      "title": "A guest cannot send things to my devices",
+      "kind": "failure",
+      "wish": "My neighbour uses my account as a guest and I do not want his phone to be able to start things on my computer.",
+      "worlds": ["a"],
+      "roles": {
+        "guest_caster": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "signed in as lab-guest" },
+        "receiver": { "program": "fms-win-viewer", "nodes": ["MARK"], "note": "signed in as lab-main and running" }
+      },
+      "preconditions": [
+        "lab-guest has a guest invitation on the server that holds a broadcast of lab-main",
+        "the receiver has not been told to always accept casts"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "guest_caster", "via": "novice", "do": "open the broadcast the guest was given and look for the way to play it on another device", "observe": "the guest's list of receivers holds nothing of lab-main's; it may hold the guest's own devices" },
+        { "by": "guest_caster", "via": "outer", "do": "send a cast offer aimed at the PC by the lab helper, as a guest could try to", "observe": "the answer is a refusal in a row of the table of messages, not a play" },
+        { "by": "receiver", "via": "observer", "do": "look at the PC during the attempt", "observe": "no question and no playing; nothing is shown" }
+      ],
+      "decide": [
+        "a guest never starts anything on an operator's device",
+        "the refusal is in plain words and reveals nothing about the operator's devices beyond what the guest already knew",
+        "the PC is not asked and shows nothing"
+      ],
+      "measures": ["actions", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "the guest keeps trying", "expect": "every try gets the same plain refusal; the PC stays silent and the server does not slow other users", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DR"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CJ", "DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DR", "DEVICE-EXCHANGE:BD"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F6-06",
+      "title": "Stop playing on the other device",
+      "kind": "edge",
+      "wish": "I sent a picture to the big screen and now I want to stop it, from either device, and I do not want the broadcast itself to go away.",
+      "worlds": ["a"],
+      "roles": {
+        "source": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "caster": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "receiver": { "program": "streams-win", "nodes": ["MARK"] },
+        "other_listener": { "program": "streams-mob-phone", "nodes": ["avd-phone"], "note": "a second listener who does not take part in the cast" }
+      },
+      "preconditions": [
+        "the broadcast is on air and the cast has been accepted on the receiver",
+        "the other listener plays the same broadcast the whole time"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "caster", "via": "novice", "do": "stop the cast from the phone", "observe": "the receiver stops within 2 seconds and says in plain words that the cast ended" },
+        { "by": "other_listener", "via": "observer", "do": "watch the other listener during the stop", "observe": "it keeps playing, untouched" },
+        { "by": "caster", "via": "novice", "do": "send the broadcast to the receiver again and accept", "observe": "it plays again" },
+        { "by": "receiver", "via": "novice", "do": "close the player's window on the receiver", "observe": "the phone is told in plain words that it stopped on the receiver" }
+      ],
+      "decide": [
+        "stopping from either side ends the cast within 2 seconds",
+        "the broadcast and the other listener are unaffected",
+        "both sides say what happened in plain words"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait"],
+      "failures": [
+        { "case": "the receiver goes to sleep while casting", "expect": "the phone says in plain words that the receiver is gone; the broadcast still plays on the other listener", "proves": ["DEVICE-EXCHANGE:DC", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CJ", "DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA", "LIVE-BROADCAST:item P"],
+      "owners": ["fms-a", "streams-win", "streams-mob"]
+    },
+    {
+      "id": "F6-07",
+      "title": "How long from the press to the picture",
+      "kind": "measure",
+      "wish": "When I send something to the big screen, I want it to be there quickly, so I do not press twice.",
+      "worlds": ["a"],
+      "roles": {
+        "source": { "program": "streams-win", "nodes": ["MARK"] },
+        "caster": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "receiver": { "program": "fms-win-viewer", "nodes": ["SZAMEDIA"], "note": "set to accept casts without asking, as the person chose" }
+      },
+      "preconditions": [
+        "the receiver's viewer is set to accept casts without asking",
+        "the lab clock of the three devices is within 100 ms (outer check before the run)"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "source", "via": "novice", "do": "start the broadcast with a visible time code", "observe": "on air" },
+        { "by": "caster", "via": "outer", "do": "press the send control five times in turn, stopping each cast before the next", "observe": "press time recorded on the phone" },
+        { "by": "receiver", "via": "observer", "do": "record the moment of the first picture and the time code in it each time", "observe": "five pairs of press-to-picture time and delay" },
+        { "by": "receiver", "via": "observer", "do": "repeat once with the phone on mobile data", "observe": "the difference between the local route and the server route is recorded" }
+      ],
+      "decide": [
+        "all five press-to-picture times and delays are reported with the least and the greatest",
+        "the PC asks nothing when it was set to accept",
+        "press-to-picture is at most 10 seconds on the local route in all five runs",
+        "the delay on the picture is within the endpoint's target on each run"
+      ],
+      "measures": ["wait", "latency", "actions", "questions"],
+      "failures": [
+        { "case": "the receiver is set to ask and nobody answers", "expect": "the 60 seconds are the only wait; the phone's message is plain at the end", "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:R", "DEVICE-EXCHANGE:CJ", "DEVICE-EXCHANGE:BB", "LIVE-BROADCAST:item D"],
+      "owners": ["fms-a", "fms-lite"]
+    }
+  ]
+}

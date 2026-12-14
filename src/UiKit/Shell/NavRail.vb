@@ -5,6 +5,7 @@ Imports System.Windows.Controls
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Threading
+Imports Sza.UiKit.Host
 
 Namespace Shell
 
@@ -64,10 +65,12 @@ Namespace Shell
         End Sub
 
         Private Shared Sub ApplyAngle(fe As FrameworkElement, isExpanded As Boolean)
+            ' The marker is a glyph, which keeps itself left-to-right: the reading direction is its parent's.
+            Dim parent As FrameworkElement = TryCast(VisualTreeHelper.GetParent(fe), FrameworkElement)
             Dim angle As Double
             If isExpanded Then
                 angle = 0.0
-            ElseIf fe.FlowDirection = FlowDirection.RightToLeft Then
+            ElseIf parent IsNot Nothing AndAlso parent.FlowDirection = FlowDirection.RightToLeft Then
                 angle = 90.0
             Else
                 angle = -90.0
@@ -86,6 +89,7 @@ Namespace Shell
         Private ReadOnly _coalesceTimer As DispatcherTimer
         Private _pendingPageRow As NavRailRow
         Private _suppressSelectionEvent As Boolean
+        Friend Property IdentityHost As IKitHost
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(NavRail),
@@ -150,6 +154,7 @@ Namespace Shell
                     Dim openNow As Boolean = isPage AndAlso Not String.IsNullOrEmpty(value) AndAlso
                                              String.Equals(row.Id, value, StringComparison.Ordinal)
                     row.IsOpen = openNow
+                    row.HoldsOpenPage = row.FoldsAway(value)
                     If openNow Then matched = row
                 Next
 
@@ -202,6 +207,7 @@ Namespace Shell
             _coalesceTimer.Stop()
             _pendingPageRow = Nothing
             _rows = If(rows, New ReadOnlyCollection(Of NavRailRow)(Array.Empty(Of NavRailRow)()))
+            RefreshIdentityInks()
 
             Dim openRow As NavRailRow = Nothing
             Dim refocusRow As NavRailRow = Nothing
@@ -211,6 +217,7 @@ Namespace Shell
                 Dim openNow As Boolean = isPage AndAlso Not String.IsNullOrEmpty(_openPageId) AndAlso
                                          String.Equals(row.Id, _openPageId, StringComparison.Ordinal)
                 row.IsOpen = openNow
+                row.HoldsOpenPage = row.FoldsAway(_openPageId)
                 If openNow Then openRow = row
                 If Not String.IsNullOrEmpty(focusedId) AndAlso IsRowSelectable(row) AndAlso
                    String.Equals(row.Id, focusedId, StringComparison.Ordinal) Then
@@ -248,6 +255,47 @@ Namespace Shell
                 If container IsNot Nothing Then container.Focus()
             End If
         End Sub
+
+        Friend Sub RefreshIdentityInks()
+            If IdentityHost Is Nothing OrElse Not _rows.Any(Function(row) Not String.IsNullOrEmpty(row?.IdentityInk)) Then Return
+
+            Dim highContrast As Boolean = IdentityHost.IsHighContrast
+            Dim palette As KitPalette = IdentityHost.Palette()
+            Dim normal As Color = ThemeColor("Theme.SurfaceRaised", palette)
+            Dim hovered As Color = ThemeColor("Theme.ControlHover", palette)
+            Dim selected As Color = ThemeColor("Theme.SelectionFill", palette)
+            Dim text As Color = ThemeColor("Theme.TextPrimary", palette)
+            Dim selectedText As Color = ThemeColor("Theme.SelectionInk", palette)
+            For Each row As NavRailRow In _rows
+                If String.IsNullOrEmpty(row?.IdentityInk) Then Continue For
+                Dim ink As Color? = If(highContrast, Nothing, IdentityHost.IdentityInk(row.IdentityInk))
+                If Not ink.HasValue Then
+                    row.SetIdentityGlyphInks(Nothing, Nothing, Nothing)
+                Else
+                    row.SetIdentityGlyphInks(ReadableIdentityBrush(ink.Value, text, normal),
+                                             ReadableIdentityBrush(ink.Value, text, hovered),
+                                             ReadableIdentityBrush(ink.Value, selectedText, selected))
+                End If
+            Next
+        End Sub
+
+        Private Function ThemeColor(key As String, palette As KitPalette) As Color
+            Dim themed As SolidColorBrush = TryCast(TryFindResource(key), SolidColorBrush)
+            Return If(themed Is Nothing, palette.ColorOf(key.Substring("Theme.".Length)), themed.Color)
+        End Function
+
+        Private Shared Function ReadableIdentityBrush(ink As Color, text As Color, fill As Color) As Brush
+            Dim opaqueInk As Color = KitPalette.Blend(ink, fill, ink.A / 255.0)
+            For stepIndex As Integer = 0 To 100
+                Dim candidate As Color = KitPalette.Blend(opaqueInk, text, 1.0 - stepIndex / 100.0)
+                If KitPalette.Contrast(candidate, fill) >= 3.0 Then
+                    Dim brush As New SolidColorBrush(candidate)
+                    brush.Freeze()
+                    Return brush
+                End If
+            Next
+            Return Nothing   ' use the foreground declared by the current rail theme
+        End Function
 
         Friend Function MeasureWidest() As Double
             Return MeasureWidest(_rows)

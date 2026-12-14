@@ -84,6 +84,17 @@ Public Class ServerDialogDescriptorTests
         Dim pwRow As InfoSetting = Assert.IsType(Of InfoSetting)(factGroup.Rows.Single(Function(r) r.Id = "setup.fact.password"))
         holder.Result = New ExchangeWizardResult With {.Login = "anna", .Password = "Secret123456!"}
         Assert.DoesNotContain("Secret123456!", pwRow.Value.Invoke(), StringComparison.Ordinal)
+
+        ' Step 3 offers opening address settings by default when PublicEndpoint is unset and not first-run.
+        Dim openNetRow As BoolSetting = Assert.IsType(Of BoolSetting)(factGroup.Rows.Single(Function(r) r.Id = "setup.fact.open-network"))
+        Assert.True(holder.OpenAddressSettings)
+        Assert.False(openNetRow.VisibleWhen.Invoke())
+        holder.Result = New ExchangeWizardResult With {.Login = "anna", .AccountCreated = True, .PublicEndpoint = ""}
+        Assert.True(openNetRow.VisibleWhen.Invoke())
+        openNetRow.Write.Invoke(False)
+        Assert.False(holder.OpenAddressSettings)
+        holder.Result = New ExchangeWizardResult With {.Login = "anna", .AccountCreated = True, .PublicEndpoint = "203.0.113.7:22022"}
+        Assert.False(openNetRow.VisibleWhen.Invoke())
     End Sub
 
     <Fact>
@@ -193,6 +204,7 @@ Public Class ServerDialogDescriptorTests
             InvitationDialogs.CreateId,
             InvitationDialogs.SharedCodeId,
             InvitationDialogs.CreatedId,
+            InvitationDialogs.NoAddressId,
             HandOverDialogs.AdminPasswordId,
             LocalAccountPickerDialog.DialogId
         }

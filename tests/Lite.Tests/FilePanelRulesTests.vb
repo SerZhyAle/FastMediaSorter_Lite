@@ -179,6 +179,48 @@ Public Class FilePanelRulesTests
     End Sub
 
     <Fact>
+    Public Sub Report_line_names_single_failed_file_before_manifest_and_keeps_count_for_multiple_failures()
+        Using SceneLanguage.Apply("ru")
+            Dim singleFailure As New BatchReport With {
+                .Kind = BatchRunKind.Manager,
+                .ManifestText = ManagerListingText.ManifestText(1, 0, 2576980377L)
+            }
+            singleFailure.Results.Add(New BatchItemResult With {
+                .Path = "/DCIM/big_2400mb.mp4",
+                .State = BatchItemState.Failed,
+                .Detail = Localization.T("Нет связи с ресурсом")
+            })
+
+            Dim singleLine As String = PanelReportLine.Compose(singleFailure)
+            Dim errorSegment As String = Localization.TF("ошибок: {0} ({1})", 1, "big_2400mb.mp4")
+            Assert.Contains(errorSegment, singleLine)
+            Assert.True(singleLine.IndexOf(errorSegment, StringComparison.Ordinal) <
+                        singleLine.IndexOf(singleFailure.ManifestText, StringComparison.Ordinal))
+            Assert.EndsWith(Localization.T("нажмите, чтобы увидеть подробности"), singleLine)
+
+            Dim multiFailure As New BatchReport With {.Kind = BatchRunKind.Manager}
+            multiFailure.Results.Add(New BatchItemResult With {.Path = "/DCIM/a.mp4", .State = BatchItemState.Failed})
+            multiFailure.Results.Add(New BatchItemResult With {.Path = "/DCIM/b.mp4", .State = BatchItemState.Failed})
+            Dim multiLine As String = PanelReportLine.Compose(multiFailure)
+            Assert.Contains(Localization.TF("ошибок: {0}", 2), multiLine)
+            Assert.DoesNotContain("a.mp4", multiLine)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub FormatBatchProgress_includes_bytes_percent_and_speed_when_total_bytes_known()
+        Using SceneLanguage.Apply("ru")
+            Assert.Equal(Localization.TF("Файл {0} из {1}: {2}", 2, 5, "IMG_0002.jpg"),
+                         PanelText.FormatBatchProgress(2, 5, "IMG_0002.jpg", 0L, 0L, 0.0))
+
+            Dim active As String = PanelText.FormatBatchProgress(1, 1, "big_2400mb.mp4", 338690048L, 2576980377L, 16934502.0)
+            Assert.Contains("big_2400mb.mp4", active)
+            Assert.Contains("323.0 MB / 2.4 GB (13%)", active)
+            Assert.Contains("16.1 MB/s", active)
+        End Using
+    End Sub
+
+    <Fact>
     Public Sub BuildRequest_carries_collision_policy_unchanged()
         Dim place As ManagerPlace = ManagerPlace.ForDrive("D:\MOV", "D")
         Dim prefs As New ModernViewerPreferences With {.NameCollisionPolicy = "rename"}
@@ -270,5 +312,75 @@ Public Class FilePanelRulesTests
         Dim freeBytes As Long? = Await PlaceFreeSpace.ReadAsync(remote, CancellationToken.None)
         Assert.False(freeBytes.HasValue)
     End Function
+
+    <Fact>
+    Public Sub Remote_status_text_names_resource_and_folder_and_never_contains_url_scheme()
+        Dim phoneRoot As New ManagerPlace("res:phone", "SM-S731B", ResourceKind.Sftp, "/", "phone")
+        Dim loc1 As New ManagerLocation(phoneRoot, "/LAB phone/tree-wide")
+        Assert.Equal("SM-S731B / LAB phone / tree-wide", ManagerListingText.DisplayLocation(loc1.Place, loc1.DirectoryPath))
+        Dim status1 As String = ManagerListingText.ReadingStatus(loc1)
+        Assert.Contains("SM-S731B / LAB phone / tree-wide", status1, StringComparison.Ordinal)
+        Assert.DoesNotContain("://", status1, StringComparison.Ordinal)
+
+        Dim phoneSub As New ManagerPlace("res:phone2", "SM-S731B / LAB phone", ResourceKind.Sftp, "/LAB phone", "phone2")
+        Dim loc2 As New ManagerLocation(phoneSub, "/LAB phone/tree-wide")
+        Assert.Equal("SM-S731B / LAB phone / tree-wide", ManagerListingText.DisplayLocation(loc2.Place, loc2.DirectoryPath))
+        Assert.DoesNotContain("://", ManagerListingText.ReadingStatus(loc2), StringComparison.Ordinal)
+
+        Dim urlTitle As New ManagerPlace("res:phone3", "sftp://fms@192.168.1.196:2222/LAB%20phone", ResourceKind.Sftp, "/LAB phone", "phone3")
+        Dim loc3 As New ManagerLocation(urlTitle, "sftp://fms@192.168.1.196:2222/LAB%20phone/tree-wide")
+        Assert.DoesNotContain("://", ManagerListingText.ReadingStatus(loc3), StringComparison.Ordinal)
+    End Sub
+
+    <Fact>
+    Public Sub Truncated_timeout_listing_reports_arrived_count_and_retry_hint()
+        Dim place As New ManagerPlace("res:phone", "SM-S731B", ResourceKind.Sftp, "/", "phone")
+        Dim entries As New List(Of ManagerEntry)()
+        For i As Integer = 1 To 42
+            Dim p As String = $"/f{i}.jpg"
+            entries.Add(New ManagerEntry(ManagerEntry.IdOf(place, p), $"f{i}.jpg", p, False, False, False, False, 10, DateTime.MinValue, ""))
+        Next
+        Dim timedOut As New ManagerListingResult(1, ManagerIntent.Go, New ManagerLocation(place, "/"),
+                                                 ManagerStatusKind.Truncated, entries,
+                                                 New ResourceFailure(ResourceFailureKind.Timeout))
+        Assert.Equal(Localization.TF("Сервер перестал отвечать - показано {0} элементов (F5 - повторить)", 42),
+                     ManagerListingText.Describe(timedOut))
+    End Sub
+
+    <Fact>
+    Public Sub Preparing_files_status_shows_reading_and_found_count()
+        Assert.Equal(Localization.T("Чтение списка файлов.."), ManagerListingText.PreparingFilesStatus(0))
+        Assert.Equal(Localization.TF("Чтение списка файлов: найдено {0}..", 37), ManagerListingText.PreparingFilesStatus(37))
+    End Sub
+
+    <Fact>
+    Public Sub Manifest_text_formats_sizes_in_megabytes_and_gigabytes_never_raw_bytes()
+        Using SceneLanguage.Apply("ru")
+            Dim mbText As String = ManagerListingText.ManifestText(19, 10, 629421146L)
+            Assert.Contains("600.3 MB", mbText, StringComparison.Ordinal)
+            Assert.DoesNotContain("629421146", mbText, StringComparison.Ordinal)
+            Assert.DoesNotContain("байт", mbText, StringComparison.Ordinal)
+
+            Dim gbText As String = ManagerListingText.ManifestText(1, 0, 2576980377L)
+            Assert.Contains("2.4 GB", gbText, StringComparison.Ordinal)
+
+            Dim unknownText As String = ManagerListingText.ManifestText(2, 0, -1L, unknownBytes:=True)
+            Assert.Contains(Localization.T("Объём передачи неизвестен"), unknownText, StringComparison.Ordinal)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Verifying_files_status_and_waiting_batch_progress_describe_current_work()
+        Using SceneLanguage.Apply("ru")
+            Assert.Equal(Localization.T("Проверка файлов.."), ManagerListingText.VerifyingFilesStatus(0, 19))
+            Assert.Equal(Localization.TF("Проверка файлов: {0} из {1}..", 7, 19), ManagerListingText.VerifyingFilesStatus(7, 19))
+
+            Dim waiting As String = PanelText.FormatBatchProgress(1, 19, "video.mp4", 21000000L, 629421146L, 500000.0, waitingForConnection:=True)
+            Assert.Contains("video.mp4", waiting, StringComparison.Ordinal)
+            Assert.Contains("20.0 MB / 600.3 MB", waiting, StringComparison.Ordinal)
+            Assert.Contains(Localization.T("Ожидание связи.."), waiting, StringComparison.Ordinal)
+            Assert.DoesNotContain("/s", waiting, StringComparison.Ordinal)
+        End Using
+    End Sub
 End Class
 #End If

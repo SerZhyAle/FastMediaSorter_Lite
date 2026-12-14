@@ -242,6 +242,9 @@ Public Class FolderAccessScanTests
     Public Sub Verdict_IgnoresInheritOnlyAces()
         Using tree As New TempTree()
             Dim folder As String = tree.Dir("io-only")
+            ' Strip inherited rules (e.g. Authenticated Users / Users on a non-profile %TEMP% drive)
+            ' so only the explicit inherit-only ACE below speaks for the service SIDs.
+            If Not tree.BreakInheritance(folder) Then Return
             ' Give everyone inherit-only MODIFY on the folder: nothing for the folder
             ' itself, everything for what it contains.
             Dim di As New DirectoryInfo(folder)

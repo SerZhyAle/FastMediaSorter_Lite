@@ -518,6 +518,10 @@ Namespace Fixtures
         End Property
 
         Public Function OpenAsset(logicalName As String) As Stream Implements IKitHost.OpenAsset
+            If String.Equals(logicalName, "glyphs/exchange-mark.svg", StringComparison.Ordinal) Then
+                Dim markPath As String = Path.Combine(HostTypeFacts.FindRepoRoot(), "assets", "exchange-mark", "svg", "exchange-mark-mono.svg")
+                If File.Exists(markPath) Then Return File.OpenRead(markPath)
+            End If
             If logicalName IsNot Nothing AndAlso logicalName.StartsWith("glyphs/", StringComparison.Ordinal) Then
                 Dim p As String = Path.Combine(_glyphsDir, logicalName.Substring("glyphs/".Length))
                 If File.Exists(p) Then Return File.OpenRead(p)

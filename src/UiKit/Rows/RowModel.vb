@@ -27,6 +27,8 @@ Namespace Rows
         Public Property CommandContext As Func(Of CommandContext) ' what a KitCommandBar of this body is built with (KIT_API 4.8)
         Public Property Reveal As Action(Of String)               ' scrolls to a row, opens its group, focuses its editor (03-N; Nothing in a bench)
         Public Property Drafts As DraftSession
+        ''' <summary>False in a dialog frame: one answer saves the whole draft, and a state line that appears when a field loses focus moves the answer buttons before the click lands (FMSWIN-0729).</summary>
+        Public Property ShowPendingLine As Boolean = True
     End Class
 
     Friend MustInherit Class RowModel
@@ -51,6 +53,7 @@ Namespace Rows
         Private _isPending As Boolean
         Private _isBusy As Boolean
         Private _isEditing As Boolean
+        Private ReadOnly _readers As New ReadGuard()
 
         Protected Sub New(setting As SettingBase, scope As RowScope)
             If setting Is Nothing Then Throw New ArgumentNullException(NameOf(setting))
@@ -86,7 +89,7 @@ Namespace Rows
             End Get
         End Property
 
-        Public ReadOnly Property HasCaption As Boolean
+        Public Overridable ReadOnly Property HasCaption As Boolean
             Get
                 Return Not String.IsNullOrWhiteSpace(_plainCaption)
             End Get
@@ -116,6 +119,10 @@ Namespace Rows
         End Property
 
         Public MustOverride ReadOnly Property Arrangement As RowArrangement
+
+        Protected Overridable Function HasVisibleContent() As Boolean
+            Return True
+        End Function
 
         ''' <summary>A refresh handed this row id another descriptor object. A row kind whose DynamicRows capture
         ''' values in the descriptor overrides this and takes it over in place, keeping its visual and focus; the
@@ -325,10 +332,21 @@ Namespace Rows
         Protected Overridable Sub RegisterWithDrafts()
         End Sub
 
+        ''' <summary>Re-reads the row. A reader that throws costs this row its new value and nothing else: the last one
+        ''' stays on screen and the fault goes to the log (FMSWIN-0779).</summary>
         Public Sub Refresh()
             If IsEditing Then Return
-            ReadValue()
-            Reevaluate()
+            ReadAgain(AddressOf ReadValue)
+            ReevaluateGuarded()
+        End Sub
+
+        ''' <summary>The conditions of a row that is already drawn, under the same guard as <see cref="Refresh"/>.</summary>
+        Friend Sub ReevaluateGuarded()
+            ReadAgain(AddressOf Reevaluate)
+        End Sub
+
+        Friend Sub ReadAgain(read As Action)
+            _readers.Run("row " & Scope.PageId & "/" & Id, read)
         End Sub
 
         Public Overridable Sub Reevaluate()
@@ -341,7 +359,7 @@ Namespace Rows
                         IsShown = False
                         Return
                     Case PartState.Off, PartState.Restricted
-                        IsShown = True
+                        IsShown = HasVisibleContent()
                         IsEnabled = False
                         ContainerReason = Nothing
                         If _isBrokenState Then
@@ -351,7 +369,7 @@ Namespace Rows
                         ShowReason(own.Reason, If(own.State = PartState.Restricted, "status.locked", Nothing))
                         Return
                     Case PartState.Broken
-                        IsShown = True
+                        IsShown = HasVisibleContent()
                         IsEnabled = PartStateRules.RowsEnabled(around.State)
                         Description = Setting.Description
                         IsReasonShown = False
@@ -366,7 +384,7 @@ Namespace Rows
                     _isBrokenState = False
                     ClearRefusal()
                 End If
-                IsShown = Setting.VisibleWhen Is Nothing OrElse Setting.VisibleWhen.Invoke()
+                IsShown = (Setting.VisibleWhen Is Nothing OrElse Setting.VisibleWhen.Invoke()) AndAlso HasVisibleContent()
                 Dim enabled As Boolean = PartStateRules.RowsEnabled(around.State) AndAlso
                                          (Setting.EnabledWhen Is Nothing OrElse Setting.EnabledWhen.Invoke())
                 IsEnabled = enabled
@@ -439,7 +457,7 @@ Namespace Rows
 
         Private Sub SyncPendingIndicator()
             If IsRefused Then Return
-            If IsPending Then
+            If IsPending AndAlso Scope.ShowPendingLine Then
                 StateText = If(Scope.Host.Strings IsNot Nothing, Scope.Host.Strings.Pending, "Pending")
                 StateTone = Tone.Info
                 StateGlyph = Nothing
@@ -472,14 +490,26 @@ Namespace Rows
     Friend MustInherit Class ValueRowModel(Of T)
         Inherits RowModel
 
+        Private _valueSetting As ValueSetting(Of T)
         Private _value As T
 
         Protected Sub New(setting As ValueSetting(Of T), scope As RowScope)
             MyBase.New(setting, scope)
-            Me.ValueSetting = setting
+            _valueSetting = setting
         End Sub
 
         Protected ReadOnly Property ValueSetting As ValueSetting(Of T)
+            Get
+                Return _valueSetting
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As ValueSetting(Of T) = TryCast(setting, ValueSetting(Of T))
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _valueSetting) Then Return
+            _valueSetting = fresh
+            Adopt(fresh)
+        End Sub
 
         Public Property Value As T
             Get

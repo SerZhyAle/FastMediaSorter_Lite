@@ -198,7 +198,7 @@ Friend Module OverviewState
     ' --- SFTP folders -----------------------------------------------------------------------------------
 
     Friend Function BuildSftpCard(inputs As OverviewInputs) As OverviewCard
-        Dim card As OverviewCard = NewCard(OverviewPart.SftpFolders, OverviewGroup.LocalSharing, Localization.T("Папки для телефона (SFTP)"))
+        Dim card As OverviewCard = NewCard(OverviewPart.SftpFolders, OverviewGroup.LocalSharing, Localization.T("Папки для телефона"))
         If Not inputs.ServerFeaturesOn Then
             card.Mark = OverviewMark.Off
             card.StateLine = Localization.T("выключено")
@@ -208,15 +208,13 @@ Friend Module OverviewState
 
         If inputs.SftpRunning Then
             card.Mark = OverviewMark.Working
-            card.StateLine = Localization.TF("работает · папок: {0} · порт {1}", inputs.FolderCount, inputs.Port)
+            card.StateLine = Localization.TF("работает · папок: {0}", inputs.FolderCount)
             AddButton(card, OverviewAction.ShareFolders, Localization.T("Поделиться.."))
             AddButton(card, OverviewAction.OpenFolders, Localization.T("Папки.."))
             AddButton(card, OverviewAction.SharingDetails, Localization.T("Подробнее.."))
         ElseIf inputs.WorkerAnswered Then
             card.Mark = OverviewMark.Off
-            card.StateLine = If(inputs.Port > 0,
-                Localization.TF("остановлено · порт {0}", inputs.Port),
-                Localization.T("остановлено"))
+            card.StateLine = Localization.T("остановлено")
             AddButton(card, OverviewAction.OpenFolders, Localization.T("Папки.."))
             AddButton(card, OverviewAction.SharingDetails, Localization.T("Подробнее.."))
         Else
@@ -232,7 +230,7 @@ Friend Module OverviewState
         ElseIf inputs.PortWarning.Length > 0 Then
             card.Warning = Warn(inputs.PortWarning, OverviewAction.NetworkSettings, Localization.T("Настройки сети.."))
         ElseIf inputs.SftpRunning AndAlso inputs.PortVerdict = PortVerdict.Blocked AndAlso inputs.PortBlockedLine.Length > 0 Then
-            card.Warning = Warn(inputs.PortBlockedLine, OverviewAction.PortRepair, Localization.T("Открыть порт.."))
+            card.Warning = Warn(inputs.PortBlockedLine, OverviewAction.PortRepair, Localization.T("Разрешить доступ.."))
         End If
         If card.Warning IsNot Nothing Then card.Mark = OverviewMark.Problem
         Return card
@@ -258,7 +256,7 @@ Friend Module OverviewState
                     card.StateLine = Localization.T("нужно войти снова")
                 Case ExchangeAgentState.PinMismatch
                     card.Mark = OverviewMark.Problem
-                    card.StateLine = Localization.T("сертификат сервера изменился")
+                    card.StateLine = Localization.T("сервер изменился, нужно подтвердить")
                 Case ExchangeAgentState.UpdateNeeded
                     card.Mark = OverviewMark.Problem
                     card.StateLine = Localization.T("нужна новая версия программы")

@@ -1,3 +1,5 @@
+Imports System.Collections.ObjectModel
+Imports System.Runtime.CompilerServices
 Imports System.Windows
 Imports System.Windows.Threading
 Imports Sza.UiKit.Host
@@ -5,11 +7,58 @@ Imports Sza.UiKit.Theme
 
 Namespace Shell
 
+    ''' <summary>Tracks the kit's own merged dictionaries per Application/ResourceDictionary so host dictionaries are preserved.</summary>
+    Friend NotInheritable Class KitResourceSlots
+
+        Private Shared ReadOnly _table As New ConditionalWeakTable(Of ResourceDictionary, KitResourceSlots)()
+        Friend Shared ReadOnly GenericUri As New Uri("/Sza.UiKit;component/Themes/Generic.xaml", UriKind.Relative)
+
+        Public Metric As ResourceDictionary
+        Public Theme As ResourceDictionary
+        Public Generic As ResourceDictionary
+
+        Friend Shared Function ForResources(resources As ResourceDictionary) As KitResourceSlots
+            Return _table.GetOrCreateValue(resources)
+        End Function
+
+        Friend Shared Function FindReference(merged As Collection(Of ResourceDictionary), target As ResourceDictionary) As Integer
+            If merged Is Nothing OrElse target Is Nothing Then Return -1
+            For i As Integer = 0 To merged.Count - 1
+                If Object.ReferenceEquals(merged(i), target) Then Return i
+            Next
+            Return -1
+        End Function
+
+        Friend Shared Function ReplaceOrAdd(merged As Collection(Of ResourceDictionary), ByRef slot As ResourceDictionary, replacement As ResourceDictionary) As ResourceDictionary
+            Dim idx As Integer = FindReference(merged, slot)
+            If idx >= 0 Then
+                merged(idx) = replacement
+            Else
+                merged.Add(replacement)
+            End If
+            slot = replacement
+            Return replacement
+        End Function
+
+        Friend Shared Sub EnsureGeneric(merged As Collection(Of ResourceDictionary), ByRef slot As ResourceDictionary)
+            If FindReference(merged, slot) >= 0 Then Return
+            For i As Integer = 0 To merged.Count - 1
+                Dim existing As ResourceDictionary = merged(i)
+                If existing IsNot Nothing AndAlso existing.Source IsNot Nothing AndAlso
+                   String.Equals(existing.Source.OriginalString, GenericUri.OriginalString, StringComparison.OrdinalIgnoreCase) Then
+                    slot = existing
+                    Return
+                End If
+            Next
+            Dim genericDict As New ResourceDictionary With {.Source = GenericUri}
+            merged.Add(genericDict)
+            slot = genericDict
+        End Sub
+
+    End Class
+
     ''' <summary>Carries the four host events to the application's dictionaries and to every open window.</summary>
     Friend NotInheritable Class LiveSwitch
-
-        Friend Const MetricIndex As Integer = 0
-        Friend Const ThemeIndex As Integer = 1
 
         Private Shared ReadOnly _trackedSync As New Object()
         Private Shared ReadOnly _trackedElements As New List(Of WeakReference(Of FrameworkElement))()
@@ -116,11 +165,9 @@ Namespace Shell
             RunOnUi(
                 Sub()
                     Dim merged = _resources.MergedDictionaries
-                    Dim updatedTheme As ResourceDictionary = Nothing
-                    If merged.Count > ThemeIndex Then
-                        updatedTheme = ThemeResources.Build(_host.Palette())
-                        merged(ThemeIndex) = updatedTheme
-                    End If
+                    Dim slots As KitResourceSlots = KitResourceSlots.ForResources(_resources)
+                    Dim updatedTheme As ResourceDictionary = ThemeResources.Build(_host.Palette(), TryCast(_host, IKitPaletteBridge))
+                    KitResourceSlots.ReplaceOrAdd(merged, slots.Theme, updatedTheme)
                     RefreshTrackedElements(updatedTheme)
                     For Each w As KitWindow In KitApp.OpenWindows
                         w.ApplyTheme()
@@ -132,11 +179,9 @@ Namespace Shell
             RunOnUi(
                 Sub()
                     Dim merged = _resources.MergedDictionaries
-                    Dim updatedMetrics As ResourceDictionary = Nothing
-                    If merged.Count > MetricIndex Then
-                        updatedMetrics = MetricResources.Build(_host.Metrics())
-                        merged(MetricIndex) = updatedMetrics
-                    End If
+                    Dim slots As KitResourceSlots = KitResourceSlots.ForResources(_resources)
+                    Dim updatedMetrics As ResourceDictionary = MetricResources.Build(_host.Metrics())
+                    KitResourceSlots.ReplaceOrAdd(merged, slots.Metric, updatedMetrics)
                     RefreshTrackedElements(updatedMetrics)
                     For Each w As KitWindow In KitApp.OpenWindows
                         w.ApplyScale()

@@ -118,21 +118,21 @@ Fast Media Sorter &amp; Sharing for Windows уміє відкривати ваш
 <p>
 Запустіть Fast Media Sorter &amp; Sharing та відкрийте <b>Share Manager</b> (Менеджер спільного доступу) з переглядача або піктограми в треї. Fast Media Sorter виступає хостом і власником спільних дисків, тому його воркер повинен працювати й відповідати через локальний іменований канал, перш ніж FileDO зможе зареєструвати контейнер. Уперше натисніть там <b>Увімкнути функції сервера..</b> (один раз знадобиться підтвердження адміністратора - <a href="publish-folders-android.html">див. посібник для Android</a>).
 </p>
-<figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Запустіть Share Manager" width="968" height="1024" loading="lazy"></figure></article>
+<figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Запустіть Share Manager" width="993" height="1080" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Зареєструйте диск у FileDO або Share Manager</h2>
 <p>
 У Диспетчері дисків FileDO виберіть зареєстрований контейнер <code>.fdd</code> і натисніть <b>«Поділитися через Fast Media Sorter &amp; Sharing..»</b> (<code>Ctrl+Shift+S</code>). Або відкрийте Share Manager &rarr; <b><svg class="glyph" data-glyph="content.disk-container" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13zM7.5 13h9v6h-9zM13.5 16a1 1 0 1 0 2 0a1 1 0 1 0-2 0z" fill="currentColor" fill-rule="evenodd"/></svg>Диски .fdd.. &rarr; Підключити .fdd..</b>, щоб вибрати контейнер безпосередньо. Вкажіть назву кореня, яку побачать телефони. Доступ - читання та запис, доки ви не позначите <b>Лише читання</b>; sealed-контейнери завжди суворо лише для читання.
 </p>
-<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Зареєструйте диск у FileDO або Share Manager" width="943" height="647" loading="lazy"></figure></article>
+<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Зареєструйте диск у FileDO або Share Manager" width="966" height="653" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Правило одного власника (Holder)</h2>
 <p>
 У контейнера може бути лише один власник одночасно: <code>none</code> (ніхто), <code>FileDO</code>, <code>FMS Service</code> (служба Windows у серверній редакції) або <code>FMS Session</code> (воркер у сеансі користувача). Якщо диск уже змонтовано локально у FileDO, FileDO запитає підтвердження і коректно відключить його перед передачею в FMS. Якщо диск тримає FMS, спроба змонтувати його у FileDO буде відхилена із зазначенням поточного власника.
 </p>
-<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Правило одного власника (Holder)" width="943" height="647" loading="lazy"></figure></article>
+<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Правило одного власника (Holder)" width="966" height="653" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Автозапуск та безпечне зберігання ключів</h2>
@@ -142,14 +142,14 @@ Fast Media Sorter &amp; Sharing for Windows уміє відкривати ваш
 <p>
 Автозапуск налаштовується окремо для кожного диска за явної згоди користувача. Для зашифрованого диска введення пароля дозволяє автоматично відкривати його після перезавантаження без передачі секретів на телефон. Ключ захищається Windows DPAPI: машинним сховищем під службою Server edition (<code>FastMediaSorterCompanionSFTP</code>) або сховищем користувача під User edition. Ключ ніколи не записується в сам контейнер чи в журнали і негайно знищується у разі вимкнення автозапуску, припинення спільного доступу чи зміни пароля.
 </p>
-<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Автозапуск та безпечне зберігання ключів" width="943" height="647" loading="lazy"></figure></article>
+<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Автозапуск та безпечне зберігання ключів" width="966" height="653" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Підключіть телефон через SFTP</h2>
 <p>
 У застосунку FastMediaSorter на Android виберіть <b>Додати ресурс &rarr; SFTP/FTP &rarr; Імпорт із компаньйона</b> та відскануйте QR-код із Share Manager. Відкритий диск FileDO з&#39;явиться поруч зі звичайними спільними теками, дозволяючи переглядати та відкривати медіафайли. Закриття диска зберігає його реєстрацію для швидкого повторного відкриття в один клік; припинення спільного доступу видаляє його повністю.
 </p>
-<figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Підключіть телефон через SFTP" width="968" height="1024" loading="lazy"></figure></article>
+<figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Підключіть телефон через SFTP" width="993" height="1080" loading="lazy"></figure></article>
 </div>
 </section>
 <section class="section guide-outcome"><div class="callout">

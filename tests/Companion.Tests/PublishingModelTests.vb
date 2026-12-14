@@ -55,6 +55,41 @@ Public Class PublishingModelTests
         Assert.Null(model.TakeOutsideFolder())
     End Sub
 
+    ' --- the state line (FMSWIN-0779) -------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub A_choice_the_producer_has_not_answered_yet_is_a_wait_with_words()
+        Dim snapshot As New ExchangePublishSnapshot(False, False, ExchangePublishBlock.Off, True, Array.Empty(Of ExchangePublishRow)(), "")
+        Dim m As ExchangePublishModel = ExchangePublishModel.Build(configured:=True, online:=True, publish:=True, thirdParty:=False, snapshot:=snapshot)
+        Assert.Equal(ExchangePublishPhase.Applying, m.Phase)
+        Assert.Equal(ExchangePublishText.StateApplying(), m.StateLine)
+        Assert.True(m.PublishChecked)
+        Assert.False(m.ShowShares)
+        Assert.False(m.ShowEndpoint)
+    End Sub
+
+    <Fact>
+    Public Sub Every_state_of_a_switched_on_publication_has_a_line()
+        For Each block As ExchangePublishBlock In [Enum].GetValues(Of ExchangePublishBlock)()
+            For Each online As Boolean In {True, False}
+                Dim snapshot As New ExchangePublishSnapshot(True, False, block, online, Array.Empty(Of ExchangePublishRow)(), "")
+                Dim m As ExchangePublishModel = ExchangePublishModel.Build(True, online, True, False, snapshot)
+                Assert.False(String.IsNullOrWhiteSpace(m.StateLine), block.ToString() & " online=" & online.ToString())
+                Assert.NotEqual(ExchangePublishPhase.Off, m.Phase)
+            Next
+        Next
+    End Sub
+
+    <Theory>
+    <InlineData(False, True)>
+    <InlineData(True, False)>
+    Public Sub Without_an_account_or_with_the_choice_off_the_phase_is_off(configured As Boolean, publish As Boolean)
+        Dim m As ExchangePublishModel = ExchangePublishModel.Build(configured, True, publish, False, ExchangePublishSnapshot.Empty)
+        Assert.Equal(ExchangePublishPhase.Off, m.Phase)
+        Assert.Equal("", m.StateLine)
+        Assert.False(m.PublishChecked)
+    End Sub
+
     ' --- PublishedShares --------------------------------------------------------------------------------------------
 
     <Fact>
@@ -70,6 +105,20 @@ Public Class PublishingModelTests
         Assert.Equal(New String() {"a", "d"}, published.Select(Function(r) r.Name).ToArray())
         Assert.Empty(ExchangePublishingPageModel.Published(ExchangePublishSnapshot.Empty))
         Assert.Empty(ExchangePublishingPageModel.Published(Nothing))
+    End Sub
+
+    <Fact>
+    Public Sub Linkable_excludes_external_disk_roots_while_Published_keeps_them()
+        Dim rows As New List(Of ExchangePublishRow) From {
+            New ExchangePublishRow("a", ExchangePublishState.Published, ExchangeRefusal.Unknown, True, externalRoot:=False),
+            New ExchangePublishRow("disk", ExchangePublishState.Published, ExchangeRefusal.Unknown, False, externalRoot:=True),
+            New ExchangePublishRow("b", ExchangePublishState.Pending, ExchangeRefusal.Unknown, False, externalRoot:=False)
+        }
+        Dim snapshot As New ExchangePublishSnapshot(True, False, ExchangePublishBlock.None, True, rows, "")
+        Assert.Equal(New String() {"a", "disk"}, ExchangePublishingPageModel.Published(snapshot).Select(Function(r) r.Name).ToArray())
+        Assert.Equal(New String() {"a"}, ExchangePublishingPageModel.Linkable(snapshot).Select(Function(r) r.Name).ToArray())
+        Assert.Empty(ExchangePublishingPageModel.Linkable(ExchangePublishSnapshot.Empty))
+        Assert.Empty(ExchangePublishingPageModel.Linkable(Nothing))
     End Sub
 
     ' --- no agent: the dormant state -------------------------------------------------------------------------------

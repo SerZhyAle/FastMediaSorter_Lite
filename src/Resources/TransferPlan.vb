@@ -40,6 +40,7 @@ Friend Enum TransferPhase
     Publish
     DeleteSource
     Completed
+    WaitingForConnection
 End Enum
 
 Friend Enum TransferResult
@@ -122,6 +123,9 @@ End Class
 ''' the operation GUID - never a reusable suffix - so recovery can recognise exactly its own
 ''' leftovers and can never delete a file it did not create.</summary>
 Friend NotInheritable Class TransferPlan
+    Friend Const DefaultRecoveryBudgetMs As Long = 180000L
+    Friend Shared ReadOnly RecoveryBackoffMs As Integer() = {1000, 2000, 4000, 5000, 10000}
+
     Friend Sub New(kind As TransferKind, source As TransferEndpoint, destination As TransferEndpoint,
                    conflict As ConflictPolicy, scratchDir As String,
                    Optional expectedSource As ResourceEntry = Nothing, Optional allowServerSideMove As Boolean = True)
@@ -149,6 +153,8 @@ Friend NotInheritable Class TransferPlan
     Friend Property ValidateMutation As Action
     Friend Property StateProgress As IProgress(Of TransferState)
     Friend Property PhaseProgress As IProgress(Of TransferPhase)
+    Friend Property RecoveryBudgetMs As Long = 0L
+    Friend Property RecoveryClock As IResolutionClock = Nothing
 
     Private Function Owned(suffix As String) As String
         Dim name As String = Destination.Path.Substring(Math.Max(Destination.Path.LastIndexOfAny({"/"c, "\"c}) + 1, 0))
@@ -242,6 +248,54 @@ End Class
 ''' atomic-delete guarantee is invented for it (ticket 221).</item>
 ''' </list>
 ''' </summary>
+Friend Module TransferRecovery
+
+    Friend Function DelayForAttempt(attempt As Integer) As Integer
+        Dim schedule As Integer() = TransferPlan.RecoveryBackoffMs
+        Return schedule(Math.Min(Math.Max(0, attempt), schedule.Length - 1))
+    End Function
+
+    Friend Function TryWait(ByRef outageStartMs As Long, ByRef attempt As Integer, budgetMs As Long,
+                            clock As IResolutionClock, phaseProgress As IProgress(Of TransferPhase),
+                            ct As CancellationToken) As Boolean
+        If budgetMs <= 0L Then Return False
+        ct.ThrowIfCancellationRequested()
+        Dim effectiveClock As IResolutionClock = If(clock, New SystemResolutionClock())
+        If outageStartMs < 0L Then outageStartMs = effectiveClock.NowMs
+        Dim elapsed As Long = effectiveClock.NowMs - outageStartMs
+        If elapsed >= budgetMs Then Return False
+        Dim waitMs As Integer = CInt(Math.Min(CLng(DelayForAttempt(attempt)), budgetMs - elapsed))
+        If waitMs <= 0 Then Return False
+        phaseProgress?.Report(TransferPhase.WaitingForConnection)
+        attempt += 1
+        effectiveClock.Delay(waitMs, ct).GetAwaiter().GetResult()
+        Return True
+    End Function
+
+    Friend Function RunStat(probe As Func(Of StatResult), budgetMs As Long, clock As IResolutionClock,
+                            phaseProgress As IProgress(Of TransferPhase), ct As CancellationToken) As StatResult
+        Dim outageStartMs As Long = -1L
+        Dim attempt As Integer = 0
+        Return RunStat(probe, outageStartMs, attempt, budgetMs, clock, phaseProgress, ct)
+    End Function
+
+    Friend Function RunStat(probe As Func(Of StatResult), ByRef outageStartMs As Long, ByRef attempt As Integer,
+                            budgetMs As Long, clock As IResolutionClock,
+                            phaseProgress As IProgress(Of TransferPhase), ct As CancellationToken) As StatResult
+        Do
+            ct.ThrowIfCancellationRequested()
+            Dim result As StatResult = probe()
+            If result.Outcome <> StatOutcome.Failed OrElse result.Failure Is Nothing OrElse Not result.Failure.IsRetryable Then
+                Return result
+            End If
+            If Not TryWait(outageStartMs, attempt, budgetMs, clock, phaseProgress, ct) Then
+                Return result
+            End If
+        Loop
+    End Function
+
+End Module
+
 Friend Module TransferExecutor
 
     Private NotInheritable Class Cumulative
@@ -331,7 +385,9 @@ Friend Module TransferExecutor
         ct.ThrowIfCancellationRequested()
 
         ' 1. Capture the source as it is now.
-        Dim captured As StatResult = ResourceProviderCalls.Stat(source.Provider, source.Path)
+        Dim captured As StatResult = TransferRecovery.RunStat(
+            Function() ResourceProviderCalls.Stat(source.Provider, source.Path),
+            plan.RecoveryBudgetMs, plan.RecoveryClock, plan.PhaseProgress, ct)
         If captured.Outcome <> StatOutcome.Found Then
             Return run.Outcome(TransferResult.Failed, If(captured.IsDefinitelyMissing, TransferReason.SourceMissing, TransferReason.SourceUnreadable))
         End If
@@ -342,7 +398,9 @@ Friend Module TransferExecutor
         run.State = TransferState.SourceCaptured
 
         ' 2. The destination: only a definite Missing is "free".
-        Dim existing As StatResult = ResourceProviderCalls.Stat(destination.Provider, destination.Path)
+        Dim existing As StatResult = TransferRecovery.RunStat(
+            Function() ResourceProviderCalls.Stat(destination.Provider, destination.Path),
+            plan.RecoveryBudgetMs, plan.RecoveryClock, plan.PhaseProgress, ct)
         Dim replacing As Boolean
         Select Case existing.Outcome
             Case StatOutcome.Missing
@@ -370,8 +428,10 @@ Friend Module TransferExecutor
         Dim expectedHash As Byte() = Nothing
         Dim scratch As String = ScratchFile(plan, ".src")
         run.Progress.NextPhase()
-        plan.PhaseProgress?.Report(TransferPhase.DownloadSource)
-        source.Provider.Download(run.Source.FullPath, scratch, run.Progress, ct)
+        Dim downloadResult As TransferOutcome = DownloadWithResume(
+            run, source.Provider, run.Source.FullPath, scratch, run.Source, run.Source.Length,
+            allowSourceUpdate:=plan.ExpectedSource Is Nothing, phase:=TransferPhase.DownloadSource, ct:=ct)
+        If downloadResult IsNot Nothing Then Return downloadResult
         Dim arrived As Long = New FileInfo(scratch).Length
         If run.Source.Length >= 0 AndAlso arrived <> run.Source.Length Then
             Return run.Outcome(TransferResult.Failed, TransferReason.StageFailed)
@@ -380,18 +440,40 @@ Friend Module TransferExecutor
         ct.ThrowIfCancellationRequested()
 
         run.Progress.NextPhase()
-        Dim refused As TransferOutcome = ValidateMutation(run, ct)
-        If refused IsNot Nothing Then Return refused
-        run.StageCreated = True
-        plan.PhaseProgress?.Report(TransferPhase.UploadStage)
-        destination.Provider.Upload(scratch, plan.StagePath, run.Progress, ct)
+        Dim uploadOutageStartMs As Long = -1L
+        Dim uploadAttempt As Integer = 0
+        Do
+            Dim refusedStep As TransferOutcome = ValidateMutation(run, ct)
+            If refusedStep IsNot Nothing Then
+                RemoveStage(run)
+                Return refusedStep
+            End If
+            run.StageCreated = True
+            plan.PhaseProgress?.Report(TransferPhase.UploadStage)
+            Try
+                destination.Provider.Upload(scratch, plan.StagePath, run.Progress, ct)
+                Exit Do
+            Catch ex As Exception
+                Dim failure As ResourceFailure = ResourceFailure.FromException(ex)
+                If Not failure.IsRetryable OrElse Not TransferRecovery.TryWait(uploadOutageStartMs, uploadAttempt, plan.RecoveryBudgetMs, plan.RecoveryClock, plan.PhaseProgress, ct) Then
+                    Throw
+                End If
+            End Try
+        Loop
         run.State = TransferState.StageWritten
         ct.ThrowIfCancellationRequested()
 
         Dim readBack As String = ScratchFile(plan, ".back")
         run.Progress.NextPhase()
-        plan.PhaseProgress?.Report(TransferPhase.ReadBack)
-        destination.Provider.Download(plan.StagePath, readBack, run.Progress, ct)
+        Dim stagedExpected As ResourceEntry = Nothing
+        Dim readBackResult As TransferOutcome = DownloadWithResume(
+            run, destination.Provider, plan.StagePath, readBack, stagedExpected, arrived,
+            allowSourceUpdate:=False, phase:=TransferPhase.ReadBack, ct:=ct)
+        If readBackResult IsNot Nothing Then
+            RemoveStage(run)
+            Return If(readBackResult.Result = TransferResult.Cancelled, readBackResult,
+                      run.Outcome(TransferResult.Failed, TransferReason.VerificationFailed))
+        End If
         If New FileInfo(readBack).Length <> arrived OrElse Not CryptographicOperations.FixedTimeEquals(expectedHash, HashFile(readBack)) Then
             RemoveStage(run)
             Return run.Outcome(TransferResult.Failed, TransferReason.VerificationFailed)
@@ -400,7 +482,7 @@ Friend Module TransferExecutor
         ct.ThrowIfCancellationRequested()
 
         ' 5. Publish: a rename of the stage into place, around an owned backup when replacing.
-        refused = ValidateMutation(run, ct)
+        Dim refused As TransferOutcome = ValidateMutation(run, ct)
         If refused IsNot Nothing Then
             RemoveStage(run)
             Return refused
@@ -416,6 +498,80 @@ Friend Module TransferExecutor
             Return run.Outcome(TransferResult.Completed, TransferReason.None)
         End If
         Return DeleteSource(run, ct)
+    End Function
+
+    Private Function DownloadWithResume(run As Run, provider As IFileSystemProvider, remotePath As String,
+                                        localPath As String, ByRef expectedEntry As ResourceEntry,
+                                        expectedLength As Long, allowSourceUpdate As Boolean,
+                                        phase As TransferPhase, ct As CancellationToken) As TransferOutcome
+        Dim plan As TransferPlan = run.Plan
+        Dim resumable As IResumableDownloadProvider = TryCast(provider, IResumableDownloadProvider)
+        Dim outageStartMs As Long = -1L
+        Dim attempt As Integer = 0
+        Dim offset As Long = 0L
+
+        Do
+            ct.ThrowIfCancellationRequested()
+            If offset > 0L Then
+                Dim check As StatResult = TransferRecovery.RunStat(
+                    Function() ResourceProviderCalls.Stat(provider, remotePath),
+                    outageStartMs, attempt,
+                    plan.RecoveryBudgetMs, plan.RecoveryClock, plan.PhaseProgress, ct)
+                If check.Outcome <> StatOutcome.Found Then
+                    Return run.Outcome(TransferResult.Failed, If(check.IsDefinitelyMissing, TransferReason.SourceMissing, TransferReason.SourceUnreadable))
+                End If
+                If expectedEntry IsNot Nothing Then
+                    If Not check.Entry.SameVersionAs(expectedEntry) Then
+                        If Not allowSourceUpdate Then
+                            Return run.Outcome(TransferResult.Refused, TransferReason.SourceChanged)
+                        End If
+                        Try
+                            If File.Exists(localPath) Then File.Delete(localPath)
+                        Catch
+                        End Try
+                        offset = 0L
+                        expectedEntry = check.Entry
+                        expectedLength = check.Entry.Length
+                    End If
+                ElseIf expectedLength >= 0L AndAlso check.Entry.Length >= 0L AndAlso check.Entry.Length <> expectedLength Then
+                    Return run.Outcome(TransferResult.Failed, TransferReason.VerificationFailed)
+                End If
+            End If
+
+            Dim bytesBefore As Long = offset
+            plan.PhaseProgress?.Report(phase)
+            Try
+                If resumable IsNot Nothing Then
+                    resumable.DownloadRange(remotePath, localPath, offset, run.Progress, ct)
+                Else
+                    provider.Download(remotePath, localPath, run.Progress, ct)
+                End If
+                Return Nothing
+            Catch ex As OperationCanceledException When ct.IsCancellationRequested
+                Throw
+            Catch ex As Exception
+                Dim failure As ResourceFailure = ResourceFailure.FromException(ex)
+                If Not failure.IsRetryable Then Throw
+                If resumable IsNot Nothing AndAlso File.Exists(localPath) Then
+                    Dim onDisk As Long = New FileInfo(localPath).Length
+                    If expectedLength >= 0L AndAlso onDisk > expectedLength Then
+                        Try
+                            File.Delete(localPath)
+                        Catch
+                        End Try
+                        onDisk = 0L
+                    End If
+                    If onDisk > bytesBefore Then
+                        outageStartMs = -1L
+                        attempt = 0
+                    End If
+                    offset = onDisk
+                End If
+                If Not TransferRecovery.TryWait(outageStartMs, attempt, plan.RecoveryBudgetMs, plan.RecoveryClock, plan.PhaseProgress, ct) Then
+                    Throw
+                End If
+            End Try
+        Loop
     End Function
 
     Private Function Publish(run As Run, replacing As Boolean, expectedLength As Long) As TransferOutcome

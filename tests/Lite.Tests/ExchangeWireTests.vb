@@ -109,7 +109,7 @@ Public Class ExchangeWireTests
 
     <Fact>
     Public Sub Every_type_of_the_table_survives_encode_then_decode_and_then_encodes_to_the_same_bytes()
-        Assert.Equal(81, ExchangeEnvelopeTable.Types().Count)   ' 37 + the eight clipboard types of spec 230 + the three grant types of spec 234 + the four admin types of spec 245 + the four settings types of L0296 + the five notes types of L0321 + the two schedule types of L0338 (rows added by L0358) + the two command types of FMSWIN-0373 + the sixteen ticket types of FMSWIN-0389
+        Assert.Equal(82, ExchangeEnvelopeTable.Types().Count)   ' 37 + the eight clipboard types of spec 230 + the three grant types of spec 234 + the four admin types of spec 245 + the four settings types of L0296 + the five notes types of L0321 + the two schedule types of L0338 (rows added by L0358) + the two command types of FMSWIN-0373 + the sixteen ticket types of FMSWIN-0389 + broadcast-keyframe-hint of FMSWIN-0780
         For Each typeName As String In ExchangeEnvelopeTable.Types()
             Dim first As Byte() = ExchangeEnvelopeCodec.Encode(Sample(typeName))
             Dim back As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(first)
@@ -418,10 +418,12 @@ Public Class ExchangeWireTests
         ' array is index-addressed), `admin-disabled` of the administration channel (L0278 T-1, value 17)
         Dim names As String() = {"bad-credentials", "device-revoked", "version-unsupported", "tls-required", "id-collision", "capacity", "port-unavailable", "unavailable", "rate-limited",
                                  "protection-unsupported", "not-permitted", "limit-reached", "invitation-invalid", "login-taken", "password-policy", "signed-out", "admin-disabled",
-                                 "not-found", "invalid-payload", "app-id-mismatch", "version-incompatible", "ended"}
-        Assert.Equal(22, ExchangeRefusals.All().Length)
+                                 "not-found", "invalid-payload", "app-id-mismatch", "version-incompatible", "ended", "no-receiver", "duplicate"}
+        Assert.Equal(24, ExchangeRefusals.All().Length)
         Assert.Equal(21, CInt(ExchangeRefusal.VersionIncompatible))
         Assert.Equal(22, CInt(ExchangeRefusal.Ended))
+        Assert.Equal(23, CInt(ExchangeRefusal.NoReceiver))
+        Assert.Equal(24, CInt(ExchangeRefusal.Duplicate))
         Assert.Equal(17, CInt(ExchangeRefusal.AdminDisabled))
         Assert.Equal(ExchangeRefusal.AdminDisabled, ExchangeRefusals.Parse("admin-disabled"))
         Assert.Equal("admin-disabled", ExchangeRefusals.WireName(ExchangeRefusal.AdminDisabled))
@@ -446,6 +448,23 @@ Public Class ExchangeWireTests
         Assert.Equal(ExchangeRefusal.Unknown, ExchangeRefusals.Parse("something-new"))
         Assert.Equal(ExchangeRefusal.Unknown, ExchangeRefusals.Parse(""))
         Assert.Equal(ExchangeRefusal.Unknown, ExchangeRefusals.Parse("Bad-Credentials"))
+    End Sub
+
+    <Fact>
+    Public Sub Targeted_file_transfer_envelopes_encode_and_decode_every_member()
+        Dim fileTypes As String() = {
+            ExchangeEnvelopeTypes.FilePut, ExchangeEnvelopeTypes.FileReady, ExchangeEnvelopeTypes.FileStored,
+            ExchangeEnvelopeTypes.FileArrived, ExchangeEnvelopeTypes.FileStatus, ExchangeEnvelopeTypes.FileList,
+            ExchangeEnvelopeTypes.FileQueue, ExchangeEnvelopeTypes.FileOutgoing, ExchangeEnvelopeTypes.FileOutgoingList,
+            ExchangeEnvelopeTypes.FileGet, ExchangeEnvelopeTypes.FileData, ExchangeEnvelopeTypes.FileAck,
+            ExchangeEnvelopeTypes.FileCancel, ExchangeEnvelopeTypes.FileOk, ExchangeEnvelopeTypes.FileState,
+            ExchangeEnvelopeTypes.FileStates
+        }
+        For Each t As String In fileTypes
+            Dim bytes As Byte() = ExchangeEnvelopeCodec.Encode(Sample(t))
+            Dim back As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(bytes)
+            Assert.Equal(t, back.Type)
+        Next
     End Sub
 
     <Fact>
@@ -527,6 +546,34 @@ Public Class ExchangeWireTests
             Assert.True(ExchangeServerAddress.TryParse(a.ToString(), again))
             Assert.Equal(a.Host, again.Host)
         End If
+    End Sub
+
+    <Fact>
+    Public Sub Broadcast_keyframe_hint_flag_and_control_envelope_round_trip()
+        Dim plainStart As New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastStart)
+        plainStart.SetRecord("broadcast", "{""broadcastId"":""B1""}")
+        Dim plainJson As String = Utf8(ExchangeEnvelopeCodec.Encode(plainStart))
+        Assert.DoesNotContain("""keyframeHint""", plainJson)
+        Assert.False(ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(plainJson)).Has("keyframeHint"))
+
+        Dim hintedStart As New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastStart)
+        hintedStart.SetRecord("broadcast", "{""broadcastId"":""B1""}").SetFlag("keyframeHint", True)
+        Dim hintedJson As String = Utf8(ExchangeEnvelopeCodec.Encode(hintedStart))
+        Assert.Contains("""keyframeHint"":true", hintedJson)
+        Dim backStart As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(hintedJson))
+        Assert.True(backStart.Has("keyframeHint"))
+        Assert.True(backStart.Flag("keyframeHint"))
+
+        Dim clearedUpdate As New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastUpdate)
+        clearedUpdate.SetRecord("broadcast", "{""broadcastId"":""B1""}").SetFlag("keyframeHint", False)
+        Dim backUpdate As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(ExchangeEnvelopeCodec.Encode(clearedUpdate))
+        Assert.True(backUpdate.Has("keyframeHint"))
+        Assert.False(backUpdate.Flag("keyframeHint"))
+
+        Dim hint As ExchangeEnvelope = New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastKeyframeHint).SetText("broadcastId", "CCCCCCCCCCCCCCCCCCCCCA")
+        Dim decodedHint As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(ExchangeEnvelopeCodec.Encode(hint))
+        Assert.Equal(ExchangeEnvelopeTypes.BroadcastKeyframeHint, decodedHint.Type)
+        Assert.Equal("CCCCCCCCCCCCCCCCCCCCCA", decodedHint.Text("broadcastId"))
     End Sub
 
 End Class

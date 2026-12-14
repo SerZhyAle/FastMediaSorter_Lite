@@ -16,6 +16,7 @@ Namespace Model
         Public ReadOnly Property Message As String
         Public Property Detail As String
         Public Property Severity As Tone = Tone.Neutral
+        ''' <summary>Display strings for the built-in bidi template. A custom list can use the question details style with DisplayMemberPath.</summary>
         Public Property Details As Func(Of IReadOnlyList(Of String))
         Public Property [Option] As DialogOption
         Public Property SkipWhen As Func(Of Boolean)

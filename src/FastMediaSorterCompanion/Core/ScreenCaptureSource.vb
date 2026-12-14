@@ -139,6 +139,7 @@ Friend NotInheritable Class ScreenCaptureSource
         Dim index As Integer = 0
         Dim targetHandle As IntPtr = IntPtr.Zero
         Dim windowProcessName As String = ""
+        Dim windowTitle As String = ""
         If _windowMode Then
             Dim window As LiveWindowChoice = ResolveWindow()
             If window Is Nothing OrElse window.IsMinimized Then
@@ -149,7 +150,8 @@ Friend NotInheritable Class ScreenCaptureSource
             End If
             targetHandle = window.Handle
             windowProcessName = window.ProcessName
-            _displayName = "window"
+            windowTitle = If(window.Title, "").Trim()
+            _displayName = If(windowTitle.Length > 0, windowTitle, If(windowProcessName.Length > 0, windowProcessName, "Screen of " & Environment.MachineName))
         Else
             Dim monitors As List(Of LiveScreenMonitor) = EnumerateMonitors()
             If monitors.Count = 0 Then
@@ -159,9 +161,9 @@ Friend NotInheritable Class ScreenCaptureSource
             index = Math.Min(_monitorIndex, monitors.Count - 1)
             Dim monitor As LiveScreenMonitor = monitors(index)
             targetHandle = monitor.HMonitor
-            _displayName = "screen " & (index + 1).ToString(Globalization.CultureInfo.InvariantCulture) &
-                           " (" & monitor.Width.ToString(Globalization.CultureInfo.InvariantCulture) & "x" &
-                           monitor.Height.ToString(Globalization.CultureInfo.InvariantCulture) & ")"
+            _displayName = If(String.IsNullOrWhiteSpace(Environment.MachineName),
+                              "Screen " & (index + 1).ToString(Globalization.CultureInfo.InvariantCulture),
+                              "Screen of " & Environment.MachineName)
         End If
 
         Try
@@ -198,15 +200,11 @@ Friend NotInheritable Class ScreenCaptureSource
         _fixedBuffer = New Byte(_width * _height * 4 - 1) {}
         _sendBuffer = New Byte(_width * _height * 4 - 1) {}
         If _windowMode Then
-            ' The process name only: the title is the person's own text (a document name, a chat) and
-            ' this name reaches the account's directory record of the broadcast.
-            _displayName = "window " & If(windowProcessName.Length > 0, windowProcessName & " ", "") & "(" &
-                           _width.ToString(Globalization.CultureInfo.InvariantCulture) & "x" &
-                           _height.ToString(Globalization.CultureInfo.InvariantCulture) & ")"
+            _displayName = If(windowTitle.Length > 0, windowTitle, If(windowProcessName.Length > 0, windowProcessName, "Screen of " & Environment.MachineName))
         Else
-            _displayName = "screen " & (index + 1).ToString(Globalization.CultureInfo.InvariantCulture) &
-                           " (" & _width.ToString(Globalization.CultureInfo.InvariantCulture) & "x" &
-                           _height.ToString(Globalization.CultureInfo.InvariantCulture) & ")"
+            _displayName = If(String.IsNullOrWhiteSpace(Environment.MachineName),
+                              "Screen " & (index + 1).ToString(Globalization.CultureInfo.InvariantCulture),
+                              "Screen of " & Environment.MachineName)
         End If
 
         Dim size As New SizeInt32 With {.Width = _width, .Height = _height}

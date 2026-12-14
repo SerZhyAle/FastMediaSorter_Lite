@@ -16,6 +16,7 @@ import (
 	"fms/exchange-server/internal/accounts"
 	"fms/exchange-server/internal/clipboard"
 	"fms/exchange-server/internal/directory"
+	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/logx"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/settings"
@@ -64,6 +65,10 @@ type Ops struct {
 	// operator's removal and the offline command line all pass through them. The operator sees the count and the
 	// metadata of item GL (ListTickets), never a box.
 	Tickets *tickets.Store
+	// Files is the store of targeted sealed file transfers (DEVICE-EXCHANGE 1.36, FMSWIN-0801). Nil when
+	// not opened. Erased with the account (item AU) and when it becomes a guest (item AO); exposes only
+	// metadata (item HW).
+	Files *files.Store
 	// Audit is the in-memory audit tracker for admin sessions and change history (spec 246 Group D).
 	Audit    *AuditTracker
 	AuditLog *logx.Audit
@@ -185,6 +190,10 @@ func (o *Ops) SetKind(login, kind string) (changed bool, err error) {
 		if terr := o.eraseTickets(l); terr != nil && err == nil {
 			err = terr
 		}
+		// nor does it keep sealed file transfers: erased when the kind becomes guest (item HW)
+		if ferr := o.eraseFiles(l); ferr != nil && err == nil {
+			err = ferr
+		}
 		// nor does it keep settings standards: erased when the kind becomes guest (item AO, item HA)
 		if serr := o.eraseSettings(l); serr != nil && err == nil {
 			err = serr
@@ -259,6 +268,21 @@ func (o *Ops) eraseTickets(l string) error {
 	return nil
 }
 
+func (o *Ops) eraseFiles(l string) error {
+	if o.Files == nil {
+		return nil
+	}
+	n, err := o.Files.Erase(l)
+	if err != nil {
+		o.Log.Error("files-erase-failed", logx.Login(l))
+		return err
+	}
+	if n > 0 {
+		o.Log.State("files-erased", logx.Login(l), logx.Int("transfers", n))
+	}
+	return nil
+}
+
 // LockAccountUse lets a request finish using account state before removal can erase it.
 func (o *Ops) LockAccountUse() func() {
 	o.accountUse.RLock()
@@ -321,6 +345,9 @@ func (o *Ops) removeAccount(login string, reply directory.Sink) error {
 	}
 	if err := o.eraseTickets(l); err != nil {
 		errs = append(errs, fmt.Errorf("erase account tickets: %w", err))
+	}
+	if err := o.eraseFiles(l); err != nil {
+		errs = append(errs, fmt.Errorf("erase account files: %w", err))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
@@ -448,6 +475,8 @@ type Status struct {
 	// channel answers as it did before it existed.
 	Tickets     int   `json:"tickets,omitempty"`
 	TicketBytes int64 `json:"ticketBytes,omitempty"`
+	Files       int   `json:"files,omitempty"`
+	FileBytes   int64 `json:"fileBytes,omitempty"`
 }
 
 // Status returns the totals.
@@ -461,6 +490,9 @@ func (o *Ops) Status() Status {
 	}
 	if o.Tickets != nil {
 		s.Tickets, s.TicketBytes = o.Tickets.Held()
+	}
+	if o.Files != nil {
+		s.Files, s.FileBytes = o.Files.Held()
 	}
 	if o.ReadHostSettings != nil {
 		s.KeepAwake, s.LogRetentionDays = o.ReadHostSettings()
@@ -494,6 +526,39 @@ func (o *Ops) ListTickets(login string) ([]TicketView, error) {
 	for _, m := range o.Tickets.Metas(l) {
 		out = append(out, TicketView{PacketID: m.PacketID, Size: m.Size, StoredAt: m.StoredAt,
 			SourceDeviceID: m.SourceDeviceID, Stage: m.Stage, BoxSize: m.BoxBytes})
+	}
+	return out, nil
+}
+
+// FileView is operator-visible metadata for one sealed file transfer (DEVICE-EXCHANGE 1.36 item HW).
+// Never includes the box, file names, clear sizes, SHA-256 digests, MIME types, or file bytes.
+type FileView struct {
+	TransferID     string `json:"transferId"`
+	Size           int64  `json:"size"`
+	StoredAt       string `json:"storedAt"`
+	SourceDeviceID string `json:"sourceDeviceId"`
+	TargetDeviceID string `json:"targetDeviceId"`
+	Stage          string `json:"stage"`
+	At             string `json:"at"`
+	BoxSize        int    `json:"boxSize"`
+}
+
+// ListFiles lists an account's file transfers, oldest first: metadata only (item HW).
+func (o *Ops) ListFiles(login string) ([]FileView, error) {
+	l, ok := accounts.NormalizeLogin(login)
+	if !ok || !o.Accounts.Exists(l) {
+		return nil, accounts.ErrNoAccount
+	}
+	out := []FileView{}
+	if o.Files == nil {
+		return out, nil
+	}
+	for _, m := range o.Files.Metas(l) {
+		out = append(out, FileView{
+			TransferID: m.TransferID, Size: m.Size, StoredAt: m.StoredAt,
+			SourceDeviceID: m.SourceDeviceID, TargetDeviceID: m.TargetDeviceID,
+			Stage: m.Stage, At: m.At, BoxSize: m.BoxBytes,
+		})
 	}
 	return out, nil
 }
@@ -727,7 +792,15 @@ func grantView(g accounts.Grant) GrantView {
 
 // DirectoryGrant is a grant of the accounts store in the shape the directory works with.
 func DirectoryGrant(g accounts.Grant) directory.Grant {
-	return directory.Grant{ID: g.GrantID, Owner: g.GrantedBy, Guest: g.Account, Target: g.TargetID, Broadcast: g.Kind == accounts.GrantBroadcast}
+	return directory.Grant{
+		ID:        g.GrantID,
+		Owner:     g.GrantedBy,
+		Guest:     g.Account,
+		Target:    g.TargetID,
+		Broadcast: g.Kind == accounts.GrantBroadcast,
+		Link:      g.Kind == accounts.GrantLink,
+		ShareID:   g.ShareID,
+	}
 }
 
 // heldTarget reports ErrNoTarget unless the giving account holds the resource, or the live broadcast, now.
@@ -811,6 +884,31 @@ func (o *Ops) PutGrant(owner, grantID, targetID, kind, guest string, p directory
 	return replaced, nil
 }
 
+// PutLinkGrant is the `grant` of a device for an outsider link with a password (20 item BE): the member
+// account `owner` creates or re-registers a link grant on a resource it holds under its own shareId.
+func (o *Ops) PutLinkGrant(owner, grantID, targetID, shareID string) (replaced bool, err error) {
+	ol, ok := accounts.NormalizeLogin(owner)
+	if !ok || !o.Accounts.Exists(ol) {
+		return false, accounts.ErrNoAccount
+	}
+	if err := o.heldTarget(ol, targetID, accounts.GrantResource); err != nil {
+		return false, err
+	}
+	if o.Dir.HasResourceShareID(shareID) {
+		return false, accounts.ErrGrantID
+	}
+	_, replaced, err = o.Accounts.PutLinkGrant(ol, grantID, targetID, shareID)
+	if err != nil {
+		return false, err
+	}
+	if replaced {
+		o.Log.State("link-grant-replaced", logx.Login(ol), grantTarget(accounts.GrantResource, targetID))
+	} else {
+		o.Log.State("link-grant-added", logx.Login(ol), grantTarget(accounts.GrantResource, targetID))
+	}
+	return replaced, nil
+}
+
 // RemoveGrantByID is the `ungrant` of a device: any device of the owning account takes a grant back by its
 // grantId. An unknown grantId, or one of another account, is accounts.ErrNoGrant and changes nothing.
 func (o *Ops) RemoveGrantByID(owner, grantID string) error {
@@ -818,20 +916,24 @@ func (o *Ops) RemoveGrantByID(owner, grantID string) error {
 	if err != nil {
 		return err
 	}
-	o.Dir.GrantRemoved(DirectoryGrant(g), true)
+	if g.Kind != accounts.GrantLink {
+		o.Dir.GrantRemoved(DirectoryGrant(g), true)
+	}
 	o.Log.State("grant-removed", logx.Login(g.GrantedBy), grantTarget(g.Kind, g.TargetID))
 	return nil
 }
 
 // DropTargetGrants takes back every grant of a target that has just left the directory - a resource
-// withdrawn, a broadcast ended (20 item BD). The guests were told with the target's own removal, so only
-// the member's own devices are told here.
+// withdrawn, a broadcast ended (20 item BD, item BE). The guests were told with the target's own removal,
+// so only the member's own devices are told here.
 func (o *Ops) DropTargetGrants(owner, targetID string) {
 	for _, g := range o.Accounts.GrantsOf(owner, targetID) {
-		if _, err := o.Accounts.RemoveGrant(g.GrantedBy, g.TargetID, g.Account); err != nil {
+		if _, err := o.Accounts.RemoveGrantByID(g.GrantedBy, g.GrantID); err != nil {
 			continue
 		}
-		o.Dir.GrantRemoved(DirectoryGrant(g), false)
+		if g.Kind != accounts.GrantLink {
+			o.Dir.GrantRemoved(DirectoryGrant(g), false)
+		}
 		o.Log.State("grant-ended", logx.Login(g.GrantedBy), grantTarget(g.Kind, g.TargetID))
 	}
 }

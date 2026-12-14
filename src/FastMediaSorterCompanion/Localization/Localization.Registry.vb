@@ -63,6 +63,7 @@ Partial Public NotInheritable Class Localization
         AddDiagnosticsStrings()        ' ticket FMSWIN-0379 P1: the task list and the "is everything working" checks (Core/DiagnosticsModel.vb)
         AddDiagnosticsWindowStrings()  ' ticket FMSWIN-0379 P2: the diagnostics window and the overview's foot (Forms/Diagnostics_Form.vb)
         AddTicketReceiveStrings()      ' ticket FMSWIN-0389 R2b: receiving tickets from the phone - the switch, the inbox folder, the explanation
+        AddFileTransferStrings()       ' ticket FMSWIN-0801: targeted sealed file transfer notifications and CLI text
         AddKitSettingsStrings()        ' ticket FMSWIN-0401 (FMSWIN-0393 stage 12): Share Manager settings pages (startup, network, hosting, help)
         AddUiKitStrings()              ' shared WPF UI kit strings
     End Sub

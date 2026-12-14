@@ -34,19 +34,18 @@ Friend NotInheritable Class LiveFfmpegArgs
         Return args.ToString()
     End Function
 
-    ''' <summary>The VIDEO_AUDIO / VIDEO_ONLY pipeline: raw BGRA video frames on stdin, AAC audio on the
-    ''' second input (a Windows named pipe the wrapper owns), MPEG-TS on stdout. Set options.WithAudio
-    ''' False for VIDEO_ONLY - then the audio input is not opened at all. The INPUT size is what the
-    ''' capture produces (a monitor's own size); when it differs from the shape's numbers the engine
-    ''' scales with its own filter - section 4's "scaled to at most 1280x720" happens in the engine,
-    ''' where scaling is native code, not on the capture thread.</summary>
+    ''' <summary>The VIDEO_AUDIO / VIDEO_ONLY pipeline: streaming Matroska top-down BGRA video frames
+    ''' on stdin (built by <see cref="LiveMkvRawWriter"/> so an odd 0.1 ms tick triggers an immediate
+    ''' IDR without restarting FFmpeg), AAC audio on the second input (a Windows named pipe the wrapper
+    ''' owns), MPEG-TS on stdout. Set options.WithAudio False for VIDEO_ONLY - then the audio input is
+    ''' not opened at all. The INPUT size is what the capture produces (a monitor's own size); when it
+    ''' differs from the shape's numbers the engine scales with its own filter - section 4's "scaled to
+    ''' at most 1280x720" happens in the engine, where scaling is native code, not on the capture
+    ''' thread.</summary>
     Public Shared Function VideoToMpegts(options As LiveEncoderOptions, audioPipePath As String) As String
         Dim args As New StringBuilder()
         args.Append("-hide_banner -loglevel error -nostdin")
-        args.Append(" -f rawvideo -pix_fmt bgra")
-        args.Append(" -s ").Append(options.EffectiveInputVideoWidth).Append("x").Append(options.EffectiveInputVideoHeight)
-        args.Append(" -r ").Append(options.VideoFps.ToString(Globalization.CultureInfo.InvariantCulture))
-        args.Append(" -i pipe:0")
+        args.Append(" -f matroska -fflags nobuffer -probesize 1024 -analyzeduration 0 -i pipe:0")
         If options.WithAudio Then
             args.Append(" -f s16le -ar ").Append(options.EffectiveInputRate.ToString(Globalization.CultureInfo.InvariantCulture))
             args.Append(" -ac ").Append(options.EffectiveInputChannels.ToString(Globalization.CultureInfo.InvariantCulture))
@@ -67,6 +66,11 @@ Friend NotInheritable Class LiveFfmpegArgs
         End If
         args.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -pix_fmt yuv420p")
         args.Append(" -g ").Append(GopSize(options))
+        args.Append(" -forced-idr 1 -fps_mode passthrough -enc_time_base 1/")
+        args.Append(LiveProducerContract.MkvTicksPerSecond.ToString(Globalization.CultureInfo.InvariantCulture))
+        args.Append(" -force_key_frames ""expr:mod(round(t*")
+        args.Append(LiveProducerContract.MkvTicksPerSecond.ToString(Globalization.CultureInfo.InvariantCulture))
+        args.Append("),2)""")
         args.Append(" -b:v ").Append(options.VideoBitrateKbps.ToString(Globalization.CultureInfo.InvariantCulture)).Append("k")
         If options.WithAudio Then
             args.Append(" -c:a aac -b:a ").Append(options.AudioBitrateKbps.ToString(Globalization.CultureInfo.InvariantCulture)).Append("k")

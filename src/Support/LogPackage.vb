@@ -1313,7 +1313,7 @@ Public Module LogPackage
     Friend ReadOnly SafeSettingNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
         "AllowNewWindows", "AnimatedPerspective", "AnimatedPerspectiveSpeed", "AppDpi", "AppHeight", "AppLeft", "AppTop",
         "AppWidth", "CopyMode", "DynamicPerspective", "ExifAutoRotate", "FirstRun", "HighQualityScaling",
-        "IsVideoLoop", "LastCounter", "NoRequestBeforeFileOperation", "PicturePanelHeight", "PicturePanelLeft",
+        "IsVideoLoop", "LastCounter", "NoRequestBeforeFileOperation", "NoRequestBeforeJpegRecompress", "PicturePanelHeight", "PicturePanelLeft",
         "PicturePanelTop", "PicturePanelWidth", "Picture_Box_Height_At_Panel", "Picture_Box_Width_At_Panel",
         "RunsCount", "SettingsWindowDpi", "SettingsWindowHeight", "SettingsWindowWidth", "SettingsResourcesListHeight", "ShowFileDates", "ShowFileSizes",
         "ShowInfoOverlay", "ShowPictureSizes", "ShowRecipientsOverlay", "SlideshowIntervalSec", "SortDir",
@@ -1327,14 +1327,14 @@ Public Module LogPackage
         "RecipientsOverlayFontSize", "RecipientsOverlayOpacity", "RecipientsOverlayVisibleRows", "RecipientsOverlayPinned",
         "RecipientsOverlayHasCustomPosition", "RecipientsOverlayCustomX", "RecipientsOverlayCustomY", "RecipientsOverlayPlace",
         "ChromeRow1Place", "ChromeRow2Place", "ChromeStatusPlace", "ChromeWindowControlsPlace", "ChromeTransportPlace",
-        "SlideshowRandomOrder", "StopSlideshowOnManualNavigation", "SlideshowUiMode", "VideoAutoplay",
+        "SlideshowRandomOrder", "StopSlideshowOnManualNavigation", "SlideshowUiMode", "VideoAutoplay", "PreloadVideoDriver",
         "IncludeVideoInNavigation", "RememberVideoPosition", "VideoControlsHideDelaySec",
         "SeekShortSec", "SeekMediumSec", "SeekLongSec", "HideCursorAfterSec",
         "GesturesEnabled", "GesturesTriggerButton", "GesturesThreshold", "GesturesShowHud", "GesturesShowTrail",
         "ShowVideoControlsWhenPaused", "VideoSingleClickAction", "VideoEndAction", "PreferredAudioLanguage",
         "PreferredSubtitleLanguage", "AudioEndAction", "IncludeAudioInNavigation", "IncludeDocumentInNavigation",
         "AudioControlsAlwaysVisible", "AudioVisualiser", "SleepTimerMinutes", "StartupOpenMode",
-        "ResumeLastPlayback", "RecentFilesLimit", "RecentFoldersLimit", "OcrDiskCacheMaxMb", "DecodeCacheMaxMb",
+        "ResumeLastPlayback", "BackgroundPreload", "BackgroundPreloadBufferSize", "RecentFilesLimit", "RecentFoldersLimit", "OcrDiskCacheMaxMb", "DecodeCacheMaxMb",
         "AnimatedViaVideo", "AnimatedViaVideoFfmpegAsked", "ConfirmReplaceWithVideo", "ArchiveCacheMaxMb", "ArchiveMaxEntryMb", "ArchiveMaxEntries",
         "SecureIncludeInNavigation", "SecureRememberMinutes", "SecureShowTrueName", "CustomHotkeys",
         "OcrEnabled", "OcrAutoMode", "OcrEngine", "OcrSourceLang", "TranslateProvider", "TranslateTargetLang",
@@ -1349,7 +1349,8 @@ Public Module LogPackage
         "FilesTwoPanes", "FilesPaneModeA", "FilesPaneModeB", "FilesShowTree",
         "ExplorerMenuEnabled", "ExplorerMenuOpenImages", "ExplorerMenuOpenVideoAudio", "ExplorerMenuOpenDocuments",
         "ExplorerMenuOpenArchives", "ExplorerMenuOpenFolder", "ExplorerMenuConvertDocument", "ExplorerMenuScheduleBackup",
-        "ExplorerMenuScheduleOperation", "ExplorerMenuShareFolder", "ExplorerMenuBroadcast"
+        "ExplorerMenuScheduleOperation", "ExplorerMenuShareFolder", "ExplorerMenuBroadcast",
+        "DocumentConvertShowHereChoice"
     }
 
     ''' <summary>"|"-joined path lists: the author learns how many, never which.</summary>

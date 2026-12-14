@@ -50,7 +50,7 @@ Public NotInheritable Class FilesPagesTests
         Assert.Equal(New Boolean() {True, True, False}, page.Groups.Select(Function(g) g.InitiallyOpen).ToArray())
         Assert.Equal(New String() {"advance_after_copy", "name_collision", "after_file_operation", "reveal_status_on_file_op",
                                    "create_missing_destination"}, IdsOf(page, "basic"))
-        Assert.Equal(New String() {"delete_to_recycle_bin", "confirm_delete", "no_confirmation"}, IdsOf(page, "confirm"))
+        Assert.Equal(New String() {"delete_to_recycle_bin", "confirm_delete", "no_confirmation", "no_jpeg_confirmation"}, IdsOf(page, "confirm"))
         Assert.Equal(New String() {"archive_entry_limit", "archive_entries_limit", "secure_in_navigation", "secure_remember_minutes",
                                    "secure_show_true_name", "secure_open_with"}, IdsOf(page, "secure"))
         Assert.Equal(Localization.T("Копирование и перемещение"), GroupOf(page, "basic").Caption)
@@ -74,6 +74,29 @@ Public NotInheritable Class FilesPagesTests
             Assert.Equal(0, fixture.AppliedCount)
         Finally
             Is_no_request_before_file_operation = saved
+        End Try
+    End Sub
+
+    ' One switch silences one kind of question: writing either leaves the other alone.
+    <Fact>
+    Public Sub NoJpegConfirmation_Is_Its_Own_Switch()
+        Dim savedPanel As Boolean = Is_no_request_before_file_operation
+        Dim savedJpeg As Boolean = Is_no_request_before_jpeg_recompress
+        Try
+            Is_no_request_before_file_operation = False
+            Is_no_request_before_jpeg_recompress = False
+            Dim fixture As New ViewerFixture()
+            Dim row As BoolSetting = DirectCast(RowOf(BuildFiles(fixture), "no_jpeg_confirmation"), BoolSetting)
+            Assert.Equal("NoRequestBeforeJpegRecompress", row.Key)
+            Assert.Null(row.EnabledWhen)
+            Assert.Null(row.VisibleWhen)
+            row.Write.Invoke(True)
+            Assert.True(Is_no_request_before_jpeg_recompress)
+            Assert.False(Is_no_request_before_file_operation)
+            Assert.Equal(New String() {"SaveSettingsNow"}, fixture.SettingsHost.Calls.ToArray())
+        Finally
+            Is_no_request_before_file_operation = savedPanel
+            Is_no_request_before_jpeg_recompress = savedJpeg
         End Try
     End Sub
 

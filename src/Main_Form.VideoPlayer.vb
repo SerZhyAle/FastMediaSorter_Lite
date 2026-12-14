@@ -274,8 +274,14 @@ Partial Public Class Main_Form
             Dim vlcDir As String = OptionalRuntimeManager.GetVlcRuntimeDir()
             If vlcDir.Length = 0 Then Return False
 
+#If NETFRAMEWORK Then
             LibVLCSharp.Shared.Core.Initialize(vlcDir)
             libVlc = New LibVLCSharp.Shared.LibVLC("--no-video-title-show", "--no-osd", "--quiet", "--no-mouse-events")
+#Else
+            ' A launch with a video has been creating the engine since before the window existed (FMSWIN-0782).
+            libVlc = Await TakeLaunchVlcEngineAsync()
+            If libVlc Is Nothing Then libVlc = CreateVlcEngine(vlcDir)
+#End If
             vlc_Media_Player = New LibVLCSharp.Shared.MediaPlayer(libVlc) With {
                 .EnableMouseInput = False,
                 .EnableKeyInput = False
@@ -286,6 +292,7 @@ Partial Public Class Main_Form
             AddHandler vlc_Media_Player.EncounteredError, AddressOf Vlc_Media_Player_EncounteredError
 #If Not NETFRAMEWORK Then
             AddHandler vlc_Media_Player.EndReached, AddressOf Vlc_Media_Player_EndReached
+            If UiTiming.Enabled Then AddHandler vlc_Media_Player.Vout, AddressOf Vlc_Media_Player_Vout
             ' The cache level while a slow source fills it (121 UX-405). Like the others it does nothing on the
             ' libvlc thread but post to the UI thread.
             AddHandler vlc_Media_Player.Buffering, AddressOf Vlc_Media_Player_Buffering
@@ -441,7 +448,7 @@ Partial Public Class Main_Form
 #End If
 
 #If Not NETFRAMEWORK Then
-        Dim sidecars = Await Task.Run(Function() SidecarAssociations.Discover(file_Path))
+        Dim sidecars = Await TakeLaunchSidecarsAsync(file_Path)
         If generation <> media_Generation OrElse Me.IsDisposed Then Return
 #End If
         Try

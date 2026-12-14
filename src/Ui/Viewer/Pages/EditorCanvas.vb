@@ -54,6 +54,9 @@ Friend NotInheritable Class EditorCanvasElement
     Friend Sub New(model As EditorModel)
         If model Is Nothing Then Throw New ArgumentNullException(NameOf(model))
         _model = model
+        ' A picture is never mirrored: in a right-to-left window WPF would flip everything OnRender draws.
+        ' The pointer is read in this element's own coordinates, so it stays aligned with the drawing.
+        FlowDirection = System.Windows.FlowDirection.LeftToRight
         Focusable = False
         ClipToBounds = True
         UseLayoutRounding = True
@@ -565,7 +568,7 @@ Friend NotInheritable Class EditorCanvasElement
     End Sub
 
     Private Function ResolveBrush(role As String) As System.Windows.Media.Brush
-        Return TryCast(TryFindResource(ThemeResources.Key(role)), System.Windows.Media.Brush)
+        Return TryCast(TryFindResource(FmsEditorPalette.Key(role)), System.Windows.Media.Brush)
     End Function
 
     Private Function ResolvePen(role As String, dashed As Boolean,

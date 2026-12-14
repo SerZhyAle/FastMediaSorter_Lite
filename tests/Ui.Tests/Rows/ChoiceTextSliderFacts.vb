@@ -634,60 +634,252 @@ Public NotInheritable Class ChoiceTextSliderFacts
                 }
 
                 Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
-                Dim winModel As ChoiceRowModel = DirectCast(bench.Groups(0).Find("source_window"), ChoiceRowModel)
-                Dim winCombo As ComboBox = Assert.IsType(Of ComboBox)(bench.Editor("source_window"))
-                Dim noneItemBefore As ChoiceItem = winModel.Items(0)
+                Dim win As Window = ListTestHost.ShowElement(bench.Root, 744.0, 400.0)
+                Try
+                    Dim winModel As ChoiceRowModel = DirectCast(bench.Groups(0).Find("source_window"), ChoiceRowModel)
+                    Dim winCombo As ComboBox = Assert.IsType(Of ComboBox)(bench.Editor("source_window"))
+                    Dim noneItemBefore As ChoiceItem = winModel.Items(0)
 
-                Assert.Equal("", winModel.SelectedId)
-                Assert.Equal(0, winCombo.SelectedIndex)
+                    Assert.Equal("", winModel.SelectedId)
+                    Assert.Equal(0, winCombo.SelectedIndex)
 
-                Dim winPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(winCombo)
-                Dim expand As IExpandCollapseProvider = TryCast(winPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
-                Assert.NotNull(expand)
-                expand.Expand()
-                ListTestHost.Pump(winCombo.Dispatcher)
+                    Dim winPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(winCombo)
+                    Dim expand As IExpandCollapseProvider = TryCast(winPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                    Assert.NotNull(expand)
+                    expand.Expand()
+                    win.UpdateLayout()
+                    ListTestHost.Pump(winCombo.Dispatcher)
 
-                Dim winChildren = winPeer.GetChildren()
-                Assert.True(winChildren IsNot Nothing AndAlso winChildren.Count = 3)
-                Dim selectWinA As ISelectionItemProvider = TryCast(winChildren(1).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
-                Assert.NotNull(selectWinA)
-                selectWinA.Select()
-                ListTestHost.Pump(winCombo.Dispatcher)
+                    Dim winChildren = winPeer.GetChildren()
+                    Assert.True(winChildren IsNot Nothing AndAlso winChildren.Count = 3)
+                    Dim selectWinA As ISelectionItemProvider = TryCast(winChildren(1).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                    Assert.NotNull(selectWinA)
+                    selectWinA.Select()
+                    ListTestHost.Pump(winCombo.Dispatcher)
 
-                Assert.Equal("0", currentWindow)
-                Assert.Equal(1, windowWrites)
-                Assert.Equal("0", winModel.SelectedId)
-                Assert.Same(noneItemBefore, winModel.Items(0))
+                    Assert.Equal("0", currentWindow)
+                    Assert.Equal(1, windowWrites)
+                    Assert.Equal("0", winModel.SelectedId)
+                    Assert.Same(noneItemBefore, winModel.Items(0))
 
-                ' Selecting the empty-id choice back commits "" cleanly.
-                expand.Expand()
-                ListTestHost.Pump(winCombo.Dispatcher)
-                winChildren = winPeer.GetChildren()
-                Dim selectNone As ISelectionItemProvider = TryCast(winChildren(0).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
-                Assert.NotNull(selectNone)
-                selectNone.Select()
-                ListTestHost.Pump(winCombo.Dispatcher)
+                    ' Selecting the empty-id choice back commits "" cleanly.
+                    expand.Expand()
+                    win.UpdateLayout()
+                    ListTestHost.Pump(winCombo.Dispatcher)
+                    winChildren = winPeer.GetChildren()
+                    Assert.True(winChildren IsNot Nothing AndAlso winChildren.Count = 3)
+                    Dim selectNone As ISelectionItemProvider = TryCast(winChildren(0).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                    Assert.NotNull(selectNone)
+                    selectNone.Select()
+                    ListTestHost.Pump(winCombo.Dispatcher)
 
-                Assert.Equal("", currentWindow)
-                Assert.Equal(2, windowWrites)
-                Assert.Equal("", winModel.SelectedId)
+                    Assert.Equal("", currentWindow)
+                    Assert.Equal(2, windowWrites)
+                    Assert.Equal("", winModel.SelectedId)
 
-                ' Even when Choices() mutates Items on every ReadValue(), UIA Select must not recurse.
-                Dim dynCombo As ComboBox = Assert.IsType(Of ComboBox)(bench.Editor("source_dynamic"))
-                Dim dynPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(dynCombo)
-                Dim dynExpand As IExpandCollapseProvider = TryCast(dynPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
-                Assert.NotNull(dynExpand)
-                dynExpand.Expand()
-                ListTestHost.Pump(dynCombo.Dispatcher)
-                Dim dynChildren = dynPeer.GetChildren()
-                Assert.True(dynChildren IsNot Nothing AndAlso dynChildren.Count = 3)
-                Dim selectBeta As ISelectionItemProvider = TryCast(dynChildren(2).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
-                Assert.NotNull(selectBeta)
-                selectBeta.Select()
-                ListTestHost.Pump(dynCombo.Dispatcher)
+                    ' Even when Choices() mutates Items on every ReadValue(), UIA Select must not recurse.
+                    Dim dynCombo As ComboBox = Assert.IsType(Of ComboBox)(bench.Editor("source_dynamic"))
+                    Dim dynPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(dynCombo)
+                    Dim dynExpand As IExpandCollapseProvider = TryCast(dynPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                    Assert.NotNull(dynExpand)
+                    dynExpand.Expand()
+                    win.UpdateLayout()
+                    ListTestHost.Pump(dynCombo.Dispatcher)
+                    Dim dynChildren = dynPeer.GetChildren()
+                    Assert.True(dynChildren IsNot Nothing AndAlso dynChildren.Count = 3)
+                    Dim selectBeta As ISelectionItemProvider = TryCast(dynChildren(2).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                    Assert.NotNull(selectBeta)
+                    selectBeta.Select()
+                    ListTestHost.Pump(dynCombo.Dispatcher)
 
-                Assert.Equal("b", dynamicVal)
-                Assert.Equal(1, dynamicWrites)
+                    Assert.Equal("b", dynamicVal)
+                    Assert.Equal(1, dynamicWrites)
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Choice_item_is_enabled_controls_uia_and_blocks_pointer_keyboard_and_uia_selection()
+        Sta.Run(
+            Sub()
+                Dim selectedDevice As String = "dev1"
+                Dim deviceWrites As Integer = 0
+                Dim phase As Integer = 1
+                Dim radioSelected As String = "r1"
+                Dim radioWrites As Integer = 0
+                Dim defaultSelected As String = "d1"
+
+                Dim grp As New SettingGroup("c1", "Devices") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New ChoiceSetting("c1_device", "Device") With {
+                            .Choices = Function()
+                                           If phase = 1 Then
+                                               Return New ChoiceItem() {
+                                                   New ChoiceItem("dev1", "Alpha laptop") With {.AutomationId = "device.1", .IsEnabled = True},
+                                                   New ChoiceItem("dev2", "Offline phone") With {.AutomationId = "device.2", .IsEnabled = False},
+                                                   New ChoiceItem("dev3", "Gamma tablet") With {.AutomationId = "device.3", .IsEnabled = True}
+                                               }
+                                           End If
+                                           Return New ChoiceItem() {
+                                               New ChoiceItem("dev1", "Alpha laptop") With {.AutomationId = "device.1", .IsEnabled = True},
+                                               New ChoiceItem("dev2", "Online phone") With {.AutomationId = "device.2", .IsEnabled = True},
+                                               New ChoiceItem("dev3", "Offline tablet") With {.AutomationId = "device.3", .IsEnabled = False}
+                                           }
+                                       End Function,
+                            .Read = Function() selectedDevice,
+                            .Write = Sub(v)
+                                         deviceWrites += 1
+                                         selectedDevice = v
+                                     End Sub
+                        },
+                        New ChoiceSetting("c1_radio", "Radio device") With {
+                            .Style = ChoiceStyle.Radio,
+                            .Choices = Function() New ChoiceItem() {
+                                New ChoiceItem("r1", "Reachable") With {.AutomationId = "radio.1", .IsEnabled = True},
+                                New ChoiceItem("r2", "Unreachable") With {.AutomationId = "radio.2", .IsEnabled = False}
+                            },
+                            .Read = Function() radioSelected,
+                            .Write = Sub(v)
+                                         radioWrites += 1
+                                         radioSelected = v
+                                     End Sub
+                        },
+                        New ChoiceSetting("c1_default", "Default enabled") With {
+                            .Choices = Function() New ChoiceItem() {
+                                New ChoiceItem("d1", "First"),
+                                New ChoiceItem("d2", "Second")
+                            },
+                            .Read = Function() defaultSelected,
+                            .Write = Sub(v) defaultSelected = v
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Dim win As Window = ListTestHost.ShowElement(bench.Root, 744.0, 480.0)
+                Try
+                    Dim model As ChoiceRowModel = DirectCast(bench.Groups(0).Find("c1_device"), ChoiceRowModel)
+                    Dim combo As ComboBox = Assert.IsType(Of ComboBox)(bench.Editor("c1_device"))
+                    Dim defaultModel As ChoiceRowModel = DirectCast(bench.Groups(0).Find("c1_default"), ChoiceRowModel)
+
+                    ' Unset ChoiceItem.IsEnabled defaults to True.
+                    Assert.All(defaultModel.Items, Sub(item) Assert.True(item.IsEnabled))
+
+                    ' Closed-dropdown keyboard navigation skips disabled dev2.
+                    combo.Focus()
+                    ListTestHost.Pump(combo.Dispatcher)
+                    Dim downArgs As New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(combo), 0, Key.Down) With {
+                        .RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    }
+                    combo.RaiseEvent(downArgs)
+                    ListTestHost.Pump(combo.Dispatcher)
+                    Assert.True(downArgs.Handled)
+                    Assert.Equal("dev3", selectedDevice)
+                    Assert.Equal("dev3", model.SelectedId)
+                    Assert.Equal(1, deviceWrites)
+
+                    Dim upArgs As New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(combo), 0, Key.Up) With {
+                        .RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    }
+                    combo.RaiseEvent(upArgs)
+                    ListTestHost.Pump(combo.Dispatcher)
+                    Assert.Equal("dev1", selectedDevice)
+                    Assert.Equal(2, deviceWrites)
+
+                    ' Model and ComboBox guards reject direct/type-ahead selection of disabled dev2.
+                    model.SelectedId = "dev2"
+                    Assert.Equal("dev1", selectedDevice)
+                    Assert.Equal(2, deviceWrites)
+                    combo.SelectedItem = model.Items(1)
+                    ListTestHost.Pump(combo.Dispatcher)
+                    Assert.Equal("dev1", selectedDevice)
+                    Assert.Same(model.Items(0), combo.SelectedItem)
+                    Assert.Equal(2, deviceWrites)
+
+                    ' Open dropdown: verify UIA IsEnabled=False, UIA Select() refusal, and pointer refusal.
+                    Dim comboPeer = UIElementAutomationPeer.CreatePeerForElement(combo)
+                    Dim expand = TryCast(comboPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                    Assert.NotNull(expand)
+                    expand.Expand()
+                    win.UpdateLayout()
+                    ListTestHost.Pump(combo.Dispatcher)
+
+                    Dim disabledContainer = TryCast(combo.ItemContainerGenerator.ContainerFromIndex(1), ComboBoxItem)
+                    Assert.NotNull(disabledContainer)
+                    Assert.False(disabledContainer.IsEnabled)
+                    Assert.Equal("device.2", AutomationProperties.GetAutomationId(disabledContainer))
+
+                    Dim children = comboPeer.GetChildren()
+                    Assert.Equal(3, children.Count)
+                    Assert.True(children(0).IsEnabled())
+                    Assert.False(children(1).IsEnabled())
+                    Assert.Equal("device.2", children(1).GetAutomationId())
+                    Assert.True(children(2).IsEnabled())
+
+                    Dim disabledSelect = TryCast(children(1).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                    Assert.NotNull(disabledSelect)
+                    Assert.Throws(Of ElementNotEnabledException)(Sub() disabledSelect.Select())
+                    Assert.Equal("dev1", selectedDevice)
+                    Assert.Equal(2, deviceWrites)
+
+                    disabledContainer.RaiseEvent(New MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) With {
+                        .RoutedEvent = UIElement.MouseLeftButtonUpEvent
+                    })
+                    ListTestHost.Pump(combo.Dispatcher)
+                    Assert.Equal("dev1", selectedDevice)
+                    Assert.Equal(2, deviceWrites)
+
+                    expand.Collapse()
+                    ListTestHost.Pump(combo.Dispatcher)
+
+                    ' Refresh toggles dev2 enabled and dev3 disabled; UIA and selection follow.
+                    phase = 2
+                    bench.Stack.Refresh()
+                    win.UpdateLayout()
+                    ListTestHost.Pump(combo.Dispatcher)
+
+                    ' End key on closed dropdown skips trailing disabled dev3 and selects dev2.
+                    Dim endArgs As New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(combo), 0, Key.End) With {
+                        .RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    }
+                    combo.RaiseEvent(endArgs)
+                    ListTestHost.Pump(combo.Dispatcher)
+                    Assert.Equal("dev2", selectedDevice)
+                    Assert.Equal(3, deviceWrites)
+
+                    expand.Expand()
+                    win.UpdateLayout()
+                    ListTestHost.Pump(combo.Dispatcher)
+                    Dim refreshedChildren = comboPeer.GetChildren()
+                    Assert.Equal(3, refreshedChildren.Count)
+                    Assert.True(refreshedChildren(1).IsEnabled())
+                    Assert.False(refreshedChildren(2).IsEnabled())
+                    Assert.Equal("device.3", refreshedChildren(2).GetAutomationId())
+                    Dim disabledDev3Select = TryCast(refreshedChildren(2).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                    Assert.NotNull(disabledDev3Select)
+                    Assert.Throws(Of ElementNotEnabledException)(Sub() disabledDev3Select.Select())
+                    expand.Collapse()
+                    ListTestHost.Pump(combo.Dispatcher)
+
+                    ' Radio style also honors ChoiceItem.IsEnabled.
+                    Dim radioRow = bench.FindSettingRow("c1_radio")
+                    Dim radios = RowBench.Descendants(Of RadioButton)(radioRow).ToArray()
+                    Assert.Equal(2, radios.Length)
+                    Assert.True(radios(0).IsEnabled)
+                    Assert.False(radios(1).IsEnabled)
+                    Dim disabledRadioPeer = UIElementAutomationPeer.CreatePeerForElement(radios(1))
+                    Assert.False(disabledRadioPeer.IsEnabled())
+                    Dim radioSelect = TryCast(disabledRadioPeer.GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                    Assert.NotNull(radioSelect)
+                    Assert.Throws(Of ElementNotEnabledException)(Sub() radioSelect.Select())
+                    Assert.Equal("r1", radioSelected)
+                    Assert.Equal(0, radioWrites)
+                Finally
+                    win.Close()
+                End Try
             End Sub)
     End Sub
 

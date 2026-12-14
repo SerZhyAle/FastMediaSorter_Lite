@@ -714,14 +714,18 @@ Partial Public Class Main_Form
     ''' One connection for a slot: the resource's own connect, with a trust prompt that always says no
     ''' and a pin store that never stores. A slot only ever reaches a server whose key is already
     ''' pinned (the gate refuses any other), so neither is ever asked - and if a key changed, the
-    ''' connection is refused as a mismatch, never re-trusted from the middle of sorting.
+    ''' connection is refused as a mismatch, never re-trusted from the middle of sorting. The tunnel is
+    ''' the last candidate here as everywhere: a folder of a phone away from home has no other way.
     ''' </summary>
     Private Shared Function DialSlotResource(descriptor As ResourceDescriptor, password As String,
                                              ct As Threading.CancellationToken) As ConnectOutcome
         Return ResourceConnect.ConnectAsync(descriptor, password,
                                             Function(fingerprint As String, c As Threading.CancellationToken) False,
                                             Function(fingerprint As String) False,
-                                            Function() False, ct).GetAwaiter().GetResult()
+                                            Function() False, ct,
+                                            tunnelSource:=ExchangeTunnelSources.For(descriptor, New RegistryResourceSecretStore(),
+                                                Function(fingerprint As String, c As Threading.CancellationToken) False,
+                                                Function(fingerprint As String) False)).GetAwaiter().GetResult()
     End Function
 
     ''' <summary>

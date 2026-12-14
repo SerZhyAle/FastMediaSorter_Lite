@@ -108,13 +108,20 @@ Partial Public Class Main_Form
     ''' which case the caller still owns <paramref name="bars"/> and paints it flat.</summary>
     ''' <param name="animate">A NEW photo asked for this draw. Whether that actually grows
     ''' the halo is Is_Animated_Perspective's call, not the caller's.</param>
+    ''' <param name="isAnimated">True when the displayed image is an animated image (GIF,
+    ''' animated WebP/APNG, or staged first-frame preview): LETTERBOX-BARS 0.3 excludes
+    ''' LETTERBOX-HALO for animated images.</param>
     Private Function TryStartPerspectiveHalo(bars As Bitmap,
                                              imageRect As Rectangle,
                                              boxIndex As Integer,
                                              verticalBars As Boolean,
-                                             animate As Boolean) As Boolean
+                                             animate As Boolean,
+                                             isAnimated As Boolean) As Boolean
 
-        If Not Is_Dynamic_Perspective Then Return False
+        If Not LetterboxFillMath.HaloApplies(Is_Dynamic_Perspective, isAnimated) Then
+            StopPerspectiveHalo()
+            Return False
+        End If
         If bars Is Nothing Then Return False
         If boxIndex <> 1 AndAlso boxIndex <> 2 Then Return False
 

@@ -3,33 +3,75 @@ Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Data
 Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Glyphs
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Shell
 
 Namespace Lists
-    Friend NotInheritable Class KitMenus
+
+    ''' <summary>The kit's menu (UI-23), built from kit commands.</summary>
+    Public NotInheritable Class KitMenus
         Private Sub New()
         End Sub
 
+        ''' <summary>A themed context menu of these commands, for the application's own elements. Call
+        ''' KitApp.Ensure first, on the UI thread. A command whose Visible answers False is left out; enabled
+        ''' state, check marks and live captions are read now and again each time the menu opens. Build a new
+        ''' menu when the set of commands changes.</summary>
+        ''' <param name="commands">In menu order. A separator is drawn above the first destructive command and
+        ''' above every command with StartsGroup.</param>
+        ''' <param name="context">What a command gets when it runs; Nothing means no selection and no page
+        ''' session. Without a session a command that has Confirm asks in a kit dialog with no owner window.</param>
+        ''' <param name="defaultCommandId">The command drawn in bold: what a double-click does.</param>
+        Public Shared Function Create(commands As IReadOnlyList(Of KitCommand),
+                                      Optional context As Func(Of CommandContext) = Nothing,
+                                      Optional defaultCommandId As String = Nothing) As ContextMenu
+            If commands Is Nothing Then Throw New ArgumentNullException(NameOf(commands))
+            Dim host As IKitHost = KitApp.Host
+            If host Is Nothing Then Throw New InvalidOperationException("KitApp.Ensure must be called before KitMenus.Create.")
+            Return CreateWith(commands, context, defaultCommandId, StandaloneRunner(host), host)
+        End Function
+
+        ''' <summary>The runner of a menu that belongs to no page.</summary>
+        Friend Shared Function StandaloneRunner(host As IKitHost) As CommandRunner
+            Return New CommandRunner(Nothing, host, Function(question) KitDialogs.ShowAsync(Nothing, question))
+        End Function
+
+        ''' <summary><see cref="Create"/> with the caller's runner, so a menu rebuilt at every opening still
+        ''' knows which of its commands is running.</summary>
+        Friend Shared Function CreateWith(commands As IReadOnlyList(Of KitCommand), context As Func(Of CommandContext),
+                                          defaultCommandId As String, runner As CommandRunner, host As IKitHost) As ContextMenu
+            Dim contextOf As Func(Of CommandContext) =
+                If(context, Function() New CommandContext(Nothing, Nothing, Nothing))
+            Dim menu As ContextMenu = Build(commands, defaultCommandId, contextOf, runner, host, leaveOutHidden:=True)
+            ' No kit window stands behind this menu: it gets the window's text size, font and language itself.
+            KitLanguageSurface.Apply(menu, host)
+            menu.SetResourceReference(Control.FontSizeProperty, "Metric.Text")
+            Return menu
+        End Function
+
+        ''' <param name="leaveOutHidden">The kit's own bars and lists filter by Visible before they call, so
+        ''' only the public path asks for it here.</param>
         Friend Shared Function Build(commands As IReadOnlyList(Of KitCommand), boldId As String,
                                      context As Func(Of CommandContext), runner As CommandRunner,
-                                     host As IKitHost) As ContextMenu
+                                     host As IKitHost, Optional leaveOutHidden As Boolean = False) As ContextMenu
             Dim menu As New ContextMenu With {
                 .FlowDirection = If(If(host?.IsRightToLeft, False), FlowDirection.RightToLeft, FlowDirection.LeftToRight)
             }
             menu.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CommandMenu")
             Dim refreshers As New List(Of Action)()
             Dim hasDestructive As Boolean = False
-            For Each command As KitCommand In commands
+            For Each row In RowsToDraw(commands, leaveOutHidden)
+                Dim command As KitCommand = row.Command
                 If command.Rank = CommandRank.Destructive AndAlso Not hasDestructive Then
                     hasDestructive = True
                     AddDivider(menu.Items)
-                ElseIf command.StartsGroup Then
+                ElseIf row.StartsGroup Then
                     AddDivider(menu.Items)
                 End If
-                menu.Items.Add(BuildItem(command, boldId, context, runner, host, refreshers))
+                menu.Items.Add(BuildItem(command, boldId, context, runner, host, refreshers, leaveOutHidden))
             Next
             AddHandler menu.Opened,
                 Sub(sender, args)
@@ -38,6 +80,26 @@ Namespace Lists
                     Next
                 End Sub
             Return menu
+        End Function
+
+        ''' <summary>The rows to draw. A hidden command that opened a group hands its separator to the next
+        ''' command that is shown.</summary>
+        Private Shared Function RowsToDraw(commands As IEnumerable(Of KitCommand), leaveOutHidden As Boolean) _
+                As List(Of (Command As KitCommand, StartsGroup As Boolean))
+            Dim shown As New List(Of (Command As KitCommand, StartsGroup As Boolean))()
+            Dim handedOn As Boolean = False
+            For Each command As KitCommand In commands
+                If leaveOutHidden Then
+                    If command Is Nothing Then Continue For
+                    If command.Visible IsNot Nothing AndAlso Not command.Visible.Invoke() Then
+                        handedOn = handedOn OrElse command.StartsGroup
+                        Continue For
+                    End If
+                End If
+                shown.Add((command, command.StartsGroup OrElse handedOn))
+                handedOn = False
+            Next
+            Return shown
         End Function
 
         ''' <summary>A separator never opens a menu and never follows another one.</summary>
@@ -50,7 +112,7 @@ Namespace Lists
 
         Private Shared Function BuildItem(command As KitCommand, boldId As String, context As Func(Of CommandContext),
                                           runner As CommandRunner, host As IKitHost,
-                                          refreshers As List(Of Action)) As MenuItem
+                                          refreshers As List(Of Action), leaveOutHidden As Boolean) As MenuItem
             Dim children As KitCommand() = command.Submenu?.Invoke()
             Dim isParent As Boolean = command.Submenu IsNot Nothing
 
@@ -120,9 +182,9 @@ Namespace Lists
                 End Sub
             If isParent Then
                 If children IsNot Nothing Then
-                    For Each child As KitCommand In children
-                        If child.StartsGroup Then AddDivider(item.Items)
-                        item.Items.Add(BuildItem(child, boldId, context, runner, host, refreshers))
+                    For Each row In RowsToDraw(children, leaveOutHidden)
+                        If row.StartsGroup Then AddDivider(item.Items)
+                        item.Items.Add(BuildItem(row.Command, boldId, context, runner, host, refreshers, leaveOutHidden))
                     Next
                 End If
             Else

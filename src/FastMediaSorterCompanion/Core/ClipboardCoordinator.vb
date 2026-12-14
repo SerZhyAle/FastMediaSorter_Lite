@@ -43,6 +43,15 @@ Friend NotInheritable Class ClipboardCoordinator
         End Get
     End Property
 
+    ''' <summary>True only when a coordinator already exists and a clipboard transfer is currently running (dormant read).</summary>
+    Public Shared Function IsActiveNow() As Boolean
+        Dim instance As ClipboardCoordinator
+        SyncLock _gate
+            instance = _current
+        End SyncLock
+        Return instance IsNot Nothing AndAlso instance.IsRunning
+    End Function
+
     Public Sub New(exchange As ClipboardExchange, offered As Func(Of Boolean))
         _exchange = exchange
         _offered = offered

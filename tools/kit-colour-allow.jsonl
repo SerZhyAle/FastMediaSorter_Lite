@@ -1,4 +1,5 @@
-{"path": "src/UiKit/Host/KitPalette.vb", "ticket": "FMSWIN-0628", "reason": "the palette: every derived-role literal (fallbacks, photo surround, crop overlays) is the extension of the one colour table"}
+{"path": "src/UiKit/Host/KitPalette.vb", "ticket": "FMSWIN-0628", "reason": "the palette: every derived-role fallback literal is the extension of the one neutral colour table"}
+{"path": "src/UiKitHost/FmsEditorPalette.vb", "ticket": "FMSWIN-0715", "reason": "FMS-specific editor photo surround and crop overlay roles isolated on the host side via IKitPaletteBridge"}
 {"path": "src/UiKit/Theme/KitThemes.vb", "ticket": "FMSWIN-0628", "reason": "the kit's named design-time themes: the single source a consumer reads the three accepted themes from, no base-role value is typed twice outside this class"}
 {"path": "src/UiKit/Dialogs/NoticeCard.vb", "ticket": "FMSWIN-0628", "reason": "a surface declared outside the theme (APP-STYLE section 5): the card lies over content of any colour and carries its own ink, reason written in the class doc"}
 {"path": "src/UiKit/Dialogs/QrPicture.vb", "ticket": "FMSWIN-0628", "reason": "a scanner needs a light ground whatever the theme, the reason written on the line"}

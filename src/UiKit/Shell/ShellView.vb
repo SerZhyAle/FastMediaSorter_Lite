@@ -1,5 +1,7 @@
 Imports System.Windows
 Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports Sza.UiKit.Glyphs
 Imports Sza.UiKit.Model
 
 Namespace Shell
@@ -7,6 +9,9 @@ Namespace Shell
     ''' <summary>The content of a KitWindow. Parts are plain objects the window sets; Nothing hides a part.</summary>
     Friend NotInheritable Class ShellView
         Inherits Control
+
+        Private _drawerToggle As Button
+        Private _drawerBackdrop As Border
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(ShellView),
@@ -17,7 +22,7 @@ Namespace Shell
 
         Public Shared ReadOnly KindProperty As DependencyProperty = DependencyProperty.Register(
             NameOf(Kind), GetType(WindowKind), GetType(ShellView),
-            New FrameworkPropertyMetadata(WindowKind.Shell))
+            New FrameworkPropertyMetadata(WindowKind.Shell, AddressOf OnKindChanged))
 
         Public Shared ReadOnly SearchProperty As DependencyProperty = DependencyProperty.Register(
             NameOf(Search), GetType(Object), GetType(ShellView),
@@ -42,6 +47,32 @@ Namespace Shell
         Public Shared ReadOnly RailWidthProperty As DependencyProperty = DependencyProperty.Register(
             NameOf(RailWidth), GetType(Double), GetType(ShellView),
             New FrameworkPropertyMetadata(216.0))
+
+        Public Shared ReadOnly NarrowBreakpointProperty As DependencyProperty = DependencyProperty.Register(
+            NameOf(NarrowBreakpoint), GetType(Double), GetType(ShellView),
+            New FrameworkPropertyMetadata(ShellRules.DefaultDrawerBreakpoint, AddressOf OnNarrowBreakpointChanged))
+
+        Private Shared ReadOnly IsNarrowModePropertyKey As DependencyPropertyKey = DependencyProperty.RegisterReadOnly(
+            NameOf(IsNarrowMode), GetType(Boolean), GetType(ShellView),
+            New FrameworkPropertyMetadata(False, AddressOf OnIsNarrowModeChanged))
+        Public Shared ReadOnly IsNarrowModeProperty As DependencyProperty = IsNarrowModePropertyKey.DependencyProperty
+
+        Public Shared ReadOnly IsDrawerOpenProperty As DependencyProperty = DependencyProperty.Register(
+            NameOf(IsDrawerOpen), GetType(Boolean), GetType(ShellView),
+            New FrameworkPropertyMetadata(False, AddressOf OnIsDrawerOpenChanged, AddressOf CoerceIsDrawerOpen))
+
+        Public Shared ReadOnly DrawerToggleNameProperty As DependencyProperty = DependencyProperty.Register(
+            NameOf(DrawerToggleName), GetType(String), GetType(ShellView),
+            New FrameworkPropertyMetadata("Navigation"))
+
+        Public Shared ReadOnly DrawerToggleGlyphProperty As DependencyProperty = DependencyProperty.Register(
+            NameOf(DrawerToggleGlyph), GetType(String), GetType(ShellView),
+            New FrameworkPropertyMetadata(Nothing, AddressOf OnDrawerToggleGlyphChanged))
+
+        Private Shared ReadOnly EffectiveDrawerGlyphPropertyKey As DependencyPropertyKey = DependencyProperty.RegisterReadOnly(
+            NameOf(EffectiveDrawerGlyph), GetType(String), GetType(ShellView),
+            New FrameworkPropertyMetadata("nav.more"))
+        Public Shared ReadOnly EffectiveDrawerGlyphProperty As DependencyProperty = EffectiveDrawerGlyphPropertyKey.DependencyProperty
 
         Public Property Kind As WindowKind
             Get
@@ -105,6 +136,170 @@ Namespace Shell
                 SetValue(RailWidthProperty, value)
             End Set
         End Property
+
+        Public Property NarrowBreakpoint As Double
+            Get
+                Return CDbl(GetValue(NarrowBreakpointProperty))
+            End Get
+            Set(value As Double)
+                SetValue(NarrowBreakpointProperty, value)
+            End Set
+        End Property
+
+        Public ReadOnly Property IsNarrowMode As Boolean
+            Get
+                Return CBool(GetValue(IsNarrowModeProperty))
+            End Get
+        End Property
+
+        Public Property IsDrawerOpen As Boolean
+            Get
+                Return CBool(GetValue(IsDrawerOpenProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(IsDrawerOpenProperty, value)
+            End Set
+        End Property
+
+        Public Property DrawerToggleName As String
+            Get
+                Return DirectCast(GetValue(DrawerToggleNameProperty), String)
+            End Get
+            Set(value As String)
+                SetValue(DrawerToggleNameProperty, value)
+            End Set
+        End Property
+
+        Public Property DrawerToggleGlyph As String
+            Get
+                Return DirectCast(GetValue(DrawerToggleGlyphProperty), String)
+            End Get
+            Set(value As String)
+                SetValue(DrawerToggleGlyphProperty, value)
+            End Set
+        End Property
+
+        Public ReadOnly Property EffectiveDrawerGlyph As String
+            Get
+                Return DirectCast(GetValue(EffectiveDrawerGlyphProperty), String)
+            End Get
+        End Property
+
+        Public Overrides Sub OnApplyTemplate()
+            MyBase.OnApplyTemplate()
+            If _drawerToggle IsNot Nothing Then
+                RemoveHandler _drawerToggle.Click, AddressOf OnDrawerToggleClick
+            End If
+            If _drawerBackdrop IsNot Nothing Then
+                RemoveHandler _drawerBackdrop.MouseLeftButtonDown, AddressOf OnDrawerBackdropClick
+            End If
+
+            _drawerToggle = TryCast(GetTemplateChild("PART_DrawerToggle"), Button)
+            If _drawerToggle IsNot Nothing Then
+                AddHandler _drawerToggle.Click, AddressOf OnDrawerToggleClick
+            End If
+            _drawerBackdrop = TryCast(GetTemplateChild("PART_DrawerBackdrop"), Border)
+            If _drawerBackdrop IsNot Nothing Then
+                AddHandler _drawerBackdrop.MouseLeftButtonDown, AddressOf OnDrawerBackdropClick
+            End If
+
+            RefreshDrawerGlyph()
+            UpdateNarrowState(ActualWidth)
+        End Sub
+
+        Protected Overrides Sub OnRenderSizeChanged(sizeInfo As SizeChangedInfo)
+            MyBase.OnRenderSizeChanged(sizeInfo)
+            UpdateNarrowState(sizeInfo.NewSize.Width)
+        End Sub
+
+        Friend Sub RefreshDrawerGlyph()
+            Dim explicitGlyph As String = DrawerToggleGlyph
+            If Not String.IsNullOrEmpty(explicitGlyph) Then
+                SetValue(EffectiveDrawerGlyphPropertyKey, explicitGlyph)
+                Return
+            End If
+            Dim cat As GlyphCatalog = GlyphCatalog.Current
+            If cat IsNot Nothing AndAlso cat.Exists("nav.menu") Then
+                SetValue(EffectiveDrawerGlyphPropertyKey, "nav.menu")
+            Else
+                SetValue(EffectiveDrawerGlyphPropertyKey, "nav.more")
+            End If
+        End Sub
+
+        Friend Sub ToggleDrawer()
+            If Not IsNarrowMode Then Return
+            IsDrawerOpen = Not IsDrawerOpen
+        End Sub
+
+        Friend Sub CloseDrawer()
+            If IsDrawerOpen Then
+                IsDrawerOpen = False
+            End If
+        End Sub
+
+        Friend Sub FocusDrawerToggle()
+            If _drawerToggle IsNot Nothing AndAlso _drawerToggle.IsVisible Then
+                _drawerToggle.Focus()
+            End If
+        End Sub
+
+        Private Sub UpdateNarrowState(width As Double)
+            Dim bp As Double = NarrowBreakpoint
+            If bp <= 0.0 Then bp = ShellRules.DefaultDrawerBreakpoint
+            Dim narrow As Boolean = (Kind = WindowKind.Shell) AndAlso width > 0.0 AndAlso width < bp
+            SetValue(IsNarrowModePropertyKey, narrow)
+            If Not narrow AndAlso IsDrawerOpen Then
+                IsDrawerOpen = False
+            End If
+        End Sub
+
+        Private Sub OnDrawerToggleClick(sender As Object, e As RoutedEventArgs)
+            ToggleDrawer()
+        End Sub
+
+        Private Sub OnDrawerBackdropClick(sender As Object, e As MouseButtonEventArgs)
+            CloseDrawer()
+            e.Handled = True
+        End Sub
+
+        Private Shared Sub OnKindChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim view As ShellView = TryCast(d, ShellView)
+            If view IsNot Nothing Then view.UpdateNarrowState(view.ActualWidth)
+        End Sub
+
+        Private Shared Sub OnNarrowBreakpointChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim view As ShellView = TryCast(d, ShellView)
+            If view IsNot Nothing Then view.UpdateNarrowState(view.ActualWidth)
+        End Sub
+
+        Private Shared Sub OnIsNarrowModeChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim view As ShellView = TryCast(d, ShellView)
+            If view IsNot Nothing AndAlso Not CBool(e.NewValue) AndAlso view.IsDrawerOpen Then
+                view.IsDrawerOpen = False
+            End If
+        End Sub
+
+        Private Shared Function CoerceIsDrawerOpen(d As DependencyObject, baseValue As Object) As Object
+            Dim view As ShellView = TryCast(d, ShellView)
+            If view IsNot Nothing AndAlso Not view.IsNarrowMode Then Return False
+            Return baseValue
+        End Function
+
+        Private Shared Sub OnIsDrawerOpenChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim view As ShellView = TryCast(d, ShellView)
+            If view Is Nothing Then Return
+            If CBool(e.NewValue) Then
+                Dim railControl As NavRail = TryCast(view.Rail, NavRail)
+                If railControl IsNot Nothing Then
+                    railControl.FocusOpenRow()
+                End If
+            End If
+        End Sub
+
+        Private Shared Sub OnDrawerToggleGlyphChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim view As ShellView = TryCast(d, ShellView)
+            If view IsNot Nothing Then view.RefreshDrawerGlyph()
+        End Sub
 
     End Class
 

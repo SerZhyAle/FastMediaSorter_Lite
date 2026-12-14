@@ -101,6 +101,7 @@ Public Class LiveBroadcastHubTests
             data = fast.Pull()
         End While
         Assert.True(fastBytes > 0)
+        Assert.False(fast.SkippedForward, "a caught-up listener must not mark itself as skipped forward")
 
         ' The slow listener starts too, drinks ONE segment, and then sleeps past the retention
         ' window: its next pull finds its segment aged out and skips to a fresh frame boundary
@@ -114,6 +115,7 @@ Public Class LiveBroadcastHubTests
 
         ' The hub still serves both: the fast listener's next pull works, unchanged.
         Assert.NotNull(fast.Pull())
+        Assert.False(fast.SkippedForward)
     End Sub
 
     <Fact>
@@ -155,6 +157,73 @@ Public Class LiveBroadcastHubTests
         Assert.Equal(1, hub.ListenerCount)
         b.Detach()
         Assert.Equal(0, hub.ListenerCount)
+    End Sub
+
+    <Fact>
+    Public Sub Attach_invokes_the_onAttach_callback_outside_the_lock_for_every_listener()
+        Dim now As Long = 0
+        Dim attaches As Integer = 0
+        Dim hub As LiveBroadcastHub = Nothing
+        hub = New LiveBroadcastHub(New LiveVideoJoinPolicy(), Function() now, onAttach:=Sub()
+                                                                                           ' Reading ListenerCount inside the callback proves the hub lock is not held across it.
+                                                                                           Assert.True(hub.ListenerCount > 0)
+                                                                                           attaches += 1
+                                                                                       End Sub)
+        Dim first As LiveHubCursor = hub.Attach()
+        Dim second As LiveHubCursor = hub.Attach()
+        Assert.Equal(2, attaches)
+        first.Detach()
+        second.Detach()
+    End Sub
+
+    <Fact>
+    Public Sub A_caught_up_video_listener_receives_subsequent_non_keyframe_segments_without_skipping()
+        Dim now As Long = 0
+        Dim hub As New LiveBroadcastHub(New LiveVideoJoinPolicy(), Function() now)
+
+        ' Seed PAT/PMT before the listener joins.
+        hub.Append(LiveTsBuilder.Segment(LiveTsBuilder.PatPacket(), LiveTsBuilder.PmtPacket(), LiveTsBuilder.VideoPesPacket(True)))
+
+        Dim cursor As LiveHubCursor = hub.Attach()
+        Assert.Null(cursor.Pull())
+
+        Dim delivered As New List(Of Byte)()
+
+        ' Segment 1: keyframe start; listener pulls it and immediately polls again while caught up.
+        now += 40
+        hub.Append(LiveTsBuilder.Segment(LiveTsBuilder.VideoPesPacket(True)))
+        Dim firstChunk As Byte() = cursor.Pull()
+        Assert.NotNull(firstChunk)
+        delivered.AddRange(firstChunk)
+        Assert.Null(cursor.Pull())
+        Assert.False(cursor.SkippedForward)
+
+        ' Segments 2..25: 24 non-keyframe P-frames + interleaved audio, polling caught-up between each.
+        For i As Integer = 1 To 24
+            now += 40
+            hub.Append(LiveTsBuilder.Segment(LiveTsBuilder.VideoPesPacket(False), LiveTsBuilder.AudioPesPacket()))
+            Dim seg As Byte() = cursor.Pull()
+            Assert.NotNull(seg)
+            delivered.AddRange(seg)
+            Assert.Null(cursor.Pull())
+            Assert.False(cursor.SkippedForward)
+        Next
+
+        ' Segment 26: next periodic keyframe at 1 s.
+        now += 40
+        hub.Append(LiveTsBuilder.Segment(LiveTsBuilder.VideoPesPacket(True)))
+        Dim lastChunk As Byte() = cursor.Pull()
+        Assert.NotNull(lastChunk)
+        delivered.AddRange(lastChunk)
+        Assert.False(cursor.SkippedForward)
+
+        Dim analysis As TsAnalysis = TsChunker.Analyze(delivered.ToArray())
+        Assert.True(analysis.Aligned)
+        Assert.True(analysis.PatFound)
+        Assert.True(analysis.PmtFound)
+        Assert.Equal(2, analysis.JoinPointOffsets.Count)
+        Assert.Equal(26, analysis.VideoFrameCount)
+        Assert.Equal(24, analysis.AudioPacketCount)
     End Sub
 
 End Class

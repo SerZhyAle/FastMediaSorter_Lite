@@ -126,3 +126,99 @@ function Invoke-UiTestHost {
     }
     return ''
 }
+
+function Get-UiCaptureBlankBodyRefusal {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [double]$Threshold = 0.99,
+        [int]$Tolerance = 4
+    )
+    $hint = 'retry with software rendering (HKCU\SOFTWARE\Microsoft\Avalon.Graphics DisableHWAcceleration=1 or -DisableHwAcceleration)'
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return "missing capture file; $hint"
+    }
+    if (-not ('FmsUiCaptureBodyProbe' -as [type])) {
+        Add-Type -AssemblyName PresentationCore, WindowsBase
+        $refs = @(
+            [System.Windows.Media.Imaging.PngBitmapDecoder].Assembly.Location,
+            [System.Windows.Freezable].Assembly.Location
+        ) | Sort-Object -Unique
+        Add-Type -ReferencedAssemblies $refs -TypeDefinition @"
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+public static class FmsUiCaptureBodyProbe {
+    public static double DominantFraction(string path, int tolerance) {
+        using (var fs = File.OpenRead(path)) {
+            var dec = new PngBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            if (dec.Frames.Count == 0) return 1.0;
+            BitmapSource src = dec.Frames[0];
+            if (src.PixelWidth <= 0 || src.PixelHeight <= 0) return 1.0;
+            if (src.Format != PixelFormats.Bgra32 && src.Format != PixelFormats.Pbgra32)
+                src = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0.0);
+            int w = src.PixelWidth, h = src.PixelHeight;
+            int y0 = Math.Max(1, (int)Math.Floor(h * 0.15));
+            int insetX = Math.Min(Math.Max(2, (int)Math.Floor(w * 0.02)), Math.Max(0, (w - 1) / 4));
+            int insetBottom = Math.Min(Math.Max(2, (int)Math.Floor(h * 0.02)), Math.Max(0, (h - 1) / 4));
+            int x0 = insetX, x1 = w - insetX, y1 = h - insetBottom;
+            if (x1 <= x0 || y1 <= y0) return 1.0;
+
+            int stride = w * 4;
+            byte[] buf = new byte[stride * h];
+            src.CopyPixels(buf, stride, 0);
+
+            int step = Math.Max(1, Math.Min(4, Math.Min(x1 - x0, y1 - y0)));
+            int candidateBucket = 0, candR = 0, candG = 0, candB = 0, votes = 0, total = 0;
+            for (int y = y0; y < y1; y += step) {
+                int row = y * stride;
+                for (int x = x0; x < x1; x += step) {
+                    int off = row + x * 4;
+                    int b = buf[off], g = buf[off + 1], r = buf[off + 2];
+                    int bucket = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+                    if (votes == 0) {
+                        candidateBucket = bucket;
+                        candR = r; candG = g; candB = b;
+                        votes = 1;
+                    } else if (bucket == candidateBucket) {
+                        votes++;
+                    } else {
+                        votes--;
+                    }
+                    total++;
+                }
+            }
+            if (total == 0) return 1.0;
+
+            int nearMatches = 0;
+            for (int y = y0; y < y1; y += step) {
+                int row = y * stride;
+                for (int x = x0; x < x1; x += step) {
+                    int off = row + x * 4;
+                    int b = buf[off], g = buf[off + 1], r = buf[off + 2];
+                    if (Math.Abs(r - candR) <= tolerance &&
+                        Math.Abs(g - candG) <= tolerance &&
+                        Math.Abs(b - candB) <= tolerance) {
+                        nearMatches++;
+                    }
+                }
+            }
+            return (double)nearMatches / total;
+        }
+    }
+}
+"@
+    }
+    try {
+        $frac = [FmsUiCaptureBodyProbe]::DominantFraction($Path, $Tolerance)
+    } catch {
+        return "unreadable capture PNG ($($_.Exception.Message)); $hint"
+    }
+    if ($frac -ge $Threshold) {
+        $pct = ($frac * 100.0).ToString('0.0', [System.Globalization.CultureInfo]::InvariantCulture)
+        return "blank client area ($pct% flat); $hint"
+    }
+    return $null
+}

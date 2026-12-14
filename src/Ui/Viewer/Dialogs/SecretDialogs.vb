@@ -51,6 +51,28 @@ Friend NotInheritable Class ResourceCredentialDialogs
             .HelpSurface = "resource-credential"}
     End Function
 
+    Friend Shared Function PinWithCheck(resourceName As String,
+                                        validate As Func(Of String, CancellationToken, Task(Of String)),
+                                        accepted As StrongBox(Of String)) As SecretDialog
+        Dim check As Func(Of String, CancellationToken, Task(Of String)) =
+            Async Function(secret As String, token As CancellationToken) As Task(Of String)
+                Dim refusal As String = ResourceCredentialRules.Check(secret, pinMode:=True)
+                If refusal IsNot Nothing Then Return refusal
+                If validate IsNot Nothing Then
+                    refusal = Await validate(secret, token).ConfigureAwait(False)
+                End If
+                If refusal Is Nothing Then accepted.Value = secret
+                Return refusal
+            End Function
+        Return New SecretDialog("resource-pin", Localization.T("PIN-код ресурса"),
+                                Localization.TF("Введите PIN-код для «{0}»", resourceName), check) With {
+            .Width = DialogWidth.Medium,
+            .FieldCaption = Localization.T("PIN-код"),
+            .MinLength = 0,
+            .AcceptCaption = Localization.T("Подключиться"),
+            .HelpSurface = "resource-credential"}
+    End Function
+
     ''' <summary>Door target of resource-password (4.0.7): kit only; WinForms path is in ViewerDialogDoors.AskPassword.</summary>
     Friend Shared Function AskPasswordKit(owner As IWin32Window, resourceName As String, userName As String,
                                           retry As Boolean, showRemember As Boolean) As SecretAnswer
@@ -64,6 +86,14 @@ Friend NotInheritable Class ResourceCredentialDialogs
     Friend Shared Function AskPinKit(owner As IWin32Window, resourceName As String, retry As Boolean) As String
         Dim accepted As New StrongBox(Of String)()
         Dim outcome As DialogOutcome = KitDialogHost.Show(owner, Pin(resourceName, retry, accepted))
+        If Not outcome.IsAffirmative OrElse accepted.Value Is Nothing Then Return Nothing
+        Return accepted.Value
+    End Function
+
+    Friend Shared Function AskPinWithCheckKit(owner As IWin32Window, resourceName As String,
+                                              validate As Func(Of String, CancellationToken, Task(Of String))) As String
+        Dim accepted As New StrongBox(Of String)()
+        Dim outcome As DialogOutcome = KitDialogHost.Show(owner, PinWithCheck(resourceName, validate, accepted))
         If Not outcome.IsAffirmative OrElse accepted.Value Is Nothing Then Return Nothing
         Return accepted.Value
     End Function

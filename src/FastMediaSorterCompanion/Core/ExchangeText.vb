@@ -53,7 +53,7 @@ Friend Module ExchangeText
     ''' <summary>133 section 5: the program cannot know whether the world reaches the port, so it says so
     ''' instead of implying it.</summary>
     Friend Function ReachabilityNote() As String
-        Return Localization.T("Доступность из интернета не проверяется. Откройте порт в брандмауэре и на роутере и проверьте подключение с другого устройства.")
+        Return Localization.T("Дома другие устройства подключаются сразу. Чтобы подключаться вне дома, задайте внешний адрес на странице «Сеть и сертификат» и проверьте доступ снаружи.")
     End Function
 
     Friend Function ServiceWinsNote() As String
@@ -63,7 +63,7 @@ Friend Module ExchangeText
     ' --- the listen port --------------------------------------------------------------------
 
     Friend Function PortNote() As String
-        Return Localization.T("Порт, на котором сервер обмена принимает подключения. Его же нужно открыть в брандмауэре и пробросить на роутере.")
+        Return Localization.T("Номер, по которому другие устройства находят сервер (по умолчанию 22022). Если на роутере этот номер уже занят другим компьютером дома, выберите другой.")
     End Function
 
     Friend Function PortQuestion(newPort As Integer, restarts As Boolean) As String

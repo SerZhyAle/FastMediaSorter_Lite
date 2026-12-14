@@ -214,22 +214,19 @@ Friend Module ResourceMatching
     ''' roots of one server, the deepest one the path is under, or - when the path is outside every saved root -
     ''' the first of that server's resources (same server, same user: the same credential, opened at the path
     ''' given). Nothing when no saved resource is that server: the address is then offered to the user as a NEW
-    ''' resource, because a typed address cannot carry the password.
+    ''' resource, because a typed address cannot carry the password. A resource with no direct address answers to the
+    ''' name it is kept under (<see cref="ResourceAddressNames"/>); a stand-in name is the resource's own, so the user
+    ''' is not compared for it.
     ''' </summary>
     Friend Function FindForAddress(resources As IEnumerable(Of ResourceDescriptor), host As String, port As Integer,
                                    user As String, remotePath As String) As ResourceDescriptor
         If resources Is Nothing Then Return Nothing
-        Dim wantedPort As Integer = If(port > 0, port, 22)
+        Dim ownName As Boolean = ResourceAddressNames.IsStandIn(host)
         Dim candidates As New List(Of ResourceDescriptor)()
         For Each r As ResourceDescriptor In resources
             If r Is Nothing OrElse r.Kind <> ResourceKind.Sftp Then Continue For
-            If Not String.IsNullOrEmpty(user) AndAlso Not String.Equals(r.UserName, user, StringComparison.Ordinal) Then Continue For
-            For Each e As FmsEndpoint In ResourceConnect.CandidatesOf(r)
-                If String.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase) AndAlso e.Port = wantedPort Then
-                    candidates.Add(r)
-                    Exit For
-                End If
-            Next
+            If Not ownName AndAlso Not String.IsNullOrEmpty(user) AndAlso Not String.Equals(r.UserName, user, StringComparison.Ordinal) Then Continue For
+            If ResourceAddressNames.AnswersTo(r, host, port) Then candidates.Add(r)
         Next
         If candidates.Count = 0 Then Return Nothing
         Dim path As String = If(FmsConfigReader.CanonicalVirtualPath(remotePath), "/")

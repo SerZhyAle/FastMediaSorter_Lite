@@ -14,8 +14,7 @@ const (
 	TypeGranted = "granted"
 	TypeUngrant = "ungrant"
 
-	// GrantKindLink is the `kind` of a public link with a password (item BE). It is parsed so that it can be
-	// answered; this server does not serve links.
+	// GrantKindLink is the `kind` of a public link with a password (item BE).
 	GrantKindLink = "link"
 )
 
@@ -85,8 +84,9 @@ func (e *Grant) validate() error {
 		return errors.New("exactly one of resourceId and broadcastId")
 	}
 	if e.Kind == GrantKindLink {
-		// a link names no guest and gives a resource under a share id of its own (item BE)
-		if e.Guest != "" || e.BroadcastID != "" || (e.ShareID != "" && !ValidID(e.ShareID)) {
+		// a link names no guest, carries no payload and gives a resource under a share id of its own (item BE)
+		if e.Guest != "" || e.BroadcastID != "" || (e.ShareID != "" && !ValidID(e.ShareID)) ||
+			len(e.Access) > 0 || len(e.Credentials) > 0 || len(e.Sealed) > 0 {
 			return errors.New("a link gives a resource, names no guest")
 		}
 		return nil

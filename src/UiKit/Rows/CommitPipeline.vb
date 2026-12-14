@@ -19,12 +19,12 @@ Namespace Rows
             Catch ex As Exception
                 Dim fallback As String = If(row.Scope.Host.Strings IsNot Nothing, row.Scope.Host.Strings.CommandFailed, "Failed")
                 row.Refuse(fallback)
-                If readAgain IsNot Nothing Then readAgain.Invoke()
+                If readAgain IsNot Nothing Then row.ReadAgain(readAgain)
                 Return False
             End Try
 
             row.ClearRefusal()
-            If readAgain IsNot Nothing Then readAgain.Invoke()
+            If readAgain IsNot Nothing Then row.ReadAgain(readAgain)
             Dim after = row.Scope.AfterCommit
             If after IsNot Nothing Then after.Invoke(row.Id)
             Dim again = row.Scope.Reevaluate

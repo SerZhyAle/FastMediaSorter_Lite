@@ -136,7 +136,7 @@ Friend NotInheritable Class AboutPage
             LinkRow("related_android", Localization.T("Приложение для Android"),
                     Localization.T("Страница приложения для Android.")),
             LinkRow("related_portal", Localization.T("Портал обмена медиа"),
-                    Localization.T("Как открыть папки ПК и телефона на других устройствах: домашняя сеть, проброс порта, постоянный сервер.")))
+                    Localization.T("Как открыть папки ПК и телефона на других устройствах: домашняя сеть, доступ вне дома, постоянный сервер.")))
         related.Description = Localization.T("Другие программы автора, которые работают вместе с этой. Страницы открываются только по щелчку.")
         Return related
     End Function

@@ -3,8 +3,9 @@ Option Strict On
 Option Explicit On
 
 ' The one setting of APP-COMMANDS rule 13: "let other programs ask this app to work with my files,
-' screen, clipboard or the network". Off until the person turns it on in the Settings window; no
-' command reads it as anything but a gate and no command changes it. Its own registry value, not a
+' screen, clipboard or the network". Off until the person turns it on in the Settings window or with
+' the Share Manager's local command `setup allow-commands on --yes` (FMSWIN-0747, canon:CANONR-0402);
+' every other command reads it as a gate only. Its own registry value, not a
 ' ModernViewerPreferences member: it is never exported into a settings file (.fmscfg), so a profile
 ' carried to another machine cannot arrive with it switched on.
 Namespace AppCommands

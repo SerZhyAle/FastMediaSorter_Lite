@@ -182,9 +182,11 @@ Partial Public Class Main_Form
         AddHandler ThemeService.Changed, AddressOf ChromeThemeServiceChanged
         ' The language button is not on the panel: the settings window is the one surface that
         ' offers the 13 languages on this build (120, AddUiLanguageRow) and the row needs the room.
+        ' btn_Full_Screen moved to the window-controls panel as win_Full_Screen (FMSWIN-0763); the
+        ' Designer control stays for the x86 fallback.
         BuildChromeRow("chrome_Row1", New Control() {
             chkbox_Top_Most, cmbox_Sort, cmbox_Media_Folder, btn_choose_file, btn_Select_Folder, btn_Resource,
-            btn_Review, btn_Panel, btn_Full_Screen, lbl_Slideshow_Time, lbl_Info, btn_Move_Table})
+            btn_Review, btn_Panel, lbl_Slideshow_Time, lbl_Info, btn_Move_Table})
         ' The settings button lives on row 1, after "i": the row reads folder first, file
         ' second, window-level commands last. toolbar_Row2_Items itself stays as the shared
         ' net48 toolbar order, so only this build's copy drops the button.
@@ -199,7 +201,8 @@ Partial Public Class Main_Form
     End Sub
 
     ''' <summary>The floating panel of the window commands the removed native caption used to hold
-    ''' (188): pin, Minimize, Maximize / Restore and Close, in physical order with Close rightmost.
+    ''' (188, FMSWIN-0763): pin, move handle, empty drag grip, Full screen, Minimize, Maximize / Restore
+    ''' and Close, in physical order with Close rightmost.
     ''' It rides the shared chrome cycle like the other panels - its own persisted pin, its own local
     ''' reveal zone, the F10 ring reaches it after the status strip - but carries no legacy carrier:
     ''' the actions drive the window directly, and its drag grip runs the native move loop.</summary>
@@ -212,11 +215,16 @@ Partial Public Class Main_Form
         Dim items As New List(Of ChromeItem)()
         ' The drag grip (2026-10-12 owner revision): one button-sized EMPTY slot right after the
         ' pin - no hover fill, no tooltip, no action; a press on it runs the native move loop,
-        ' a double click toggles maximize. The three window commands keep the corner.
+        ' a double click toggles maximize. The window commands keep the corner.
         Dim grip As New ChromeItem("win_Grip", ChromeItemKind.Text) With {
             .IsMoveGrip = True,
             .AccessibleName = Localization.T("Перетащить окно")}
         items.Add(grip)
+
+        Dim fullScreen As New ChromeItem("win_Full_Screen", ChromeItemKind.Button) With {
+            .GlyphId = "media.fullscreen",
+            .Action = AddressOf ToggleFullScreenMode}
+        items.Add(fullScreen)
 
         Dim minimize As New ChromeItem("win_Minimize", ChromeItemKind.Button) With {
             .GlyphId = "nav.minimize",
@@ -262,26 +270,47 @@ Partial Public Class Main_Form
         Next
     End Sub
 
-    ''' <summary>The Maximize / Restore button's state follows the window, not the button: glyph,
-    ''' words, tooltip and the full-screen disable (188 §6) are re-read on every tick and after
-    ''' every command, so a snap shortcut or the system menu update it within one idle poll.</summary>
+    ''' <summary>The Full screen and Maximize / Restore buttons follow the window, not the click:
+    ''' glyph, words, tooltip and the full-screen disable (188 §6, FMSWIN-0763) are re-read on every
+    ''' tick and after every command, so F7, Esc, a snap shortcut or the system menu update them within
+    ''' one idle poll.</summary>
     Private Sub ChromeSyncWindowControlsItems(p As ChromePanel)
         Dim maximized As Boolean = WindowState = FormWindowState.Maximized
         Dim fullscreen As Boolean = is_Full_Screen_Mode
+        Dim fullScreenItem As ChromeItem = Nothing
         Dim maximizeItem As ChromeItem = Nothing
         For Each candidate As ChromeItem In p.Host.Surface.Items
+            If candidate.Id = "win_Full_Screen" Then fullScreenItem = candidate
             If candidate.Id = "win_Maximize" Then maximizeItem = candidate
         Next
-        If maximizeItem Is Nothing Then Return
-        Dim caption As String = If(maximized, Localization.T("Восстановить окно"), Localization.T("Развернуть окно"))
-        Dim tooltip As String = If(fullscreen, Localization.T("Окно раскрыто на весь экран. Выйдите клавишей F7 или Esc."), caption)
-        Dim glyphId As String = If(maximized, "nav.restore", "nav.maximize")
-        If maximizeItem.Enabled = Not fullscreen AndAlso maximizeItem.AccessibleName = caption AndAlso
-           maximizeItem.Tooltip = tooltip AndAlso maximizeItem.GlyphId = glyphId Then Return
-        maximizeItem.Enabled = Not fullscreen
-        maximizeItem.AccessibleName = caption
-        maximizeItem.Tooltip = tooltip
-        maximizeItem.GlyphId = glyphId
+        Dim changed As Boolean = False
+        If fullScreenItem IsNot Nothing Then
+            Dim fsCaption As String = If(fullscreen, Localization.T("Выйти из полноэкранного режима"), Localization.T("Во весь экран"))
+            Dim fsHint As String = ChromeMenuRules.HintFor(custom_Hotkeys, "fullScreen", "")
+            Dim fsTooltip As String = If(fsHint.Length > 0, fsCaption & " (" & fsHint & ")", fsCaption)
+            Dim fsGlyph As String = If(fullscreen, "media.exit-fullscreen", "media.fullscreen")
+            If fullScreenItem.AccessibleName <> fsCaption OrElse fullScreenItem.Tooltip <> fsTooltip OrElse fullScreenItem.GlyphId <> fsGlyph Then
+                fullScreenItem.AccessibleName = fsCaption
+                fullScreenItem.Tooltip = fsTooltip
+                fullScreenItem.GlyphId = fsGlyph
+                changed = True
+            End If
+        End If
+        If maximizeItem IsNot Nothing Then
+            Dim showRestore As Boolean = maximized AndAlso Not fullscreen
+            Dim caption As String = If(showRestore, Localization.T("Восстановить окно"), Localization.T("Развернуть окно"))
+            Dim tooltip As String = If(fullscreen, Localization.T("Окно раскрыто на весь экран. Выйдите клавишей F7 или Esc."), caption)
+            Dim glyphId As String = If(showRestore, "nav.restore", "nav.maximize")
+            If maximizeItem.Enabled <> Not fullscreen OrElse maximizeItem.AccessibleName <> caption OrElse
+               maximizeItem.Tooltip <> tooltip OrElse maximizeItem.GlyphId <> glyphId Then
+                maximizeItem.Enabled = Not fullscreen
+                maximizeItem.AccessibleName = caption
+                maximizeItem.Tooltip = tooltip
+                maximizeItem.GlyphId = glyphId
+                changed = True
+            End If
+        End If
+        If Not changed Then Return
         p.Host.Surface.LayoutItems()
         p.Host.Surface.Invalidate()
     End Sub
@@ -317,9 +346,9 @@ Partial Public Class Main_Form
         For Each carrier As Control In controls
             If carrier Is Nothing Then Continue For
             Dim kind As ChromeItemKind = ChromeItemKind.Button
-            If TypeOf carrier Is Label AndAlso carrier IsNot lbl_Info Then kind = ChromeItemKind.Text
+            If TypeOf carrier Is Label AndAlso carrier IsNot lbl_Info AndAlso carrier IsNot lbl_Zoom Then kind = ChromeItemKind.Text
             If carrier Is chkbox_Top_Most OrElse carrier Is btn_Slideshow Then kind = ChromeItemKind.Toggle
-            If carrier Is cmbox_Sort OrElse carrier Is btn_RecentFiles OrElse carrier Is btn_Resource Then kind = ChromeItemKind.MenuButton
+            If carrier Is cmbox_Sort OrElse carrier Is btn_RecentFiles OrElse carrier Is btn_Resource OrElse carrier Is lbl_Zoom Then kind = ChromeItemKind.MenuButton
             Dim item As New ChromeItem(carrier.Name, kind) With {
                 .Destructive = carrier Is bt_Delete OrElse carrier Is btn_ToVideo,
                 .ShowCaptionWithGlyph = carrier Is btn_Prev_File OrElse carrier Is btn_Next_File OrElse carrier Is bt_Delete OrElse carrier Is btn_Tracks}
@@ -354,6 +383,7 @@ Partial Public Class Main_Form
                 End If
             End If
             If carrier Is cmbox_Sort Then item.Action = Sub() ChromeShowSort(item)
+            If carrier Is lbl_Zoom Then item.Action = Sub() ChromeShowZoomMenu(item)
             If carrier Is btn_RecentFiles Then item.Action = Sub() ChromeShowRecentFiles(item)
             If carrier Is btn_Resource Then item.Action = Sub() ChromeShowResourceMenu(item)
             If carrier Is btn_choose_file Then item.SecondaryAction = Sub() ChromeShowOpenUrlMenu(item)
@@ -505,6 +535,25 @@ Partial Public Class Main_Form
             entries.Add(New ChromeMenuItem("sort_" & index.ToString()) With {
                 .Caption = SortDisplayText(index), .Checked = index = cmbox_Sort.SelectedIndex,
                 .Action = Sub() ChromeApplySort(selected)})
+        Next
+        ChromeShowMenu(item, entries)
+    End Sub
+
+    Private Sub ChromeShowZoomMenu(item As ChromeItem)
+        If Not IsZoomableMediaShown() Then Return
+        Dim entries As New List(Of ChromeMenuItem)()
+        entries.Add(New ChromeMenuItem("zoom_fit") With {
+            .Caption = Localization.T("Вписать"),
+            .Checked = Not zoom_Mode_Free,
+            .Action = Sub() ZoomToFit()})
+        entries.Add(ChromeMenuItem.Separator())
+        Dim current As Double = CurrentZoomFactor()
+        For Each preset As Integer In ZoomMath.ScalePresetsPercent
+            Dim factor As Double = preset / 100.0
+            entries.Add(New ChromeMenuItem("zoom_" & preset.ToString()) With {
+                .Caption = preset.ToString() & " %",
+                .Checked = ZoomMath.IsPresetActive(zoom_Mode_Free, current, preset),
+                .Action = Sub() ZoomToPreset(factor)})
         Next
         ChromeShowMenu(item, entries)
     End Sub
@@ -975,12 +1024,10 @@ Partial Public Class Main_Form
             video_Controls.Height = UiScale.Px(ChromeMetrics.TransportHeight, factor)
             video_Speed_Width = 0
             video_Clock_Width = 0
-            For Each text_Part As Control In New Control() {lbl_Video_Time, lbl_Video_Ab, video_Seek, video_Volume}
-                If Not Object.ReferenceEquals(text_Part.Font, chrome_Text_Font) Then
-                    text_Part.Font = Nothing
-                    text_Part.Font = chrome_Text_Font
-                End If
-            Next
+            lbl_Video_Time.RowFont = chrome_Text_Font
+            lbl_Video_Ab.RowFont = chrome_Text_Font
+            video_Seek.RowFont = chrome_Text_Font
+            video_Volume.RowFont = chrome_Text_Font
             btn_Video_Speed.RowFont = chrome_Text_Font
             RecolourTransport()
             video_Chrome_Host.SetCornerRadius(UiScale.Px(ChromeCorner(), ChromeScale()))
@@ -1064,7 +1111,6 @@ Partial Public Class Main_Form
     Private Function SyncChromeItem(item As ChromeItem, carrier As Control) As Boolean
         If carrier Is Nothing Then Return False
         Dim previousGlyph As String = item.GlyphId
-        If carrier Is btn_Full_Screen Then item.GlyphId = If(is_Full_Screen_Mode, "media.exit-fullscreen", "media.fullscreen")
         If carrier Is chkbox_Top_Most Then item.GlyphId = If(chkbox_Top_Most.Checked, "view.always-on-top", "view.always-on-top--off")
         Dim caption As String = item.Caption
         Dim visible As Boolean = True
@@ -1083,9 +1129,10 @@ Partial Public Class Main_Form
         ElseIf carrier Is btn_Select_Folder Then
             caption = Localization.T("Выбрать папку..")
         ElseIf carrier Is btn_Image_Menu Then
-            caption = Localization.T("Меню текущего файла")
-            visible = Not is_Vlc_Playing AndAlso (is_PictureBox1_Visible OrElse is_PictureBox2_Visible) AndAlso
-                      Not String.IsNullOrEmpty(Current_File_Name)
+            ' Over a picture it is that file's menu; with nothing to act on - an empty window, a document - it
+            ' stays as "More" and holds Help. A video has the menu button of its own bar.
+            caption = Localization.T(If(HasPictureMenu(), "Меню текущего файла", "Ещё"))
+            visible = Not is_Vlc_Playing
         ElseIf carrier Is btn_Prev_File OrElse carrier Is btn_Next_File OrElse carrier Is bt_Delete Then
             caption = Localization.T(IconMap.GetMeaning(carrier.Name).LocalizationKey)
         ElseIf carrier Is btn_Tracks Then
@@ -1121,7 +1168,7 @@ Partial Public Class Main_Form
         If carrier Is lbl_Current_File AndAlso carrier.Text.Length > 0 Then tip = carrier.Text & vbLf & tip
         If carrier Is lbl_Info Then tip = Localization.T("О файле")
         If carrier Is btn_Image_Menu Then
-            name = Localization.T("Меню текущего файла")
+            name = caption
             tip = name & " (Menu, Shift+F10)"
         End If
         ' The folder box has a menu on the right button that nothing on screen announced (125 UX-306).

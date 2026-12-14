@@ -56,6 +56,22 @@ if (-not (Test-Path -LiteralPath $galleryProject -PathType Leaf) -or
 $feed = Join-Path $Root 'dist\nuget'
 if (-not (Test-Path -LiteralPath $feed -PathType Container)) { New-Item -Path $feed -ItemType Directory | Out-Null }
 
+# dotnet prints its compiler errors on stdout, so a quiet run that discards stdout fails with
+# nothing but an exit code. Keep the output of each step in temp\ and, on a failure, show the
+# error lines (or the tail when none matches) with the path of the full text.
+$logDir = Join-Path $Root 'temp'
+if (-not (Test-Path -LiteralPath $logDir -PathType Container)) { New-Item -Path $logDir -ItemType Directory | Out-Null }
+function Write-StepFailure([string]$step, [object[]]$output, [string]$logName) {
+    $log = Join-Path $logDir $logName
+    $text = @($output | ForEach-Object { "$_" })
+    Set-Content -LiteralPath $log -Value $text -Encoding utf8
+    $shown = @($text | Where-Object { $_ -match '\berror\b' } | Select-Object -Unique -First 20)
+    if ($shown.Count -eq 0) { $shown = @($text | Select-Object -Last 20) }
+    foreach ($line in $shown) { Write-Host "  $line" }
+    Write-Host "  full output: $log"
+    Write-Host "Pack-UiKit: FAIL ($step exited with $LASTEXITCODE)"
+}
+
 # 1. the token file, regenerated and shape-checked before it is packed
 & pwsh -NoProfile -File $exportScript -Root $Root
 if ($LASTEXITCODE -ne 0) {
@@ -73,9 +89,9 @@ if (-not (Test-Path -LiteralPath $licenceSource -PathType Leaf)) {
 Copy-Item -LiteralPath $licenceSource -Destination $licenceCopy -Force
 
 # 3. the package
-& dotnet pack $kitProject -c $Configuration -o $feed --nologo -v q | Out-Null
+$stepOutput = & dotnet pack $kitProject -c $Configuration -o $feed --nologo -v q
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pack-UiKit: FAIL (dotnet pack exited with $LASTEXITCODE)"
+    Write-StepFailure 'dotnet pack' $stepOutput 'pack-uikit-pack.log'
     exit 1
 }
 
@@ -129,9 +145,9 @@ if ($problems.Count -gt 0) {
 #    placed beside the package with the glyph set it loads through the host
 $galleryOut = Join-Path $Root 'temp\uikit-gallery-publish'
 if (Test-Path -LiteralPath $galleryOut) { Remove-Item -LiteralPath $galleryOut -Recurse -Force }
-& dotnet publish $galleryProject -c $Configuration -r win-x64 --self-contained false -p:PublishSingleFile=true --nologo -v q -o $galleryOut | Out-Null
+$stepOutput = & dotnet publish $galleryProject -c $Configuration -r win-x64 --self-contained false -p:PublishSingleFile=true --nologo -v q -o $galleryOut
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Pack-UiKit: FAIL (dotnet publish of the gallery exited with $LASTEXITCODE)"
+    Write-StepFailure 'dotnet publish of the gallery' $stepOutput 'pack-uikit-gallery.log'
     exit 1
 }
 $galleryExe = Join-Path $galleryOut 'UiKitGallery.exe'

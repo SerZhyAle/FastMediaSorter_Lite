@@ -170,6 +170,12 @@ Friend NotInheritable Class ExchangePublishText
         Return Localization.T("Нет связи с сервером обмена. Папки появятся в учётной записи, когда связь восстановится.")
     End Function
 
+    ''' <summary>The choice is saved and the producer has not answered it yet: a wait, never a fault (FMSWIN-0779).</summary>
+    Friend Shared Function StateApplying() As String
+        Return Localization.T("Публикуется..")
+    End Function
+
+    ''' <summary>Why nothing is published. "" only for None and Off, which block nothing.</summary>
     Friend Shared Function StateBlocked(block As ExchangePublishBlock) As String
         Select Case block
             Case ExchangePublishBlock.ServerDown
@@ -185,6 +191,8 @@ Friend NotInheritable Class ExchangePublishText
                 Return ClipboardMessages.ReasonText(ConnectionDiagnosisMessages.ServerNoE2e.Code)
             Case ExchangePublishBlock.NoOwnKey
                 Return ClipboardMessages.ReasonText(ConnectionDiagnosisMessages.E2eMissing.Code)
+            Case ExchangePublishBlock.NoOtherDevice
+                Return ClipboardMessages.ReasonText(ConnectionDiagnosisMessages.NoOtherDevice.Code)
             Case Else
                 Return ""
         End Select
@@ -223,6 +231,18 @@ Friend NotInheritable Class ExchangePublishText
 
 End Class
 
+''' <summary>Where the publication stands, decided together with the line that says it.</summary>
+Friend Enum ExchangePublishPhase
+    ''' <summary>No account, or the choice is off: there is no line.</summary>
+    Off = 0
+    ''' <summary>The choice is saved, the producer has not decided anything from it yet.</summary>
+    Applying = 1
+    ''' <summary>The producer holds the wanted list on the server.</summary>
+    Published = 2
+    ''' <summary>No connection, or the producer names what stands in the way.</summary>
+    Blocked = 3
+End Enum
+
 ''' <summary>What the producer rows show, decided from the facts (a pure value; the form only draws it).</summary>
 Friend NotInheritable Class ExchangePublishModel
 
@@ -232,6 +252,8 @@ Friend NotInheritable Class ExchangePublishModel
     Public ThirdPartyChecked As Boolean
     ''' <summary>The third-party option is offered only while publication is on (it rides on a published resource).</summary>
     Public ShowThirdParty As Boolean
+    Public Phase As ExchangePublishPhase = ExchangePublishPhase.Off
+    ''' <summary>Empty in <see cref="ExchangePublishPhase.Off"/> and only there.</summary>
     Public StateLine As String = ""
     Public ShowEndpoint As Boolean
     Public EndpointLine As String = ""
@@ -245,18 +267,27 @@ Friend NotInheritable Class ExchangePublishModel
         m.PublishChecked = publish
         m.ThirdPartyChecked = thirdParty
         m.ShowThirdParty = publish
-        If Not publish Then Return m
+        Dim hasExplicitSnapshot As Boolean = snapshot IsNot Nothing AndAlso (snapshot.Block <> ExchangePublishBlock.Off OrElse snapshot.Rows.Count > 0)
+        If Not publish AndAlso Not hasExplicitSnapshot Then Return m
 
         If Not online Then
+            m.Phase = ExchangePublishPhase.Blocked
             m.StateLine = ExchangePublishText.StateNotConnected()
-        ElseIf snapshot.Block <> ExchangePublishBlock.None AndAlso snapshot.Block <> ExchangePublishBlock.Off Then
-            m.StateLine = ExchangePublishText.StateBlocked(snapshot.Block)
+        ElseIf snapshot.Block = ExchangePublishBlock.Off Then
+            ' The choice is written first and the producer acts on it in the background: until its first answer the
+            ' snapshot is still the one of "publication is off".
+            m.Phase = ExchangePublishPhase.Applying
+            m.StateLine = ExchangePublishText.StateApplying()
         ElseIf snapshot.Block = ExchangePublishBlock.None Then
             Dim published As Integer = snapshot.Rows.Where(Function(r) r.State = ExchangePublishState.Published).Count()
+            m.Phase = ExchangePublishPhase.Published
             m.StateLine = ExchangePublishText.StatePublished(published, snapshot.Rows.Count)
+        Else
+            m.Phase = ExchangePublishPhase.Blocked
+            m.StateLine = ExchangePublishText.StateBlocked(snapshot.Block)
         End If
 
-        If thirdParty AndAlso online AndAlso snapshot.Block = ExchangePublishBlock.None Then
+        If thirdParty AndAlso publish AndAlso online AndAlso snapshot.Block = ExchangePublishBlock.None Then
             m.ShowEndpoint = True
             m.EndpointLine = If(snapshot.ThirdPartyEndpoint.Length > 0, ExchangePublishText.ThirdPartyEndpointLine(snapshot.ThirdPartyEndpoint), ExchangePublishText.ThirdPartyWaiting())
         End If
@@ -270,7 +301,7 @@ Friend NotInheritable Class ExchangePublishModel
         create = False
         rotate = False
         remove = False
-        If row Is Nothing OrElse row.State <> ExchangePublishState.Published Then Return
+        If row Is Nothing OrElse row.State <> ExchangePublishState.Published OrElse row.ExternalRoot Then Return
         create = Not row.HasLink
         rotate = row.HasLink
         remove = row.HasLink

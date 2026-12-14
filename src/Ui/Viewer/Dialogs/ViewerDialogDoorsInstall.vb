@@ -12,9 +12,13 @@ Friend NotInheritable Class ViewerDialogDoorsInstall
         ViewerDialogDoors.SetConnectionDiagnosisDoor(AddressOf ConnectionDiagnosisDialogs.RunAndShowAsync)
         ViewerDialogDoors.AskPasswordDoor = AddressOf ResourceCredentialDialogs.AskPasswordKit
         ResourcePinPromptUi.KitDoor = AddressOf ResourceCredentialDialogs.AskPinKit
+        ResourcePinPromptUi.KitCheckDoor = AddressOf ResourceCredentialDialogs.AskPinWithCheckKit
         ViewerDialogDoors.ChangePasswordDoor = AddressOf ExchangeAccountDialogs.ChangePasswordKit
         ViewerDialogDoors.ConnectDoor = AddressOf ExchangeAccountDialogs.ConnectKit
+        ViewerDialogDoors.ConfirmTrustDoor = AddressOf ExchangeAccountDialogs.ConfirmTrustKit
+        ViewerDialogDoors.PinMismatchDoor = AddressOf ExchangeAccountDialogs.ShowPinMismatchKit
         ViewerDialogDoors.StandardDoor = AddressOf ExchangeAccountDialogs.StandardKit
+        ViewerDialogDoors.StandardExecuteDoor = AddressOf ExchangeAccountDialogs.StandardExecuteKit
         ViewerDialogDoors.ReceivePhoneCodeDoor = AddressOf ResourceHandOverDialogs.ReceivePhoneCodeKit
         ViewerDialogDoors.ExportDoor = AddressOf ResourceHandOverDialogs.ExportKit
     End Sub

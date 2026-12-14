@@ -223,7 +223,8 @@ Public Class ImportedSettingsLimitsTests
             New ChoiceSpec("TextTranslationScope", "selection_or_buffer", "selection_or_buffer", "file"),
             New ChoiceSpec("DocumentProcessingMode", "browser", "browser", "convert", "local"),
             New ChoiceSpec("DocumentOcrMode", "auto", "auto", "force"),
-            New ChoiceSpec("DocumentResultDestination", "browser", "browser", "viewer")
+            New ChoiceSpec("DocumentResultDestination", "browser", "browser", "viewer"),
+            New ChoiceSpec("DocumentConvertShowHereChoice", "ask", "ask", "accepted", "declined")
         }
     End Function
 
@@ -287,6 +288,7 @@ Public Class ImportedSettingsLimitsTests
             New NumericSpec("SleepTimerMinutes", 0, 180),
             New NumericSpec("RecentFilesLimit", 0, 200),
             New NumericSpec("RecentFoldersLimit", 0, 200),
+            New NumericSpec("BackgroundPreloadBufferSize", 1, 20),
             New NumericSpec("OcrDiskCacheMaxMb", 0, 1024),
             New NumericSpec("DecodeCacheMaxMb", 0, 8192),
             New NumericSpec("PanelThumbCacheMb", 0, 4096),
@@ -415,6 +417,7 @@ Public Class ImportedSettingsLimitsTests
             .StopSlideshowOnManualNavigation = False,
             .SlideshowUiMode = "toolbar",
             .VideoAutoplay = False,
+            .PreloadVideoDriver = False,
             .IncludeVideoInNavigation = False,
             .RememberVideoPosition = False,
             .VideoControlsHideDelaySec = 5,
@@ -435,6 +438,8 @@ Public Class ImportedSettingsLimitsTests
             .SleepTimerMinutes = 45,
             .StartupOpenMode = "lastFile",
             .ResumeLastPlayback = True,
+            .BackgroundPreload = False,
+            .BackgroundPreloadBufferSize = 10,
             .AllowNewWindows = True,
             .RecentFilesLimit = 75,
             .RecentFoldersLimit = 150,
@@ -577,9 +582,9 @@ Public Class ImportedSettingsLimitsTests
             "FileManagerShowHiddenFiles", "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces", "FileManagerShowDevicePlaces", "FileManagerRememberSort", "FilesTwoPanes", "FilesShowTree",
             "CreateMissingDestination", "DeleteToRecycleBin", "IncludeAudioInNavigation",
             "IncludeDocumentInNavigation", "IncludeSubfolders", "IncludeVideoInNavigation", "ModernChrome", "ChromePinned", "ChromeRow1Pinned", "ChromeRow2Pinned", "ChromeStatusPinned", "RecipientsOverlayPinned", "ChromeWindowControlsPinned", "ChromeDocumentPinned",
-            "ReduceMotion", "RememberVideoPosition", "ResumeLastPlayback", "SortOtherFiles", "SecureIncludeInNavigation",
+            "ReduceMotion", "RememberVideoPosition", "ResumeLastPlayback", "BackgroundPreload", "SortOtherFiles", "SecureIncludeInNavigation",
             "SecureShowTrueName", "ShowVideoControlsWhenPaused", "StopSlideshowOnManualNavigation",
-            "VideoAutoplay", "RecipientsOverlayHasCustomPosition", "FullPdfReader", "FullEpubReader", "RememberDocumentPosition", "RememberDocumentAppearance",
+            "VideoAutoplay", "PreloadVideoDriver", "RecipientsOverlayHasCustomPosition", "FullPdfReader", "FullEpubReader", "RememberDocumentPosition", "RememberDocumentAppearance",
             "DocumentBoundaryNavigation", "DocumentTtsEnabled", "PdfFirstPageAlone", "PdfThumbnailPanel", "PdfOutlinePanel", "PdfSearchCase", "EpubUseBookStyles", "EpubUseEmbeddedFonts",
             "HtmlViewerEnabled", "HtmlOnlinePagesEnabled", "HtmlWrapWideContent", "HtmlRememberPosition", "HtmlRememberAppearance", "HtmlFindCase", "HtmlFindWholeWord",
             "FullTextReaderEnabled", "TextEditingEnabled", "TextTranslationEnabled", "TextWrap", "TextLineNumbers", "TextWhitespace", "TextStatusBar",
@@ -616,7 +621,7 @@ Public Class ImportedSettingsLimitsTests
             .RecipientsOverlayHasCustomPosition = True, .RecipientsOverlayCustomX = -137, .RecipientsOverlayCustomY = 245,
             .RecipientsOverlayPlace = "BR:5,9",
             .StopSlideshowOnManualNavigation = True, .SlideshowUiMode = "toolbarAndStatus",
-            .VideoAutoplay = False, .IncludeVideoInNavigation = False, .RememberVideoPosition = False,
+            .VideoAutoplay = False, .PreloadVideoDriver = False, .IncludeVideoInNavigation = False, .RememberVideoPosition = False,
             .VideoControlsHideDelaySec = 9, .ShowVideoControlsWhenPaused = False,
             .SeekShortSec = 5, .SeekMediumSec = 15, .SeekLongSec = 120, .HideCursorAfterSec = 9,
             .VideoSingleClickAction = "nextFile", .VideoEndAction = "repeat",
@@ -625,7 +630,7 @@ Public Class ImportedSettingsLimitsTests
             .IncludeDocumentInNavigation = True, .AudioControlsAlwaysVisible = False,
             .AudioVisualiser = False, .SleepTimerMinutes = 45, .StartupOpenMode = "lastFile",
             .VideoFramesFolder = "C:\Frames",
-            .ResumeLastPlayback = True, .AllowNewWindows = True, .RecentFilesLimit = 120,
+            .ResumeLastPlayback = True, .BackgroundPreload = False, .BackgroundPreloadBufferSize = 10, .AllowNewWindows = True, .RecentFilesLimit = 120,
             .RecentFoldersLimit = 64, .OcrDiskCacheMaxMb = 333, .DecodeCacheMaxMb = 1000,
             .AnimatedViaVideo = False, .AnimatedViaVideoFfmpegAsked = True,
             .PanelViewMode = "list", .PanelThumbnailSize = 128, .PanelThumbCacheMb = 512,
@@ -670,6 +675,7 @@ Public Class ImportedSettingsLimitsTests
             .DocumentOpenResultAutomatically = False, .DocumentOcrMode = "force", .DocumentOcrLanguages = "rus+eng", .DocumentSourceLanguage = "en",
             .DocumentTargetLanguage = "uk", .DocumentLocalModel = "llama3.1:8b", .DocumentPaidCostLimit = 25, .DocumentJobTimeoutMinutes = 90, .DocumentResultCacheMb = 2048,
             .DocumentResultRetentionDays = 30, .DocumentReuseResults = False, .DocumentResultDestination = "viewer", .DocumentKeepCompletedResults = True,
+            .DocumentConvertShowHereChoice = "accepted",
             .ExplorerMenuEnabled = True, .ExplorerMenuOpenImages = False, .ExplorerMenuOpenVideoAudio = False, .ExplorerMenuOpenDocuments = False, .ExplorerMenuOpenArchives = False,
             .ExplorerMenuOpenFolder = False, .ExplorerMenuConvertDocument = False, .ExplorerMenuScheduleBackup = False, .ExplorerMenuScheduleOperation = False, .ExplorerMenuShareFolder = False, .ExplorerMenuBroadcast = False}
         p.DocumentBookmarks = System.Text.Json.JsonSerializer.Serialize(New DocumentBookmark() {

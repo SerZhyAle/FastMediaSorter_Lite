@@ -80,6 +80,69 @@ Namespace AppCommands
             Return Localization.T("Запущена более старая копия или 32-разрядная сборка, она не понимает команды. Закройте её и повторите.")
         End Function
 
+        Friend Function ExchangeStatusNone() As String
+            Return Localization.T("Учётная запись обмена не настроена.")
+        End Function
+
+        Friend Function ExchangeStatusConfigured(entryCount As Integer, onlineCount As Integer, state As String) As String
+            Return Localization.TF("Учётных записей обмена: {0}. В сети: {1}. Состояние: {2}.", entryCount, onlineCount, state)
+        End Function
+
+        Friend Function ResourceListCount(count As Integer) As String
+            Return Localization.TF("Настроенных ресурсов: {0}.", count)
+        End Function
+
+        Friend Function PictureNoneFound() As String
+            Return Localization.T("В указанной папке не найдено изображений.")
+        End Function
+
+        Friend Function PictureOriginalProtected() As String
+            Return Localization.T("Исходное изображение не изменяется; укажите другой путь для результата.")
+        End Function
+
+        Friend Function PictureCropOutOfBounds() As String
+            Return Localization.T("Область обрезки выходит за пределы изображения.")
+        End Function
+
+        Friend Function PictureUnreadable(fileName As String) As String
+            Return Localization.TF("Не удалось прочитать изображение «{0}».", fileName)
+        End Function
+
+        Friend Function PictureInfoSingle(fileName As String, width As Integer, height As Integer,
+                                          format As String, hasAlpha As Boolean, orientation As String, bytes As Long) As String
+            Dim alphaText As String = If(hasAlpha, Localization.T("прозрачность: да"), Localization.T("прозрачность: нет"))
+            Return Localization.TF("{0}: {1}x{2}, {3}, {4}, поворот: {5}, размер: {6} Б.",
+                                   fileName, width, height, format, alphaText, orientation, bytes)
+        End Function
+
+        Friend Function PictureInfoAllPassed(count As Integer) As String
+            Return Localization.TF("Проверено изображений: {0}. Все соответствуют требованиям.", count)
+        End Function
+
+        Friend Function PictureInfoFailed(totalCount As Integer, failedCount As Integer, namesPreview As String) As String
+            Return Localization.TF("Проверено изображений: {0}. Не соответствуют требованиям ({1}): {2}.", totalCount, failedCount, namesPreview)
+        End Function
+
+        Friend Function PictureSaved(fileName As String, width As Integer, height As Integer) As String
+            Return Localization.TF("Сохранено изображение «{0}» ({1}x{2}).", fileName, width, height)
+        End Function
+
+        Friend Function PictureResizedBatch(count As Integer) As String
+            Return Localization.TF("Обработано и сохранено изображений: {0}.", count)
+        End Function
+
+        Friend Function PictureSheetSaved(fileName As String, count As Integer, width As Integer, height As Integer) As String
+            Return Localization.TF("Сохранён лист «{0}» ({1} изобр., {2}x{3}).", fileName, count, width, height)
+        End Function
+
+        Friend Function PictureCompareSame() As String
+            Return Localization.T("Изображения совпадают (same).")
+        End Function
+
+        Friend Function PictureCompareDiffer(percentText As String, areaText As String) As String
+            Return Localization.TF("Изображения различаются (differ): {0}%, область {1}.", percentText, areaText)
+        End Function
+
     End Module
 
 End Namespace

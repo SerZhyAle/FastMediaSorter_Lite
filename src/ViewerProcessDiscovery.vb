@@ -112,4 +112,25 @@ Friend Module ViewerProcessDiscovery
         Return targets
     End Function
 
+    ''' <summary>
+    ''' Ordered, deduplicated non-zero window handles to try when sending WM_COPYDATA to a viewer
+    ''' process. <see cref="ViewerProcessTarget.MainWindowHandle"/> is tried first as the fast path,
+    ''' followed by every top-level window of the process: while a popup menu or secondary window is
+    ''' open, <c>Process.MainWindowHandle</c> can point at that popup (which answers 0) instead of Main_Form.
+    ''' </summary>
+    Friend Function CandidateHandles(target As ViewerProcessTarget) As List(Of IntPtr)
+        Dim result As New List(Of IntPtr)()
+        If target.MainWindowHandle <> IntPtr.Zero Then
+            result.Add(target.MainWindowHandle)
+        End If
+        If target.TopLevelHandles IsNot Nothing Then
+            For Each handle As IntPtr In target.TopLevelHandles
+                If handle <> IntPtr.Zero AndAlso Not result.Contains(handle) Then
+                    result.Add(handle)
+                End If
+            Next
+        End If
+        Return result
+    End Function
+
 End Module

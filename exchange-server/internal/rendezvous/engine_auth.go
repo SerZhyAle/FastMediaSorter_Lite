@@ -19,8 +19,15 @@ import (
 // that proof (DEVICE-EXCHANGE 19 items AQ and AT).
 
 func (e *Engine) welcomeBody(account string, interval int) wire.WelcomeBody {
-	return wire.WelcomeBody{Account: account, AccountKind: e.cfg.Accounts.KindOf(account), PublicEndpoint: e.cfg.PublicEndpoint,
+	wb := wire.WelcomeBody{Account: account, AccountKind: e.cfg.Accounts.KindOf(account), PublicEndpoint: e.cfg.PublicEndpoint,
 		KeepaliveSeconds: interval, Features: e.features(), ServerVersion: e.cfg.ServerVersion}
+	if e.filesListed() {
+		lim := e.fileLimits(account)
+		wb.FileBytes = &lim.MaxBytes
+		wb.FilesPerAccount = &lim.MaxTransfers
+		wb.FileBytesPerAccount = &lim.MaxAccountBytes
+	}
+	return wb
 }
 
 // takeFailure charges a failed-attempt bucket BEFORE the work it protects (the 139 discipline: a
@@ -66,7 +73,11 @@ func (e *Engine) admit(st *Stream, d accounts.Device, keepalive int) (*Session, 
 	})
 	e.track(d.ID, st)
 	interval := e.p.clampKeepalive(keepalive)
-	return &Session{Account: d.Account, DeviceID: d.ID, Keepalive: interval, DeviceName: d.Name, Product: d.Product, ProductVersion: d.ProductVersion}, interval
+	return &Session{
+		Account: d.Account, DeviceID: d.ID, Keepalive: interval,
+		AuthedAt: e.now(), AuthSeq: e.authSeq.Add(1),
+		DeviceName: d.Name, Product: d.Product, ProductVersion: d.ProductVersion,
+	}, interval
 }
 
 // auditAuthed is the [AUDIT] event of one sign-in outcome (spec 247): the identity the server knows
@@ -296,11 +307,14 @@ func knownRoles(in []string) []string {
 }
 
 // Hello is `hello` (5.2): the device found by deviceId alone, the SHA-256 of the presented token
-// compared in constant time. A token that matches the hash of a revoked device is `device-revoked`; the
-// dead token of a device that a password change or a reset signed out is `signed-out` (19 item AT); in
-// every other failure it is `bad-credentials`, so the reason cannot tell a stranger that a deviceId
-// ever existed. A hello is not a password check: it keeps its failed-attempt buckets, charged to the
-// address and, once the account is known, to the account.
+// compared in constant time. The token is judged before the failed-attempt buckets are consulted:
+// checking it runs only one SHA-256 and constant-time compare under a read lock (no password hash),
+// after limits.Connection and TLS, so wrong hellos behind a shared address cannot lock out a neighbour
+// holding a valid, signed-out, or revoked token. A token that matches the hash of a revoked device is
+// `device-revoked` and the dead token of a signed-out device is `signed-out` (19 item AT); neither
+// holder is guessing, so neither spends the address or account failure buckets. Every other failure is
+// `bad-credentials` (or `rate-limited` once the address or account failure bucket is empty), so the
+// reason cannot tell a stranger that a deviceId ever existed.
 func (e *Engine) Hello(st *Stream, m *wire.Hello) (result Result) {
 	unlock := e.ops.LockAccountUse()
 	defer unlock()
@@ -313,35 +327,34 @@ func (e *Engine) Hello(st *Stream, m *wire.Hello) (result Result) {
 		e.audit(ev)
 	}()
 	addr := st.Addr()
-	okAddr, giveAddr := takeFailure(e.cfg.Limiter, addr, limits.FailedAuth)
-	if !okAddr {
-		e.cfg.Log.Info("hello-refused", logx.Device(m.DeviceID), logx.Addr(addr), logx.Text("reason", string(wire.ReasonRateLimited)))
-		return Result{Refuse: wire.ReasonRateLimited}
-	}
 	dev, status := e.cfg.Accounts.Hello(m.DeviceID, m.DeviceToken)
 	switch status {
 	case accounts.HelloOK:
-		giveAddr()
 		interval := e.p.clampKeepalive(m.KeepaliveSeconds)
 		e.track(dev.ID, st)
 		return Result{
-			Session: &Session{Account: dev.Account, DeviceID: dev.ID, Keepalive: interval, DeviceName: dev.Name, Product: dev.Product, ProductVersion: dev.ProductVersion},
-			Reply:   &wire.Welcome{WelcomeBody: e.welcomeBody(dev.Account, int(interval/time.Second))},
+			Session: &Session{
+				Account: dev.Account, DeviceID: dev.ID, Keepalive: interval,
+				AuthedAt: e.now(), AuthSeq: e.authSeq.Add(1),
+				DeviceName: dev.Name, Product: dev.Product, ProductVersion: dev.ProductVersion,
+			},
+			Reply: &wire.Welcome{WelcomeBody: e.welcomeBody(dev.Account, int(interval/time.Second))},
 		}
 	case accounts.HelloSignedOut:
 		// the holder of the token this device was given is no guesser: it learns why and signs in again
-		giveAddr()
 		e.cfg.Log.Info("hello-refused", logx.Device(m.DeviceID), logx.Addr(addr), logx.Text("reason", string(wire.ReasonSignedOut)))
 		return Result{Refuse: wire.ReasonSignedOut}
+	case accounts.HelloRevoked:
+		// the holder of the revoked device's token is no guesser either: it learns device-revoked without
+		// spending the address or account failure buckets, leaving neighbours behind the same address untouched
+		e.cfg.Log.Info("hello-refused", logx.Device(m.DeviceID), logx.Addr(addr), logx.Text("reason", string(wire.ReasonDeviceRevoked)))
+		return Result{Refuse: wire.ReasonDeviceRevoked}
 	}
 	reason := wire.ReasonBadCredentials
-	if status == accounts.HelloRevoked {
-		reason = wire.ReasonDeviceRevoked
-	}
-	if dev.Account != "" {
-		if ok, _ := takeFailure(e.cfg.LoginLimiter, dev.Account, limits.FailedHello); !ok {
-			reason = wire.ReasonRateLimited
-		}
+	if !e.cfg.Limiter.Allow(addr, limits.FailedAuth) {
+		reason = wire.ReasonRateLimited
+	} else if dev.Account != "" && !e.cfg.LoginLimiter.Allow(dev.Account, limits.FailedHello) {
+		reason = wire.ReasonRateLimited
 	}
 	e.cfg.Log.Info("hello-refused", logx.Device(m.DeviceID), logx.Addr(addr), logx.Text("reason", string(reason)))
 	return Result{Refuse: reason}

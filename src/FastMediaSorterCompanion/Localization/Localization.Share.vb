@@ -927,7 +927,7 @@ Partial Public NotInheritable Class Localization
         Add("Папка: «{0}» ({1})",
             "Folder: '{0}' ({1})", "Папка: «{0}» ({1})", "Ordner: «{0}» ({1})", "Cartella: «{0}» ({1})", "Carpeta: «{0}» ({1})",
             "Dossier : « {0} » ({1})", "Pasta: «{0}» ({1})", "المجلد: «{0}» ({1})", "फ़ोल्डर: «{0}» ({1})", "ফোল্ডার: «{0}» ({1})",
-            "فولڈر: «{0}» ({1})", "文件夹：«{0}» ({1})")
+            "فولڈر: «{0}» ({1})", "文件夹：「{0}」({1})")
 
         Add("Создать гостевое приглашение..",
             "Create guest invitation..", "Створити гостьове запрошення..", "Gasteinladung erstellen..", "Crea invito per ospite..", "Crear invitación de invitado..",

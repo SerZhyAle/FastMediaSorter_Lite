@@ -14,7 +14,7 @@ Namespace Shell
         Private ReadOnly _commands As KitCommand()
         Private ReadOnly _contextFactory As Func(Of CommandContext)
         Private ReadOnly _runner As CommandRunner
-        Private ReadOnly _buttons As New List(Of Tuple(Of KitCommand, Button))()
+        Private ReadOnly _buttons As New List(Of (Command As KitCommand, Button As Button, Gap As Border))()
         Private ReadOnly _glyphOnly As Boolean
 
         ''' <summary><paramref name="glyphOnly"/> draws a command that has a glyph without its caption; the
@@ -31,14 +31,15 @@ Namespace Shell
             For i As Integer = 0 To _commands.Length - 1
                 Dim cmd As KitCommand = _commands(i)
                 If cmd Is Nothing Then Continue For
-                If i > 0 Then
-                    Dim gap As New Border With {.IsHitTestVisible = False}
+                Dim gap As Border = Nothing
+                If _buttons.Count > 0 Then
+                    gap = New Border With {.IsHitTestVisible = False}
                     gap.SetResourceReference(WidthProperty, "Metric.Hair2")
                     Children.Add(gap)
                 End If
 
                 Dim btn As Button = CreateButton(cmd)
-                _buttons.Add(Tuple.Create(cmd, btn))
+                _buttons.Add((cmd, btn, gap))
                 Children.Add(btn)
             Next
 
@@ -53,9 +54,20 @@ Namespace Shell
 
         Friend Sub RefreshEnabled()
             Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
-            For Each pair As Tuple(Of KitCommand, Button) In _buttons
-                Dim cmd As KitCommand = pair.Item1
-                Dim btn As Button = pair.Item2
+            Dim hasPrevious As Boolean = False
+            For Each item In _buttons
+                Dim cmd As KitCommand = item.Command
+                Dim btn As Button = item.Button
+                Dim shown As Boolean = ModelWalk.CommandIsVisible(cmd)
+                btn.Visibility = If(shown, Visibility.Visible, Visibility.Collapsed)
+                If item.Gap IsNot Nothing Then
+                    item.Gap.Visibility = If(shown AndAlso hasPrevious, Visibility.Visible, Visibility.Collapsed)
+                End If
+                If Not shown Then
+                    btn.IsEnabled = False
+                    Continue For
+                End If
+                hasPrevious = True
                 Dim reason As String = Nothing
                 Dim enabled As Boolean = _runner.Evaluate(cmd, ctx, reason)
                 btn.IsEnabled = enabled
@@ -75,9 +87,9 @@ Namespace Shell
         End Sub
 
         Friend Function FocusFirstEnabled() As Boolean
-            For Each pair As Tuple(Of KitCommand, Button) In _buttons
-                If pair.Item2.IsEnabled AndAlso pair.Item2.Focusable Then
-                    Return pair.Item2.Focus()
+            For Each item In _buttons
+                If item.Button.IsEnabled AndAlso item.Button.Focusable Then
+                    Return item.Button.Focus()
                 End If
             Next
             Return False

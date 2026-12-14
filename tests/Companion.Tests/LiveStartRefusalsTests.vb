@@ -18,8 +18,10 @@ Public Class LiveStartRefusalsTests
         Assert.Equal(Localization.T("Эта функция выключена."), S(LiveStartRefusal.GateShut))
         Assert.Equal(Localization.T("Другая трансляция уже идёт."), S(LiveStartRefusal.AlreadyRunning))
         Assert.Equal(Localization.T("В локальной сети нет доступного адреса. Трансляция не начата."), S(LiveStartRefusal.NoLanAddress))
-        Assert.Equal(Localization.TF("Порт {0} занят. Трансляция не начата.", 8090), S(LiveStartRefusal.PortTaken))
-        Assert.Equal(Localization.T("Кодировщик недоступен. Скачайте FFmpeg из программы и начните снова."), S(LiveStartRefusal.EncoderUnavailable))
+        Assert.Equal(Localization.T("Сетевой канал занят другой программой. Трансляция не начата."), S(LiveStartRefusal.PortTaken))
+        Assert.Equal(Localization.T("Для трансляции нужна ещё одна часть программы. Нажмите «Начать трансляцию», чтобы скачать её."), S(LiveStartRefusal.EncoderUnavailable))
+        Assert.DoesNotContain("FFmpeg", S(LiveStartRefusal.EncoderUnavailable), StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("encoder", S(LiveStartRefusal.EncoderUnavailable), StringComparison.OrdinalIgnoreCase)
         Assert.Equal(Localization.T("Windows не дала доступ к устройству."), S(LiveStartRefusal.SourceUnavailable))
         Assert.Equal(Localization.T("Выбранное окно не найдено или свёрнуто: откройте его и выберите заново."),
                      S(LiveStartRefusal.SourceUnavailable, LiveWindowCatalog.ReasonUnavailable))
@@ -59,6 +61,14 @@ Public Class LiveStartRefusalsTests
                      LiveStartRefusals.SourceEndedSentence("source-ended", LiveSessionKind.Screen, True))
         Assert.Equal(Localization.T("Источник изображения пропал. Трансляция остановлена."),
                      LiveStartRefusals.SourceEndedSentence("source-ended", LiveSessionKind.Camera, False))
+        ' FMSWIN-0828: the encoder that dies mid-broadcast has its own sentence for every kind -
+        ' an audio broadcast must not get the picture-source words.
+        Assert.Equal(Localization.T("Кодировщик прервал работу. Трансляция остановлена."),
+                     LiveStartRefusals.SourceEndedSentence("encoder-ended", LiveSessionKind.Microphone, False))
+        Assert.Equal(Localization.T("Кодировщик прервал работу. Трансляция остановлена."),
+                     LiveStartRefusals.SourceEndedSentence("encoder-ended", LiveSessionKind.SystemAudio, False))
+        Assert.Equal(Localization.T("Кодировщик прервал работу. Трансляция остановлена."),
+                     LiveStartRefusals.SourceEndedSentence("encoder-ended", LiveSessionKind.Screen, True))
     End Sub
 
     <Theory>

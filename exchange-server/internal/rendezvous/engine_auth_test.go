@@ -473,6 +473,124 @@ func TestFailedHelloIsChargedToTheAddressAndTheAccount(t *testing.T) {
 	}
 }
 
+func TestRevokedHelloDoesNotConsumeAddressOrAccountBuckets(t *testing.T) {
+	lc := limits.DefaultConfig() // FailedAuth: 5/min, burst 2
+	llc := loose()
+	llc.Rates[limits.FailedHello] = limits.Rate{PerMinute: 1, Burst: 2}
+	env := testkit.StartServer(t, testkit.Options{Limits: &lc, LoginLimits: llc, Logins: []string{"alice", "bobby"}})
+	a := env.NewDevice("alice")
+	b := env.NewDevice("alice")
+	c := env.NewDevice("bobby")
+	mustEnroll(t, a)
+	mustEnroll(t, b)
+	mustEnroll(t, c)
+	if found, err := env.Ops.RevokeDevice("alice", b.ID); err != nil || !found {
+		t.Fatalf("revoke: found=%v err=%v", found, err)
+	}
+
+	for i := 0; i < 10; i++ {
+		conn, r, err := b.Hello()
+		if err != nil || conn != nil {
+			t.Fatalf("revoked knock %d: conn=%v err=%v", i, conn, err)
+		}
+		refusedWith(t, r, wire.ReasonDeviceRevoked)
+	}
+
+	for _, neighbour := range []*testkit.Device{a, c} {
+		conn, r, err := neighbour.Hello()
+		if err != nil || conn == nil {
+			t.Fatalf("neighbour hello after revoked knocks: err=%v r=%+v", err, r)
+		}
+		if _, ok := r.(*wire.Welcome); !ok {
+			conn.Close()
+			t.Fatalf("want welcome, got %T %+v", r, r)
+		}
+		conn.Close()
+	}
+
+	// FailedAuth burst of 2 is untouched by the revoked knocks
+	wrong := func(tok string) wire.Envelope {
+		conn, r, err := a.HelloWith(tok)
+		if err != nil || conn != nil {
+			t.Fatalf("wrong hello: conn=%v err=%v", conn, err)
+		}
+		return r
+	}
+	refusedWith(t, wrong("wrong-token-1"), wire.ReasonBadCredentials)
+	refusedWith(t, wrong("wrong-token-2"), wire.ReasonBadCredentials)
+	refusedWith(t, wrong("wrong-token-3"), wire.ReasonRateLimited)
+
+	// A wrong token against a revoked deviceId is still a failure and charged to FailedAuth
+	lc2 := limits.DefaultConfig()
+	env2 := testkit.StartServer(t, testkit.Options{Limits: &lc2, LoginLimits: loose(), Logins: []string{"alice"}})
+	rev := env2.NewDevice("alice")
+	mustEnroll(t, rev)
+	if found, err := env2.Ops.RevokeDevice("alice", rev.ID); err != nil || !found {
+		t.Fatalf("revoke: found=%v err=%v", found, err)
+	}
+	wrongRev := func(tok string) wire.Envelope {
+		conn, r, err := rev.HelloWith(tok)
+		if err != nil || conn != nil {
+			t.Fatalf("wrong hello on revoked id: conn=%v err=%v", conn, err)
+		}
+		return r
+	}
+	refusedWith(t, wrongRev("a-wrong-token-1"), wire.ReasonBadCredentials)
+	refusedWith(t, wrongRev("a-wrong-token-2"), wire.ReasonBadCredentials)
+	refusedWith(t, wrongRev("a-wrong-token-3"), wire.ReasonRateLimited)
+}
+
+func TestGoodSignedOutAndRevokedHelloSucceedWhenAddressBucketIsEmpty(t *testing.T) {
+	lc := limits.DefaultConfig() // FailedAuth: 5/min, burst 2
+	env := testkit.StartServer(t, testkit.Options{Limits: &lc, LoginLimits: loose(), Logins: []string{"alice", "bobby"}})
+	a := env.NewDevice("alice")
+	b := env.NewDevice("alice")
+	s := env.NewDevice("bobby")
+	mustEnroll(t, a)
+	mustEnroll(t, b)
+	mustEnroll(t, s)
+	if found, err := env.Ops.RevokeDevice("alice", b.ID); err != nil || !found {
+		t.Fatalf("revoke: found=%v err=%v", found, err)
+	}
+	if _, err := env.Ops.SetPassword("bobby", "N3wPassword!x"); err != nil {
+		t.Fatalf("set password: %v", err)
+	}
+
+	// Exhaust the per-address FailedAuth bucket with wrong tokens
+	wrong := func(tok string) wire.Envelope {
+		conn, r, err := a.HelloWith(tok)
+		if err != nil || conn != nil {
+			t.Fatalf("wrong hello: conn=%v err=%v", conn, err)
+		}
+		return r
+	}
+	refusedWith(t, wrong("wrong-1"), wire.ReasonBadCredentials)
+	refusedWith(t, wrong("wrong-2"), wire.ReasonBadCredentials)
+	refusedWith(t, wrong("wrong-3"), wire.ReasonRateLimited)
+
+	// With FailedAuth empty, valid, revoked, and signed-out tokens still receive their true answers
+	if conn, r, err := a.Hello(); err != nil || conn == nil {
+		t.Fatalf("good hello with empty address bucket: err=%v r=%+v", err, r)
+	} else {
+		if _, ok := r.(*wire.Welcome); !ok {
+			conn.Close()
+			t.Fatalf("want welcome, got %T %+v", r, r)
+		}
+		conn.Close()
+	}
+	if conn, r, err := b.Hello(); err != nil || conn != nil {
+		t.Fatalf("revoked hello with empty address bucket: conn=%v err=%v", conn, err)
+	} else {
+		refusedWith(t, r, wire.ReasonDeviceRevoked)
+	}
+	if conn, r, err := s.Hello(); err != nil || conn != nil {
+		t.Fatalf("signed-out hello with empty address bucket: conn=%v err=%v", conn, err)
+	} else {
+		refusedWith(t, r, wire.ReasonSignedOut)
+	}
+	refusedWith(t, wrong("wrong-4"), wire.ReasonRateLimited)
+}
+
 // --- enrolling a known device, collisions, caps ---
 
 func TestEnrollingAKnownDeviceRotatesItsTokenAndClosesItsStreams(t *testing.T) {

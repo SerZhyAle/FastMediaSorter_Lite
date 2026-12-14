@@ -3,6 +3,7 @@ Option Strict On
 Imports System.Net
 Imports System.Security
 Imports System.Threading
+Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Xunit
 
@@ -273,6 +274,7 @@ Public Class SignInFlowTests
 
     <Theory>
     <InlineData("TimedOut", "unanswered")>
+    <InlineData("Unanswered", "unanswered")>
     <InlineData("TlsFailed", "tls-failed")>
     <InlineData("Network", "unreachable-server")>
     Public Sub ConnectFailureRow_never_reads_a_timeout_as_the_cast_row(failureName As String, code As String)
@@ -323,6 +325,120 @@ Public Class SignInFlowTests
         Assert.False(outcome.Succeeded)
         Assert.Equal(atName, outcome.At.ToString())
         Assert.Equal(0, probes.Calls)
+    End Sub
+
+    ' ---------------------------------------------------------------- shared invitation word (FMSWIN-0752)
+
+    <Fact>
+    Public Sub Invitation_word_mode_without_a_word_refuses_before_any_probe()
+        Dim probes As New Probes(New ExchangeCertificateInfo(Pin, True))
+        Dim flow As AccountSignInFlow = FlowWith(probes)
+        Dim outcome As AccountSignInFlow.Outcome = flow.SignInAsync(
+            "exchange.example:443", "alice", AccountSignInFlow.ModeInvitationWord, Secure("Brand-New-Secret-7"),
+            "PC", False, False, False, CancellationToken.None, Nothing).GetAwaiter().GetResult()
+        Assert.False(outcome.Succeeded)
+        Assert.Equal(AccountSignInFlow.Field.InvitationWord, outcome.At)
+        Assert.Equal(0, probes.Calls)
+    End Sub
+
+    <Fact>
+    Public Sub Invitation_word_cannot_combine_with_an_invitation_string_or_pairing_code()
+        Dim probes As New Probes(New ExchangeCertificateInfo(Pin, True))
+        Dim flow As AccountSignInFlow = FlowWith(probes)
+        flow.ReadString(Connection(invitation:=True))
+        Dim withString As AccountSignInFlow.Outcome = flow.SignInAsync(
+            "exchange.example:443", "alice", AccountSignInFlow.ModeInvitationWord, Secure("Brand-New-Secret-7"),
+            "PC", False, False, False, CancellationToken.None, Secure("Club-Word-1")).GetAwaiter().GetResult()
+        Assert.False(withString.Succeeded)
+        Assert.Equal(AccountSignInFlow.Field.InvitationWord, withString.At)
+        Assert.Equal(0, probes.Calls)
+
+        flow.ReadString("")
+        Dim withCode As AccountSignInFlow.Outcome = flow.SignInAsync(
+            "exchange.example:443", "alice", AccountSignInFlow.ModeCode, Secure("1234-5678"),
+            "PC", False, False, False, CancellationToken.None, Secure("Club-Word-1")).GetAwaiter().GetResult()
+        Assert.False(withCode.Succeeded)
+        Assert.Equal(AccountSignInFlow.Field.InvitationWord, withCode.At)
+        Assert.Equal(0, probes.Calls)
+    End Sub
+
+    <Fact>
+    Public Sub Invitation_word_mode_stops_at_trust_before_secrets_leave()
+        Dim leaf As New ExchangeCertificateInfo("SHA256:" & New String("C"c, 43), False)
+        Dim probes As New Probes(leaf)
+        Dim flow As AccountSignInFlow = FlowWith(probes)
+        Dim outcome As AccountSignInFlow.Outcome = flow.SignInAsync(
+            "exchange.example:443", "alice", AccountSignInFlow.ModeInvitationWord, Secure("Brand-New-Secret-7"),
+            "PC", False, False, False, CancellationToken.None, Secure("Club-Word-1")).GetAwaiter().GetResult()
+        Assert.False(outcome.Succeeded)
+        Assert.True(outcome.NeedsTrust)
+        Assert.Equal(AccountSignInFlow.Field.Trust, outcome.At)
+        Assert.Equal(1, probes.Calls)
+        Assert.DoesNotContain("Club-Word-1", outcome.Refusal)
+    End Sub
+
+    <Fact>
+    Public Async Function Invitation_word_registers_and_maps_invalid_and_rate_limited_refusals() As Task
+        Using acc As New ExchangeStubAccount()
+            acc.SharedInvitationPassword = "Club-Shared-Word-42"
+            Using rig As New ExchangeDeviceAgentTests.Rig()
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim flow As New AccountSignInFlow(agent, agent.GetStatus())
+                    flow.ReadString(Connection(pin:=False))
+                    ' Trust the stub server leaf
+                    Dim probes As New ExchangeCertificateInfo(acc.Fingerprint, False)
+                    Dim trustFlow As New AccountSignInFlow(agent, agent.GetStatus(),
+                                                           Function(s, c) Task.FromResult(probes))
+                    Assert.Null(Await trustFlow.ProbeAsync(acc.Address, CancellationToken.None))
+                    trustFlow.TrustTicked(True)
+
+                    acc.RefuseNextRegister("invitation-invalid")
+                    Dim invalidOutcome As AccountSignInFlow.Outcome = Await trustFlow.SignInAsync(
+                        acc.Address, "carol", AccountSignInFlow.ModeInvitationWord, Secure("Brand-New-Secret-7"),
+                        "PC", False, False, False, CancellationToken.None, Secure("Wrong-Word"))
+                    Assert.False(invalidOutcome.Succeeded)
+                    Assert.Equal(AccountSignInFlow.Field.InvitationWord, invalidOutcome.At)
+                    Assert.Equal(ExchangeDeviceText.TableText(ConnectionDiagnosisMessages.InvitationInvalid), invalidOutcome.Refusal)
+
+                    For i As Integer = 1 To 3
+                        acc.RefuseNextRegister("rate-limited")
+                        Dim rateOutcome As AccountSignInFlow.Outcome = Await trustFlow.SignInAsync(
+                            acc.Address, "carol", AccountSignInFlow.ModeInvitationWord, Secure("Brand-New-Secret-7"),
+                            "PC", False, False, False, CancellationToken.None, Secure("Wrong-Word"))
+                        Assert.False(rateOutcome.Succeeded)
+                        Assert.Equal(ExchangeDeviceText.TableText(ConnectionDiagnosisMessages.RateLimited), rateOutcome.Refusal)
+                    Next
+
+                    Dim ok As AccountSignInFlow.Outcome = Await trustFlow.SignInAsync(
+                        acc.Address, "carol", AccountSignInFlow.ModeInvitationWord, Secure("Brand-New-Secret-7"),
+                        "PC", False, False, False, CancellationToken.None, Secure("Club-Shared-Word-42"))
+                    Assert.True(ok.Succeeded)
+                    Assert.Equal({"carol"}, acc.RegisteredLogins().ToArray())
+                    Dim logs As String = rig.Everything()
+                    Assert.DoesNotContain("Brand-New-Secret-7", logs)
+                    Assert.DoesNotContain("Club-Shared-Word-42", logs)
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub First_contact_connection_string_fingerprint_mismatch_names_the_invitation_certificate()
+        Dim seen As String = "SHA256:" & New String("S"c, 43)
+        Dim named As String = "SHA256:" & New String("N"c, 43)
+        Dim probes As New Probes(New ExchangeCertificateInfo(seen, False))
+        Dim flow As AccountSignInFlow = FlowWith(probes)
+        flow.ReadString("FMSEXCH1:host=exchange.example:8443&fp=" & named)
+        Dim outcome As AccountSignInFlow.Outcome = flow.SignInAsync(
+            "exchange.example:8443", "alice", AccountSignInFlow.ModePassword, Secure("Not-A-Real-Secret-1"),
+            "PC", False, False, False, CancellationToken.None).GetAwaiter().GetResult()
+        Assert.False(outcome.Succeeded)
+        Assert.False(outcome.NeedsTrust)
+        Assert.Equal(AccountSignInFlow.Field.Trust, outcome.At)
+        Assert.StartsWith(ExchangeDeviceText.TableText(ConnectionDiagnosisMessages.CertificateNotNamed), outcome.Refusal)
+        Assert.Contains(named, outcome.Refusal)
+        Assert.Contains(seen, outcome.Refusal)
+        Assert.Same(ConnectionDiagnosisMessages.CertificateNotNamed, flow.DiagnosisContext().InitialMessage)
     End Sub
 
     <Fact>

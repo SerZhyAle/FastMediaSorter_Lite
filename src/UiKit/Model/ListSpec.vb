@@ -18,6 +18,8 @@ Namespace Model
         Public Property Detail As String
         Public Property Command As KitCommand
         Public Property Glyph As String
+        ''' <summary>Optional UI Automation AutomationId published on KitEmptyState when shown.</summary>
+        Public Property AutomationId As String
     End Class
 
     ''' <summary>What a page or a row holds: the part of a list that does not depend on the row type.</summary>

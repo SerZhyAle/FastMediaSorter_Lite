@@ -20,6 +20,7 @@ Friend NotInheritable Class ServerSetupDialog
     Friend NotInheritable Class Holder
         Friend Property Result As ExchangeWizardResult
         Friend Property Kept As Boolean
+        Friend Property OpenAddressSettings As Boolean = True
     End Class
 
     Friend Shared Function Build(ports As IExchangeWizardPorts, defaultLogin As String, firstRun As Boolean,
@@ -94,6 +95,12 @@ Friend NotInheritable Class ServerSetupDialog
                         .Value = Function() If(run.Result IsNot Nothing AndAlso run.Result.PublicEndpoint <> "",
                                                Localization.LtrValue(run.Result.PublicEndpoint), ExchangeAdminText.FactOthersUnset()),
                         .IsData = True},
+                    New BoolSetting("setup.fact.open-network", Localization.T("Открыть выбор адреса после закрытия мастера")) With {
+                        .Description = Localization.T("Откроет страницу «Сеть и сертификат», где можно подставить домашний адрес (Wi-Fi) или внешний адрес (интернет) и проверить доступ снаружи."),
+                        .DefaultValue = Function() True,
+                        .Read = Function() run.OpenAddressSettings,
+                        .Write = Sub(v) run.OpenAddressSettings = v,
+                        .VisibleWhen = Function() Not firstRun AndAlso run.Result IsNot Nothing AndAlso run.Result.AccountCreated AndAlso String.IsNullOrEmpty(run.Result.PublicEndpoint)},
                     New InfoSetting("setup.fact.login", Localization.T("Логин")) With {
                         .Value = Function() If(run.Result Is Nothing, "", Localization.LtrValue(run.Result.Login)),
                         .IsData = True},
@@ -118,7 +125,12 @@ Friend NotInheritable Class ServerSetupDialog
                                    End Function}}}})
 
         Return New WizardDialog(DialogId, ExchangeAdminText.WizardTitle(), New WizardStep() {accountStep, startStep, resultStep},
-                                Function(d, ct) Task.FromResult(DraftResult.Applied)) With {
+                                Function(d, ct)
+                                    If d IsNot Nothing AndAlso d.IsChanged("setup.fact.open-network") Then
+                                        run.OpenAddressSettings = d.Get(Of Boolean)("setup.fact.open-network")
+                                    End If
+                                    Return Task.FromResult(DraftResult.Applied)
+                                End Function) With {
             .Draft = draft,
             .FinishCaption = Localization.T("Закрыть"),
             .HelpSurface = "exchange-server-settings",

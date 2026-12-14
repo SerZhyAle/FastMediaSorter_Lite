@@ -87,6 +87,12 @@ type Limits struct {
 	TicketBytesPerAccount  int64 `json:"ticketBytesPerAccount"`
 	TicketBytesTotal       int64 `json:"ticketBytesTotal"`
 	TicketRetentionSeconds int   `json:"ticketRetentionSeconds"`
+	// Targeted sealed file transfers (DEVICE-EXCHANGE 1.36 item HT, FMSWIN-0801).
+	FileBytes            int64 `json:"fileBytes"`
+	FilesPerAccount      int   `json:"filesPerAccount"`
+	FileBytesPerAccount  int64 `json:"fileBytesPerAccount"`
+	FileBytesTotal       int64 `json:"fileBytesTotal"`
+	FileRetentionSeconds int   `json:"fileRetentionSeconds"`
 }
 
 // The defaults of the ticket limits (item GI). This package imports nothing of the server, so the numbers are spelt
@@ -97,6 +103,12 @@ const (
 	DefaultTicketBytesPerAccount  int64 = 1 << 30
 	DefaultTicketBytesTotal       int64 = 8 << 30
 	DefaultTicketRetentionSeconds       = 604800
+
+	DefaultFileBytes            int64 = 536870912
+	DefaultFilesPerAccount            = 64
+	DefaultFileBytesPerAccount  int64 = 2147483648
+	DefaultFileBytesTotal       int64 = 8 << 30
+	DefaultFileRetentionSeconds       = 604800
 )
 
 // Keepalive is the presence lifetime (DEVICE-EXCHANGE 7.3).
@@ -234,6 +246,12 @@ func Default() Config {
 			TicketBytesPerAccount:  DefaultTicketBytesPerAccount,
 			TicketBytesTotal:       DefaultTicketBytesTotal,
 			TicketRetentionSeconds: DefaultTicketRetentionSeconds,
+
+			FileBytes:            DefaultFileBytes,
+			FilesPerAccount:      DefaultFilesPerAccount,
+			FileBytesPerAccount:  DefaultFileBytesPerAccount,
+			FileBytesTotal:       DefaultFileBytesTotal,
+			FileRetentionSeconds: DefaultFileRetentionSeconds,
 		},
 		Keepalive: Keepalive{
 			Comment:          "A device proposes an interval; the server clamps it to min..max and takes it offline after windowMultiplier missed intervals.",
@@ -343,6 +361,12 @@ func (c Config) Validate() error {
 	}
 	if l.TicketRetentionSeconds < 1 {
 		return errors.New("limits.ticketRetentionSeconds: must be at least 1")
+	}
+	if l.FileBytes < 0 || l.FilesPerAccount < 0 || l.FileBytesPerAccount < 0 || l.FileBytesTotal < 0 {
+		return errors.New("limits.fileBytes, filesPerAccount, fileBytesPerAccount and fileBytesTotal: each must be 0 or more")
+	}
+	if l.FileRetentionSeconds < 1 {
+		return errors.New("limits.fileRetentionSeconds: must be at least 1")
 	}
 	if n := l.WebSocketMessageBytes; n != 0 && (n < MinWebSocketMessage || n > MaxWebSocketMessage) {
 		return fmt.Errorf("limits.webSocketMessageBytes: must be 0 (the default, %d) or %d..%d bytes", DefaultWebSocketMessage, MinWebSocketMessage, MaxWebSocketMessage)

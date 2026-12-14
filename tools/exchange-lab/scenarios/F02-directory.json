@@ -1,0 +1,313 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F2",
+  "title": "Directory and presence",
+  "note": "Publish, list, subscribe, online and offline since, the way a device leaves, what the list keeps when a device is away, what a restart of the server forgets, what a guest sees, and the bound of one record. Observations about the live server W25 are read only or reversible (one folder published and taken back under lab-main); anything that restarts, floods or breaks a server runs on the disposable server 'spare' on MARK or on the fault fixture of the server tree.",
+  "scenarios": [
+    {
+      "id": "F2-01",
+      "title": "See which of my devices are on and what they share",
+      "kind": "happy",
+      "wish": "I want one list that shows my computer, my phone and what each of them shares, and tells me which ones are switched on right now.",
+      "worlds": ["a"],
+      "roles": {
+        "publisher": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "the novice's PC, released build" },
+        "viewer": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "operator": { "program": "fms-win-server", "nodes": ["W25"], "note": "the live server, observer only" }
+      },
+      "content": ["photos", "names-13"],
+      "preconditions": [
+        "lab-main is signed in on both devices of the novice and the directory holds no resource of the lab yet",
+        "the PC holds a folder with photos and a second folder whose names use thirteen scripts"
+      ],
+      "steps": [
+        { "by": "publisher", "via": "novice", "do": "choose the folder with photos and share it with my other devices", "observe": "one choice and one confirmation in plain words; the program tells the person whether others can open it and what a PIN is for in words the novice knows; count actions and every word the novice would not know" },
+        { "by": "viewer", "via": "novice", "do": "open the list of my devices on the phone", "observe": "devices are grouped one by one with a word for on or off; the PC shows as on and its folder is listed under it; this phone's own records are not listed back to it; a kind the phone cannot use is hidden or marked as unsupported" },
+        { "by": "viewer", "via": "novice", "do": "mark the folder to use it on the phone", "observe": "the phone creates its own source bound to the folder and keeps what it was given to open it; a folder with a protection shows as locked when the phone cannot prove it" },
+        { "by": "publisher", "via": "novice", "do": "quit the program on the PC the normal way", "observe": "the PC leaves the list as off, its folder stays in the list as off, and the source on the phone shows unavailable and is not deleted" },
+        { "by": "publisher", "via": "novice", "do": "start the program again, then stop sharing the folder", "observe": "the PC comes back as on; the folder leaves the list; the source on the phone shows no longer published and stays until the person removes it" },
+        { "by": "operator", "via": "observer", "do": "read the device list and the directory of the live server before and after", "observe": "the server shows the same devices and presence the phone showed; nothing stays after the folder was stopped" }
+      ],
+      "decide": [
+        "the phone's list agrees with the server's list at every step of the scenario",
+        "an away device stays in the list and its folders stay as off, never deleted by the phone",
+        "a stopped share reads no longer published and nothing the person attached is deleted by the program",
+        "a list with no entries is a state in plain words, never an error"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "failure-words"],
+      "failures": [
+        { "case": "the server is off while the phone opens the list", "expect": "the phone says the server is off and that what was added stays in the list, and shows the last known list as old, not as current", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:BR"] },
+        { "case": "a folder of the PC was published before the phone first opened the list, and the phone signed in later", "expect": "the phone lists it at once: a device that joins later reads the list it asks for, not only the changes after it joined", "proves": ["DEVICE-EXCHANGE:AD"] },
+        { "case": "the same device is revoked from another device while the phone shows its folder", "expect": "the source on the phone reads no longer published, not unavailable, and is not deleted by the program", "proves": ["DEVICE-EXCHANGE:AV", "DEVICE-EXCHANGE:I"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:E", "DEVICE-EXCHANGE:BA", "DEVICE-EXCHANGE:BC", "DEVICE-EXCHANGE:AV", "DEVICE-EXCHANGE:Z", "DEVICE-EXCHANGE:AD", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:G"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F2-02",
+      "title": "A new folder appears on my other devices by itself",
+      "kind": "measure",
+      "wish": "When I share a folder on one device I want it to show up on my other devices a moment later, without me pressing refresh anywhere.",
+      "worlds": ["a"],
+      "roles": {
+        "publisher": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "phone": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "player": { "program": "streams-win", "nodes": ["MARK"], "note": "a program that only reads the list" },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare' behind its fault fixture, which drops one push on request" }
+      },
+      "content": ["photos", "tree-wide"],
+      "preconditions": [
+        "all three devices are signed in to the same disposable account and show the list",
+        "the fault fixture is able to drop the next push of the account's changes and to report the revision it sent last"
+      ],
+      "steps": [
+        { "by": "publisher", "via": "novice", "do": "share the folder with photos and note the time of the action", "observe": "the clock starts at the confirmation of the program, not at a refresh" },
+        { "by": "phone", "via": "observer", "do": "read when the folder shows in the list without touching the phone", "observe": "latency from the confirmation to the row, in seconds; the list does not blink empty and does not jump while it updates" },
+        { "by": "player", "via": "observer", "do": "read the same list in the program that only plays", "observe": "the folder row is shown or marked as unsupported by kind, never hidden half way; latency as above" },
+        { "by": "operator", "via": "outer", "do": "drop one push, then share a second folder on the PC", "observe": "the phone sees the next revision with a gap and asks for the list again; the list ends equal to the server's, with both folders, without the person doing anything" },
+        { "by": "publisher", "via": "novice", "do": "share a folder with very many subfolders, then stop sharing both", "observe": "removals reach the phone and the player in the same way; none of the folders stays listed" }
+      ],
+      "decide": [
+        "a change shows on every other device without a refresh action by the person",
+        "a gap in the sequence of changes is repaired by the program asking for the list again, never by the person",
+        "the list is equal to the server's after every step, including the step with the dropped push"
+      ],
+      "measures": ["latency", "bytes", "battery", "wait", "actions"],
+      "failures": [
+        { "case": "the phone is in the background with its screen off when the second folder is shared", "expect": "the list is right on the next time the app is shown; the program does not need the person to restart it", "proves": ["DEVICE-EXCHANGE:BM"] },
+        { "case": "the phone's control stream is opened a second time from the same device (a quick reconnect)", "expect": "the new stream replaces the old, the device's folders carry over and nothing is listed twice", "proves": ["DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:G"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:BC", "DEVICE-EXCHANGE:T", "DEVICE-EXCHANGE:G"],
+      "gaps": [
+        "fms-lite, fms-a: the proof of subscribe with a gap in the revision depends on the fault fixture's push hook, which the server tree offers only as an opt-in disposable fixture; no product drives it from a scenario yet (registry: joint rungs 2-5 of DEVICE-EXCHANGE open for fms-lite and fms-a)"
+      ],
+      "owners": ["fms-lite", "fms-a", "streams-win"]
+    },
+    {
+      "id": "F2-03",
+      "title": "Switched off, asleep or gone - what the list says and since when",
+      "kind": "edge",
+      "wish": "When one of my devices is switched off or out of reach, I want the list to say so and to tell me since when, and to keep it for me.",
+      "worlds": ["a"],
+      "roles": {
+        "away": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "the device that goes away in four different ways" },
+        "reader": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "watch": { "program": "fms-a-watch", "nodes": ["avd-watch"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "preconditions": [
+        "the away device holds one published folder and one running broadcast",
+        "the reader and the watch show the list of the same disposable account"
+      ],
+      "steps": [
+        { "by": "away", "via": "novice", "do": "close the app by its own exit so that it says goodbye", "observe": "the reader shows the device as off at once; its folder stays listed as off; its broadcast leaves the list; the watch, which only receives, shows the live channel gone" },
+        { "by": "away", "via": "outer", "do": "start the app again and then cut the device's network, then wait out three missed windows", "observe": "after the window of three silences the device shows as off; the reader keeps the folder as off and the program says since when; no device is removed for age" },
+        { "by": "away", "via": "outer", "do": "force-stop the app with no goodbye and bring the network back", "observe": "the reader shows the device as off by the same window, and as on again when the app is started; the folder is listed on again with what is needed to open it only after it is back" },
+        { "by": "watch", "via": "observer", "do": "read the watch's list of live channels while the broadcast is gone and when it is back", "observe": "an ended broadcast is gone from the watch's list and a new one appears as a new row, never as the old one come back" },
+        { "by": "operator", "via": "observer", "do": "read the device list of the spare server twice, an hour of the run apart", "observe": "the same offline device is listed both times with its last-seen moment; the server never acted on it" }
+      ],
+      "decide": [
+        "off appears at once for a goodbye, and by the window of three silences for a vanished device",
+        "an away device stays listed with its folders as off and its last-seen moment shown",
+        "an ended broadcast leaves the list; a returning broadcaster appears as a new broadcast",
+        "no folder shows what is needed to open it while its device is off"
+      ],
+      "measures": ["latency", "wait", "battery", "failure-words", "questions"],
+      "failures": [
+        { "case": "an attached source of the reader points at the folder of the away device", "expect": "the source shows unavailable and is kept; opening it says in plain words that the device is off and when it was last seen, and offers the first step of the check list", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:DA"] },
+        { "case": "a cast is sent to the device while it is off", "expect": "the sender is told the receiver is not available; nothing waits for the device to come back", "proves": ["DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "a device that is gone has a broadcast other devices are still listening to", "expect": "the listeners are told the broadcast ended in plain words and are returned to the list", "proves": ["DEVICE-EXCHANGE:BL", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:AV", "DEVICE-EXCHANGE:BL", "DEVICE-EXCHANGE:CH", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:DA"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F2-04",
+      "title": "Android paused my phone's sharing",
+      "kind": "edge",
+      "wish": "My phone stopped sharing by itself after many hours. I want my other devices to say that clearly and to tell me what will make it go on.",
+      "worlds": ["a"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "an Android 15 emulator whose limit for its sharing service is shortened with the platform's own test setting" },
+        "reader": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "preconditions": [
+        "the phone shares one folder and is in the background",
+        "the platform limit is shortened so that it lapses in minutes, not hours; this is done by the operator of the lab through the platform's documented test setting and not by a hook in the program"
+      ],
+      "steps": [
+        { "by": "phone", "via": "outer", "do": "let the platform's limit end the sharing service while the app stays in the background", "observe": "the phone says goodbye to the server with the reason the platform limit gave" },
+        { "by": "reader", "via": "novice", "do": "read the phone's row and the row of its folder", "observe": "both show the plain sentence that Android paused sharing and that it continues when the app is opened on the phone, not just off; the words are not changed or shortened" },
+        { "by": "phone", "via": "novice", "do": "open the app on the phone", "observe": "sharing resumes without a setting, the reader shows the phone as on again and the reason is gone from the record" },
+        { "by": "operator", "via": "outer", "do": "restart the spare server between the pause and the resume", "observe": "the reason is not kept past the restart: the phone shows plain off until it returns; nothing else is lost that the phone does not publish again" },
+        { "by": "reader", "via": "novice", "do": "let the PC go off in the same way, by exit", "observe": "the PC shows plain off, never the Android sentence, because a Windows device sends no reason" }
+      ],
+      "decide": [
+        "the reader shows the sentence of the paused-share row for a time-limit pause and plain off for anything else",
+        "the phone's row is on again, and the reason gone, as soon as the app is shown",
+        "a reader or server that does not know the reason shows plain off and nothing breaks"
+      ],
+      "measures": ["wait", "questions", "tech-words", "failure-words", "battery"],
+      "failures": [
+        { "case": "the reader is a program that predates the reason", "expect": "it shows plain off for the phone and everything else works as before", "proves": ["DEVICE-EXCHANGE:DC"] },
+        { "case": "the person turns sharing off on the phone before the limit comes", "expect": "the phone's own off ends the wish to share; the readers show plain off, never the platform sentence, and nothing resumes on its own", "proves": ["DEVICE-EXCHANGE:DB", "DEVICE-EXCHANGE:DC"] },
+        { "case": "the phone has no local address of its own", "expect": "its folder is still reachable through the server's tunnel and the reader says nothing about an address", "proves": ["DEVICE-EXCHANGE:DB"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DB", "DEVICE-EXCHANGE:DC", "DEVICE-EXCHANGE:DD", "DEVICE-EXCHANGE:DA", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:BM"],
+      "gaps": [
+        "fms-lite: the exchange server relays offlineReason on the device record in memory as item DC allows (exchange-server/internal/directory/directory.go), and a Windows device has no platform time limit to report; what is owed is the joint run proving the relay through the server"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F2-05",
+      "title": "The server was restarted and my folders are still mine",
+      "kind": "failure",
+      "wish": "The computer that runs the family space was restarted. I want my folders to be back without me doing anything.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'; restarted from its own console" },
+        "publisher": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "phone": { "program": "fms-a-phone", "nodes": ["avd-phone"] }
+      },
+      "preconditions": [
+        "the PC publishes a protected folder and a plain folder; the phone is attached to both",
+        "a broadcast is running from the PC with the phone listening"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "restart the server and read the device list as soon as the server is back", "observe": "accounts, devices and folder records are back; access to the folders and the broadcast are not yet there because the server keeps them in memory only" },
+        { "by": "publisher", "via": "observer", "do": "read what the PC does after the server returns", "observe": "the PC signs in with its kept token, hears the welcome and publishes all of its folders again without a person; the broadcast, if it runs, is started again as a new broadcast" },
+        { "by": "phone", "via": "novice", "do": "open the attached folders on the phone once the PC is back", "observe": "the folders open again; the phone does not ask for the password; the protected folder asks for its PIN as before" },
+        { "by": "phone", "via": "observer", "do": "read the phone while the server is down", "observe": "the phone says the server is off and keeps its list; it does not drop an attached folder and retries by itself without a loop that drains the battery" }
+      ],
+      "decide": [
+        "after a restart every folder comes back by itself, with no action by the person",
+        "the folders' access and the broadcast are not trusted from before the restart",
+        "an attached folder is never deleted because the server was away"
+      ],
+      "measures": ["wait", "latency", "battery", "questions", "failure-words"],
+      "failures": [
+        { "case": "the PC is still asleep when the server returns", "expect": "its folders show as off and the phone's sources as unavailable with the first step of the check list; when the PC wakes, the folders are published again with no help", "proves": ["DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "a folder is published again with the same identity after the restart", "expect": "the record is replaced and answered as published, never as an id collision", "proves": ["DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:G"] },
+        { "case": "the server returns with another certificate pin than before", "expect": "devices refuse to sign in and say this server does not look like the one connected to before, with the step to ask whoever runs it; the person must confirm before any pin changes", "proves": ["DEVICE-EXCHANGE:D", "DEVICE-EXCHANGE:AY", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:H", "DEVICE-EXCHANGE:K", "DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:G", "DEVICE-EXCHANGE:D", "DEVICE-EXCHANGE:AY", "DEVICE-EXCHANGE:CZ"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F2-06",
+      "title": "A guest sees only what is given to the guest",
+      "kind": "edge",
+      "wish": "A friend is in my family space only as a guest. I want the friend to see only what I gave, and to be told kindly when something is not for guests.",
+      "worlds": ["a"],
+      "roles": {
+        "guest": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "signed in as lab-guest on the live server" },
+        "member": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "signed in as lab-main" },
+        "operator": { "program": "fms-win-server", "nodes": ["W25"], "note": "observer only" }
+      },
+      "preconditions": [
+        "lab-main shares a folder and has two devices on the live server",
+        "lab-guest holds no device other than the one under test"
+      ],
+      "steps": [
+        { "by": "guest", "via": "novice", "do": "sign in as the guest and open the list", "observe": "the list holds the guest's own device and nothing of lab-main; an empty list is a state in plain words that says what the guest can do next, never an error" },
+        { "by": "guest", "via": "novice", "do": "try to share a folder, start a broadcast or put text on the shared clipboard", "observe": "each is declined with the not-permitted sentence in plain words: a guest cannot do this, ask for an invitation of the kind own device or family; the person is not scolded and nothing is stored" },
+        { "by": "member", "via": "novice", "do": "give the guest access to one folder", "observe": "the folder shows in the guest's list with its own identity of the grant; a guest sees the grant as a folder to open and nothing else about lab-main's devices" },
+        { "by": "member", "via": "novice", "do": "take the access back", "observe": "the folder leaves the guest's list at once and the guest's list again holds only its own devices" },
+        { "by": "operator", "via": "observer", "do": "read the server's list of accounts and devices", "observe": "lab-guest is listed with the kind guest and one device; nothing of lab-main's directory was delivered to it" }
+      ],
+      "decide": [
+        "a guest's list holds its own devices and what was given to it, and nothing else of the account",
+        "every refusal says what happened and what to try, in words, with the code only in a details line",
+        "an empty list is a state, never an error"
+      ],
+      "measures": ["screens", "questions", "tech-words", "failure-words", "actions"],
+      "failures": [
+        { "case": "a guest asks to publish a folder", "expect": "the not-permitted sentence appears; the folder is not stored; the guest's other devices are not affected", "proves": ["DEVICE-EXCHANGE:AO", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA"] },
+        { "case": "a guest starts a broadcast", "expect": "the not-permitted sentence appears and no broadcast is listed to anyone", "proves": ["DEVICE-EXCHANGE:AO", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AO", "DEVICE-EXCHANGE:AD", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA", "DEVICE-EXCHANGE:BR"],
+      "gaps": [
+        "fms-lite: the outward access of a guest (an invitation of the guest kind, and the folder link) is shown as not offered because the share worker cannot confine a login to one root; the grant has no production caller, and the server answers a grant of the link kind with not available (registry: open exceptions of DEVICE-EXCHANGE for fms-lite, outward access)"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F2-07",
+      "title": "One record with every name in the world, and one that is too big",
+      "kind": "edge",
+      "wish": "My folders have names in every script I use. I want the list to show every name right, and I want something that does not fit to be refused plainly.",
+      "worlds": ["a"],
+      "roles": {
+        "publisher": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "phone": { "program": "fms-a-phone", "nodes": ["avd-phone"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "content": ["names-13", "tree-wide", "tree-deep"],
+      "preconditions": [
+        "the PC holds thirteen folders whose names are in thirteen scripts, and a folder whose path is very long and deep",
+        "the operator can publish a record of an exact size through the fault fixture of the server tree"
+      ],
+      "steps": [
+        { "by": "publisher", "via": "novice", "do": "share the thirteen folders with the names in thirteen scripts", "observe": "each name shows in the list on the phone as it is, in its own script, right to left where the script is; no name is cut, replaced or mixed with another" },
+        { "by": "publisher", "via": "novice", "do": "share the deep folder", "observe": "its record is accepted and shown with its name; the program keeps the record well under the bound with at least 512 bytes of headroom for what the server adds" },
+        { "by": "operator", "via": "outer", "do": "publish through the fault fixture records whose size as delivered to a reader is the bound minus one byte, exactly the bound, and the bound plus one byte", "observe": "the first two are listed to every reader; the third is answered as refused for capacity and stores nothing" },
+        { "by": "phone", "via": "observer", "do": "read the list after the refusal", "observe": "the list is the same as before the refusal and no row is half shown" },
+        { "by": "publisher", "via": "novice", "do": "share until the number of folders the account is allowed is reached, then one more", "observe": "the one more is refused in plain words that a limit set on the server has been reached, with the step to ask whoever runs it; nothing in the list is changed or dropped" }
+      ],
+      "decide": [
+        "every name in all thirteen scripts reaches the phone intact",
+        "a record the server cannot deliver is refused and never stored",
+        "a refusal is a sentence the novice reads, never a code"
+      ],
+      "measures": ["bytes", "failure-words", "questions", "tech-words", "storage"],
+      "failures": [
+        { "case": "a record above the bound is sent as delivered with the members the server adds", "expect": "it is refused for capacity before anything is stored, so no reader is left to skip it", "proves": ["DEVICE-EXCHANGE:BS", "DEVICE-EXCHANGE:A"] },
+        { "case": "the number of folders allowed to the account is reached", "expect": "a plain sentence says a limit set on the server has been reached and who to ask; nothing is dropped from the list", "proves": ["DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:ET"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:A", "DEVICE-EXCHANGE:BS", "DEVICE-EXCHANGE:T", "DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:ET", "DEVICE-EXCHANGE:CZ"],
+      "gaps": [
+        "fms-lite: the working defaults of item ET (devices 64, resources 256, broadcasts 16, broadcastsPerDevice 4, clipboardBytes 5 GiB) are FMS_Win's own; other servers may leave them unlimited, so a limit case only judges a server that sets one"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F2-08",
+      "title": "The same device in two places, a server and my Drive",
+      "kind": "edge",
+      "wish": "I use my family space and also my Google Drive. I want one device to show once and the right one to win when both have news.",
+      "worlds": ["a", "c"],
+      "roles": {
+        "publisher": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "writes its records to both stores" },
+        "viewer": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', switched on and off by the operator" }
+      },
+      "preconditions": [
+        "the PC and the phone are signed in to the same Google account for the Drive channel and to the same disposable account on the spare server",
+        "the Drive channel's polling delay is known and stated"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "switch the spare server off so that the world is Drive only, then share a folder on the PC", "observe": "the phone lists the folder after one polling delay and says in the plain split wording that Drive serves the person's own devices with no guarantee behind a carrier network, and that the server is reachable from any network" },
+        { "by": "operator", "via": "outer", "do": "switch the spare server on", "observe": "the phone lists the device and folder once, not twice; while the PC is on at the server, the server's record wins" },
+        { "by": "publisher", "via": "novice", "do": "quit the program on the PC the normal way", "observe": "the PC leaves the server's list as off at once; the Drive record is polled and follows after its own delay; the phone shows one row throughout, never two" },
+        { "by": "viewer", "via": "observer", "do": "change the clock of the PC back by an hour and share one more folder", "observe": "the order of two records is decided by the store's own order and never by the writer's clock; the new folder is listed and no older record overrides it" }
+      ],
+      "decide": [
+        "one device and one folder are one row whatever the number of stores that know them",
+        "while the device is on at the server, the server's record wins",
+        "no record outranks another because of the writer's own clock"
+      ],
+      "measures": ["latency", "wait", "questions", "tech-words", "battery"],
+      "failures": [
+        { "case": "the Drive polling is slower than the person expects", "expect": "the list says that it refreshes by itself after a short time and does not ask for a refresh press that does nothing", "proves": ["DEVICE-EXCHANGE:BP"] },
+        { "case": "the server and Drive disagree about which folder an identity names", "expect": "one row is shown, with the record of the order of the contract; the other is not shown as a second folder", "proves": ["DEVICE-EXCHANGE:BP", "DEVICE-EXCHANGE:G"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:BP", "DEVICE-EXCHANGE:BC", "DEVICE-EXCHANGE:BB", "DEVICE-EXCHANGE:G", "DEVICE-EXCHANGE:CZ"],
+      "gaps": [
+        "fms-lite, fms-a: the first two-device run of the Drive command channel waits on the Android side (registry: DEVICE-EXCHANGE fms-lite partial 1.30, fms-a partial 1.32, the Drive channel vectors and replay runs open)"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    }
+  ]
+}

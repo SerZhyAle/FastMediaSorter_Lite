@@ -269,7 +269,9 @@ Friend NotInheritable Class EditorWindow
 
     ''' <summary>
     ''' D1 question asked on closing with unsaved edits; never silenced by the "no confirmations" setting.
-    ''' Answers declared in AnswerRules.Order: Cancel (default), Affirmative (Save), Destructive (Discard).
+    ''' Answers declared in AnswerRules.Order: Cancel (default), Negative (do not save), Affirmative (Save) - Save is the
+    ''' final affirmative answer, and Cancel keeps the default because saving re-compresses over the original
+    ''' (BUTTONS section 13 item U).
     ''' </summary>
     Friend Shared Function Unsaved() As QuestionDialog
         Return New QuestionDialog("q.editor_unsaved",
@@ -281,15 +283,15 @@ Friend NotInheritable Class EditorWindow
                 New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {
                     .IsDefault = True
                 },
-                New DialogAnswer("save", Localization.T("Сохранить"), AnswerRole.Affirmative),
-                New DialogAnswer("discard", Localization.T("Не сохранять"), AnswerRole.Destructive)
+                New DialogAnswer("discard", Localization.T("Не сохранять"), AnswerRole.Negative),
+                New DialogAnswer("save", Localization.T("Сохранить"), AnswerRole.Affirmative)
             }
         }
     End Function
 
     ''' <summary>
-    ''' D1 question asked once per session before re-compressing a JPEG over itself; skipped when the
-    ''' "no confirmations" setting is on or the user already confirmed in this session.
+    ''' D1 question asked before every re-compression of a JPEG over itself, until the user switches it off: by the box
+    ''' inside it (until the program closes) or by the JPEG setting.
     ''' </summary>
     Friend Shared Function JpegRecompress(Optional ctx As ViewerPageContext = Nothing,
                                           Optional model As EditorModel = Nothing) As QuestionDialog
@@ -300,11 +302,12 @@ Friend NotInheritable Class EditorWindow
             .HelpSurface = HelpSurfaceId,
             .SkipWhen = Function()
                             If model IsNot Nothing Then
-                                Return model.ConfirmationsOff OrElse model.JpegConfirmed
+                                Return model.ConfirmationsOff OrElse model.JpegQuestionOffForRun
                             End If
-                            Return Is_no_request_before_file_operation
+                            Return Is_no_request_before_jpeg_recompress
                         End Function,
             .SkippedAnswer = "save",
+            .Option = New DialogOption(Localization.T("Не спрашивать до закрытия программы")),
             .Answers = New DialogAnswer() {
                 New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {
                     .IsDefault = True

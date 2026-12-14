@@ -1,0 +1,18 @@
+Real-encoder ADTS goldens of ticket FMSWIN-0828 (never edited by hand; regenerate with
+temp/FMSWIN-0828/Capture-Golden.ps1 from the same machine state and re-take the digests).
+
+Source: the shared pinned FFmpeg runtime of the live-broadcast encoder,
+ffmpeg 9.0.1-essentials_build-www.gyan.dev (%LOCALAPPDATA%\SZA\FastMediaSorter\ffmpeg\9.0.1\ffmpeg.exe).
+Captured 2026-12-14 on MARK from 2 s of a 440 Hz tone as s16le 48 kHz stereo PCM (the WASAPI mix
+shape of the field case), fed with the exact argument shape of LiveFfmpegArgs.AudioToAdts:
+
+  ffmpeg -hide_banner -loglevel error -nostdin -f s16le -ar 48000 -ac 2 -i pipe:0 \
+         -ar 44100 -ac <2|1> -c:a aac -b:a 128k -f adts -flush_packets 1 <file>
+
+Both files end exactly on a frame boundary; a real encoder's flush tail carries a few short final
+frames, so the size-class property is "nearly every frame over 255 bytes", not "every frame".
+
+adts-128k-stereo-44100.adts  33005 bytes  88 frames  87 over 255  SHA-256 C5F070DE756D6F29CAF9C117BE178BD5F38ADB788F3DF288A90A58F7414E3A21
+adts-128k-mono-44100.adts    31451 bytes  88 frames  87 over 255  SHA-256 3717A4B8BF7DACD3AD1515774EAB4ED90F17B8C75EEAD08E1DDAEDF42AB7B9E7
+
+Byte-exact test data: -text in .gitattributes keeps git from normalising the files.

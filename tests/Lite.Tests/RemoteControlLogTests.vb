@@ -240,5 +240,73 @@ Public Class RemoteControlLogTests
         Assert.Empty(settings.Controllers("e"))
     End Sub
 
+    <Fact>
+    Public Sub LegacyClassOnlyJson_MigratesLosslessly_ClampsDeviceConfirm_AndWritesLowestClassSummary()
+        Dim legacyJson As String = "{""v"":1,""listening"":true,""entries"":[{""entry"":""e"",""controllers"":[{""deviceId"":""d"",""keyId"":""k"",""deviceName"":""Phone"",""classes"":{""safe"":""always"",""writes-user-data"":""ask""}}]}]}"
+        Dim parsed As RemoteControlSettings = RemoteControlSettingsJson.Parse(legacyJson)
+        Dim catVerbs As RemoteControlVerbInfo() = {
+            New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("go", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("conformance confirm", RemoteControlRisk.Safe, RemoteControlConfirm.Device, Nothing),
+            New RemoteControlVerbInfo("share add", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device, Nothing),
+            New RemoteControlVerbInfo("share list", RemoteControlRisk.ReadsUserData, RemoteControlConfirm.Grant, Nothing)}
+
+        Dim migrated As RemoteControlSettings = parsed.MigrateForCatalogue(catVerbs)
+        Dim g As RemoteControlGrant = migrated.Controller("e", "d")
+        Assert.NotNull(g)
+        Assert.True(g.HasVerbGrants)
+        Assert.Equal(RemoteControlGrantLevel.Always, g.LevelFor(catVerbs(0), catVerbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, g.LevelFor(catVerbs(1), catVerbs))
+        Assert.Equal(RemoteControlGrantLevel.Ask, g.LevelFor(catVerbs(2), catVerbs))
+        Assert.Equal(RemoteControlGrantLevel.Ask, g.LevelFor(catVerbs(3), catVerbs))
+        Assert.Equal(RemoteControlGrantLevel.NoAccess, g.LevelFor(catVerbs(4), catVerbs))
+        Assert.Equal("mixed", g.ClassSummary(RemoteControlRisk.Safe, catVerbs))
+
+        Dim serialized As String = RemoteControlSettingsJson.Serialize(migrated)
+        Assert.Contains("""verbs"":{", serialized)
+        Assert.Contains("""safe"":""ask""", serialized)
+        Dim roundTrip As RemoteControlGrant = RemoteControlSettingsJson.Parse(serialized).Controller("e", "d")
+        Assert.Equal(RemoteControlGrantLevel.Always, roundTrip.LevelFor(catVerbs(0), catVerbs))
+        Assert.Equal(RemoteControlGrantLevel.Ask, roundTrip.LevelFor(catVerbs(2), catVerbs))
+        Assert.Equal(RemoteControlGrantLevel.NoAccess, roundTrip.LevelFor(catVerbs(4), catVerbs))
+    End Sub
+
+    <Fact>
+    Public Sub NewlyAddedVerb_StartsNoAccessOutsideSafe_AndOnlyAlwaysInSafeWhenAllOtherSafeAlways()
+        Dim v1 As RemoteControlVerbInfo() = {
+            New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("go", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("share add", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Grant, Nothing)}
+        Dim allSafeAlways As RemoteControlGrant = RemoteControlGrant.EmptyController("d", "k", "Phone", v1) _
+            .WithClassLevel(RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, v1) _
+            .WithClassLevel(RemoteControlRisk.WritesUserData, RemoteControlGrantLevel.Always, v1)
+
+        Dim expanded As RemoteControlVerbInfo() = {
+            v1(0), v1(1), v1(2),
+            New RemoteControlVerbInfo("new safe", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("new write", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Grant, Nothing)}
+        Assert.Equal(RemoteControlGrantLevel.Always, allSafeAlways.LevelFor(expanded(3), expanded))
+        Assert.Equal(RemoteControlGrantLevel.NoAccess, allSafeAlways.LevelFor(expanded(4), expanded))
+
+        Dim partialSafe As RemoteControlGrant = allSafeAlways.WithVerb(v1(1), RemoteControlGrantLevel.Ask, v1)
+        Assert.Equal(RemoteControlGrantLevel.NoAccess, partialSafe.LevelFor(expanded(3), expanded))
+    End Sub
+
+    <Fact>
+    Public Sub BaseVerbs_MoveTogetherThroughRowBasics()
+        Dim verbs As RemoteControlVerbInfo() = {
+            New RemoteControlVerbInfo("commands", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("version", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("exchange status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("go", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing)}
+        Dim updated As RemoteControlGrant = RemoteControlGrant.EmptyController("d", "k", "Phone", verbs) _
+            .WithVerb(verbs(3), RemoteControlGrantLevel.Ask, verbs)
+        For i As Integer = 0 To 3
+            Assert.Equal(RemoteControlGrantLevel.Ask, updated.LevelFor(verbs(i), verbs))
+        Next
+        Assert.Equal(RemoteControlGrantLevel.NoAccess, updated.LevelFor(verbs(4), verbs))
+    End Sub
+
 End Class
 #End If

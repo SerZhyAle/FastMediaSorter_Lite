@@ -118,8 +118,9 @@ Public Class ShareLandingTests
         Dim ids As IReadOnlyList(Of String) = ShareLanding.PageIds
         Assert.Equal(28, ids.Count)
         Assert.Equal(28, ids.Distinct(StringComparer.Ordinal).Count())
-        Assert.Equal(16, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W1).Count())
+        Assert.Equal(15, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W1).Count())
         Assert.Equal(2, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W2).Count())
+        Assert.Equal(1, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W4).Count())
         Assert.Equal(7, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W3).Count())
         Assert.Equal(3, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.None).Count())
         Assert.All(ids, Sub(id) Assert.Equal(id.ToLowerInvariant(), id))
@@ -440,9 +441,11 @@ Public Class ShareLandingTests
         ' Signed out: the signed-out account page says it.
         Dim signedOut As LandingFacts = Everything()
         signedOut.SignedIn = False
-        For Each id As String In {"exchange-publishing", "exchange-clipboard", "external-control"}
+        For Each id As String In {"exchange-publishing", "exchange-clipboard"}
             AssertOn(ShowPage(id, LandingSource.Marker, signedOut), LandingWindow.W1, "exchange-account")
         Next
+        ' WINDOW.md 0.21 section 2 items 6 & 9: external-control opens its own W4 window even when signed out.
+        AssertOn(ShowPage("external-control", LandingSource.Verb, signedOut), LandingWindow.W4, "external-control")
         ' Signed in, nothing to publish (the gate shut).
         AssertOn(ShowPage("exchange-publishing", LandingSource.Marker, GateShut()),
                  LandingWindow.W1, "exchange-account", answer:=LandingAnswer.NotDrawn)
@@ -593,6 +596,16 @@ Public Class ShareLandingTests
         Dim tray As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("TrayContext.vb"))
         Assert.Contains("AddHandler _notifyIcon.DoubleClick, Sub() LandOn(LandingIntent.Overview, LandingSource.Tray)", tray)
         Assert.Contains("AddHandler Row(menu, ""trayOpen"").Click, Sub() LandOn(LandingIntent.Overview, LandingSource.Tray)", tray)
+    End Sub
+
+    <Fact>
+    Public Sub Drive_only_sign_in_draws_external_control_and_clipboard_while_publishing_still_requires_exchange_account()
+        Dim facts As LandingFacts = Everything()
+        facts.SignedIn = False
+        facts.DriveSignedIn = True
+        AssertOn(ShowPage("external-control", LandingSource.Verb, facts), LandingWindow.W4, "external-control")
+        AssertOn(ShowPage("exchange-clipboard", LandingSource.Verb, facts), LandingWindow.W1, "exchange-clipboard")
+        AssertNoWindow(ShowPage("exchange-publishing", LandingSource.Verb, facts), LandingAnswer.NotDrawn)
     End Sub
 
 End Class

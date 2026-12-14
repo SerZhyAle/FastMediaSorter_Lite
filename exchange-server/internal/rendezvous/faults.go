@@ -15,3 +15,12 @@ type FaultHooks interface {
 	// returns keepOpen without mutating the store.
 	BeforeNotesPut(cs *ControlStream, sess *Session, req *wire.NotesPut) (handled bool, keepOpen bool)
 }
+
+// DirectoryPushFaultHooks is an optional extension of FaultHooks for dropping or observing
+// directory `changed` pushes on a disposable fault fixture (scenario F2-02). Production servers
+// leave EngineConfig.Faults nil.
+type DirectoryPushFaultHooks interface {
+	// BeforeDirectoryPush runs under the directory lock before a `changed` frame is queued to
+	// deviceID at revision. Returning false drops that push without unsubscribing the device.
+	BeforeDirectoryPush(account, deviceID string, revision int64) (send bool)
+}

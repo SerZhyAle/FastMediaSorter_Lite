@@ -4,7 +4,7 @@
     programs are driven through their command line only, never by simulated keys.
 
 .DESCRIPTION
-    The decision half of every case C1-C13 is a unit fact (Lite.Tests: AppCommandsConformanceTests,
+    The decision half of every case C1-C13, C21 and C24 is a unit fact (Lite.Tests: AppCommandsConformanceTests,
     CliManifestStaticTests; Companion.Tests: ShareManagerCommandsConformanceTests). This script is
     what a fact cannot hold: two real processes, a real window, the exit code the shell sees, the
     reply file on disk and the process count afterwards.
@@ -32,12 +32,20 @@
       S8  C13  a copy of the other build in front: the net48 x86 exe running, the mainline asks it with
                "status" and gets exit 2 (older copy); an x86 launch with a file while the mainline runs
                forwards and leaves (the process ends), the old transport unchanged.
-      S9  C10  Manager only, with -WithManagerStart: "start --silent" becomes the tray manager,
-               "status" is exit 0, "quit" is exit 0 and the process ends. Off by default: it starts the
-               Share Manager on the owner's profile, which may restore an active share.
+      S9  C10  Manager only, with -WithManagerStart: "start --silent" brings up the tray manager as a
+               process of its own and exits 0, "status" is exit 0, "quit" is exit 0 and the manager
+               ends. Off by default: it starts the Share Manager on the owner's profile, which may
+               restore an active share.
+      S10 C24  a cold canonical "show" whose output is read through a pipe returns with exit 0, leaving
+               one program running with a window on screen; two such calls at once leave one program.
+               The viewer; the Manager too with -WithManagerStart.
+      S11 C21  with one program running, a start with no arguments exits 0, leaves one program and has
+               its window on screen (the viewer with "several windows" off; the Manager too with
+               -WithManagerStart).
 
     C5 (a receiver that never answers), C6 (a modal window) and C9 (an elevated copy, another
-    session) are manual rungs by the contract itself; their pure halves are unit facts.
+    session) are manual rungs by the contract itself; their pure halves are unit facts. So is the
+    C24 case of a program that is not ready inside the bound (Lite.Tests: ColdStartHandOffTests).
 
     Without a built viewer, or with a viewer already running, the answer is COULD NOT VERIFY, never a pass.
     The last line is the verdict, `AppCommandScenes: <WORD> (..)` (contract CHECK-VERDICT).
@@ -51,9 +59,9 @@
 .PARAMETER WorkDir
     Where fixtures and result files go. Default: %TEMP%\fms-appcommand-scenes.
 .PARAMETER StartTimeoutSeconds
-    How long a started program may take to answer its first "status". Default 45.
+    How long a command that starts a program may take to answer. Default 45.
 .PARAMETER WithManagerStart
-    Also run S9.
+    Also run S9, and the Share Manager half of S10 and S11.
 .PARAMETER Only
     Run only these scenes, for example -Only S1,S2.
 #>
@@ -115,25 +123,43 @@ function Invoke-Cli([string]$Exe, [string[]]$CliArgs, [int]$LimitSeconds = 30) {
     if ($p.WaitForExit($LimitSeconds * 1000)) { $p.WaitForExit(); $code = $p.ExitCode } else { try { $p.Kill() } catch { } }
     $text = if (Test-Path -LiteralPath $outFile) { Get-Content -LiteralPath $outFile -Raw } else { '' }
     $err = if (Test-Path -LiteralPath $errFile) { Get-Content -LiteralPath $errFile -Raw } else { '' }
-    return [pscustomobject]@{ Code = $code; Out = [string]$text; Err = [string]$err; Ms = [int]$watch.ElapsedMilliseconds }
+    return [pscustomobject]@{ Code = $code; Out = [string]$text; Err = [string]$err; Ms = [int]$watch.ElapsedMilliseconds; Id = $p.Id }
 }
 
 function Count-Processes([string]$Name) { return @(Get-Process -Name $Name -ErrorAction SilentlyContinue).Count }
 
-# Starts a program as the first instance (a "start" verb makes the calling process the program) and waits
-# until it answers "status". Returns the process, or $null with the reason in $script:startNote.
+# The programs a command left running: the children, of the same exe, of the process this script launched. A
+# child keeps its parent's id after the parent has ended. Each one found is stopped again by Stop-Started.
+function Get-Left([int]$LauncherId, [string]$Exe) {
+    $leaf = Split-Path -Leaf $Exe
+    $left = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$LauncherId AND Name='$leaf'" |
+        ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue })
+    foreach ($p in $left) { $null = $p.Handle; $started.Add($p) }
+    return $left
+}
+
+# Brings a program up with a "start" command from cold: the command starts it as a process of its own, hands it
+# the command, prints the answer and exits (APP-COMMANDS 0.4 item AC). Returns the program's process, or $null
+# with the reason in $script:startNote.
 $script:startNote = ''
-function Start-First([string]$Exe, [string[]]$CliArgs, [string[]]$ReadyArgs) {
-    $p = Start-Process -FilePath $Exe -ArgumentList $CliArgs -PassThru
-    $started.Add($p)
-    $deadline = [DateTime]::UtcNow.AddSeconds($StartTimeoutSeconds)
+function Start-First([string]$Exe, [string[]]$CliArgs) {
+    $r = Invoke-Cli $Exe $CliArgs $StartTimeoutSeconds
+    $left = @(Get-Left $r.Id $Exe)
+    if ($r.Code -ne 0) { $script:startNote = "'$($CliArgs -join ' ')' with nothing running exit $($r.Code), expected 0"; return $null }
+    if ($left.Count -ne 1) { $script:startNote = "the command left $($left.Count) programs running, expected 1"; return $null }
+    return $left[0]
+}
+
+# True once the process has a visible main window.
+function Wait-Window([System.Diagnostics.Process]$Process, [int]$LimitSeconds = 10) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($LimitSeconds)
     while ([DateTime]::UtcNow -lt $deadline) {
-        if ($p.WaitForExit(500)) { $script:startNote = "the program ended with code $($p.ExitCode) before it answered"; return $null }
-        $r = Invoke-Cli $Exe $ReadyArgs 5
-        if ($r.Code -eq 0) { return $p }
+        $Process.Refresh()
+        if ($Process.HasExited) { return $false }
+        if ($Process.MainWindowHandle -ne [IntPtr]::Zero) { return $true }
+        Start-Sleep -Milliseconds 200
     }
-    $script:startNote = "no answer to status within $StartTimeoutSeconds s"
-    return $null
+    return $false
 }
 
 function Stop-Started {
@@ -175,10 +201,11 @@ if ($regExisted) {
         Exit-Verdict $check 2 'the settings key could not be exported, so it cannot be restored - nothing was started'
     }
 }
-function Set-Allow([string]$Value) {
+function Set-Setting([string]$Name, [string]$Value) {
     if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null }
-    Set-ItemProperty -LiteralPath $regPath -Name $regName -Value $Value -Type String
+    Set-ItemProperty -LiteralPath $regPath -Name $Name -Value $Value -Type String
 }
+function Set-Allow([string]$Value) { Set-Setting $regName $Value }
 function Restore-Registry {
     if ($regExisted) {
         if (Test-Path -LiteralPath $regPath) { & reg.exe delete $regKey /f 2>&1 | Out-Null }
@@ -238,7 +265,7 @@ try {
     $needViewer = (Want 'S4') -or (Want 'S5') -or (Want 'S6') -or (Want 'S7') -or (Want 'S8')
     $viewer = $null
     if ($needViewer) {
-        $viewer = Start-First $ViewerExe @('show') @('status')
+        $viewer = Start-First $ViewerExe @('show')
         if ($null -eq $viewer) {
             foreach ($id in 'S4', 'S5', 'S6', 'S7', 'S8') { if (Want $id) { Add-Scene $id 'COULD NOT VERIFY' "the viewer did not come up: $script:startNote" } }
         }
@@ -325,7 +352,7 @@ try {
         Run-Scene 'S9' {
             $why = @()
             Stop-Started
-            $m = Start-First $ManagerExe @('start', '--silent') @('status')
+            $m = Start-First $ManagerExe @('start', '--silent')
             if ($null -eq $m) { throw "CNV: the Share Manager did not come up: $script:startNote" }
             $s = Invoke-Cli $ManagerExe @('status')
             if ($s.Code -ne 0) { $why += "Manager status exit $($s.Code), expected 0" }
@@ -334,6 +361,78 @@ try {
             if (-not $m.WaitForExit(20000)) { $why += 'the Share Manager did not end after quit' }
             $why
         }
+    }
+
+    # S10 - C24 ------------------------------------------------------------------------------
+    Run-Scene 'S10' {
+        $why = @()
+        $programs = @($ViewerExe)
+        if ($WithManagerStart) { $programs += $ManagerExe }
+        foreach ($exe in $programs) {
+            $name = Split-Path -Leaf $exe
+            # (1) a cold "show" read through a pipe. The pipe closes only if the program the call started holds no
+            # handle of the caller's.
+            Stop-Started
+            $psi = [Diagnostics.ProcessStartInfo]::new($exe)
+            $psi.ArgumentList.Add('show')
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $call = [Diagnostics.Process]::Start($psi)
+            $null = $call.Handle
+            $started.Add($call)
+            $out = $call.StandardOutput.ReadToEndAsync()
+            $err = $call.StandardError.ReadToEndAsync()
+            $closed = $out.Wait($StartTimeoutSeconds * 1000) -and $err.Wait(5000)
+            $left = @(Get-Left $call.Id $exe)
+            if (-not $closed) { $why += "$name piped cold show did not close its output within $StartTimeoutSeconds s"; continue }
+            if (-not $call.WaitForExit(5000)) { $why += "$name cold show closed its output but did not end"; continue }
+            if ($call.ExitCode -ne 0) { $why += "$name cold show exit $($call.ExitCode), expected 0" }
+            if ($left.Count -ne 1) { $why += "$name cold show left $($left.Count) programs running, expected 1"; continue }
+            if (-not (Wait-Window $left[0] 2)) { $why += "$name cold show answered with no window on screen" }
+
+            # (2) two cold calls at once leave one program.
+            Stop-Started
+            $calls = @(foreach ($i in 1, 2) {
+                $c = Start-Process -FilePath $exe -ArgumentList 'show' -PassThru -NoNewWindow `
+                    -RedirectStandardOutput (Join-Path $WorkDir "two-$i.txt") -RedirectStandardError (Join-Path $WorkDir "two-$i-err.txt")
+                $null = $c.Handle
+                $started.Add($c)
+                $c
+            })
+            foreach ($c in $calls) { if (-not $c.WaitForExit($StartTimeoutSeconds * 1000)) { try { $c.Kill() } catch { } } }
+            foreach ($c in $calls) { $c.WaitForExit(); $null = Get-Left $c.Id $exe }
+            $codes = @($calls | ForEach-Object { $_.ExitCode })
+            if (@($codes | Where-Object { $_ -ne 0 }).Count) { $why += "$name two cold shows at once exit $($codes -join ' and '), expected 0 and 0" }
+            $running = Count-Processes ([IO.Path]::GetFileNameWithoutExtension($exe))
+            if ($running -ne 1) { $why += "$name two cold shows at once left $running programs, expected 1" }
+        }
+        $why
+    }
+
+    # S11 - C21 ------------------------------------------------------------------------------
+    Run-Scene 'S11' {
+        $why = @()
+        # With "several windows" on, a plain start of the viewer opens another window instead.
+        Set-Setting 'AllowNewWindows' '0'
+        $programs = @(, @($ViewerExe, @('show')))
+        if ($WithManagerStart) { $programs += , @($ManagerExe, @('start', '--silent')) }
+        foreach ($pair in $programs) {
+            $exe = $pair[0]
+            $name = Split-Path -Leaf $exe
+            Stop-Started
+            $first = Start-First $exe $pair[1]
+            if ($null -eq $first) { throw "CNV: $name did not come up: $script:startNote" }
+            $again = Start-Process -FilePath $exe -PassThru
+            $null = $again.Handle
+            $started.Add($again)
+            if (-not $again.WaitForExit(20000)) { $why += "$name plain start with one running did not end within 20 s"; continue }
+            if ($again.ExitCode -ne 0) { $why += "$name plain start with one running exit $($again.ExitCode), expected 0" }
+            $running = Count-Processes ([IO.Path]::GetFileNameWithoutExtension($exe))
+            if ($running -ne 1) { $why += "$name plain start with one running left $running programs, expected 1" }
+            if (-not (Wait-Window $first)) { $why += "$name plain start with one running put no window on screen" }
+        }
+        $why
     }
 } finally {
     Stop-Started

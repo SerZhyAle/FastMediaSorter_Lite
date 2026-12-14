@@ -29,9 +29,9 @@ Friend NotInheritable Class LiveStartRefusals
                 End If
                 Return Localization.T("В локальной сети нет доступного адреса. Трансляция не начата.")
             Case LiveStartRefusal.PortTaken
-                Return Localization.TF("Порт {0} занят. Трансляция не начата.", port)
+                Return Localization.T("Сетевой канал занят другой программой. Трансляция не начата.")
             Case LiveStartRefusal.EncoderUnavailable
-                Return Localization.T("Кодировщик недоступен. Скачайте FFmpeg из программы и начните снова.")
+                Return Localization.T("Для трансляции нужна ещё одна часть программы. Нажмите «Начать трансляцию», чтобы скачать её.")
             Case LiveStartRefusal.SourceUnavailable
                 Return Localization.T("Windows не дала доступ к устройству.")
             Case LiveStartRefusal.InvalidLinkPassword
@@ -77,6 +77,11 @@ Friend NotInheritable Class LiveStartRefusals
     Friend Shared Function SourceEndedSentence(reason As String, kind As LiveSessionKind, wasWindow As Boolean) As String
         If String.Equals(reason, "network-unavailable", StringComparison.Ordinal) Then
             Return Localization.T("Сеть стала недоступна. Трансляция остановлена.")
+        End If
+        ' FMSWIN-0828: the encoder died mid-broadcast - the page must not keep saying on air for any
+        ' kind of source (an audio broadcast would otherwise get the "picture source" words).
+        If String.Equals(reason, "encoder-ended", StringComparison.Ordinal) Then
+            Return Localization.T("Кодировщик прервал работу. Трансляция остановлена.")
         End If
         If kind = LiveSessionKind.Screen AndAlso wasWindow Then Return Localization.T("Окно закрыто. Трансляция остановлена.")
         Return Localization.T("Источник изображения пропал. Трансляция остановлена.")

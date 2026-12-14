@@ -19,6 +19,7 @@ Friend Enum ScheduledPageCommand
     Import = 4
     [New] = 5
     Delete = 6
+    RestoreBackup = 7
 End Enum
 
 Friend Structure ScheduledCommandState
@@ -59,6 +60,9 @@ Friend NotInheritable Class ScheduledCommandPolicy
                 If selected.State.IsRunning OrElse selected.State.IsQueued Then
                     Return New ScheduledCommandState(False, Localization.T("Эта операция уже выполняется или ждёт очереди."))
                 End If
+            Case ScheduledPageCommand.RestoreBackup
+                If selected Is Nothing Then Return New ScheduledCommandState(False, "")
+                Return ScheduledBackupRestorePolicy.CheckOperation(selected.State.Operation, selected.State.IsRunning, selected.State.IsQueued)
             Case ScheduledPageCommand.RunAll
                 If paused Then
                     Return New ScheduledCommandState(False, Localization.T("Расписание приостановлено: сначала возобновите его."))

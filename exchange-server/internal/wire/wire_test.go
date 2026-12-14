@@ -78,6 +78,7 @@ func samples() []struct {
 		{"broadcast-started", &BroadcastStarted{BroadcastID: idC}},
 		{"broadcast-update", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast), MaxListeners: intp(0)}},
 		{"broadcast-end", &BroadcastEnd{BroadcastID: idC}},
+		{"broadcast-keyframe-hint", &BroadcastKeyframeHint{BroadcastID: idC}},
 		{"pairing-request", &PairingRequest{}},
 		{"pairing-code", &PairingCode{Code: "ABCD2345", ExpiresAt: "2026-10-07T12:10:00Z"}},
 		{"revoke", &Revoke{DeviceID: idB}},
@@ -163,6 +164,9 @@ func TestEverySampleCoversATypeAndEveryTypeHasASample(t *testing.T) {
 	// the ticket channel (1.21) keeps its samples in tickets_test.go, outside the golden file: its transcripts
 	// are generated at the release under proposed-vectors/, never written by hand.
 	for _, s := range ticketSamples() {
+		seen[s.e.TypeName()] = true
+	}
+	for _, s := range fileSamples() {
 		seen[s.e.TypeName()] = true
 	}
 	for _, typ := range Types() {
@@ -410,6 +414,50 @@ func TestFrameLimitsFollowTheStreamState(t *testing.T) {
 	// an empty stream is a clean EOF
 	if err := read(nil, MaxFrameAuth); !errors.Is(err, io.EOF) {
 		t.Errorf("empty stream: %v", err)
+	}
+}
+
+func TestBroadcastKeyframeHintRoundTripAndValidation(t *testing.T) {
+	want := true
+	nope := false
+	for _, tc := range []struct {
+		name string
+		in   Envelope
+		has  bool
+		val  bool
+	}{
+		{"start-nil", &BroadcastStart{Broadcast: json.RawMessage(sampleBroadcast)}, false, false},
+		{"start-true", &BroadcastStart{Broadcast: json.RawMessage(sampleBroadcast), KeyframeHint: &want}, true, true},
+		{"update-nil", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast)}, false, false},
+		{"update-false", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast), KeyframeHint: &nope}, true, false},
+	} {
+		raw, err := Encode(tc.in)
+		if err != nil {
+			t.Fatalf("%s encode: %v", tc.name, err)
+		}
+		if has := bytes.Contains(raw, []byte(`"keyframeHint"`)); has != tc.has {
+			t.Fatalf("%s keyframeHint presence = %v, want %v (%s)", tc.name, has, tc.has, raw)
+		}
+		dec, err := Decode(raw)
+		if err != nil {
+			t.Fatalf("%s decode: %v", tc.name, err)
+		}
+		var got *bool
+		switch m := dec.(type) {
+		case *BroadcastStart:
+			got = m.KeyframeHint
+		case *BroadcastUpdate:
+			got = m.KeyframeHint
+		}
+		if tc.has && (got == nil || *got != tc.val) {
+			t.Fatalf("%s got %v, want %v", tc.name, got, tc.val)
+		}
+		if !tc.has && got != nil {
+			t.Fatalf("%s expected nil KeyframeHint, got %v", tc.name, *got)
+		}
+	}
+	if _, err := Decode([]byte(`{"schemaVersion":2,"type":"broadcast-keyframe-hint"}`)); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("missing broadcastId: %v", err)
 	}
 }
 

@@ -509,6 +509,14 @@ Namespace Fixtures
                 .Pending = New ExternalControlPendingList()}
         End Function
 
+        Public Sub OpenExternalControlWindow(openedFromSwitchOn As Boolean) Implements ISettingsViewerHost.OpenExternalControlWindow
+            Calls.Add("OpenExternalControlWindow:" & openedFromSwitchOn.ToString())
+        End Sub
+
+        Public Sub OpenDevicesSettings() Implements ISettingsViewerHost.OpenDevicesSettings
+            Calls.Add("OpenDevicesSettings")
+        End Sub
+
     End Class
 
     Friend NotInheritable Class InMemoryExchangeSettingsPort

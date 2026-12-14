@@ -213,6 +213,7 @@ Partial Friend NotInheritable Class FilePanelController
                 AddHandler _host.BatchCompleted, AddressOf OnHostBatchCompleted
                 AddHandler _host.BatchProgressChanged, AddressOf OnHostBatchProgress
                 AddHandler _host.ManagerArchiveProgress, AddressOf OnHostArchiveProgress
+                AddHandler _host.ManagerPrepareProgress, AddressOf OnHostPrepareProgress
             End If
             _cancelReg = session.Cancel.Register(AddressOf EndSession)
             If Not _isProbe Then
@@ -235,6 +236,7 @@ Partial Friend NotInheritable Class FilePanelController
             RemoveHandler _host.BatchCompleted, AddressOf OnHostBatchCompleted
             RemoveHandler _host.BatchProgressChanged, AddressOf OnHostBatchProgress
             RemoveHandler _host.ManagerArchiveProgress, AddressOf OnHostArchiveProgress
+            RemoveHandler _host.ManagerPrepareProgress, AddressOf OnHostPrepareProgress
         End If
         EndRun()
         DisposeClipboard()
@@ -291,6 +293,7 @@ Partial Friend NotInheritable Class FilePanelController
     End Function
 
     Friend Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral, Optional command As KitCommand = Nothing)
+        If Not String.IsNullOrEmpty(text) Then _lastReport = Nothing
         _statusOverrideText = If(text, "")
         _statusOverrideTone = tone
         _statusOverrideCommand = command
@@ -540,11 +543,16 @@ Partial Friend NotInheritable Class FilePanelController
             If _disposed Then Return
             _exchangeNodes = If(snapshot?.Nodes, DirectCast(Array.Empty(Of ManagerExchangeNode)(), IReadOnlyList(Of ManagerExchangeNode)))
             ReadPlaces()
+            Dim nowTick As Long = Environment.TickCount64
             For Each pane As PaneModel In New PaneModel() {_paneA, _paneB}
-                Dim place As ManagerPlace = pane.CurrentLocation?.Place
+                Dim place As ManagerPlace = pane.ExchangePlace
                 If place Is Nothing OrElse place.ExchangeEntryId.Length = 0 Then Continue For
                 Dim state As ManagerExchangeAvailability = adapter.StateOf(place)
-                If state <> ManagerExchangeAvailability.Available Then pane.StopForState(ExchangeStateText(state))
+                If state <> ManagerExchangeAvailability.Available Then
+                    pane.StopForState(ExchangeStateText(state))
+                ElseIf pane.NeedsHealForAvailable(nowTick) Then
+                    pane.BeginHealForAvailable(nowTick)
+                End If
             Next
         Catch ex As OperationCanceledException
         Catch ex As Exception
@@ -697,7 +705,7 @@ Partial Friend NotInheritable Class FilePanelController
                 If _host.BatchIsRunning Then
                     pane.RereadPending = True
                 Else
-                    Dim unused = pane.RefreshAsync()
+                    Dim unused = pane.ReReadAsync()
                 End If
             End If
         Next
@@ -845,8 +853,12 @@ Partial Friend NotInheritable Class PaneModel
     Private _triageLoaded As Boolean
     Private _triageFolder As String = ""
     Private _triageCurrentPath As String = ""
+    Private _triageIsLocalDisk As Boolean = True
     Private _retryTarget As ManagerLocation
     Private _lastFailureText As String = ""
+    Private _exchangeUnavailable As Boolean
+    Private _lastHealAttemptTick As Long
+    Private Const HealRetryIntervalMs As Long = 15000L
     Private _freeSpaceBytes As Long?
     Private _selectedCount As Integer
     Private _probeMode As String = "default"
@@ -880,6 +892,18 @@ Partial Friend NotInheritable Class PaneModel
         End Get
     End Property
 
+    Friend ReadOnly Property PlaceFailureText As String
+        Get
+            Return If(_lastFailureText, "")
+        End Get
+    End Property
+
+    Friend ReadOnly Property ExchangePlace As ManagerPlace
+        Get
+            Return If(_nav.Current?.Place, _retryTarget?.Place)
+        End Get
+    End Property
+
     Friend ReadOnly Property ListModel As PanelListModel
         Get
             Return _listModel
@@ -889,6 +913,12 @@ Partial Friend NotInheritable Class PaneModel
     Friend ReadOnly Property TriageCurrentPath As String
         Get
             Return _triageCurrentPath
+        End Get
+    End Property
+
+    Friend ReadOnly Property TriageIsLocalDisk As Boolean
+        Get
+            Return _triageIsLocalDisk
         End Get
     End Property
 
@@ -1194,6 +1224,8 @@ Partial Friend NotInheritable Class PaneModel
         _nav = New ManagerNavigation()
         _retryTarget = Nothing
         _lastFailureText = ""
+        _exchangeUnavailable = False
+        _lastHealAttemptTick = 0
         _freeSpaceBytes = Nothing
         _entryByIdentity.Clear()
         _listModel = New PanelListModel(StringComparer.OrdinalIgnoreCase)
@@ -1210,20 +1242,28 @@ Partial Friend NotInheritable Class PaneModel
         UpdateStatusText(0)
         _syncSelection?.Invoke()
         _revealCurrent?.Invoke()
+        _controller.ClearLastReport()
         _controller.ClearStatus()
         _controller.RaiseStateChanged()
     End Function
 
-    Friend Async Function NavigateAsync(intent As ManagerIntent, target As ManagerLocation) As Task
+    Friend Async Function NavigateAsync(intent As ManagerIntent, target As ManagerLocation,
+                                        Optional quiet As Boolean = False) As Task
         If target Is Nothing OrElse _controller.IsProbe Then Return
         If Not _isManagerMode AndAlso _controller.RefusedByBatch() Then Return
         EnsureBrowser()
         If Not _isManagerMode Then ReadStoredViewMode()
         _isManagerMode = True
         _retryTarget = target
-        _lastFailureText = ""
+        Dim priorFailureText As String = _lastFailureText
+        If Not quiet Then
+            _lastFailureText = ""
+            _controller.ClearLastReport()
+        End If
         _controller.PrimeCredential(target.Place)
-        _controller.SetStatus(Localization.TF("Чтение: {0}.. (Esc - отмена)", AddressTextFor(target.Place, target.DirectoryPath)), Tone.Neutral)
+        If Not quiet Then
+            _controller.SetStatus(ManagerListingText.ReadingStatus(target), Tone.Neutral)
+        End If
 
         Dim result As ManagerListingResult = Await _browser.Begin(intent, target)
         If _browser Is Nothing OrElse Not _browser.IsCurrent(result.Generation) Then Return
@@ -1234,8 +1274,12 @@ Partial Friend NotInheritable Class PaneModel
             If Not result.IsListed Then
                 Dim said As String = ManagerListingText.Describe(result)
                 _lastFailureText = said
+                If target.Place.ExchangeEntryId.Length > 0 Then _exchangeUnavailable = True
                 _controller.MarkPlaceFailed(target.Place.Id, True)
-                _controller.SetStatus(said, Tone.Warning)
+                UpdateStatusText(_selectedCount)
+                If Not _controller.HasUncleanReport Then
+                    _controller.SetStatus(said, Tone.Warning)
+                End If
                 If _nav.Current Is Nothing AndAlso _refreshListAsync IsNot Nothing Then
                     _listModel.Load(Array.Empty(Of PanelFileRow)())
                     Await _refreshListAsync.Invoke()
@@ -1245,6 +1289,9 @@ Partial Friend NotInheritable Class PaneModel
             Return
         End If
 
+        _exchangeUnavailable = False
+        _lastHealAttemptTick = 0
+        _lastFailureText = ""
         _controller.MarkPlaceFailed(target.Place.Id, False)
         Dim prefs As ModernViewerPreferences = _controller.Preferences()
         If previous Is Nothing OrElse Not previous.SameAs(_nav.Current) Then
@@ -1272,8 +1319,12 @@ Partial Friend NotInheritable Class PaneModel
         _browser.KeepOnly(_nav.Current.Place.Id)
 
         If result.IsTruncated Then
-            _controller.SetStatus(ManagerListingText.Describe(result), Tone.Warning)
-        Else
+            If Not _controller.HasUncleanReport Then
+                _controller.SetStatus(ManagerListingText.Describe(result), Tone.Warning)
+            End If
+        ElseIf Not quiet Then
+            _controller.ClearStatus()
+        ElseIf priorFailureText.Length > 0 AndAlso String.Equals(_controller.OverrideText, priorFailureText, StringComparison.Ordinal) Then
             _controller.ClearStatus()
         End If
 
@@ -1303,12 +1354,12 @@ Partial Friend NotInheritable Class PaneModel
         If target IsNot Nothing Then Await NavigateAsync(ManagerIntent.Up, target)
     End Function
 
-    Friend Async Function RefreshAsync() As Task
+    Friend Async Function RefreshAsync(Optional quiet As Boolean = False) As Task
         If _isManagerMode Then
             If _nav.Current IsNot Nothing Then
-                Await NavigateAsync(ManagerIntent.Refresh, _nav.Current)
+                Await NavigateAsync(ManagerIntent.Refresh, _nav.Current, quiet)
             ElseIf _retryTarget IsNot Nothing Then
-                Await NavigateAsync(ManagerIntent.Start, _retryTarget)
+                Await NavigateAsync(ManagerIntent.Start, _retryTarget, quiet)
             End If
             Return
         End If
@@ -1331,13 +1382,48 @@ Partial Friend NotInheritable Class PaneModel
 
     ''' <summary>Reads the source again and counts the selection that survived.</summary>
     Friend Function ReReadAsync() As Task
-        Return RefreshAsync()
+        Return RefreshAsync(quiet:=True)
     End Function
 
     ''' <summary>The pane's device is not available any more: its listing stops and the window says why.</summary>
     Friend Sub StopForState(said As String)
         _browser?.Cancel()
-        _controller.SetStatus(said, Tone.Warning)
+        _exchangeUnavailable = True
+        _lastHealAttemptTick = 0
+        Dim place As ManagerPlace = ExchangePlace
+        If place IsNot Nothing Then _controller.MarkPlaceFailed(place.Id, True)
+        Dim text As String = If(said, "")
+        Dim changed As Boolean = Not String.Equals(_lastFailureText, text, StringComparison.Ordinal)
+        _lastFailureText = text
+        If changed Then
+            UpdateStatusText(_selectedCount)
+            _controller.RaiseStateChanged()
+        End If
+        If Not _controller.HasUncleanReport Then
+            _controller.SetStatus(said, Tone.Warning)
+        End If
+    End Sub
+
+    Friend Function NeedsHealForAvailable(nowTickMs As Long) As Boolean
+        If Not _isManagerMode OrElse _controller.IsProbe Then Return False
+        Dim place As ManagerPlace = ExchangePlace
+        If place Is Nothing OrElse place.ExchangeEntryId.Length = 0 Then Return False
+        Dim broken As Boolean = _exchangeUnavailable OrElse _lastFailureText.Length > 0 OrElse
+            _controller.IsPlaceFailed(place.Id) OrElse
+            (_nav.Current IsNot Nothing AndAlso (_browser Is Nothing OrElse _browser.KnownCapabilities(place) Is Nothing))
+        If Not broken Then Return False
+        If _lastHealAttemptTick > 0 AndAlso (nowTickMs - _lastHealAttemptTick) < HealRetryIntervalMs Then Return False
+        Return True
+    End Function
+
+    Friend Sub BeginHealForAvailable(nowTickMs As Long)
+        If IsListingBusy Then Return
+        If _controller.IsBatchBusy Then
+            RereadPending = True
+            Return
+        End If
+        _lastHealAttemptTick = nowTickMs
+        Dim unused = ReReadAsync()
     End Sub
 
     Friend Sub CancelActiveListing()
@@ -1453,6 +1539,7 @@ Partial Friend NotInheritable Class PaneModel
         Dim snap As PanelListSnapshot = If(_controller.Host?.SnapshotFileList(), New PanelListSnapshot())
         _triageFolder = If(snap.Folder, "")
         _triageCurrentPath = If(snap.CurrentPath, "")
+        _triageIsLocalDisk = snap.IsLocalDisk
         _listModel.Load(snap.Rows)
         Dim unused = FillMissingMetadataAsync()
     End Sub

@@ -58,6 +58,7 @@ Friend NotInheritable Class DriveChannelHost
     ''' the Share Manager's own asks to other devices over the packet queue). Nothing: no ask is carried over Drive (the runtime's
     ''' ask then ends in the controller's own timeout verdict).</summary>
     Private ReadOnly _createCommandController As Func(Of ExchangeDriveService, String, ExchangeDriveCommandController)
+    Private ReadOnly _onSignedOut As Action
     Private ReadOnly _lock As New Object()
 
     Private _service As ExchangeDriveService
@@ -105,7 +106,8 @@ Friend NotInheritable Class DriveChannelHost
                    Optional createPublisher As Func(Of ExchangeDriveService, String, IDriveChannelPublisher) = Nothing,
                    Optional createProducer As Func(Of ExchangeDriveService, IDriveChannelPublisher, DriveRequestProducer) = Nothing,
                    Optional createCommandTarget As Func(Of ExchangeDriveService, String, ExchangeDriveCommandTargetHost) = Nothing,
-                   Optional createCommandController As Func(Of ExchangeDriveService, String, ExchangeDriveCommandController) = Nothing)
+                   Optional createCommandController As Func(Of ExchangeDriveService, String, ExchangeDriveCommandController) = Nothing,
+                   Optional onSignedOut As Action = Nothing)
         If http Is Nothing Then Throw New ArgumentNullException(NameOf(http))
         If store Is Nothing Then Throw New ArgumentNullException(NameOf(store))
         If config Is Nothing Then Throw New ArgumentNullException(NameOf(config))
@@ -122,6 +124,7 @@ Friend NotInheritable Class DriveChannelHost
         _createProducer = createProducer
         _createCommandTarget = createCommandTarget
         _createCommandController = createCommandController
+        _onSignedOut = onSignedOut
     End Sub
 
     ''' <summary>The channel on the real stack: the shared HTTP client, the per-user token folder, the build's OAuth client, the
@@ -143,8 +146,42 @@ Friend NotInheritable Class DriveChannelHost
                                         service.Packets, id,
                                         Function() CommandKeyStore().TryLoad(id),
                                         AddressOf CommandTrustStore,
-                                        Sub(line As String) AppFileLogger.WriteLine(line)))
+                                        Sub(line As String) AppFileLogger.WriteLine(line)),
+                                    AddressOf ForgetDriveCommandStateDefault)
     End Function
+
+    Private Shared Sub ForgetDriveCommandStateDefault()
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent IsNot Nothing Then
+            agent.ForgetDriveCommandState()
+            Return
+        End If
+        Dim folder As String = ExchangeCredentialStore.DefaultDirectory()
+        Try
+            Dim store As New ExchangeCommandSettingsStore(folder)
+            If File.Exists(store.FilePath) Then
+                Dim remaining As RemoteControlSettings = store.Load().WithoutEntry(ExchangeDeviceAgent.DriveCommandEntryId)
+                Dim anyLeft As Boolean = False
+                For Each entryId As String In remaining.EntryIds
+                    If remaining.Controllers(entryId).Count > 0 Then
+                        anyLeft = True
+                        Exit For
+                    End If
+                Next
+                If anyLeft Then
+                    store.Save(remaining)
+                Else
+                    File.Delete(store.FilePath)
+                End If
+            End If
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Try
+            Dim ringPath As String = Path.Combine(folder, ExchangeCommandFiles.DriveRingFileName)
+            If File.Exists(ringPath) Then File.Delete(ringPath)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+    End Sub
 
     ' ------------------------------------------------------------------------------------------ FMSWIN-0625: the Drive command carrier's target half
 
@@ -170,7 +207,7 @@ Friend NotInheritable Class DriveChannelHost
     Friend Shared Async Function CommandHandle(channel As ExchangeDriveCommandChannel, message As ExchangeEnvelope, ct As CancellationToken) As Task
         Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
         If agent Is Nothing OrElse Not agent.TakesRemoteCommands() Then Return
-        Await agent.HandleCommandRequestAsync(channel, message, ct).ConfigureAwait(False)
+        Await agent.HandleDriveCommandRequestAsync(channel, message, ct).ConfigureAwait(False)
     End Function
 
     ' ------------------------------------------------------------------------------------------ reading
@@ -514,6 +551,14 @@ Friend NotInheritable Class DriveChannelHost
         If producer IsNot Nothing Then producer.OnUpdated(e)
         If commandTarget IsNot Nothing Then commandTarget.OnUpdated(e)
         If commandController IsNot Nothing Then commandController.OnUpdated(e)
+        Dim driveDevices As IReadOnlyList(Of RemoteControlDirectoryDevice) = ExchangeDriveCommandTargetHost.DevicesOf(e)
+        If driveDevices IsNot Nothing Then
+            Try
+                ExchangeDeviceHost.Current?.ReconcileDriveCommandGrants(driveDevices)
+            Catch ex As Exception When TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                AppFileLogger.WriteLine("Drive channel: reconciling remote command grants failed (" & ex.GetType().Name & ")")
+            End Try
+        End If
         ' FMSWIN-0625 P6 (WINDOW.md C1, DEVICE-EXCHANGE 1.30 item HI): the C1 facts of the last Drive directory - the controller
         ' half reads them when the window lists the devices the Share Manager can ask.
         Dim facts As IReadOnlyList(Of RemoteControlTargetFact) = ExchangeDriveCommandController.TargetFactsOf(e)
@@ -674,22 +719,33 @@ Friend NotInheritable Class DriveChannelHost
             Dim oldPublisher As IDriveChannelPublisher
             Dim oldProducer As DriveRequestProducer
             Dim oldCommandTarget As ExchangeDriveCommandTargetHost
+            Dim oldCommandController As ExchangeDriveCommandController
             SyncLock _lock
                 old = _service
                 oldPublisher = _publisher
                 oldProducer = _producer
                 oldCommandTarget = _commandTarget
+                oldCommandController = _commandController
                 _service = Nothing
                 _publisher = Nothing
                 _producer = Nothing
                 _commandTarget = Nothing
+                _commandController = Nothing
+                _commandFacts = Nothing
                 _signingOut = False
                 _signOutResult = result
             End SyncLock
             If oldCommandTarget IsNot Nothing Then oldCommandTarget.Dispose()
+            If oldCommandController IsNot Nothing Then oldCommandController.Dispose()
             If oldProducer IsNot Nothing Then oldProducer.Dispose()
             If oldPublisher IsNot Nothing Then oldPublisher.Dispose()
             If old IsNot Nothing Then Detach(old)
+            If _onSignedOut IsNot Nothing Then
+                Try
+                    _onSignedOut.Invoke()
+                Catch ex As Exception When Not IsFatal(ex)
+                End Try
+            End If
             RaiseChanged()
         End Try
         Return result
@@ -847,6 +903,38 @@ Friend NotInheritable Class DriveChannelHosts
         SyncLock Gate
             Return _current IsNot Nothing
         End SyncLock
+    End Function
+
+    ''' <summary>Whether Google Drive is signed in now (no host created when dormant).</summary>
+    Friend Shared Function IsSignedInNow() As Boolean
+        Dim host As DriveChannelHost
+        SyncLock Gate
+            host = _current
+        End SyncLock
+        If host IsNot Nothing Then
+            Dim st As DriveChannelState = host.State
+            Return st = DriveChannelState.SignedIn OrElse st = DriveChannelState.Unavailable
+        End If
+        Return TokenPresent.Invoke()
+    End Function
+
+    ''' <summary>Whether the Google Drive channel is currently connected/ready (no host created when dormant).</summary>
+    Friend Shared Function IsActiveNow() As Boolean
+        Dim host As DriveChannelHost
+        SyncLock Gate
+            host = _current
+        End SyncLock
+        If host IsNot Nothing Then Return host.State = DriveChannelState.SignedIn
+        Return TokenPresent.Invoke()
+    End Function
+
+    ''' <summary>The current Google Drive device id if the host is loaded, else empty (no host created).</summary>
+    Friend Shared Function DeviceIdNow() As String
+        Dim host As DriveChannelHost
+        SyncLock Gate
+            host = _current
+        End SyncLock
+        Return If(host Is Nothing, "", host.DeviceId)
     End Function
 
     ''' <summary>Test seam: replaces the process's host (the previous one is disposed). Nothing restores the default except

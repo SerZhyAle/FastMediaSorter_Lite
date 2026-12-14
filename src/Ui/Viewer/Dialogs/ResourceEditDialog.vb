@@ -39,6 +39,9 @@ Friend NotInheritable Class ResourceEditDialog
                 Dim currentKind As String = values.Get(Of String)("res_Kind")
                 Return Not String.Equals(If(currentKind, initialKind), "smb", StringComparison.Ordinal)
             End Function
+        ' A folder that opens only through the exchange server has no address, user or path to type: its device keeps them.
+        Dim away As Boolean = existing IsNot Nothing AndAlso existing.NoDirectAddress
+        Dim hasAddress As Func(Of Boolean) = Function() isSftp() AndAlso Not away
 
         Dim kind As New ChoiceSetting("res_Kind", Localization.T("Тип")) With {
             .Choices = Function() New ChoiceItem() {
@@ -69,11 +72,14 @@ Friend NotInheritable Class ResourceEditDialog
         Dim rows As SettingBase() = {
             kind,
             New TextSetting("res_Name", Localization.T("Название")) With {
-                .Description = Localization.T("Если пусто, в списке стоит адрес."),
+                .Description = If(away, Nothing, Localization.T("Если пусто, в списке стоит адрес.")),
                 .Read = Function() If(origin?.DisplayName, String.Empty)},
+            New InfoSetting("res_Way", Localization.T("Адрес")) With {
+                .Value = Function() ResourceMessages.DisplayAddress(origin),
+                .VisibleWhen = Function() away},
             New TextSetting("res_Host", Localization.T("Сервер")) With {
                 .LtrValue = True,
-                .VisibleWhen = isSftp,
+                .VisibleWhen = hasAddress,
                 .Read = Function() If(origin?.Host, String.Empty)},
             New TextSetting("res_Unc", Localization.T("Сетевая папка")) With {
                 .LtrValue = True,
@@ -83,15 +89,16 @@ Friend NotInheritable Class ResourceEditDialog
                 .Minimum = 1,
                 .Maximum = 65535,
                 .Increment = 1,
-                .VisibleWhen = isSftp,
+                .VisibleWhen = hasAddress,
                 .Read = Function() If(origin Is Nothing OrElse origin.Port = 0, 22, origin.Port)},
             New TextSetting("res_User", Localization.T("Пользователь")) With {
                 .LtrValue = True,
+                .VisibleWhen = Function() Not away,
                 .Read = Function() If(origin?.UserName, String.Empty)},
             password,
             New TextSetting("res_Folder", Localization.T("Папка на сервере")) With {
                 .LtrValue = True,
-                .VisibleWhen = isSftp,
+                .VisibleWhen = hasAddress,
                 .Read = Function() If(String.IsNullOrEmpty(origin?.RootPath) OrElse Not isSftp(), "/", origin.RootPath)},
             New BoolSetting("res_ReadOnly", Localization.T("Только чтение (ничего не менять на сервере)")) With {
                 .Read = Function() origin IsNot Nothing AndAlso origin.ReadOnlyHint},

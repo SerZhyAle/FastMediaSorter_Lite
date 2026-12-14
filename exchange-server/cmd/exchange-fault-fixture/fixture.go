@@ -581,6 +581,7 @@ func (f *Fixture) AdminClientLimitsSet(lim *wire.AdminLimits) (admin.AccountView
 func (f *Fixture) Reset(revokeOtherDevices bool) error {
 	f.Faults.ClearState()
 	f.Faults.ClearEvents()
+	f.Faults.ResetPushStats()
 	f.Peer.EndAllBroadcasts()
 	if _, err := f.Notes.Erase(f.login); err != nil {
 		return err

@@ -707,6 +707,16 @@ Friend NotInheritable Class ExchangeEntryHub
         End Get
     End Property
 
+    ''' <summary>Returns the existing session for <paramref name="entryId"/> without creating or opening one (dormant read).</summary>
+    Friend Function TryGetSession(entryId As String) As ExchangeEntrySession
+        If String.IsNullOrEmpty(entryId) Then Return Nothing
+        SyncLock _gate
+            Dim existing As ExchangeEntrySession = Nothing
+            If _sessions.TryGetValue(entryId, existing) Then Return existing
+            Return Nothing
+        End SyncLock
+    End Function
+
     ''' <summary>The session of this entry. A changed entry (another pin, address or name) replaces the old session, which closes.</summary>
     Friend Function SessionFor(entry As ExchangeEntry) As ExchangeEntrySession
         If entry Is Nothing Then Return Nothing

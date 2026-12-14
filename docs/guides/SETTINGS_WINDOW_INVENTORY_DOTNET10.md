@@ -458,6 +458,7 @@ Actions are entry points, not preferences: no stored default/range, and opening 
 | `thumbnail_size` | images / advanced | Main_Form.Lifecycle; key Picture_Box_Width_At_Panel; storage default '80'; paired Picture_Box_Height_At_Panel | Original native editor bounds/choices; Lifecycle loader validation |
 | `include_video_navigation` | video / basic | ModernViewerPreferences.IncludeVideoInNavigation; Boolean; default True; Load/Save key IncludeVideoInNavigation | Bound property type; matching row constructor / Normalize |
 | `video_autoplay` | video / basic | ModernViewerPreferences.VideoAutoplay; Boolean; default True; Load/Save key VideoAutoplay | Bound property type; matching row constructor / Normalize |
+| `video_preload_driver` | video / basic | ModernViewerPreferences.PreloadVideoDriver; Boolean; default True; Load/Save key PreloadVideoDriver; read at the start of the program | Bound property type; matching row constructor / Normalize |
 | `video_end_action` | video / basic | ModernViewerPreferences.VideoEndAction; String; default "stay"; Load/Save key VideoEndAction | tokens: stay, nextFile, repeat |
 | `video_remember_position` | video / basic | ModernViewerPreferences.RememberVideoPosition; Boolean; default True; Load/Save key RememberVideoPosition | Bound property type; matching row constructor / Normalize |
 | `video_frames_folder` | video / basic | ModernViewerPreferences.VideoFramesFolder; String; empty uses the default folder; persisted as VideoFramesFolder | Table_Form.ExpandedSettings folder chooser / use-default action; VideoFrameCapture.DefaultFolder supplies the default destination |
@@ -485,6 +486,7 @@ Actions are entry points, not preferences: no stored default/range, and opening 
 | `delete_to_recycle_bin` | files / basic | ModernViewerPreferences.DeleteToRecycleBin; Boolean; default True; Load/Save key DeleteToRecycleBin | Bound property type; matching row constructor / Normalize |
 | `confirm_delete` | files / basic | ModernViewerPreferences.ConfirmDelete; String; default "always"; Load/Save key ConfirmDelete | tokens: always, permanentOnly, never |
 | `no_confirmation` | files / basic | Main_Form.Lifecycle; key NoRequestBeforeFileOperation; storage default '0' | Original native editor bounds/choices; Lifecycle loader validation |
+| `no_jpeg_confirmation` | files / basic | Main_Form.Lifecycle; key NoRequestBeforeJpegRecompress; storage default = the stored NoRequestBeforeFileOperation | Boolean; Lifecycle loader |
 | `include_subfolders` | files / content | ModernViewerPreferences.IncludeSubfolders; Boolean; default False; Load/Save key IncludeSubfolders | Bound property type; matching row constructor / Normalize |
 | `included_extensions` | files / content | ModernViewerPreferences.IncludedExtensions; String; default ""; Load/Save key IncludedExtensions | Bound property type; matching row constructor / Normalize |
 | `include_document_navigation` | files / content | ModernViewerPreferences.IncludeDocumentInNavigation; Boolean; default False; Load/Save key IncludeDocumentInNavigation | Bound property type; matching row constructor / Normalize |

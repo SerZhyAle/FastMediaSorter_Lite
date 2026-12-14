@@ -112,12 +112,14 @@ Public Class ConnectionDiagnosisTests
         New String() {"unanswered", "local", "operator", "The server did not answer.", "Сервер не ответил.", "Сервер не відповів."},
         New String() {"tls-failed", "local", "device-clock", "A protected connection could not be set up.", "Не удалось установить защищённое соединение.", "Не вдалося встановити захищене з'єднання."},
         New String() {"certificate-changed", "local", "certificate", "This server does not look like the one you connected to before.", "Этот сервер не похож на тот, к которому вы подключались раньше.", "Цей сервер не схожий на той, до якого ви підключалися раніше."},
+        New String() {"certificate-not-named", "local", "invitation", "This server did not match the certificate named in your invitation.", "Этот сервер не совпал с сертификатом, названным в вашем приглашении.", "Цей сервер не збігся з сертифікатом, названим у вашому запрошенні."},
         New String() {"empty-credential", "local", "-", "Enter the login and the password first.", "Сначала введите логин и пароль.", "Спочатку введіть логін і пароль."},
         New String() {"server-offline", "state", "pc-asleep", "The server is offline. What you added stays in the list.", "Сервер не в сети. Всё, что вы добавили, остаётся в списке.", "Сервер не в мережі. Усе, що ви додали, залишається в списку."},
         New String() {"resource-locked", "state", "-", "This folder is locked with a PIN. Enter the PIN to open it.", "Папка закрыта PIN-кодом. Введите PIN-код, чтобы открыть её.", "Папка закрита PIN-кодом. Введіть PIN-код, щоб відкрити її."},
         New String() {"clipboard-empty", "result", "-", "There is nothing in the clipboard on the server.", "Буфер на сервере пуст.", "Буфер на сервері порожній."},
         New String() {"share-paused", "state", "-", "Android paused sharing on this phone. It will continue when the app is opened on the phone.", "Android приостановил раздачу на этом телефоне. Она продолжится, когда на телефоне откроют приложение.", "Android призупинив роздачу на цьому телефоні. Вона продовжиться, коли на телефоні відкриють застосунок."},
         New String() {"e2e-missing", "state", "-", "This device cannot receive protected content yet, so nothing is sent to it through the server.", "Это устройство пока не умеет принимать защищённое содержимое, поэтому через сервер ему ничего не отправляется.", "Цей пристрій поки не вміє приймати захищений вміст, тому через сервер йому нічого не надсилається."},
+        New String() {"no-other-device", "state", "-", "No other device on your account can receive protected content.", "На вашей учётной записи пока нет другого устройства, которое могло бы принимать защищённое содержимое.", "На вашому обліковому записі поки немає іншого пристрою, який міг би приймати захищений вміст."},
         New String() {"e2e-missing-peer", "state", "-", "The device that has this content cannot send it protected yet, so nothing from it comes through the server.", "Устройство, на котором это содержимое, пока не умеет передавать его защищённым, поэтому через сервер от него ничего не приходит.", "Пристрій, на якому цей вміст, поки не вміє передавати його захищеним, тому через сервер від нього нічого не надходить."},
         New String() {"key-changed", "state", "-", "The protection key of this device has changed, so nothing is sent to it. Remove the device from the account and add it again.", "Ключ защиты этого устройства изменился, поэтому ему ничего не отправляется. Удалите устройство из аккаунта и добавьте его снова.", "Ключ захисту цього пристрою змінився, тому йому нічого не надсилається. Видаліть пристрій з акаунта й додайте його знову."},
         New String() {"server-no-e2e", "state", "operator", "This server cannot carry protected content, so folders, broadcasts and the clipboard do not go through it.", "Этот сервер не умеет передавать защищённое содержимое, поэтому папки, трансляции и буфер через него не идут.", "Цей сервер не вміє передавати захищений вміст, тому папки, трансляції й буфер через нього не йдуть."},
@@ -129,11 +131,14 @@ Public Class ConnectionDiagnosisTests
         New String() {"app-id-mismatch", "wire", "operator", "This server does not keep settings of this program for this account.", "Этот сервер не хранит настройки этой программы для этого аккаунта.", "Цей сервер не зберігає налаштування цієї програми для цього акаунта."},
         New String() {"version-incompatible", "wire", "operator", "The server does not support this version of the settings format.", "Сервер не поддерживает эту версию формата настроек.", "Сервер не підтримує цю версію формату налаштувань."},
         New String() {"settings-not-addressed", "local", "-", "This device was added after the settings standard was saved, so it cannot open it. Save the settings standard again from a device that already has those settings.", "Это устройство добавили после сохранения стандартных настроек, поэтому оно не может их открыть. Сохраните стандартные настройки заново с устройства, на котором они уже есть.", "Цей пристрій додали після збереження стандартних налаштувань, тому він не може їх відкрити. Збережіть стандартні налаштування знову з пристрою, на якому вони вже є."},
+        New String() {"no-receiver-file", "file", "-", "The target device does not accept incoming files. Turn on receiving files on that device.", "Целевое устройство не принимает входящие файлы. Включите приём файлов на этом устройстве.", "Цільовий пристрій не приймає вхідні файли. Увімкніть приймання файлів на цьому пристрої."},
+        New String() {"limit-reached-file", "file", "-", "The server cannot hold these files: they exceed its size limit or the transfer queue is full.", "Сервер не может принять эти файлы: превышен лимит размера или очередь передачи заполнена.", "Сервер не може прийняти ці файли: перевищено ліміт розміру або черга передавання заполнена."},
+        New String() {"capacity-file", "file", "-", "The server is busy right now. Try sending the files again later.", "Сервер сейчас занят. Попробуйте отправить файлы позже.", "Сервер зараз зайнятий. Спробуйте надіслати файли пізніше."},
         New String() {"refused", "wire", "operator", "The server refused this.", "Сервер отказал в этом.", "Сервер відмовив у цьому."}}
 
     <Fact>
     Public Sub EveryRowOfTheMessageTablesIsPinnedVerbatimWithItsKindAndStep()
-        Assert.Equal(44, MessageRows.Length)
+        Assert.Equal(49, MessageRows.Length)
         Dim seen As New HashSet(Of String)()
         For Each row As String() In MessageRows
             Dim code As String = row(0)
@@ -162,7 +167,7 @@ Public Class ConnectionDiagnosisTests
         New String() {"certificate", "any", "If you did not expect this, do not go on: ask whoever runs the server. If the server was reinstalled, confirm its new fingerprint.", "Если вы этого не ждали, не продолжайте: спросите того, кто управляет сервером. Если сервер переустановили, подтвердите его новый отпечаток.", "Якщо ви цього не чекали, не продовжуйте: запитайте того, хто керує сервером. Якщо сервер перевстановили, підтвердьте його новий відбиток."},
         New String() {"credentials", "any", "Check the login and type the password again. If you used a one-time code, ask for a new one.", "Проверьте логин и введите пароль ещё раз. Если вы вводили одноразовый код, попросите новый.", "Перевірте логін і введіть пароль ще раз. Якщо ви вводили одноразовий код, попросіть новий."},
         New String() {"sign-in-rate", "any", "Wait a few seconds and try again: the server takes about one attempt per second.", "Подождите несколько секунд и попробуйте снова: сервер принимает не больше одной попытки в секунду.", "Зачекайте кілька секунд і спробуйте знову: сервер приймає не більше однієї спроби на секунду."},
-        New String() {"invitation", "any", "Check the invitation or ask for a new one: each works once, and this one may be wrong, used or withdrawn.", "Проверьте приглашение или попросите новое: каждое работает один раз, а это может быть неверным, уже использованным или отозванным.", "Перевірте запрошення або попросіть нове: кожне працює один раз, а це може бути неправильним, уже використаним або відкликаним."},
+        New String() {"invitation", "any", "Check the invitation or ask for a new one: this one may be wrong, already used or withdrawn.", "Проверьте приглашение или попросите новое: это может быть неверным, уже использованным или отозванным.", "Перевірте запрошення або попросіть нове: це може бути неправильним, уже використаним або відкликаним."},
         New String() {"device-removed", "any", "Sign in to the account again to add this device back.", "Войдите в аккаунт заново, чтобы снова добавить это устройство.", "Увійдіть в акаунт знову, щоб додати цей пристрій назад."},
         New String() {"operator", "any", "Ask whoever runs the server: this can be fixed only on the server's side.", "Обратитесь к тому, кто управляет сервером: исправить это можно только на стороне сервера.", "Зверніться до того, хто керує сервером: виправити це можна лише на боці сервера."}}
 
@@ -189,9 +194,9 @@ Public Class ConnectionDiagnosisTests
             "tls-required", "id-collision", "capacity", "port-unavailable", "unavailable", "rate-limited",
             "protection-unsupported", "invitation-invalid", "login-taken", "password-policy", "limit-reached",
             "limit-reached-clipboard", "not-permitted", "declined", "timeout", "unsupported",
-            "unreachable-server", "unreachable-device", "unanswered", "tls-failed", "certificate-changed",
+            "unreachable-server", "unreachable-device", "unanswered", "tls-failed", "certificate-changed", "certificate-not-named",
             "empty-credential", "server-offline", "resource-locked", "clipboard-empty",
-            "share-paused", "e2e-missing", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "settings-not-addressed", "admin-disabled", "refused"
+            "share-paused", "e2e-missing", "no-other-device", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "settings-not-addressed", "admin-disabled", "refused"
         }
 
         For Each code In codes

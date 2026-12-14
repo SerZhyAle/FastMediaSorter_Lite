@@ -185,13 +185,35 @@ Public Class RemoteControlControllerTests
         Assert.Equal("device sleep", manifest.Verbs(1).Name)
         Assert.Equal(RemoteControlRisk.DevicePower, manifest.Verbs(1).Risk)
         Assert.Equal(RemoteControlConfirm.Grant, manifest.Verbs(1).Confirm)
-        Assert.Equal(2, manifest.Verbs(1).ArgNames.Count)
+        Assert.Equal(1, manifest.Verbs(1).ArgNames.Count)
+        Assert.Equal("--delay-seconds", manifest.Verbs(1).ArgNames(0))
 
         ' Anything that is not the manifest shape is Nothing, never a guess.
         Assert.Null(RemoteControlOfferedManifest.Parse(Nothing))
         Assert.Null(RemoteControlOfferedManifest.Parse("[]"))
         Assert.Null(RemoteControlOfferedManifest.Parse("{""cliVersion"":""1.5""}"))
         Assert.Null(RemoteControlOfferedManifest.Parse("{""commands"":[{""summary"":""no name""}]}"))
+    End Sub
+
+    <Fact>
+    Public Sub Offered_manifest_reads_remote_returns_on_device_restart_without_colliding_with_top_level_returns()
+        Dim data As String =
+            "{""cliVersion"":""1.14"",""commands"":[" &
+            "{""name"":""device restart"",""summary"":""Restart"",""risk"":""device-power"",""timeoutMs"":600000," &
+            """returns"":[{""name"":""returns"",""kind"":""string"",""description"":""desc""}]," &
+            """remote"":{""confirm"":""grant"",""since"":""1.6"",""returns"":""after-sign-in""}}," &
+            "{""name"":""device shutdown"",""summary"":""Shut down"",""risk"":""device-power"",""timeoutMs"":600000," &
+            """remote"":{""confirm"":""grant"",""since"":""1.6""}}]}"
+        Dim manifest As RemoteControlOfferedManifest = RemoteControlOfferedManifest.Parse(data)
+        Assert.NotNull(manifest)
+        Assert.Equal(2, manifest.Verbs.Count)
+        Assert.Equal("after-sign-in", manifest.Verbs(0).RemoteReturns)
+        Assert.Equal(String.Empty, manifest.Verbs(1).RemoteReturns)
+
+        Dim byItselfData As String =
+            "{""cliVersion"":""1.14"",""commands"":[{""name"":""device restart"",""risk"":""device-power"",""remote"":{""confirm"":""grant"",""returns"":""by-itself""}}]}"
+        Dim byItselfManifest As RemoteControlOfferedManifest = RemoteControlOfferedManifest.Parse(byItselfData)
+        Assert.Equal("by-itself", byItselfManifest.Verbs(0).RemoteReturns)
     End Sub
 
     <Fact>
@@ -363,6 +385,38 @@ Public Class RemoteControlControllerTests
         Assert.Equal(RemoteControlStatus.Done, outcome.Answer.Status)
         Assert.Equal(RemoteControlRefusalRow.None, outcome.Row)
         Assert.Equal("done", outcome.Sent.OutcomeToken)
+    End Sub
+
+    <Fact>
+    Public Sub Offered_manifest_parses_020_titles_access_arg_metadata_and_caches_by_lang()
+        Const json As String = "{""product"":""FastMediaSorter"",""exe"":""FastMediaSorter_LITE.exe"",""cliVersion"":""1.10"",""commands"":[" &
+            "{""name"":""commands"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.2"",""title"":""Показать список команд"",""access"":""always""},""args"":[{""name"":""lang"",""kind"":""string"",""required"":false,""title"":""Язык""}]}," &
+            "{""name"":""device media-control"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""ask""},""args"":[{""name"":""action"",""kind"":""enum"",""required"":true,""title"":""Действие"",""values"":[""previous"",""play-pause""],""default"":""play-pause""}]}," &
+            "{""name"":""device lock"",""risk"":""device-power"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""no-access""}}" &
+            "]}"
+        Dim parsed As RemoteControlOfferedManifest = RemoteControlOfferedManifest.Parse(json)
+        Assert.NotNull(parsed)
+        Assert.Equal("FastMediaSorter", parsed.Product)
+        Assert.Equal("1.10", parsed.CliVersion)
+        Assert.True(parsed.SupportsLang)
+        Assert.Equal(3, parsed.Verbs.Count)
+        Assert.Equal("Показать список команд", parsed.Verbs(0).RemoteTitle)
+        Assert.Equal("always", parsed.Verbs(0).RemoteAccess)
+        Assert.True(parsed.Verbs(0).IsAllowedHere)
+        Assert.Equal("ask", parsed.Verbs(1).RemoteAccess)
+        Assert.Equal("enum", parsed.Verbs(1).Args(0).Kind)
+        Assert.True(parsed.Verbs(1).Args(0).Required)
+        Assert.Equal("play-pause", parsed.Verbs(1).Args(0).DefaultValue)
+        Assert.Equal({"previous", "play-pause"}, parsed.Verbs(1).Args(0).Values.ToArray())
+        Assert.Equal("no-access", parsed.Verbs(2).RemoteAccess)
+        Assert.False(parsed.Verbs(2).IsAllowedHere)
+
+        Dim cache As New RemoteControlCommandsCache()
+        cache.Store("dev-a", "1.10", "ru", parsed)
+        Dim hitRu As RemoteControlOfferedManifest = Nothing
+        Dim hitUk As RemoteControlOfferedManifest = Nothing
+        Assert.True(cache.TryGet("dev-a", "1.10", "RU", hitRu))
+        Assert.False(cache.TryGet("dev-a", "1.10", "uk", hitUk))
     End Sub
 
     ''' <summary>A carrier that answers what it was told to, counts its asks and can hold one open forever.</summary>

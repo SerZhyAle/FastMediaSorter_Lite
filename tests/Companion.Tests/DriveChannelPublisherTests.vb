@@ -75,6 +75,7 @@ Public Class DriveChannelPublisherTests
         Public ServerAccount As Boolean
         Public StatusFails As Boolean
         Public LockedPaths As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Public Labels As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
         Public NewIds As New Queue(Of String)
 
         Public Sub New(drive As FakeDriveHandler, deviceId As String, Optional intervalMs As Integer = 15000)
@@ -95,6 +96,10 @@ Public Class DriveChannelPublisherTests
                 .Platform = Function() "windows",
                 .HasServerAccount = Function() ServerAccount,
                 .HasPin = Function(hostPath As String) LockedPaths.Contains(hostPath),
+                .LabelFor = Function(hostPath As String)
+                                Dim value As String = Nothing
+                                Return If(hostPath IsNot Nothing AndAlso Labels.TryGetValue(hostPath, value), value, "")
+                            End Function,
                 .NewId = AddressOf NextId,
                 .NowUtc = Function() New DateTime(2026, 10, 23, 12, 0, 0, DateTimeKind.Utc),
                 .Log = AddressOf Note,
@@ -203,7 +208,7 @@ Public Class DriveChannelPublisherTests
     ' ------------------------------------------------------------------------------------------ the device record
 
     <Fact>
-    Public Sub The_device_record_names_the_pc_its_product_and_its_roles_and_no_presence()
+    Public Sub The_device_record_names_the_pc_its_product_its_roles_and_online_presence()
         Dim json As String = DriveShareRecords.BuildDevice(DeviceA, "Office PC", "46", "windows", New String() {"resourceProducer", "resourceConsumer"})
         Dim o As JsonObject = Obj(json)
         Assert.Equal(DeviceA, CStr(o("deviceId")))
@@ -212,9 +217,44 @@ Public Class DriveChannelPublisherTests
         Assert.Equal("46", CStr(o("productVersion")))
         Assert.Equal("windows", CStr(o("platform")))
         Assert.Equal(2, CType(o("roles"), JsonArray).Count)
-        ' presence and lastSeen are the reader's to derive from Drive's clock
-        Assert.False(o.ContainsKey("presence"))
+        Assert.Equal(ExchangeWire.PresenceOnline, CStr(o("presence")))
+        ' lastSeen is the reader's to derive from Drive's clock
         Assert.False(o.ContainsKey("lastSeen"))
+    End Sub
+
+    <Fact>
+    Public Sub The_written_device_and_resource_records_decode_like_the_contract_vectors()
+        Dim nowUtc As New DateTime(2026, 12, 12, 7, 0, 0, DateTimeKind.Utc)
+        Dim deviceJson As String = DriveShareRecords.BuildDevice(DeviceA, "Office PC", "46", "windows",
+                                                                 New String() {"resourceProducer", "resourceConsumer"})
+        Dim deviceBody As Byte() = ExchangeDriveRecords.Encode(ExchangeDriveRecordKind.Device, deviceJson, 0, nowUtc)
+        Assert.NotNull(deviceBody)
+        Dim decodedDeviceFile As ExchangeDriveRecordFile = Nothing
+        Dim refusal As ExchangeDriveRecordRefusal
+        Assert.True(ExchangeDriveRecords.TryDecode(deviceBody, ExchangeDriveRecordKind.Device, decodedDeviceFile, refusal))
+        Dim deviceRecord As ExchangeDeviceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadDevice(decodedDeviceFile.RecordJson, deviceRecord))
+        Assert.Equal(ExchangeWire.PresenceOnline, deviceRecord.Presence)
+        Assert.True(deviceRecord.IsOnline)
+
+        ' compare against the contract vector shape `device-full`
+        Dim vectorDevice As ExchangeDeviceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadDevice(
+            "{""deviceId"":""AAECAwQFBgcICQoLDA0ODw"",""deviceName"":""Pixel 8"",""product"":""fms-android"",""productVersion"":""2.6.1"",""platform"":""android"",""roles"":[""resource-producer"",""resource-consumer""],""presence"":""online"",""updatedAt"":""2026-10-07T11:59:30.000Z""}",
+            vectorDevice))
+        Assert.Equal(vectorDevice.Presence, deviceRecord.Presence)
+        Assert.Equal(vectorDevice.IsOnline, deviceRecord.IsOnline)
+
+        ' resource record on Drive also carries presence: online (matching `resource-full`)
+        Dim plan As DriveSharePlan = PlanOf(StatusOf("Photos"), ExchangeProducerState.Empty, True)
+        Dim item As DrivePlannedResource = Assert.Single(plan.Resources)
+        Dim resourceBody As Byte() = ExchangeDriveRecords.Encode(ExchangeDriveRecordKind.Resource, item.Json, 0, nowUtc)
+        Assert.NotNull(resourceBody)
+        Dim decodedResourceFile As ExchangeDriveRecordFile = Nothing
+        Assert.True(ExchangeDriveRecords.TryDecode(resourceBody, ExchangeDriveRecordKind.Resource, decodedResourceFile, refusal))
+        Dim resourceRecord As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource(decodedResourceFile.RecordJson, resourceRecord))
+        Assert.Equal(ExchangeWire.PresenceOnline, resourceRecord.Presence)
     End Sub
 
     <Fact>
@@ -592,5 +632,26 @@ Public Class DriveChannelPublisherTests
             End Using
         End Using
     End Function
+
+    <Fact>
+    Public Sub A_changed_label_updates_drive_record_name_while_keeping_resource_id_and_root()
+        Dim status As WorkerStatus = StatusOf("LAB Evening")
+        Dim state As ExchangeProducerState = StateOf("LAB Evening", IdPhotos)
+        Dim before As DriveSharePlan = DriveShareRecords.Plan(status, state, DeviceA, False, Function() IdNew, Function(p) False,
+                                                              New DateTime(2026, 10, 23, 12, 0, 0, DateTimeKind.Utc))
+        Dim after As DriveSharePlan = DriveShareRecords.Plan(status, state, DeviceA, False, Function() IdNew, Function(p) False,
+                                                             New DateTime(2026, 10, 23, 12, 0, 0, DateTimeKind.Utc),
+                                                             Function(hostPath) If(hostPath.EndsWith("LAB Evening", StringComparison.OrdinalIgnoreCase), "LAB Pictures", ""))
+        Dim b As DrivePlannedResource = Assert.Single(before.Resources)
+        Dim a As DrivePlannedResource = Assert.Single(after.Resources)
+        Assert.Equal("LAB Evening", b.Name)
+        Assert.Equal("LAB Pictures", a.Name)
+        Assert.Equal(b.ResourceId, a.ResourceId)
+        Assert.NotEqual(b.Signature, a.Signature)
+        Dim record As JsonObject = Obj(a.Json)
+        Assert.Equal("LAB Pictures", record("name").GetValue(Of String)())
+        Assert.Equal(IdPhotos, record("resourceId").GetValue(Of String)())
+        Assert.Equal("/LAB Evening", record("root").GetValue(Of String)())
+    End Sub
 
 End Class

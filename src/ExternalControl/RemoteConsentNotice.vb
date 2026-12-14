@@ -43,7 +43,7 @@ Friend NotInheritable Class RemoteConsentNotice
             .Glyph = "status.locked",
             .Timeout = TimeSpan.Zero,
             .Commands = {
-                New KitCommand("allow", ExternalControlWords.Text(ExternalControlKeys.Allow),
+                New KitCommand("allow", If(String.IsNullOrEmpty(words.AllowLabel), ExternalControlWords.Text(ExternalControlKeys.Allow), words.AllowLabel),
                                Function(context) once(True)) With {.Glyph = "action.confirm"},
                 New KitCommand("decline", ExternalControlWords.Text(ExternalControlKeys.Decline),
                                Function(context) once(False)) With {.Glyph = "action.cancel"}}}

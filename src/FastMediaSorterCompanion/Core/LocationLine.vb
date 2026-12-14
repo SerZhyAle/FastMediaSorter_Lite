@@ -33,7 +33,7 @@ Friend Module LocationLine
         Select Case location.Part
             Case "sftp"
                 segments.Add(OverviewState.GroupTitle(OverviewGroup.LocalSharing))
-                segments.Add(Localization.T("Папки для телефона (SFTP)"))
+                segments.Add(Localization.T("Папки для телефона"))
                 segments.Add(location.Page.Invoke())
             Case "sharing"
                 segments.Add(OverviewState.GroupTitle(OverviewGroup.LocalSharing))

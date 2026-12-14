@@ -18,6 +18,7 @@ Imports Renci.SshNet.Sftp
 ''' </summary>
 Friend NotInheritable Class SftpProvider
     Implements IFileSystemProvider
+    Implements IResumableDownloadProvider
     Implements ITypedStatProvider
     Implements IManagerDirectoryProvider
     Implements IDisposable
@@ -35,6 +36,7 @@ Friend NotInheritable Class SftpProvider
     Private lastHostKeyFailure As ResourceFailure
     Private connection_Cancellation As CancellationToken
     Private listing_Truncated As Integer
+    Private listing_Timed_Out As Integer
     Private ReadOnly listing_Max_Depth As Integer
     Private ReadOnly listing_Max_Entries As Integer
     Private ReadOnly resource_Pin As String
@@ -117,6 +119,12 @@ Friend NotInheritable Class SftpProvider
     Friend ReadOnly Property WasTruncated As Boolean
         Get
             Return Volatile.Read(listing_Truncated) <> 0
+        End Get
+    End Property
+
+    Friend ReadOnly Property WasTruncatedByTimeout As Boolean
+        Get
+            Return Volatile.Read(listing_Timed_Out) <> 0
         End Get
     End Property
 
@@ -227,7 +235,11 @@ Friend NotInheritable Class SftpProvider
                 AddHandler client.HostKeyReceived, AddressOf OnHostKeyReceived
 
                 connection_Cancellation = ct
-                client.ConnectAsync(ct).GetAwaiter().GetResult()
+                Try
+                    client.ConnectAsync(ct).GetAwaiter().GetResult()
+                Finally
+                    connection_Cancellation = CancellationToken.None
+                End Try
                 If descriptor_Value.PinRequired AndAlso Not pinChallengeAnswered Then Throw New ResourceFailureException(New ResourceFailure(ResourceFailureKind.Auth))
                 If client.IsConnected Then
                     Return
@@ -266,7 +278,38 @@ Friend NotInheritable Class SftpProvider
             End If
             Throw New ResourceFailureException(result.Failure)
         End If
-        Using winner As SftpProvider = result.Value
+        AdoptWinnerLocked(result.Value, ct)
+    End Sub
+
+    Private Sub ConnectSingleRoundLocked(ct As CancellationToken)
+        ct.ThrowIfCancellationRequested()
+        CheckNotDisposed()
+        If client IsNot Nothing AndAlso client.IsConnected Then Return
+        If descriptor_Value.PinRequired AndAlso pin_Rejected Then
+            ResourcePinMemory.Forget(descriptor_Value)
+            Throw New ResourceFailureException(New ResourceFailure(ResourceFailureKind.Auth))
+        End If
+        If ReconnectRound IsNot Nothing Then
+            DisposeClientLocked()
+            Dim oldLease As IDisposable = OwnedResource
+            OwnedResource = Nothing
+            oldLease?.Dispose()
+            Dim result = ReconnectRound(ct).GetAwaiter().GetResult()
+            If Not result.Succeeded Then
+                If descriptor_Value.PinRequired AndAlso result.Failure.Kind = ResourceFailureKind.Auth Then
+                    pin_Rejected = True
+                    ResourcePinMemory.Forget(descriptor_Value)
+                End If
+                Throw New ResourceFailureException(result.Failure)
+            End If
+            AdoptWinnerLocked(result.Value, ct)
+            Return
+        End If
+        ConnectLocked(retry:=False, ct:=ct)
+    End Sub
+
+    Private Sub AdoptWinnerLocked(winner As SftpProvider, ct As CancellationToken)
+        Using winner
             SyncLock winner.gate
                 ct.ThrowIfCancellationRequested()
                 If winner.client Is Nothing OrElse Not winner.client.IsConnected Then
@@ -277,7 +320,7 @@ Friend NotInheritable Class SftpProvider
                 winner.client = Nothing
                 OwnedResource = winner.OwnedResource
                 winner.OwnedResource = Nothing
-                connection_Cancellation = ct
+                connection_Cancellation = CancellationToken.None
                 AddHandler client.HostKeyReceived, AddressOf OnHostKeyReceived
             End SyncLock
         End Using
@@ -334,6 +377,10 @@ Friend NotInheritable Class SftpProvider
                 Return (Environment.TickCount64 - Interlocked.Read(lastTick)) / 1000.0
             End Get
         End Property
+
+        Friend Sub NoteBytes(bytes As Long)
+            Note(bytes)
+        End Sub
 
         Public Sub ReportDownload(value As DownloadFileProgressReport) Implements IProgress(Of DownloadFileProgressReport).Report
             Note(CLng(value.TotalBytesDownloaded))
@@ -410,20 +457,24 @@ Friend NotInheritable Class SftpProvider
     End Sub
 
     Private Sub OnHostKeyReceived(sender As Object, e As HostKeyEventArgs)
+        e.CanTrust = EvaluateHostKey(e.HostKey)
+    End Sub
+
+    ''' <summary>Evaluates a server host key against the provider's <see cref="HostKeyGate"/>.
+    ''' Called on both the initial handshake and mid-session SSH key renewals.</summary>
+    Friend Function EvaluateHostKey(hostKeyBlob As Byte()) As Boolean
         If hostKeyGate_Value Is Nothing Then
-            e.CanTrust = False
             lastHostKeyFailure = New ResourceFailure(ResourceFailureKind.KeyMismatch)
-            Return
+            Return False
         End If
 
-        Dim decision As HostKeyDecision = hostKeyGate_Value.Verify(e.HostKey, connection_Cancellation)
+        Dim decision As HostKeyDecision = hostKeyGate_Value.Verify(hostKeyBlob, connection_Cancellation)
         If decision.IsAccepted Then
-            e.CanTrust = True
-        Else
-            e.CanTrust = False
-            lastHostKeyFailure = decision.ToFailure()
+            Return True
         End If
-    End Sub
+        lastHostKeyFailure = decision.ToFailure()
+        Return False
+    End Function
 
     Private Sub DisposeClientLocked()
         If client IsNot Nothing Then
@@ -455,74 +506,137 @@ Friend NotInheritable Class SftpProvider
                 Dim results As New List(Of ResourceEntry)()
 
                 Dim truncated As Boolean
-                EnumerateDirectoryInternal(canonicalDir, results, currentDepth:=0, includeSubfolders:=includeSubfolders, ct:=ct, truncated:=truncated)
+                Dim timedOut As Boolean
+                EnumerateDirectoryInternal(canonicalDir, results, currentDepth:=0, includeSubfolders:=includeSubfolders, ct:=ct, truncated:=truncated, timedOut:=timedOut)
                 Volatile.Write(listing_Truncated, If(truncated, 1, 0))
+                Volatile.Write(listing_Timed_Out, If(timedOut, 1, 0))
                 Return results
             End Function, retryRead:=True, ct:=ct)
+    End Function
+
+    Friend Structure DirectoryReadOutcome
+        Friend Property Truncated As Boolean
+        Friend Property TimedOut As Boolean
+    End Structure
+
+    ''' <summary>Reads an async directory stream with a per-silence timeout: the deadline resets on every arrived
+    ''' item so a slow but responsive server finishes, while silence for <paramref name="silenceTimeout"/> stops
+    ''' and marks <see cref="DirectoryReadOutcome.TimedOut"/> without discarding items already delivered.</summary>
+    Friend Shared Function ReadDirectoryWithSilenceTimeout(Of T)(
+        openStream As Func(Of CancellationToken, IAsyncEnumerable(Of T)),
+        silenceTimeout As TimeSpan,
+        maxEntries As Integer,
+        shouldInclude As Func(Of T, Boolean),
+        onItem As Action(Of T),
+        ct As CancellationToken,
+        Optional clock As TimeProvider = Nothing) As DirectoryReadOutcome
+
+        ct.ThrowIfCancellationRequested()
+        Dim effectiveClock As TimeProvider = If(clock, TimeProvider.System)
+        Dim count As Integer = 0
+        Dim outcome As New DirectoryReadOutcome()
+
+        Using deadline As New CancellationTokenSource(silenceTimeout, effectiveClock)
+            Using reg As CancellationTokenRegistration = ct.Register(
+                Sub()
+                    Try
+                        deadline.Cancel()
+                    Catch ex As ObjectDisposedException
+                    End Try
+                End Sub)
+                Dim enumerator As IAsyncEnumerator(Of T) = Nothing
+                Try
+                    enumerator = openStream(deadline.Token).GetAsyncEnumerator(deadline.Token)
+                    While enumerator.MoveNextAsync().AsTask().GetAwaiter().GetResult()
+                        deadline.CancelAfter(silenceTimeout)
+                        ct.ThrowIfCancellationRequested()
+                        Dim item As T = enumerator.Current
+                        If shouldInclude IsNot Nothing AndAlso Not shouldInclude(item) Then Continue While
+                        If count >= maxEntries Then
+                            outcome.Truncated = True
+                            Exit While
+                        End If
+                        count += 1
+                        onItem(item)
+                    End While
+                Catch ex As OperationCanceledException When Not ct.IsCancellationRequested
+                    outcome.TimedOut = True
+                Catch ex As Exception When TypeOf ex Is TimeoutException OrElse TypeOf ex Is SshOperationTimeoutException
+                    outcome.TimedOut = True
+                Finally
+                    If enumerator IsNot Nothing Then
+                        Try
+                            enumerator.DisposeAsync().AsTask().GetAwaiter().GetResult()
+                        Catch
+                        End Try
+                    End If
+                End Try
+            End Using
+        End Using
+
+        Return outcome
     End Function
 
     Private Sub EnumerateDirectoryInternal(dirPath As String,
                                            results As List(Of ResourceEntry),
                                            currentDepth As Integer,
                                            includeSubfolders As Boolean,
-                                           ct As CancellationToken, ByRef truncated As Boolean)
+                                           ct As CancellationToken, ByRef truncated As Boolean, ByRef timedOut As Boolean)
         ct.ThrowIfCancellationRequested()
 
         Dim subdirs As New List(Of String)()
+        Dim isTruncated As Boolean = truncated
         SyncLock gate
             EnsureConnected(ct)
             client.OperationTimeout = TimeSpan.FromSeconds(ListingTimeoutSeconds)
-            Using deadline As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
-                deadline.CancelAfter(TimeSpan.FromSeconds(ListingTimeoutSeconds))
-                Dim files = client.ListDirectoryAsync(dirPath, deadline.Token).GetAsyncEnumerator(deadline.Token)
-                Try
-                    While files.MoveNextAsync().AsTask().GetAwaiter().GetResult()
-                        Dim f As ISftpFile = files.Current
-                        If f.Name = "." OrElse f.Name = ".." Then Continue While
-                        ct.ThrowIfCancellationRequested()
-                        If results.Count >= listing_Max_Entries Then
-                            truncated = True
-                            Exit While
+            Dim outcome As DirectoryReadOutcome = ReadDirectoryWithSilenceTimeout(
+                Function(token) client.ListDirectoryAsync(dirPath, token),
+                TimeSpan.FromSeconds(ListingTimeoutSeconds),
+                Math.Max(0, listing_Max_Entries - results.Count),
+                Function(f) f.Name <> "." AndAlso f.Name <> "..",
+                Sub(f)
+                    Dim fullPath As String = CanonicalizePath(f.FullName)
+                    Dim isDir As Boolean = f.IsDirectory
+
+                    Dim entry As New ResourceEntry With {
+                        .FullPath = fullPath,
+                        .Name = f.Name,
+                        .Length = If(isDir, 0L, f.Attributes.Size),
+                        .LastWriteUtc = f.Attributes.LastWriteTimeUtc,
+                        .IsDirectory = isDir,
+                        .LocalPath = "",
+                        .VersionTag = f.Attributes.Size.ToString(CultureInfo.InvariantCulture) & ":" & f.Attributes.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)
+                    }
+                    results.Add(entry)
+
+                    If isDir AndAlso includeSubfolders AndAlso Not f.IsSymbolicLink Then
+                        If currentDepth >= listing_Max_Depth Then
+                            isTruncated = True
+                        Else
+                            subdirs.Add(fullPath)
                         End If
-
-                        Dim fullPath As String = CanonicalizePath(f.FullName)
-                        Dim isDir As Boolean = f.IsDirectory
-
-                        Dim entry As New ResourceEntry With {
-                            .FullPath = fullPath,
-                            .Name = f.Name,
-                            .Length = If(isDir, 0L, f.Attributes.Size),
-                            .LastWriteUtc = f.Attributes.LastWriteTimeUtc,
-                            .IsDirectory = isDir,
-                            .LocalPath = "",
-                            .VersionTag = f.Attributes.Size.ToString(CultureInfo.InvariantCulture) & ":" & f.Attributes.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)
-                        }
-                        results.Add(entry)
-
-                        If isDir AndAlso includeSubfolders AndAlso Not f.IsSymbolicLink Then
-                            If currentDepth >= listing_Max_Depth Then
-                                truncated = True
-                            Else
-                                subdirs.Add(fullPath)
-                            End If
-                        End If
-                    End While
-                Catch ex As OperationCanceledException When Not ct.IsCancellationRequested
-                    Throw New TimeoutException("SFTP listing timed out.")
-                Finally
-                    files.DisposeAsync().AsTask().GetAwaiter().GetResult()
-                End Try
-            End Using
+                    End If
+                End Sub,
+                ct)
+            If outcome.Truncated Then isTruncated = True
+            If outcome.TimedOut Then
+                If results.Count = 0 Then Throw New TimeoutException("SFTP listing timed out.")
+                truncated = True
+                timedOut = True
+                Return
+            End If
         End SyncLock
+        truncated = isTruncated
 
         If includeSubfolders Then
             For Each subDir In subdirs
+                If timedOut Then Exit For
                 If results.Count >= listing_Max_Entries Then
                     truncated = True
                     Exit For
                 End If
                 Try
-                    EnumerateDirectoryInternal(subDir, results, currentDepth + 1, includeSubfolders, ct, truncated)
+                    EnumerateDirectoryInternal(subDir, results, currentDepth + 1, includeSubfolders, ct, truncated, timedOut)
                 Catch ex As Exception When IsSkippableSubfolderFailure(ex)
                     ' Only a missing or denied child may be skipped. A broken link must fail the
                     ' entire refresh so ResourceSession retains the previous complete listing.
@@ -623,26 +737,18 @@ Friend NotInheritable Class SftpProvider
             EnsureConnected(ct)
             client.OperationTimeout = TimeSpan.FromSeconds(ListingTimeoutSeconds)
             If Not client.GetAttributes(canonical).IsDirectory Then Return DirectoryListing.NotADirectory()
-            Using deadline As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
-                deadline.CancelAfter(TimeSpan.FromSeconds(ListingTimeoutSeconds))
-                Dim files = client.ListDirectoryAsync(canonical, deadline.Token).GetAsyncEnumerator(deadline.Token)
-                Try
-                    While files.MoveNextAsync().AsTask().GetAwaiter().GetResult()
-                        Dim f As ISftpFile = files.Current
-                        If f.Name = "." OrElse f.Name = ".." Then Continue While
-                        ct.ThrowIfCancellationRequested()
-                        If results.Count >= listing_Max_Entries Then
-                            truncated = True
-                            Exit While
-                        End If
-                        results.Add(ToChildEntry(f))
-                    End While
-                Catch ex As OperationCanceledException When Not ct.IsCancellationRequested
-                    Throw New TimeoutException("SFTP listing timed out.")
-                Finally
-                    files.DisposeAsync().AsTask().GetAwaiter().GetResult()
-                End Try
-            End Using
+            Dim outcome As DirectoryReadOutcome = ReadDirectoryWithSilenceTimeout(
+                Function(token) client.ListDirectoryAsync(canonical, token),
+                TimeSpan.FromSeconds(ListingTimeoutSeconds),
+                listing_Max_Entries,
+                Function(f) f.Name <> "." AndAlso f.Name <> "..",
+                Sub(f) results.Add(ToChildEntry(f)),
+                ct)
+            If outcome.Truncated Then truncated = True
+            If outcome.TimedOut Then
+                If results.Count = 0 Then Throw New TimeoutException("SFTP listing timed out.")
+                Return DirectoryListing.Listed(results, truncated:=True, failure:=New ResourceFailure(ResourceFailureKind.Timeout))
+            End If
         End SyncLock
         Return DirectoryListing.Listed(results, truncated)
     End Function
@@ -777,6 +883,90 @@ Friend NotInheritable Class SftpProvider
             End If
             If TypeOf ex Is ResourceFailureException Then Throw
             Throw New ResourceFailureException(Classify(ex))
+        End Try
+    End Sub
+
+    Public Sub DownloadRange(remotePath As String, localPartPath As String, offset As Long,
+                             progress As IProgress(Of Long), ct As CancellationToken) Implements IResumableDownloadProvider.DownloadRange
+        CheckNotDisposed()
+        ct.ThrowIfCancellationRequested()
+        If offset < 0 Then Throw New ArgumentOutOfRangeException(NameOf(offset))
+        Dim canonical As String = CanonicalizePath(remotePath)
+        Dim localDir As String = Path.GetDirectoryName(localPartPath)
+        If Not String.IsNullOrEmpty(localDir) AndAlso Not Directory.Exists(localDir) Then
+            Directory.CreateDirectory(localDir)
+        End If
+
+        Try
+            SyncLock gate
+                ConnectSingleRoundLocked(ct)
+                Dim mode As FileMode = If(offset > 0 AndAlso File.Exists(localPartPath), FileMode.Open, FileMode.Create)
+                Dim localStream As FileStream = Nothing
+                Try
+                    localStream = New FileStream(localPartPath, mode, FileAccess.Write, FileShare.None, 65536, FileOptions.SequentialScan)
+                    If offset > 0 Then
+                        If localStream.Length < offset Then
+                            Throw New IOException("Local partial file is shorter than requested resume offset.")
+                        End If
+                        localStream.SetLength(offset)
+                        localStream.Seek(offset, SeekOrigin.Begin)
+                    End If
+                Catch ex As Exception
+                    localStream?.Dispose()
+                    If TypeOf ex Is ResourceFailureException Then Throw
+                    Throw New ResourceFailureException(ResourceFailure.FromException(ex))
+                End Try
+
+                Using localStream
+                    client.OperationTimeout = TimeSpan.FromSeconds(StallWatchdogSeconds)
+                    RunTransfer(ct, progress,
+                        Async Function(watch, token) As Task
+                            Using remoteStream As SftpFileStream = Await client.OpenAsync(canonical, FileMode.Open, FileAccess.Read, token).ConfigureAwait(False)
+                                If offset > 0 Then
+                                    If Not remoteStream.CanSeek Then Throw New NotSupportedException("Remote SFTP stream does not support seeking.")
+                                    remoteStream.Seek(offset, SeekOrigin.Begin)
+                                End If
+                                Dim buffer(65535) As Byte
+                                Dim transferred As Long = offset
+                                If offset > 0 Then watch.NoteBytes(transferred)
+                                While True
+                                    token.ThrowIfCancellationRequested()
+                                    Dim readCount As Integer = Await remoteStream.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(False)
+                                    If readCount <= 0 Then Exit While
+                                    Try
+                                        localStream.Write(buffer, 0, readCount)
+                                    Catch localEx As Exception
+                                        Throw New ResourceFailureException(ResourceFailure.FromException(localEx))
+                                    End Try
+                                    transferred += readCount
+                                    watch.NoteBytes(transferred)
+                                End While
+                            End Using
+                            Try
+                                localStream.Flush()
+                            Catch localEx As Exception
+                                Throw New ResourceFailureException(ResourceFailure.FromException(localEx))
+                            End Try
+                        End Function)
+                End Using
+            End SyncLock
+        Catch ex As OperationCanceledException When ct.IsCancellationRequested
+            Throw
+        Catch ex As ResourceFailureException
+            If ex.Failure.IsRetryable Then
+                SyncLock gate
+                    DisposeClientLocked()
+                End SyncLock
+            End If
+            Throw
+        Catch ex As Exception
+            Dim failure As ResourceFailure = Classify(ex)
+            If failure.IsRetryable Then
+                SyncLock gate
+                    DisposeClientLocked()
+                End SyncLock
+            End If
+            Throw New ResourceFailureException(failure)
         End Try
     End Sub
 

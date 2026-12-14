@@ -252,6 +252,11 @@ Namespace My
                 e.Cancel = True
                 Return
             End If
+
+            ' APP-COMMANDS 0.4 item AC (FMSWIN-0720): a viewer a command started carries a mark, and from before
+            ' the claim on, a command that finds nothing listening yet waits for this process.
+            AppCommands.ColdStartHandOff.TakeMark()
+            AppCommands.ColdStartHandOff.Announce(Main_Form.app_Mutex_Name)
 #End If
 
             ' VB's IsSingleInstance only works for same exe-path launches. The named
@@ -284,14 +289,26 @@ Namespace My
 
 #If Not NETFRAMEWORK Then
             If created_New Then
+                ' FMSWIN-0758 (REMOTE-CONTROL rule 22): keep the modern viewer in the last application shutdown
+                ' range so an ordinary application's veto happens while the viewer can still report `failed`.
+                AppCommands.DeviceVerbs.RequestLateShutdownOrder()
                 ProfileResetRunner.ApplyPending()
                 ' Load samples for a long-run study: on in the debug-logging build, or by
                 ' FMS_LOAD_SAMPLE_SECONDS on any build; off otherwise. The primary instance only.
                 LoadSampler.Start(AddressOf AppFileLogger.WriteLine)
+            Else
+                AppCommands.ColdStartHandOff.Withdraw()
             End If
 #End If
 
-            If Not created_New AndAlso Not MultiWindowPolicy.AllowNewWindows() Then
+            Dim forwards_Launch As Boolean = Not created_New AndAlso Not MultiWindowPolicy.AllowNewWindows()
+#If Not NETFRAMEWORK Then
+            ' Item AC.4: the claim decides. A viewer a command started that finds the claim taken shows the one
+            ' that holds it and ends, whatever the several-windows setting: a command leaves one resident.
+            Dim started_By_Command As Boolean = AppCommands.ColdStartHandOff.StartedWith.Length > 0
+            If started_By_Command AndAlso Not created_New Then forwards_Launch = True
+#End If
+            If forwards_Launch Then
                 Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n00-2: Another instance detected via mutex, forwarding args")
 
                 Dim file_Path As String = String.Join(" ", e.CommandLine.ToArray()).Trim()
@@ -302,14 +319,6 @@ Namespace My
                 If String.IsNullOrEmpty(file_Path) Then
                     file_Path = Main_Form.Show_Window_Command
                 End If
-#If Not NETFRAMEWORK Then
-                ' A cold-start "show" that lost the race to another launch is still a show, never a path; a cold "open"
-                ' carries its target, which is the text a bare launch of it would have forwarded (L0317).
-                If AppCommands.ViewerCommandClient.LaunchArgumentsConsumed Then
-                    file_Path = AppCommands.ViewerCommandClient.LaunchArgumentText(String.Empty)
-                    If String.IsNullOrEmpty(file_Path) Then file_Path = Main_Form.Show_Window_Command
-                End If
-#End If
 
                 Dim current_Id As Integer = Process.GetCurrentProcess().Id
                 Dim delivered As Boolean = False
@@ -343,11 +352,21 @@ Namespace My
                     e.Cancel = True
                     Return
                 End If
+#If Not NETFRAMEWORK Then
+                If started_By_Command Then
+                    AppFileLogger.WriteLine("Single instance: the viewer a command started found the claim taken - ending")
+                    e.Cancel = True
+                    Return
+                End If
+#End If
 
                 AppFileLogger.WriteLine("Single instance: no running viewer took the argument - starting normally")
             End If
 
 #If Not NETFRAMEWORK Then
+            ' From here on this process shows the file itself: its decode, or the video engine, starts now and runs
+            ' beside the building of the window (FMSWIN-0782).
+            Main_Form.BeginLaunchMedia(e.CommandLine)
             ' The application theme (spec 060): before the main window exists, so every window
             ' and menu of this process is themed from its first paint. After the forwarding
             ' above - a launch that only hands its file on never shows a window.
@@ -373,15 +392,11 @@ Namespace My
             Dim viewer_Found As Boolean = False
             For Each target As ViewerProcessTarget In GetRunningViewerTargets(current_Id)
                 viewer_Found = True
-                ' A hidden or minimised instance can report MainWindowHandle = 0 - fall
-                ' back to the process's top-level windows. Sending to all of them is safe:
-                ' only Main_Form's WndProc acts on the tagged message.
-                Dim target_Handles As New List(Of IntPtr)()
-                If target.MainWindowHandle <> IntPtr.Zero Then
-                    target_Handles.Add(target.MainWindowHandle)
-                Else
-                    target_Handles.AddRange(target.TopLevelHandles)
-                End If
+                ' MainWindowHandle is tried first, then every top-level window of the process:
+                ' a hidden or minimised instance reports MainWindowHandle = 0, and while a popup
+                ' menu or secondary window is open MainWindowHandle can point at it instead of
+                ' Main_Form. Sending to all of them is safe: only Main_Form's WndProc answers 1.
+                Dim target_Handles As List(Of IntPtr) = ViewerProcessDiscovery.CandidateHandles(target)
                 If target_Handles.Count = 0 Then Continue For
 
                 ' The receiver restores and activates its window for a bare relaunch;

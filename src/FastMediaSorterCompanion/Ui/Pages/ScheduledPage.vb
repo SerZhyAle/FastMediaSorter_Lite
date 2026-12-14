@@ -105,8 +105,7 @@ Friend NotInheritable Class ScheduledPage
                     .Tone = Function() If(ctx.IsPackaged OrElse ctx.ScheduleAutostartOn(), Tone.Neutral, Tone.Warning)},
                 New StateSetting("managerSchedFailure", Localization.T("Последний сбой")) With {
                     .VisibleWhen = Function() ctx.ScheduleLastFailure() IsNot Nothing,
-                    .State = Function() If(ctx.ScheduleLastFailure() Is Nothing, Availability.Ready,
-                                           Availability.Broken(FailureText(ctx), DiagnoseCommand(ctx, Nothing))),
+                    .State = Function() FailureState(ctx),
                     .Text = Function() FailureText(ctx),
                     .Tone = Function() Tone.Danger},
                 New InfoSetting("managerSchedNext", Localization.T("Следующий запуск")) With {
@@ -207,6 +206,17 @@ Friend NotInheritable Class ScheduledPage
                 .Place = CommandPlace.Bar Or CommandPlace.RowMenu,
                 .CanRun = Function(c) Reason(ctx, ScheduledPageCommand.RunNow, c) Is Nothing,
                 .DisabledReason = Function(c) Reason(ctx, ScheduledPageCommand.RunNow, c)},
+            New KitCommand("managerSchedRestoreBackup", Localization.T("Восстановить копию.."),
+                Function(c)
+                    Dim row As ScheduledListRow = Selected(c)
+                    If row Is Nothing OrElse c.Session Is Nothing Then Return Task.CompletedTask
+                    Return ctx.RestoreBackupAsync(c.Session, row.State.Operation)
+                End Function) With {
+                .Glyph = "action.unarchive",
+                .NeedsSelection = True, .SingleSelection = True,
+                .Place = CommandPlace.Bar Or CommandPlace.RowMenu,
+                .CanRun = Function(c) Reason(ctx, ScheduledPageCommand.RestoreBackup, c) Is Nothing,
+                .DisabledReason = Function(c) Reason(ctx, ScheduledPageCommand.RestoreBackup, c)},
             New KitCommand("managerSchedRowEnabled", Localization.T("Выполнять по расписанию"),
                 Function(c)
                     Dim row As ScheduledListRow = Selected(c)
@@ -310,8 +320,9 @@ Friend NotInheritable Class ScheduledPage
                           Dim host As String = Nothing
                           Dim port As Integer
                           If Not FailureEndpoint(ctx, host, port) Then Return False
-                          Return scope Is Nothing OrElse
-                                 (c.SelectedKeys.Count = 1 AndAlso c.SelectedKeys(0) = ctx.ScheduleLastFailure().OperationId)
+                          If scope Is Nothing Then Return True
+                          Dim failure As ScheduledFailureInfo = ctx.ScheduleLastFailure()
+                          Return failure IsNot Nothing AndAlso c.SelectedKeys.Count = 1 AndAlso c.SelectedKeys(0) = failure.OperationId
                       End Function}
     End Function
 
@@ -341,6 +352,14 @@ Friend NotInheritable Class ScheduledPage
     End Function
 
     ' ---- helpers ----------------------------------------------------------------------------------------------
+    ''' <summary>One read of the failure: a run that ends between two reads clears it, and a fault without words is refused
+    ''' by the kit (FMSWIN-0779).</summary>
+    Private Shared Function FailureState(ctx As ManagerPageContext) As Availability
+        Dim failure As ScheduledFailureInfo = ctx.ScheduleLastFailure()
+        If failure Is Nothing Then Return Availability.Ready
+        Return Availability.Broken(ScheduledText.FailureHint(failure), DiagnoseCommand(ctx, Nothing))
+    End Function
+
     Private Shared Function FailureText(ctx As ManagerPageContext) As String
         Dim failure As ScheduledFailureInfo = ctx.ScheduleLastFailure()
         Return If(failure Is Nothing, "", ScheduledText.FailureHint(failure))

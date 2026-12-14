@@ -59,18 +59,24 @@ End Enum
 Friend NotInheritable Class ExchangePublishRow
 
     Public ReadOnly Name As String
+    ''' <summary>The display name shown for this share (stored label when set, else <see cref="Name"/>).</summary>
+    Public ReadOnly DisplayName As String
     Public ReadOnly State As ExchangePublishState
     Public ReadOnly Refusal As ExchangeRefusal
     ''' <summary>An outsider link exists for this share (rule 8).</summary>
     Public ReadOnly HasLink As Boolean
     Public ReadOnly PinProtected As Boolean
+    Public ReadOnly ExternalRoot As Boolean
 
-    Public Sub New(name As String, state As ExchangePublishState, refusal As ExchangeRefusal, hasLink As Boolean, Optional pinProtected As Boolean = False)
+    Public Sub New(name As String, state As ExchangePublishState, refusal As ExchangeRefusal, hasLink As Boolean, Optional pinProtected As Boolean = False, Optional externalRoot As Boolean = False, Optional displayName As String = "")
         Me.Name = name
+        Dim trimmedDisplay As String = If(displayName, "").Trim()
+        Me.DisplayName = If(trimmedDisplay.Length > 0, trimmedDisplay, name)
         Me.State = state
         Me.Refusal = refusal
         Me.HasLink = hasLink
         Me.PinProtected = pinProtected
+        Me.ExternalRoot = externalRoot
     End Sub
 
 End Class
@@ -147,6 +153,7 @@ Friend NotInheritable Class ExchangePublisherOptions
                                                   End Function
     Public Property LanFallback As Func(Of String) = Function() NetworkInfo.LocalIPv4()
     Public Property HasPin As Func(Of String, Boolean) = Function(hostPath) Not String.IsNullOrEmpty(ShareRootParamsStore.GetFor(hostPath)?.AccessPin)
+    Public Property LabelFor As Func(Of String, String) = Function(hostPath) If(ShareRootParamsStore.GetFor(hostPath)?.Label, "")
     Public Property Log As Action(Of String) = Sub(line) AppFileLogger.WriteLine(line)
     Public Property NowUtc As Func(Of DateTime) = Function() DateTime.UtcNow
     Public Property Delay As Func(Of TimeSpan, CancellationToken, Task) = Function(t, ct) Task.Delay(t, ct)
@@ -166,6 +173,12 @@ Friend NotInheritable Class ExchangePublisherOptions
     Public Property TunnelIdleTimeout As TimeSpan = ExchangeBridgeOptions.DefaultIdleTimeout
     ''' <summary>Opens the worker's SFTP listener on the loopback address. A test hands in its own listener.</summary>
     Public Property DialWorker As Func(Of Integer, CancellationToken, Task(Of System.IO.Stream)) = AddressOf ExchangePublisher.DialWorkerLoopbackAsync
+    ''' <summary>WORKER-IPC 0.19: creates a per-grant login confined to one root on the share worker.</summary>
+    Public Property CreateGrantLogin As Func(Of String, String, String, Task(Of WorkerResponse)) =
+        Function(root, login, password) Task.Run(Function() WorkerProcess.CreateGrantLogin(root, login, password))
+    ''' <summary>WORKER-IPC 0.19: revokes a per-grant login on the share worker.</summary>
+    Public Property RevokeGrantLogin As Func(Of String, Task(Of WorkerResponse)) =
+        Function(login) Task.Run(Function() WorkerProcess.RevokeGrantLogin(login))
 
 End Class
 
@@ -181,7 +194,12 @@ Friend NotInheritable Class ExchangePublisher
         Public ReadOnly State As ExchangePublishState
         Public ReadOnly PinProtected As Boolean
         Public ReadOnly Refusal As ExchangeRefusal
-        Public Sub New(resourceId As String, shareId As String, signature As String, accessJson As String, state As ExchangePublishState, refusal As ExchangeRefusal, pinProtected As Boolean)
+        Public ReadOnly LinkGrantId As String
+        Public ReadOnly LinkLogin As String
+        Public ReadOnly ExternalRoot As Boolean
+        Public Sub New(resourceId As String, shareId As String, signature As String, accessJson As String, state As ExchangePublishState,
+                       refusal As ExchangeRefusal, pinProtected As Boolean, Optional linkGrantId As String = "", Optional linkLogin As String = "",
+                       Optional externalRoot As Boolean = False)
             Me.ResourceId = resourceId
             Me.ShareId = shareId
             Me.Signature = signature
@@ -189,6 +207,9 @@ Friend NotInheritable Class ExchangePublisher
             Me.State = state
             Me.Refusal = refusal
             Me.PinProtected = pinProtected
+            Me.LinkGrantId = If(linkGrantId, "")
+            Me.LinkLogin = If(linkLogin, "")
+            Me.ExternalRoot = externalRoot
         End Sub
     End Class
 
@@ -209,6 +230,7 @@ Friend NotInheritable Class ExchangePublisher
     ''' <summary>The last plan outcome that was written to the log, so a blocked producer says why once instead of every pass.</summary>
     Private _lastBlockLogged As ExchangePublishBlock? = Nothing
     Private _grantedPort As Integer
+    Private _workerGrantLoginsSupported As Boolean
     Private _disposed As Boolean
 
     ''' <summary>The snapshot changed (any thread).</summary>
@@ -292,11 +314,12 @@ Friend NotInheritable Class ExchangePublisher
         Dim tunnelId As String = message.Text("tunnelId")
         Dim resourceId As String = message.Text("resourceId")
         Dim shareId As String = message.Text("shareId")
+        Dim grantId As String = message.Text("grantId")
         Dim ct As CancellationToken
         SyncLock _gate
             ct = _connectionToken
         End SyncLock
-        Dim t As Task = Task.Run(Function() HandleOpenAsync(session, tunnelId, resourceId, shareId, ct))
+        Dim t As Task = Task.Run(Function() HandleOpenAsync(session, tunnelId, resourceId, shareId, grantId, ct))
     End Sub
 
     ''' <summary>Leaving: every resource on the server is unpublished, in turn, each best effort. The local share, its credential, its host
@@ -319,12 +342,28 @@ Friend NotInheritable Class ExchangePublisher
     End Function
 
     Public Sub OnAccountForgotten() Implements IExchangeProducerHooks.OnAccountForgotten
+        Dim logins As New List(Of String)()
         SyncLock _gate
+            For Each p As Published In _published.Values
+                If p.LinkLogin.Length > 0 Then logins.Add(p.LinkLogin)
+            Next
             _published.Clear()
             _session = Nothing
             _grantedPort = 0
+            _workerGrantLoginsSupported = False
             _snapshot = ExchangePublishSnapshot.Empty
         End SyncLock
+        Dim revoker = _options.RevokeGrantLogin
+        If revoker IsNot Nothing AndAlso logins.Count > 0 Then
+            Dim unused As Task = Task.Run(Async Function()
+                                              For Each login As String In logins
+                                                  Try
+                                                      Await revoker.Invoke(login).ConfigureAwait(False)
+                                                  Catch
+                                                  End Try
+                                              Next
+                                          End Function)
+        End If
         _options.Store.Delete()
         _options.Settings.Reset()
         RaiseEvent Changed(Me, EventArgs.Empty)
@@ -403,8 +442,9 @@ Friend NotInheritable Class ExchangePublisher
     ''' <summary>What a published record was made from. The recipient set rides in it (spec 234 item H): a sealed box is addressed to the
     ''' devices of that moment, so when one joins, gains the capability, changes its key or leaves, the record is made again.</summary>
     Private Shared Function SignatureOf(s As ExchangePlannedShare, recipientRevision As Long) As String
-        Dim text As String = s.ResourceId & vbLf & s.ShareId & vbLf & s.AccessJson & vbLf & If(s.PublicPortRequest.HasValue, s.PublicPortRequest.Value.ToString(Globalization.CultureInfo.InvariantCulture), "-") & vbLf & s.PinProtected.ToString() &
-                             vbLf & recipientRevision.ToString(Globalization.CultureInfo.InvariantCulture)
+        Dim text As String = s.ResourceId & vbLf & s.DisplayName & vbLf & s.ShareId & vbLf & s.LinkGrantId & vbLf & s.LinkLogin & vbLf & s.AccessJson & vbLf &
+                             If(s.PublicPortRequest.HasValue, s.PublicPortRequest.Value.ToString(Globalization.CultureInfo.InvariantCulture), "-") & vbLf &
+                             s.PinProtected.ToString() & vbLf & s.ExternalRoot.ToString() & vbLf & recipientRevision.ToString(Globalization.CultureInfo.InvariantCulture)
         Return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))
     End Function
 
@@ -441,8 +481,10 @@ Friend NotInheritable Class ExchangePublisher
         If session Is Nothing Then Return Nothing
         Dim deviceId As String = session.ConnectionOptions.Credentials.DeviceId
         Dim publish As Boolean = _options.Settings.PublishShares()
+        Dim explicitFolders As IReadOnlyList(Of String) = _options.Settings.PublishedFolders()
+        Dim wantsAny As Boolean = publish OrElse explicitFolders.Count > 0
         Dim status As WorkerStatus = Nothing
-        If publish Then
+        If wantsAny Then
             Try
                 Using cts As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
                     cts.CancelAfter(_options.StatusTimeoutMs)
@@ -458,18 +500,19 @@ Friend NotInheritable Class ExchangePublisher
             End Try
         End If
         ct.ThrowIfCancellationRequested()
-        Dim state As ExchangeProducerState = If(publish, _options.Store.Load(deviceId), ExchangeProducerState.Empty)
+        Dim state As ExchangeProducerState = If(wantsAny, _options.Store.Load(deviceId), ExchangeProducerState.Empty)
         ' spec 234 items DP, DF, DG: a folder is published sealed or not at all. The server must list `sealed`; this device must hold a key
         ' and be a ready recipient of its own entry (the directory lists it with the capability and the key it holds).
         Dim sealedView As ExchangeSealedRecipients = session.Sealed
         Dim inputs As New ExchangePublishInputs With {
-            .Publish = publish, .ThirdPartyPort = _options.Settings.ThirdPartyPort(), .Status = status, .DeviceId = deviceId,
+            .Publish = publish, .PublishedFolders = explicitFolders, .ThirdPartyPort = _options.Settings.ThirdPartyPort(), .Status = status, .DeviceId = deviceId,
             .PublicEndpoint = session.PublicEndpoint, .IncludeExternal = Not _options.LanOnly.Invoke(),
-            .LanFallback = _options.LanFallback.Invoke(), .HasPin = _options.HasPin, .State = state,
+            .LanFallback = _options.LanFallback.Invoke(), .HasPin = _options.HasPin, .LabelFor = _options.LabelFor, .State = state,
             .ServerSealed = Not sealedView.ServerKnown OrElse sealedView.ServerSealed,
-            .OwnKeyReady = sealedView.HasOwnKey AndAlso sealedView.Recipients().Count > 0}
+            .OwnKeyReady = sealedView.HasOwnKey AndAlso sealedView.Recipients().Count > 0,
+            .HasOtherDevices = Not sealedView.HasOwnKey OrElse ExchangeSealedRecipients.HasOtherDevice(sealedView)}
         Dim plan As ExchangePublishPlan = ExchangePublishPlan.Build(inputs)
-        If publish AndAlso (Not _lastBlockLogged.HasValue OrElse _lastBlockLogged.Value <> plan.Block) Then
+        If wantsAny AndAlso (Not _lastBlockLogged.HasValue OrElse _lastBlockLogged.Value <> plan.Block) Then
             _lastBlockLogged = plan.Block
             ' facts only (booleans and counts) - never the credential, the address or the fingerprint themselves
             Dim detail As String = ""
@@ -486,11 +529,10 @@ Friend NotInheritable Class ExchangePublisher
             End If
             _options.Log.Invoke("Exchange producer: plan " & plan.Block.ToString() & " for " & plan.Shares.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " folders" & detail)
         End If
-        If status IsNot Nothing AndAlso status.ListenPort > 0 Then
-            SyncLock _gate
-                _listenPort = status.ListenPort
-            End SyncLock
-        End If
+        SyncLock _gate
+            _workerGrantLoginsSupported = (status IsNot Nothing AndAlso status.GrantLoginsSupported)
+            If status IsNot Nothing AndAlso status.ListenPort > 0 Then _listenPort = status.ListenPort
+        End SyncLock
         Return plan
     End Function
 
@@ -532,6 +574,12 @@ Friend NotInheritable Class ExchangePublisher
         End SyncLock
         If gone.Any(Function(p) p.Value.PinProtected) Then Await _options.InvalidatePinSessions.Invoke().ConfigureAwait(False)
         For Each pair As KeyValuePair(Of String, Published) In gone
+            If pair.Value.LinkGrantId.Length > 0 Then
+                Await session.SendAsync(ExchangeMessages.Ungrant(pair.Value.LinkGrantId), ct).ConfigureAwait(False)
+            End If
+            If pair.Value.LinkLogin.Length > 0 Then
+                Await RevokeWorkerGrantLoginAsync(pair.Value.LinkLogin).ConfigureAwait(False)
+            End If
             Await session.SendAsync(ExchangeMessages.Unpublish(pair.Value.ResourceId), ct).ConfigureAwait(False)
             SyncLock _gate
                 _published.Remove(pair.Key)
@@ -570,7 +618,8 @@ Friend NotInheritable Class ExchangePublisher
                 _options.Log.Invoke("Exchange producer: resource " & ExchangeIds.ForLog(share.ResourceId) & " cannot be sealed for this account, nothing is published (e2e-missing)")
                 Return state
             End If
-            If Not ExchangeResourceRecordBuilder.TryBuild(share.ResourceId, deviceId, share.Name, "", share.ShareId, request, _options.NowUtc.Invoke(), json, share.PinProtected,
+            Dim recordShareId As String = If(share.LinkGrantId.Length > 0, "", share.ShareId)
+            If Not ExchangeResourceRecordBuilder.TryBuild(share.ResourceId, deviceId, share.DisplayName, "", recordShareId, request, _options.NowUtc.Invoke(), json, share.PinProtected,
                                                           boxJson, fingerprint, root) Then
                 SetPublished(share, signature, ExchangePublishState.Refused, ExchangeRefusal.Capacity)
                 _options.Log.Invoke("Exchange producer: the record of resource " & ExchangeIds.ForLog(share.ResourceId) & " cannot be built")
@@ -584,6 +633,16 @@ Friend NotInheritable Class ExchangePublisher
                 Return state
             End If
             If reply.Is(ExchangeEnvelopeTypes.Published) Then
+                If share.LinkGrantId.Length > 0 AndAlso share.ShareId.Length > 0 Then
+                    Dim grantReply As ExchangeEnvelope = Await session.RequestAsync(ExchangeMessages.GrantLink(share.LinkGrantId, share.ResourceId, share.ShareId),
+                                                                                    {ExchangeEnvelopeTypes.Granted}, _options.PublishTimeoutMs, ct).ConfigureAwait(False)
+                    If grantReply Is Nothing OrElse Not grantReply.Is(ExchangeEnvelopeTypes.Granted) Then
+                        Dim grantWhy As ExchangeRefusal = If(grantReply Is Nothing, ExchangeRefusal.Unknown, grantReply.Refusal())
+                        SetPublished(share, signature, ExchangePublishState.Refused, grantWhy)
+                        _options.Log.Invoke("Exchange producer: link grant registration failed for resource " & ExchangeIds.ForLog(share.ResourceId))
+                        Return state
+                    End If
+                End If
                 SetPublished(share, signature, ExchangePublishState.Published, ExchangeRefusal.Unknown)
                 Dim granted As Long? = reply.NumberOrNothing("publicPort")
                 If request.HasValue AndAlso granted.HasValue AndAlso granted.Value >= 1 AndAlso granted.Value <= 65535 Then
@@ -613,7 +672,8 @@ Friend NotInheritable Class ExchangePublisher
 
     Private Sub SetPublished(share As ExchangePlannedShare, signature As String, state As ExchangePublishState, refusal As ExchangeRefusal)
         SyncLock _gate
-            _published(share.Name) = New Published(share.ResourceId, share.ShareId, signature, share.AccessJson, state, refusal, share.PinProtected)
+            _published(share.Name) = New Published(share.ResourceId, share.ShareId, signature, share.AccessJson, state, refusal, share.PinProtected,
+                                                   share.LinkGrantId, share.LinkLogin, share.ExternalRoot)
         End SyncLock
     End Sub
 
@@ -626,9 +686,9 @@ Friend NotInheritable Class ExchangePublisher
             For Each s As ExchangePlannedShare In plan.Shares
                 Dim p As Published = Nothing
                 If _published.TryGetValue(s.Name, p) Then
-                    rows.Add(New ExchangePublishRow(s.Name, p.State, p.Refusal, s.ShareId.Length > 0, s.PinProtected))
+                    rows.Add(New ExchangePublishRow(s.Name, p.State, p.Refusal, s.ShareId.Length > 0, s.PinProtected, s.ExternalRoot, s.DisplayName))
                 Else
-                    rows.Add(New ExchangePublishRow(s.Name, ExchangePublishState.Pending, ExchangeRefusal.Unknown, s.ShareId.Length > 0, s.PinProtected))
+                    rows.Add(New ExchangePublishRow(s.Name, ExchangePublishState.Pending, ExchangeRefusal.Unknown, s.ShareId.Length > 0, s.PinProtected, s.ExternalRoot, s.DisplayName))
                 End If
             Next
             If _grantedPort > 0 AndAlso _session IsNot Nothing Then
@@ -691,15 +751,34 @@ Friend NotInheritable Class ExchangePublisher
             End If
         End If
         Dim plan As ExchangePublishPlan = Await ComputePlanAsync(ct).ConfigureAwait(False)
-        If plan Is Nothing OrElse plan.Block <> ExchangePublishBlock.None OrElse plan.Find(name) Is Nothing Then
+        Dim target As ExchangePlannedShare = If(plan Is Nothing, Nothing, plan.Find(name))
+        If plan Is Nothing OrElse plan.Block <> ExchangePublishBlock.None OrElse target Is Nothing Then
             Return New ExchangeLinkResult(ExchangeLinkOutcome.NotPublished, ExchangeRefusal.Unknown)
         End If
-        If Not remove AndAlso plan.Find(name).PinProtected Then Return New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.ProtectionUnsupported)
+        If Not remove AndAlso target.PinProtected Then Return New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.ProtectionUnsupported)
+        If Not remove AndAlso target.ExternalRoot Then Return New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown)
         Dim entry As ExchangeProducerEntry = plan.State.Get(name)
         If entry Is Nothing Then Return New ExchangeLinkResult(ExchangeLinkOutcome.NotPublished, ExchangeRefusal.Unknown)
+        Dim useGrantLogins As Boolean
+        SyncLock _gate
+            useGrantLogins = _workerGrantLoginsSupported
+        End SyncLock
         If remove Then
-            If entry.ShareId.Length = 0 Then Return New ExchangeLinkResult(ExchangeLinkOutcome.Done, ExchangeRefusal.Unknown)
-            entry = entry.WithLink("", "")
+            If entry.ShareId.Length = 0 AndAlso entry.LinkGrantId.Length = 0 AndAlso entry.LinkLogin.Length = 0 Then
+                Return New ExchangeLinkResult(ExchangeLinkOutcome.Done, ExchangeRefusal.Unknown)
+            End If
+            If entry.LinkGrantId.Length > 0 Then
+                Await session.SendAsync(ExchangeMessages.Ungrant(entry.LinkGrantId), ct).ConfigureAwait(False)
+            End If
+            If entry.LinkLogin.Length > 0 Then
+                Await RevokeWorkerGrantLoginAsync(entry.LinkLogin).ConfigureAwait(False)
+            End If
+            entry = entry.WithLink("", "", "", "")
+        ElseIf useGrantLogins Then
+            Dim updated As LinkApplyOutcome = Await ApplyPerGrantLinkAsync(session, name, entry, rotate, password, ct).ConfigureAwait(False)
+            If updated.Result IsNot Nothing Then Return updated.Result
+            If updated.Entry Is Nothing Then Return New ExchangeLinkResult(ExchangeLinkOutcome.Done, ExchangeRefusal.Unknown)
+            entry = updated.Entry
         ElseIf entry.ShareId.Length = 0 OrElse rotate OrElse Not String.IsNullOrEmpty(password) Then
             Dim newId As String = If(entry.ShareId.Length > 0 AndAlso Not rotate, entry.ShareId, ExchangeIds.NewId())
             Dim pw As String = If(Not String.IsNullOrEmpty(password), password, entry.LinkPassword)
@@ -718,6 +797,89 @@ Friend NotInheritable Class ExchangePublisher
         Return New ExchangeLinkResult(ExchangeLinkOutcome.Done, ExchangeRefusal.Unknown)
     End Function
 
+    Private NotInheritable Class LinkApplyOutcome
+        Public ReadOnly Entry As ExchangeProducerEntry
+        Public ReadOnly Result As ExchangeLinkResult
+        Public Sub New(entry As ExchangeProducerEntry, result As ExchangeLinkResult)
+            Me.Entry = entry
+            Me.Result = result
+        End Sub
+    End Class
+
+    Private Async Function ApplyPerGrantLinkAsync(session As ExchangeControlSession, name As String, entry As ExchangeProducerEntry,
+                                                  rotate As Boolean, password As String, ct As CancellationToken) As Task(Of LinkApplyOutcome)
+        Dim hasExistingGrant As Boolean = entry.ShareId.Length > 0 AndAlso entry.LinkGrantId.Length > 0 AndAlso entry.LinkLogin.Length > 0
+        If String.IsNullOrEmpty(password) Then
+            If Not hasExistingGrant Then
+                Return New LinkApplyOutcome(Nothing, New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown))
+            End If
+            If Not rotate Then Return New LinkApplyOutcome(Nothing, Nothing)
+            ' Rotate grantId + shareId on the server while keeping the worker's salted verifier for the existing login.
+            Dim rotatedGrantId As String = ExchangeIds.NewId()
+            Dim rotatedShareId As String = ExchangeIds.NewId()
+            Dim grantReply As ExchangeEnvelope = Await session.RequestAsync(ExchangeMessages.GrantLink(rotatedGrantId, entry.ResourceId, rotatedShareId),
+                                                                            {ExchangeEnvelopeTypes.Granted}, _options.PublishTimeoutMs, ct).ConfigureAwait(False)
+            If grantReply Is Nothing OrElse Not grantReply.Is(ExchangeEnvelopeTypes.Granted) Then
+                Dim why As ExchangeRefusal = If(grantReply Is Nothing, ExchangeRefusal.Unknown, grantReply.Refusal())
+                Return New LinkApplyOutcome(Nothing, New ExchangeLinkResult(ExchangeLinkOutcome.Failed, why))
+            End If
+            Await session.SendAsync(ExchangeMessages.Ungrant(entry.LinkGrantId), ct).ConfigureAwait(False)
+            Return New LinkApplyOutcome(entry.WithLink(rotatedShareId, "", rotatedGrantId, entry.LinkLogin), Nothing)
+        End If
+
+        If Not GrantLoginHelper.MeetsLinkPasswordPolicy(password) Then
+            Return New LinkApplyOutcome(Nothing, New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown))
+        End If
+        Dim creator = _options.CreateGrantLogin
+        If creator Is Nothing Then
+            Return New LinkApplyOutcome(Nothing, New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown))
+        End If
+        Dim newGrantId As String = ExchangeIds.NewId()
+        Dim newShareId As String = If(entry.ShareId.Length > 0 AndAlso Not rotate, entry.ShareId, ExchangeIds.NewId())
+        Dim newLogin As String = GrantLoginHelper.LinkLoginName(newGrantId)
+        Dim virtualRoot As String = GrantLoginHelper.NormalizeVirtualRoot(name)
+        If newLogin.Length = 0 OrElse virtualRoot.Length = 0 Then
+            Return New LinkApplyOutcome(Nothing, New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown))
+        End If
+        Dim workerResp As WorkerResponse = Nothing
+        Try
+            workerResp = Await creator.Invoke(virtualRoot, newLogin, password).ConfigureAwait(False)
+        Catch ex As OperationCanceledException
+            Throw
+        Catch
+            workerResp = Nothing
+        End Try
+        If workerResp Is Nothing OrElse Not workerResp.Ok Then
+            Return New LinkApplyOutcome(Nothing, New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown))
+        End If
+
+        Dim reply As ExchangeEnvelope = Await session.RequestAsync(ExchangeMessages.GrantLink(newGrantId, entry.ResourceId, newShareId),
+                                                                   {ExchangeEnvelopeTypes.Granted}, _options.PublishTimeoutMs, ct).ConfigureAwait(False)
+        If reply Is Nothing OrElse Not reply.Is(ExchangeEnvelopeTypes.Granted) Then
+            Await RevokeWorkerGrantLoginAsync(newLogin).ConfigureAwait(False)
+            Dim why As ExchangeRefusal = If(reply Is Nothing, ExchangeRefusal.Unknown, reply.Refusal())
+            Return New LinkApplyOutcome(Nothing, New ExchangeLinkResult(ExchangeLinkOutcome.Failed, why))
+        End If
+
+        If entry.LinkGrantId.Length > 0 Then
+            Await session.SendAsync(ExchangeMessages.Ungrant(entry.LinkGrantId), ct).ConfigureAwait(False)
+        End If
+        If entry.LinkLogin.Length > 0 Then
+            Await RevokeWorkerGrantLoginAsync(entry.LinkLogin).ConfigureAwait(False)
+        End If
+        Return New LinkApplyOutcome(entry.WithLink(newShareId, "", newGrantId, newLogin), Nothing)
+    End Function
+
+    Private Async Function RevokeWorkerGrantLoginAsync(login As String) As Task
+        If String.IsNullOrEmpty(login) Then Return
+        Dim revoker = _options.RevokeGrantLogin
+        If revoker Is Nothing Then Return
+        Try
+            Await revoker.Invoke(login).ConfigureAwait(False)
+        Catch
+        End Try
+    End Function
+
     ''' <summary>The FMSSFTP2 text of a share that has a link (a secret: shown through the window's guarded door, never logged). False
     ''' when there is none. The text is what leaves the account, so it carries no password (ANYWHERE-ACCESS item K): the person it is
     ''' handed to is asked for the link's password instead.</summary>
@@ -725,14 +887,14 @@ Friend NotInheritable Class ExchangePublisher
         codeText = ""
         Dim p As Published = Nothing
         SyncLock _gate
-            If Not _published.TryGetValue(name, p) OrElse p.State <> ExchangePublishState.Published OrElse p.ShareId.Length = 0 OrElse p.PinProtected Then Return False
+            If Not _published.TryGetValue(name, p) OrElse p.State <> ExchangePublishState.Published OrElse p.ShareId.Length = 0 OrElse p.PinProtected OrElse p.ExternalRoot Then Return False
         End SyncLock
         Dim info As ExchangeAccessInfo = Nothing
         If Not ExchangeResourceAccess.TryRead(p.AccessJson, name, info) OrElse info.Code.ShareId.Length = 0 Then Return False
-        ' The install's shared login never leaves the account (DEVICE-EXCHANGE item L): the outsider code is written in the
-        ' key-login form - no `pw`. (The confined per-link login is owed by the worker proposal; until it exists the code
-        ' opens nothing without the producer's boundary learning the link's password.)
-        Dim outsider As New FmsSftpCode(info.Code.Hosts, info.Code.Port, info.Code.Username, Nothing, info.Code.Fingerprint,
+        ' The install's shared login never leaves the account (DEVICE-EXCHANGE item L): when a confined per-grant login exists (item BE),
+        ' the code carries that link's own login `u` and omits `pw`.
+        Dim linkUser As String = If(p.LinkLogin.Length > 0, p.LinkLogin, info.Code.Username)
+        Dim outsider As New FmsSftpCode(info.Code.Hosts, info.Code.Port, linkUser, Nothing, info.Code.Fingerprint,
                                         info.Code.Exchange, info.Code.ShareId, info.Code.Drive)
         Return outsider.TryBuild(codeText)
     End Function
@@ -744,7 +906,7 @@ Friend NotInheritable Class ExchangePublisher
         Dim endpoint As String = ""
         Dim granted As Integer
         SyncLock _gate
-            If _session Is Nothing OrElse Not _published.TryGetValue(name, p) OrElse p.State <> ExchangePublishState.Published OrElse p.ShareId.Length = 0 OrElse p.PinProtected Then Return Nothing
+            If _session Is Nothing OrElse Not _published.TryGetValue(name, p) OrElse p.State <> ExchangePublishState.Published OrElse p.ShareId.Length = 0 OrElse p.PinProtected OrElse p.ExternalRoot Then Return Nothing
             endpoint = _session.PublicEndpoint
             granted = _grantedPort
         End SyncLock
@@ -775,9 +937,14 @@ Friend NotInheritable Class ExchangePublisher
         If export Is Nothing Then Return Nothing
         Dim only As ShareFolder = status.Roots.FirstOrDefault(Function(r) r IsNot Nothing AndAlso String.Equals(r.name, name, StringComparison.Ordinal))
         If only Is Nothing Then Return Nothing
+        Dim linkLogin As String = ""
+        SyncLock _gate
+            Dim p As Published = Nothing
+            If _published.TryGetValue(name, p) Then linkLogin = p.LinkLogin
+        End SyncLock
         Dim narrowed As New WorkerStatus With {
             .Mode = status.Mode, .Running = status.Running, .ListenPort = status.ListenPort, .Fingerprint = status.Fingerprint,
-            .Username = status.Username, .Password = status.Password, .Roots = New List(Of ShareFolder) From {only},
+            .Username = If(linkLogin.Length > 0, linkLogin, status.Username), .Password = status.Password, .Roots = New List(Of ShareFolder) From {only},
             .Reachability = status.Reachability, .DesiredPort = status.DesiredPort}
         ' The link's .fmscfg leaves the account: no shared password in it (DEVICE-EXCHANGE item L); the reader asks
         ' for the link's password instead. The direct hosts stay - a worker that is not given the link's password
@@ -799,12 +966,13 @@ Friend NotInheritable Class ExchangePublisher
         End Try
     End Function
 
-    Private Function FindByIds(resourceId As String, shareId As String) As String
+    Private Function FindByIds(resourceId As String, shareId As String, Optional grantId As String = "") As String
         SyncLock _gate
             For Each pair As KeyValuePair(Of String, Published) In _published
                 If pair.Value.State <> ExchangePublishState.Published Then Continue For
                 If resourceId.Length > 0 AndAlso String.Equals(pair.Value.ResourceId, resourceId, StringComparison.Ordinal) Then Return pair.Key
                 If shareId.Length > 0 AndAlso pair.Value.ShareId.Length > 0 AndAlso String.Equals(pair.Value.ShareId, shareId, StringComparison.Ordinal) Then Return pair.Key
+                If grantId.Length > 0 AndAlso pair.Value.LinkGrantId.Length > 0 AndAlso String.Equals(pair.Value.LinkGrantId, grantId, StringComparison.Ordinal) Then Return pair.Key
             Next
         End SyncLock
         Return ""
@@ -812,9 +980,10 @@ Friend NotInheritable Class ExchangePublisher
 
     ''' <summary>One `open`: find the share, dial the worker (5 s), attach, pump. A failure at any step closes the attach stream with no
     ''' answer - the consumer gets the end of the stream, never a reason that would tell it what exists.</summary>
-    Friend Async Function HandleOpenAsync(session As ExchangeControlSession, tunnelId As String, resourceId As String, shareId As String, ct As CancellationToken) As Task
+    Friend Async Function HandleOpenAsync(session As ExchangeControlSession, tunnelId As String, resourceId As String, shareId As String,
+                                          grantId As String, ct As CancellationToken) As Task
         If String.IsNullOrEmpty(tunnelId) OrElse session Is Nothing Then Return
-        Dim name As String = FindByIds(resourceId, shareId)
+        Dim name As String = FindByIds(resourceId, shareId, grantId)
         Dim port As Integer
         Dim counted As Boolean = False
         Dim worker As System.IO.Stream = Nothing

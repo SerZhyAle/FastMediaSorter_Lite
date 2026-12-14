@@ -14,7 +14,7 @@
     <!-- FMSWIN-0576: package identity. Version follows the contracts catalog's compatibility
          rules mapped onto SemVer: MAJOR a shape an older consumer cannot absorb, MINOR additive,
          PATCH a defect fix; below 1.0 the kit is a draft that may still change shape. -->
-    <Version>0.3.2</Version>
+    <Version>0.10.0</Version>
     <PackageId>Sza.UiKit</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
     <Description>The Windows UI kit of the SZA product family: the accepted control families, themes and shell of the unified interface standard.</Description>

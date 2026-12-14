@@ -16,10 +16,6 @@ Public Module ExplorerLaunchArguments
 
     Public Const ConvertDocumentCommandPrefix As String = "::fms-convert-document::"
 
-    Private ReadOnly RefusedConvertExtensions As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
-        ".fd-sec", ".zip", ".cbz", ".7z", ".rar", ".cbr"
-    }
-
     ''' <summary>
     ''' Repairs Windows Explorer's trailing-quote artifact on a drive root (for example <c>C:"</c> passed from
     ''' <c>"%1"</c> or <c>"%V"</c> when Explorer expands <c>C:\</c>) and returns the same string when not applicable.
@@ -85,8 +81,8 @@ Public Module ExplorerLaunchArguments
     End Function
 
     ''' <summary>
-    ''' Parses <c>::fms-convert-document::&lt;path&gt;</c> into a validated canonical path, refusing empty paths,
-    ''' secure containers (<c>.fd-sec</c>), and archive containers.
+    ''' Parses <c>::fms-convert-document::&lt;path&gt;</c> into a validated canonical path, refusing empty paths
+    ''' and any extension outside <see cref="DocHtmlFormats.IsConvertibleDocumentExtension"/>.
     ''' </summary>
     Public Function TryParseConvertDocument(raw As String, ByRef canonicalPath As String) As Boolean
         canonicalPath = String.Empty
@@ -99,7 +95,7 @@ Public Module ExplorerLaunchArguments
         If normalized.Length = 0 Then Return False
 
         Dim ext As String = System.IO.Path.GetExtension(normalized)
-        If String.IsNullOrEmpty(ext) OrElse RefusedConvertExtensions.Contains(ext) Then Return False
+        If String.IsNullOrEmpty(ext) OrElse Not DocHtmlFormats.IsConvertibleDocumentExtension(ext) Then Return False
 
         canonicalPath = normalized
         Return True

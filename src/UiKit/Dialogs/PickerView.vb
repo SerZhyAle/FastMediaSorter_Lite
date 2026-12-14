@@ -506,9 +506,8 @@ Namespace Dialogs
                 .VerticalAlignment = VerticalAlignment.Stretch,
                 .Child = _liveImage
             }
-            ' The letterbox of the live preview takes the photo-surround role - a content-coloured
-            ' surface (APP-STYLE section 5), never a black literal (FMSWIN-0628).
-            _liveFrame.SetResourceReference(Border.BackgroundProperty, "Theme.PhotoSurround")
+            ' The letterbox of the live preview takes the neutral sunken surface role, never a black literal.
+            _liveFrame.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceSunken")
             _liveFrame.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness")
             _liveFrame.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
             AutomationProperties.SetAutomationId(_liveFrame, "picker-live-preview")

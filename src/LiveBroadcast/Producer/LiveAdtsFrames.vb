@@ -43,12 +43,18 @@ Friend NotInheritable Class LiveAdtsFrames
         Dim rateIndex As Integer = (bytes(offset + 2) >> 2) And &HF
         If rateIndex >= SampleRateTable.Length OrElse SampleRateTable(rateIndex) = 0 Then Return h
         h.SampleRate = SampleRateTable(rateIndex)
-        h.Channels = ((bytes(offset + 2) And &H1) << 2) Or ((bytes(offset + 3) >> 6) And &H3)
-        If h.Channels = 0 Then Return h                  ' channel config 0 is defined, not used here
         h.HasCrc = protectionAbsent = 0
-        h.FrameLengthBytes = ((bytes(offset + 3) And &H3) << 11) Or
-                              (bytes(offset + 4) << 3) Or
-                              ((bytes(offset + 5) And &HE0) >> 5)
+        ' FMSWIN-0828: widened to Integer before the shifts - a VB shift of a Byte stays a Byte, so the
+        ' 13-bit frame length lost its top bits and every frame of 256 bytes or more was read short by
+        ' 3..256 bytes (a 338-byte frame read as 82). The consumer's AdtsFrameCounter.ParseHeader
+        ' widened the same expression for the same reason.
+        h.FrameLengthBytes = ((CInt(bytes(offset + 3)) And &H3) << 11) Or
+                              (CInt(bytes(offset + 4)) << 3) Or
+                              ((CInt(bytes(offset + 5)) And &HE0) >> 5)
+        ' The channel count is widened for the same uniformity; both operands fit a Byte, so the old
+        ' line never lost a bit.
+        h.Channels = ((CInt(bytes(offset + 2)) And &H1) << 2) Or ((CInt(bytes(offset + 3)) >> 6) And &H3)
+        If h.Channels = 0 Then Return h                  ' channel config 0 is defined, not used here
         h.IsValid = h.FrameLengthBytes >= If(h.HasCrc, 9, 7) + 1 AndAlso
                     offset + h.FrameLengthBytes <= bytes.Length
         Return h

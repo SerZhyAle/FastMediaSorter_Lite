@@ -126,6 +126,11 @@ Friend Module Program
 
     <STAThread>
     Friend Sub Main(args As String())
+        ' FMSWIN-0758: transient windowless comeback guard exits before any UI/WinForms/WPF initialization.
+        If ShutdownRecoveryGuard.TryRunIfRequested(args) Then
+            Environment.ExitCode = 0
+            Return
+        End If
         ManagerAskKitSeam.Install()
         Connection_Diagnosis_Dialog.KitDoor = AddressOf ConnectionDiagnosisDialogs.RunAndShowAsync
         AppFileLogger.Initialize()
@@ -133,17 +138,17 @@ Friend Module Program
         ' handed to the running manager, before the mutex is touched or anything is shown. Every other line - the empty one,
         ' --tray, a folder, each spelling the program shipped - is sorted below exactly as it always was.
         Dim commandExit As Integer = 0
-        Dim startPlan As LaunchPlan = Nothing
-        If ShareManagerCommandClient.TryRun(args, commandExit, startPlan) Then
+        If ShareManagerCommandClient.TryRun(args, commandExit) Then
             Environment.ExitCode = commandExit
             Return
         End If
+        ' A manager a command started carries a mark (APP-COMMANDS item AC); it is read once and not passed on.
+        AppCommands.ColdStartHandOff.TakeMark()
         ' What only this program knows (host mode, the worker's reachability), for the hosting report
         ' of "Send the log to the author" (ticket 182 L-4) - registered before anything can ask.
         HostingContext.Register()
-        ' Sort the arguments into: silent-tray flag, explicit show-window request, folder - or take the plan of a command
-        ' whose cold start is "start" (a verb that found no manager makes this process the manager).
-        Dim plan As LaunchPlan = If(startPlan, LaunchArguments.Classify(args))
+        ' Sort the arguments into: silent-tray flag, explicit show-window request, folder.
+        Dim plan As LaunchPlan = LaunchArguments.Classify(args)
         Dim silentTray As Boolean = plan.SilentTray
         Dim windowRequested As Boolean = plan.WindowRequested
         Dim addResourceRequested As Boolean = plan.AddResourceRequested
@@ -163,6 +168,9 @@ Friend Module Program
         ' there is nothing to do and a boot must stay quiet.
         Dim payload As String = plan.ForwardPayload()
 
+        ' From before the claim on, a command that finds no manager listening yet waits for this process (item AC).
+        AppCommands.ColdStartHandOff.Announce(MutexName)
+
         Dim createdNew As Boolean = False
         Dim mtx As Mutex = Nothing
         Dim mutexFailure As Exception = Nothing
@@ -177,6 +185,7 @@ Friend Module Program
         ' failure is never "first" - that used to start a second tray icon and a second manager
         ' over one worker pipe, with nothing in the log.
         Dim role As InstanceRole = InstanceOwnership.Decide(createdNew, mutexFailure)
+        If role <> InstanceRole.Primary Then AppCommands.ColdStartHandOff.Withdraw()
         If InstanceOwnership.IsUnexpected(mutexFailure) Then
             AppFileLogger.LogException("Share Manager single-instance mutex", mutexFailure)
         ElseIf mutexFailure IsNot Nothing Then
@@ -213,10 +222,15 @@ Friend Module Program
                     mtx.Dispose()
                     mtx = Nothing
                     role = InstanceRole.Existing   ' nothing left to release in Finally
+                    AppCommands.ColdStartHandOff.Withdraw()
                 End If
                 Environment.ExitCode = RunClipboardOneShot(clipboardSendRequested)
                 Return
             End If
+
+            ' FMSWIN-0758 (REMOTE-CONTROL rule 22): ask Windows to close the Share Manager after ordinary
+            ' applications (0x100..0x1FF) so another program's shutdown veto happens while we still run.
+            AppCommands.DeviceVerbs.RequestLateShutdownOrder()
 
             ' Read the shared UI-language flag before any Share text is built, so
             ' Companion matches the viewer's language (invariant 9).

@@ -32,10 +32,27 @@ type NotesPutFaultConfig struct {
 	Remaining int    `json:"remaining"` // <= 0 means unlimited while Mode is set; > 0 auto-clears after N triggers
 }
 
+// DirectoryPushFaultConfig controls failure injection for directory `changed` pushes (scenario F2-02).
+type DirectoryPushFaultConfig struct {
+	Mode      string `json:"mode"`      // "", "drop"
+	DeviceID  string `json:"deviceId"`  // optional filter; empty drops one whole revision across all subscribers
+	Remaining int    `json:"remaining"` // <= 0 means unlimited while Mode is set; > 0 auto-clears after N drops
+}
+
+// DirectoryPushSnapshot reports the latest directory push revisions sent and dropped by the fixture.
+type DirectoryPushSnapshot struct {
+	DirectoryRevision   int64            `json:"directoryRevision"`
+	LastSentRevision    int64            `json:"lastSentRevision"`
+	LastDroppedRevision int64            `json:"lastDroppedRevision"`
+	LastSentByDevice    map[string]int64 `json:"lastSentByDevice"`
+	LastDroppedByDevice map[string]int64 `json:"lastDroppedByDevice"`
+}
+
 // FaultState is the JSON representation of the controller's armed fault rules.
 type FaultState struct {
-	NotesList NotesListFaultConfig `json:"notesList"`
-	NotesPut  NotesPutFaultConfig  `json:"notesPut"`
+	NotesList     NotesListFaultConfig     `json:"notesList"`
+	NotesPut      NotesPutFaultConfig      `json:"notesPut"`
+	DirectoryPush DirectoryPushFaultConfig `json:"directoryPush"`
 }
 
 // Event records one observed protocol or media hit on the fixture.
@@ -45,6 +62,7 @@ type Event struct {
 	At           string  `json:"at"`
 	DeviceID     string  `json:"deviceId,omitempty"`
 	NoteID       string  `json:"noteId,omitempty"`
+	Revision     *int64  `json:"revision,omitempty"`
 	Since        *int64  `json:"since,omitempty"`
 	Full         *bool   `json:"full,omitempty"`
 	More         *bool   `json:"more,omitempty"`
@@ -60,21 +78,31 @@ type Event struct {
 	Method       string  `json:"method,omitempty"`
 }
 
-// FaultController implements rendezvous.FaultHooks and records observable fixture events.
+// FaultController implements rendezvous.FaultHooks and rendezvous.DirectoryPushFaultHooks,
+// recording observable fixture events.
 type FaultController struct {
 	notes *notes.Store
 
-	mu        sync.Mutex
-	state     FaultState
-	listCalls int
-	lastPage  []wire.NoteRecord
-	nextSeq   int64
-	events    []Event
+	mu               sync.Mutex
+	state            FaultState
+	listCalls        int
+	lastPage         []wire.NoteRecord
+	droppingRev      int64
+	lastSentRev      int64
+	lastDroppedRev   int64
+	lastSentByDev    map[string]int64
+	lastDroppedByDev map[string]int64
+	nextSeq          int64
+	events           []Event
 }
 
 // NewFaultController creates a FaultController backed by noteStore.
 func NewFaultController(noteStore *notes.Store) *FaultController {
-	return &FaultController{notes: noteStore}
+	return &FaultController{
+		notes:            noteStore,
+		lastSentByDev:    map[string]int64{},
+		lastDroppedByDev: map[string]int64{},
+	}
 }
 
 // State returns a snapshot of the armed fault configuration.
@@ -96,11 +124,17 @@ func (c *FaultController) SetState(st FaultState) error {
 	default:
 		return fmt.Errorf("unknown notesPut fault mode %q", st.NotesPut.Mode)
 	}
+	switch st.DirectoryPush.Mode {
+	case "", "drop":
+	default:
+		return fmt.Errorf("unknown directoryPush fault mode %q", st.DirectoryPush.Mode)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.state = st
 	c.listCalls = 0
 	c.lastPage = nil
+	c.droppingRev = 0
 	return nil
 }
 
@@ -111,6 +145,85 @@ func (c *FaultController) ClearState() {
 	c.state = FaultState{}
 	c.listCalls = 0
 	c.lastPage = nil
+	c.droppingRev = 0
+}
+
+// ResetPushStats clears the recorded last-sent and last-dropped directory push revisions.
+func (c *FaultController) ResetPushStats() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.droppingRev = 0
+	c.lastSentRev = 0
+	c.lastDroppedRev = 0
+	c.lastSentByDev = map[string]int64{}
+	c.lastDroppedByDev = map[string]int64{}
+}
+
+// DirectoryPushStats returns a snapshot of the last sent and dropped directory push revisions.
+func (c *FaultController) DirectoryPushStats(currentRev int64) DirectoryPushSnapshot {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	sentByDev := make(map[string]int64, len(c.lastSentByDev))
+	for k, v := range c.lastSentByDev {
+		sentByDev[k] = v
+	}
+	droppedByDev := make(map[string]int64, len(c.lastDroppedByDev))
+	for k, v := range c.lastDroppedByDev {
+		droppedByDev[k] = v
+	}
+	return DirectoryPushSnapshot{
+		DirectoryRevision:   currentRev,
+		LastSentRevision:    c.lastSentRev,
+		LastDroppedRevision: c.lastDroppedRev,
+		LastSentByDevice:    sentByDev,
+		LastDroppedByDevice: droppedByDev,
+	}
+}
+
+// BeforeDirectoryPush implements rendezvous.DirectoryPushFaultHooks.
+func (c *FaultController) BeforeDirectoryPush(_ string, deviceID string, revision int64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.droppingRev != 0 && c.droppingRev != revision {
+		c.droppingRev = 0
+	}
+	mode := c.state.DirectoryPush.Mode
+	filterID := c.state.DirectoryPush.DeviceID
+	drop := false
+	if c.droppingRev == revision && (filterID == "" || filterID == deviceID) {
+		drop = true
+	} else if mode == "drop" && (filterID == "" || filterID == deviceID) {
+		drop = true
+		if filterID == "" {
+			c.droppingRev = revision
+		}
+		if c.state.DirectoryPush.Remaining > 0 {
+			c.state.DirectoryPush.Remaining--
+			if c.state.DirectoryPush.Remaining == 0 {
+				c.state.DirectoryPush.Mode = ""
+				c.state.DirectoryPush.DeviceID = ""
+			}
+		}
+	}
+
+	rev := revision
+	action := "normal"
+	if drop {
+		action = "drop"
+		c.lastDroppedRev = revision
+		c.lastDroppedByDev[deviceID] = revision
+	} else {
+		c.lastSentRev = revision
+		c.lastSentByDev[deviceID] = revision
+	}
+	c.recordLocked(Event{
+		Kind:     "directory-push",
+		DeviceID: deviceID,
+		Revision: &rev,
+		Action:   action,
+	})
+	return !drop
 }
 
 // Record appends one event to the bounded ring buffer.

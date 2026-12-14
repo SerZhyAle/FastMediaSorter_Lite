@@ -330,6 +330,10 @@
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Main_Form.FirstPicture.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Main_Form.PerspectiveBackground.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -503,6 +507,7 @@
     <!-- Ticket 086 (audit 057 S01-6): one running display decode per path, handed over
          rather than duplicated, with a cap on the abandoned ones. Pure, both builds. -->
     <Compile Include="InFlightDecodeRegistry.vb" />
+    <Compile Include="LaunchMedia.vb" />
     <!-- Shared, NOT "#If Not NETFRAMEWORK" like its neighbours: SkipUnreadableFile takes a
          PathFailureKind on both builds, and a parameter cannot be typed by an enum this
          project does not compile. Only the behaviour is fenced - here the kind is computed
@@ -551,7 +556,7 @@
     <Compile Include="CacheMaintenance.vb" />
     <Compile Include="DocHtmlTranslateLauncher.vb" />
     <Compile Include="ZoomMath.vb" />
-    <!-- LETTERBOX-BARS / LETTERBOX-HALO 0.2: the pure math of the perspective bars and the halo, once.
+    <!-- LETTERBOX-BARS 0.4 / LETTERBOX-HALO 0.2: the pure math of the perspective bars and the halo, once.
          NOT a whole-file seam - the bars are shared code and the x86 exe compiles them through it
          (Main_Form.PerspectiveBackground.vb, Imaging\EdgeSampler.vb); only the halo callers are
          mainline-only. Held to the catalog's vectors by LetterboxFillConformanceTests. -->
@@ -619,6 +624,7 @@
     </Compile>
     <Compile Include="Video\VideoFrameDecoder.vb" />
     <Compile Include="Video\VideoFrameSession.vb" />
+    <Compile Include="Video\VideoDriverWarmUp.vb" />
     <Compile Include="Main_Form.MediaMenu.vb">
       <SubType>Form</SubType>
     </Compile>
@@ -632,12 +638,21 @@
     <Compile Include="Main_Form.FolderMenu.vb">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Main_Form.SortingCheckpoints.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+    </Compile>
     <Compile Include="FileOpQueue.vb" />
     <!-- 014 U-01: the decoded-picture cache and the window's side of it. Both whole-file
          "#If Not NETFRAMEWORK" - they compile to nothing here and are listed so that nothing
          under src/ is silently absent from this exe. -->
     <Compile Include="MediaCache.vb" />
+    <Compile Include="BackgroundPreloadPlan.vb" />
+    <Compile Include="BackgroundPreloadRunner.vb" />
     <Compile Include="Main_Form.MediaCache.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Main_Form.BackgroundPreload.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
@@ -687,6 +702,11 @@
     <Compile Include="EditorUndoStack.vb" />
     <Compile Include="EditorSaveRules.vb" />
     <Compile Include="EditorDocument.vb" />
+    <!-- Side-by-side photo comparison (FMSWIN-0823): whole-file "#If Not NETFRAMEWORK",
+         listed so the two file sets stay identical. -->
+    <Compile Include="PhotoCompareMath.vb" />
+    <Compile Include="PhotoComparePolicy.vb" />
+    <Compile Include="PhotoCompareDocument.vb" />
     <Compile Include="Main_Form.ImageEditor.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -789,6 +809,9 @@
     <Compile Include="Documents\DocHtmlResultReader.vb" />
     <Compile Include="Documents\DocHtmlJobCache.vb" />
     <Compile Include="Documents\DocHtmlSnapshot.vb" />
+    <Compile Include="Documents\DocHtmlFormats.vb" />
+    <Compile Include="Documents\DocHtmlConverterClient.vb" />
+    <Compile Include="Documents\DocHtmlViewerSetup.vb" />
     <Compile Include="Documents\PdfReadingCanvas.vb" />
     <Compile Include="Localization\Localization.Documents.vb" />
     <Compile Include="Documents\EpubPackage.vb" />

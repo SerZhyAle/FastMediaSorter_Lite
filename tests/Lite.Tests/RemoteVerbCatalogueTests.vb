@@ -25,13 +25,16 @@ Imports fmsl.AppCommands
 Public Class RemoteVerbCatalogueTests
 
     Private Shared ReadOnly ViewerFirstSlice As String() = {"commands", "version", "status", "show", "quit"}
-    ''' <summary>The Share Manager's remote verbs before the device rows, in manifest order: the first slice and, since
-    ''' FMSWIN-0630 (0.12 rule 6), its own normal verb `schedule open`.</summary>
-    Private Shared ReadOnly ManagerFirstSlice As String() = {"commands", "version", "status", "show", "quit", "schedule open", "broadcast open"}
+    ''' <summary>The Share Manager's remote verbs before the device rows, in manifest order.</summary>
+    Private Shared ReadOnly ManagerBeforeDevice As String() = {
+        "commands", "version", "status", "show", "quit", "share add", "share remove", "schedule open",
+        "broadcast open", "broadcast list", "broadcast stop", "share list", "schedule list", "exchange status",
+        "schedule add", "schedule remove", "schedule run", "schedule history"}
 
     ''' <summary>The viewer's own window verbs marked remote by FMSWIN-0630 (0.12 rule 6), in manifest order: `open` (the
     ''' rule 6 path-as-data case), the six file moves and the two slideshow verbs.</summary>
     Private Shared ReadOnly ViewerNormalVerbs As String() = {"open", "file current", "file next", "file previous", "file first", "file last", "file goto", "slideshow start", "slideshow stop"}
+    Private Shared ReadOnly ViewerExchangeVerbs As String() = {"exchange status", "resource list"}
 
     ''' <summary>The 17 Windows `device *` verbs of REMOTE-CONTROL rules 19, 26 and 27: no `flashlight`, no `dnd-set` (rule 20).</summary>
     Private Shared ReadOnly WindowsDeviceVerbs As String() = DeviceVerbRows.Verbs
@@ -71,7 +74,7 @@ Public Class RemoteVerbCatalogueTests
     Public Sub The_viewer_catalogue_holds_the_first_slice_and_the_device_verbs_with_their_class_and_confirm()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
         Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
-        Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + WindowsDeviceVerbs.Length, catalogue.Count)
+        Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + ViewerExchangeVerbs.Length + WindowsDeviceVerbs.Length, catalogue.Count)
         For Each name As String In ViewerFirstSlice
             Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
             Assert.NotNull(info)
@@ -88,6 +91,14 @@ Public Class RemoteVerbCatalogueTests
                                                    RemoteControlRisk.ReadsUserData, RemoteControlRisk.Safe)
             Assert.Equal(expected, info.Risk)
         Next
+        For Each name As String In ViewerExchangeVerbs
+            Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
+            Assert.NotNull(info)
+            Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
+            Dim expected As RemoteControlRisk = If(String.Equals(name, "resource list", StringComparison.Ordinal),
+                                                   RemoteControlRisk.ReadsUserData, RemoteControlRisk.Safe)
+            Assert.Equal(expected, info.Risk)
+        Next
         AssertDeviceVerbs(catalogue)
         Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
     End Sub
@@ -96,12 +107,17 @@ Public Class RemoteVerbCatalogueTests
     Public Sub The_share_manager_catalogue_holds_the_first_slice_and_the_device_verbs_with_their_class_and_confirm()
         Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
         Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
-        Assert.Equal(ManagerFirstSlice.Length + WindowsDeviceVerbs.Length, catalogue.Count)
-        For Each name As String In ManagerFirstSlice
+        Assert.Equal(ManagerBeforeDevice.Length + WindowsDeviceVerbs.Length, catalogue.Count)
+        For Each name As String In ManagerBeforeDevice
+            Dim spec As CommandSpec = manifest.Find(name)
             Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
             Assert.NotNull(info)
-            Assert.Equal(RemoteControlRisk.Safe, info.Risk)
-            Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
+            Dim expectedRisk As RemoteControlRisk
+            Assert.True(RemoteControlRisks.TryParse(spec.Risk, expectedRisk))
+            Assert.Equal(expectedRisk, info.Risk)
+            Dim expectedConfirm As RemoteControlConfirm = If(String.Equals(spec.Remote.Confirm, CommandRemote.ConfirmDevice, StringComparison.Ordinal),
+                                                             RemoteControlConfirm.Device, RemoteControlConfirm.Grant)
+            Assert.Equal(expectedConfirm, info.Confirm)
         Next
         AssertDeviceVerbs(catalogue)
         Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
@@ -171,8 +187,8 @@ Public Class RemoteVerbCatalogueTests
 
     <Fact>
     Public Sub The_remote_commands_answer_lists_exactly_the_remote_entries_of_each_program()
-        Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(WindowsDeviceVerbs).ToArray()
-        Dim expectedManager As String() = ManagerFirstSlice.Concat(WindowsDeviceVerbs).ToArray()
+        Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(ViewerExchangeVerbs).Concat(WindowsDeviceVerbs).ToArray()
+        Dim expectedManager As String() = ManagerBeforeDevice.Concat(WindowsDeviceVerbs).ToArray()
         For Each pair As KeyValuePair(Of CommandManifest, String()) In New Dictionary(Of CommandManifest, String())() From {
                 {ViewerCommandTable.Build(), expectedViewer}, {ShareManagerCommandTable.Build(), expectedManager}}
             Dim answer As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(pair.Key)
@@ -181,10 +197,12 @@ Public Class RemoteVerbCatalogueTests
             Assert.False(answer.Truncated)
             Dim names As New List(Of String)()
             For Each entry As JsonElement In EntriesOf(answer)
-                names.Add(entry.GetProperty("name").GetString())
-                Assert.Equal("grant", entry.GetProperty("remote").GetProperty("confirm").GetString())
+                Dim entryName As String = entry.GetProperty("name").GetString()
+                names.Add(entryName)
+                Dim spec As CommandSpec = pair.Key.Find(entryName)
+                Assert.Equal(spec.Remote.Confirm, entry.GetProperty("remote").GetProperty("confirm").GetString())
                 ' The version that added the member, which a later minor of the command set does not move.
-                Assert.Equal(pair.Key.Find(entry.GetProperty("name").GetString()).Remote.Since,
+                Assert.Equal(spec.Remote.Since,
                              entry.GetProperty("remote").GetProperty("since").GetString())
             Next
             Assert.Equal(pair.Value, names.ToArray())
@@ -319,6 +337,7 @@ Public Class RemoteVerbCatalogueTests
             Assert.Equal(CommandRisk.DevicePower, manifest.Find("device sleep").Risk)
             Assert.Equal({"delay-seconds"}, ArgNamesOf(manifest.Find("device sleep")))
             Assert.Equal({"delay-seconds"}, ArgNamesOf(manifest.Find("device restart")))
+            Assert.Equal({"returns"}, ReturnNamesOf(manifest.Find("device restart")))
             Assert.Equal({"delay-seconds"}, ArgNamesOf(manifest.Find("device shutdown")))
             Assert.Equal(CommandRisk.Safe, manifest.Find("device power-cancel").Risk)
             Assert.Equal({"cancelled"}, ReturnNamesOf(manifest.Find("device power-cancel")))
@@ -333,6 +352,38 @@ Public Class RemoteVerbCatalogueTests
             Assert.Equal({"exit", "output"}, ReturnNamesOf(manifest.Find("device exec")))
             Assert.Equal(120, manifest.Find("device exec").Args(1).DefaultValue)
         Next
+    End Sub
+
+    <Theory>
+    <InlineData("by-itself")>
+    <InlineData("after-sign-in")>
+    Public Sub Remote_commands_answer_attaches_remote_returns_only_on_device_restart_without_mutating_source(token As String)
+        Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
+        Dim answer As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(manifest, token)
+        Using doc As JsonDocument = JsonDocument.Parse(answer.DataJson)
+            Dim restartEntry As JsonElement = Nothing
+            Dim shutdownEntry As JsonElement = Nothing
+            For Each entry As JsonElement In doc.RootElement.GetProperty("commands").EnumerateArray()
+                Dim n As String = entry.GetProperty("name").GetString()
+                If n = "device restart" Then restartEntry = entry
+                If n = "device shutdown" Then shutdownEntry = entry
+            Next
+            Assert.Equal(JsonValueKind.Object, restartEntry.ValueKind)
+            Assert.Equal(token, restartEntry.GetProperty("remote").GetProperty("returns").GetString())
+            Assert.Equal("returns", restartEntry.GetProperty("returns")(0).GetProperty("name").GetString())
+            Dim ignored As JsonElement = Nothing
+            Assert.False(shutdownEntry.GetProperty("remote").TryGetProperty("returns", ignored))
+        End Using
+        Assert.True(String.IsNullOrEmpty(manifest.Find("device restart").Remote.Returns))
+        Dim staticAnswer As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(manifest)
+        Using doc As JsonDocument = JsonDocument.Parse(staticAnswer.DataJson)
+            For Each entry As JsonElement In doc.RootElement.GetProperty("commands").EnumerateArray()
+                If entry.GetProperty("name").GetString() = "device restart" Then
+                    Dim ignored As JsonElement = Nothing
+                    Assert.False(entry.GetProperty("remote").TryGetProperty("returns", ignored))
+                End If
+            Next
+        End Using
     End Sub
 
     Private Shared Function ArgNamesOf(spec As CommandSpec) As String()
@@ -532,6 +583,61 @@ Public Class RemoteVerbCatalogueTests
             Assert.Same(RemoteControlRefusal.UnknownVerb, Judged(catalogue, "conformance read").Refusal)
             Assert.Same(RemoteControlRefusal.UnknownVerb, Judged(catalogue, "conformance confirm").Refusal)
 #End If
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Commands_offers_lang_option_and_localized_remote_metadata_within_payload_bound()
+        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            Dim commandsSpec As CommandSpec = manifest.Find("commands")
+            Assert.NotNull(commandsSpec)
+            Assert.NotNull(commandsSpec.FindOption("lang"))
+            Assert.Equal(New String() {"lang"}, ArgNamesOf(EntriesOf(RemoteVerbCatalogue.CommandsAnswer(manifest)).First(
+                Function(e) String.Equals(e.GetProperty("name").GetString(), "commands", StringComparison.Ordinal))))
+
+            Dim answerUk As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(
+                manifest,
+                langTag:="uk",
+                titleOf:=AddressOf ExternalControlWords.TargetVerbTitle,
+                argTitleOf:=AddressOf ExternalControlWords.TargetArgTitle,
+                accessOf:=Function(verbName) If(String.Equals(verbName, "device lock", StringComparison.Ordinal), "ask", "always"))
+
+            Assert.True(Encoding.UTF8.GetByteCount(answerUk.ToClearJson("req-lang-uk")) < RemoteControlLimits.PayloadMaxBytes)
+
+            Dim entries As List(Of JsonElement) = EntriesOf(answerUk)
+            For Each entry As JsonElement In entries
+                Dim remoteEl As JsonElement = entry.GetProperty("remote")
+                Dim titleEl As JsonElement = Nothing
+                Assert.True(remoteEl.TryGetProperty("title", titleEl), "missing remote.title for " & entry.GetProperty("name").GetString())
+                Dim title As String = titleEl.GetString()
+                Assert.False(String.IsNullOrWhiteSpace(title))
+                Assert.True(title.Length <= 40, "title too long: " & title)
+                Assert.DoesNotContain("--", title)
+
+                Dim accessEl As JsonElement = Nothing
+                Assert.True(remoteEl.TryGetProperty("access", accessEl))
+                Dim expectedAccess As String = If(String.Equals(entry.GetProperty("name").GetString(), "device lock", StringComparison.Ordinal), "ask", "always")
+                Assert.Equal(expectedAccess, accessEl.GetString())
+
+                Dim argsEl As JsonElement = Nothing
+                If entry.TryGetProperty("args", argsEl) Then
+                    For Each arg As JsonElement In argsEl.EnumerateArray()
+                        Dim argTitleEl As JsonElement = Nothing
+                        Assert.True(arg.TryGetProperty("title", argTitleEl), "missing arg.title")
+                        Assert.False(String.IsNullOrWhiteSpace(argTitleEl.GetString()))
+                        Assert.DoesNotContain("--", argTitleEl.GetString())
+                    Next
+                End If
+            Next
+
+            ' Unknown language tag falls back cleanly to English.
+            Dim answerFallback As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(
+                manifest,
+                langTag:="xx-unknown",
+                titleOf:=AddressOf ExternalControlWords.TargetVerbTitle,
+                argTitleOf:=AddressOf ExternalControlWords.TargetArgTitle)
+            Dim statusFallback As JsonElement = EntriesOf(answerFallback).First(Function(e) e.GetProperty("name").GetString() = "status")
+            Assert.Equal("Check status", statusFallback.GetProperty("remote").GetProperty("title").GetString())
         Next
     End Sub
 

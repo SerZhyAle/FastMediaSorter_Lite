@@ -211,5 +211,240 @@ Public Class DocHtmlResultReaderTests
     Public Sub Read_AnEmptyOrMissingFolder_IsMissing()
         Assert.Equal(DocHtmlResultState.Missing, DocHtmlResultReader.Read(Path.Combine(Path.GetTempPath(), "fms-l0276-absent-" & Guid.NewGuid().ToString("N")), Source).State)
     End Sub
+
+    ' --- FMSWIN-0764: redirect stub and complete.entry resolution -------------------------------------------
+
+    <Fact>
+    Public Sub Read_RedirectStub_ResolvesTargetAsPagePath_WhileKeepingIndexAsEntryPath()
+        Dim jobRoot = Path.Combine(Path.GetTempPath(), "fms-0764-stub-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim output = Path.Combine(jobRoot, "book")
+            Dim oebps = Path.Combine(output, "OEBPS")
+            Directory.CreateDirectory(oebps)
+            Dim src = Path.Combine(jobRoot, "src.epub")
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.RecordFileName),
+                              Record(Complete("none", "none"), source:=src.Replace("\", "\\")))
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.EntryFileName),
+                              "<!DOCTYPE html><html><head><script>location.replace(""OEBPS/index.html"");</script></head><body></body></html>")
+            Dim realPage = Path.Combine(oebps, "index.html")
+            File.WriteAllText(realPage, "<html><body><p>Chapter 1</p></body></html>")
+
+            Dim r = DocHtmlResultReader.Read(jobRoot, src)
+            Assert.Equal(DocHtmlResultState.Completed, r.State)
+            Assert.Equal(Path.GetFullPath(Path.Combine(output, "index.html")), r.EntryPath)
+            Assert.Equal(Path.GetFullPath(realPage), r.PagePath)
+        Finally
+            If Directory.Exists(jobRoot) Then Directory.Delete(jobRoot, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Read_WithoutStub_NamesIndexAsPagePath()
+        Dim jobRoot = Path.Combine(Path.GetTempPath(), "fms-0764-plain-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim output = Path.Combine(jobRoot, "book")
+            Directory.CreateDirectory(output)
+            Dim src = Path.Combine(jobRoot, "src.fb2")
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.RecordFileName),
+                              Record(Complete("none", "none"), source:=src.Replace("\", "\\")))
+            Dim indexFile = Path.Combine(output, DocHtmlResultReader.EntryFileName)
+            File.WriteAllText(indexFile, "<html><body><p>Plain book</p></body></html>")
+
+            Dim r = DocHtmlResultReader.Read(jobRoot, src)
+            Assert.Equal(DocHtmlResultState.Completed, r.State)
+            Assert.Equal(Path.GetFullPath(indexFile), r.EntryPath)
+            Assert.Equal(Path.GetFullPath(indexFile), r.PagePath)
+        Finally
+            If Directory.Exists(jobRoot) Then Directory.Delete(jobRoot, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Read_CompleteEntry_WinsOverStub()
+        Dim jobRoot = Path.Combine(Path.GetTempPath(), "fms-0764-entry-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim output = Path.Combine(jobRoot, "book")
+            Dim epubDir = Path.Combine(output, "epub")
+            Directory.CreateDirectory(epubDir)
+            Dim src = Path.Combine(jobRoot, "src.epub")
+            Dim completeWithEntry = "{""completed"":""2026-12-12T10:05:00Z"",""toolVersion"":""26.1212.0221"",""entry"":""epub/book.html"",""options"":{""engine"":""none"",""ocr"":false,""singlePage"":false,""splitSize"":0,""tocDepth"":0},""translation"":""none""}"
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.RecordFileName),
+                              Record(completeWithEntry, source:=src.Replace("\", "\\")))
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.EntryFileName),
+                              "<script>location.replace(""missing/index.html"");</script>")
+            Dim realPage = Path.Combine(epubDir, "book.html")
+            File.WriteAllText(realPage, "<html><body><p>From complete.entry</p></body></html>")
+
+            Dim r = DocHtmlResultReader.Read(jobRoot, src)
+            Assert.Equal(DocHtmlResultState.Completed, r.State)
+            Assert.Equal(Path.GetFullPath(realPage), r.PagePath)
+        Finally
+            If Directory.Exists(jobRoot) Then Directory.Delete(jobRoot, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Read_RedirectStub_UnescapesPercentEncodedTarget()
+        Dim jobRoot = Path.Combine(Path.GetTempPath(), "fms-0764-esc-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim output = Path.Combine(jobRoot, "book")
+            Directory.CreateDirectory(output)
+            Dim src = Path.Combine(jobRoot, "src.epub")
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.RecordFileName),
+                              Record(Complete("none", "none"), source:=src.Replace("\", "\\")))
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.EntryFileName),
+                              "<script>location.replace(""a%23b.html"");</script>")
+            Dim targetFile = Path.Combine(output, "a#b.html")
+            File.WriteAllText(targetFile, "<html><body><p>Escaped</p></body></html>")
+
+            Dim r = DocHtmlResultReader.Read(jobRoot, src)
+            Assert.Equal(DocHtmlResultState.Completed, r.State)
+            Assert.Equal(Path.GetFullPath(targetFile), r.PagePath)
+        Finally
+            If Directory.Exists(jobRoot) Then Directory.Delete(jobRoot, True)
+        End Try
+    End Sub
+
+    <Theory>
+    <InlineData("/abs/index.html")>
+    <InlineData("C:\\Windows\\win.ini")>
+    <InlineData("https://example.org/page.html")>
+    <InlineData("file:///C:/page.html")>
+    <InlineData("javascript:alert(1)")>
+    <InlineData("../outside.html")>
+    <InlineData("OEBPS/../../outside.html")>
+    <InlineData("OEBPS/missing.html")>
+    Public Sub Read_RedirectStub_RefusesUnsafeOrMissingTargets(targetLiteral As String)
+        Dim jobRoot = Path.Combine(Path.GetTempPath(), "fms-0764-bad-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim output = Path.Combine(jobRoot, "book")
+            Directory.CreateDirectory(output)
+            File.WriteAllText(Path.Combine(jobRoot, "outside.html"), "<html><body>outside</body></html>")
+            Dim src = Path.Combine(jobRoot, "src.epub")
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.RecordFileName),
+                              Record(Complete("none", "none"), source:=src.Replace("\", "\\")))
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.EntryFileName),
+                              "<script>location.replace(""" & targetLiteral & """);</script>")
+
+            Dim r = DocHtmlResultReader.Read(jobRoot, src)
+            Assert.Equal(DocHtmlResultState.Unsafe, r.State)
+            Assert.Equal(DocHtmlJobOutcome.Unsafe, DocHtmlResultReader.Outcome(r, 0, False, False))
+            Assert.False(DocHtmlResultReader.HasPage(DocHtmlResultReader.Outcome(r, 0, False, False)))
+        Finally
+            If Directory.Exists(jobRoot) Then Directory.Delete(jobRoot, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Read_RedirectStub_RefusesChainedStub()
+        Dim jobRoot = Path.Combine(Path.GetTempPath(), "fms-0764-chain-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim output = Path.Combine(jobRoot, "book")
+            Dim subDir = Path.Combine(output, "OEBPS")
+            Directory.CreateDirectory(subDir)
+            Dim src = Path.Combine(jobRoot, "src.epub")
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.RecordFileName),
+                              Record(Complete("none", "none"), source:=src.Replace("\", "\\")))
+            File.WriteAllText(Path.Combine(output, DocHtmlResultReader.EntryFileName),
+                              "<script>location.replace(""OEBPS/hop.html"");</script>")
+            File.WriteAllText(Path.Combine(subDir, "hop.html"),
+                              "<script>location.replace(""real.html"");</script>")
+            File.WriteAllText(Path.Combine(subDir, "real.html"), "<html><body><p>Real</p></body></html>")
+
+            Dim r = DocHtmlResultReader.Read(jobRoot, src)
+            Assert.Equal(DocHtmlResultState.Unsafe, r.State)
+        Finally
+            If Directory.Exists(jobRoot) Then Directory.Delete(jobRoot, True)
+        End Try
+    End Sub
+
+    ' --- FMSWIN-0766: standalone converter output folder reading (page open --in <folder>) ---------------
+
+    <Fact>
+    Public Sub ReadStandaloneOutputDirectory_PlainAndEpubResults_SucceedWithoutExpectedSourceAndLeaveFolderUntouched()
+        Dim root = Path.Combine(Path.GetTempPath(), "fms-0766-standalone-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim plainDir = Path.Combine(root, "plain")
+            Directory.CreateDirectory(plainDir)
+            Dim plainRecord = Record(Complete("none", "none"), source:="D:\\Docs\\note.txt")
+            Dim plainIndex = "<html><body><p>Hello</p></body></html>"
+            File.WriteAllText(Path.Combine(plainDir, DocHtmlResultReader.RecordFileName), plainRecord)
+            File.WriteAllText(Path.Combine(plainDir, DocHtmlResultReader.EntryFileName), plainIndex)
+
+            Dim plainResult = DocHtmlResultReader.ReadStandaloneOutputDirectory(plainDir)
+            Assert.Equal(DocHtmlResultState.Completed, plainResult.State)
+            Assert.Equal("D:\Docs\note.txt", plainResult.SourcePath)
+            Assert.Equal(Path.GetFullPath(Path.Combine(plainDir, "index.html")), plainResult.EntryPath)
+            Assert.Equal(Path.GetFullPath(Path.Combine(plainDir, "index.html")), plainResult.PagePath)
+            Assert.Equal(2, Directory.GetFiles(plainDir).Length)
+            Assert.Equal(plainRecord, File.ReadAllText(Path.Combine(plainDir, DocHtmlResultReader.RecordFileName)))
+            Assert.Equal(plainIndex, File.ReadAllText(Path.Combine(plainDir, DocHtmlResultReader.EntryFileName)))
+
+            Dim epubDir = Path.Combine(root, "epub")
+            Dim oebps = Path.Combine(epubDir, "OEBPS")
+            Directory.CreateDirectory(oebps)
+            File.WriteAllText(Path.Combine(epubDir, DocHtmlResultReader.RecordFileName),
+                              Record(Complete("none", "none"), source:="D:\\Books\\story.epub"))
+            File.WriteAllText(Path.Combine(epubDir, DocHtmlResultReader.EntryFileName),
+                              "<script>location.replace(""OEBPS/index.html"");</script>")
+            Dim epubPage = Path.Combine(oebps, "index.html")
+            File.WriteAllText(epubPage, "<html><body><p>Book text</p></body></html>")
+
+            Dim epubResult = DocHtmlResultReader.ReadStandaloneOutputDirectory(epubDir)
+            Assert.Equal(DocHtmlResultState.Completed, epubResult.State)
+            Assert.Equal("D:\Books\story.epub", epubResult.SourcePath)
+            Assert.Equal(Path.GetFullPath(epubPage), epubResult.PagePath)
+        Finally
+            If Directory.Exists(root) Then Directory.Delete(root, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub ReadStandaloneOutputDirectory_RefusesMissingIncompleteNewerSchemaForeignAndUnsafe()
+        Dim root = Path.Combine(Path.GetTempPath(), "fms-0766-bad-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim emptyDir = Path.Combine(root, "empty")
+            Directory.CreateDirectory(emptyDir)
+            Assert.Equal(DocHtmlResultState.Missing, DocHtmlResultReader.ReadStandaloneOutputDirectory(emptyDir).State)
+
+            Dim incompleteDir = Path.Combine(root, "incomplete")
+            Directory.CreateDirectory(incompleteDir)
+            File.WriteAllText(Path.Combine(incompleteDir, DocHtmlResultReader.RecordFileName), Record())
+            File.WriteAllText(Path.Combine(incompleteDir, DocHtmlResultReader.EntryFileName), "<html></html>")
+            Assert.Equal(DocHtmlResultState.Incomplete, DocHtmlResultReader.ReadStandaloneOutputDirectory(incompleteDir).State)
+
+            Dim newerDir = Path.Combine(root, "newer")
+            Directory.CreateDirectory(newerDir)
+            File.WriteAllText(Path.Combine(newerDir, DocHtmlResultReader.RecordFileName), Record(Complete("none", "none"), schema:="2"))
+            File.WriteAllText(Path.Combine(newerDir, DocHtmlResultReader.EntryFileName), "<html></html>")
+            Assert.Equal(DocHtmlResultState.NewerSchema, DocHtmlResultReader.ReadStandaloneOutputDirectory(newerDir).State)
+
+            Dim foreignDir = Path.Combine(root, "foreign")
+            Directory.CreateDirectory(foreignDir)
+            File.WriteAllText(Path.Combine(foreignDir, DocHtmlResultReader.RecordFileName), Record(Complete("none", "none"), tool:="other"))
+            File.WriteAllText(Path.Combine(foreignDir, DocHtmlResultReader.EntryFileName), "<html></html>")
+            Dim foreignResult = DocHtmlResultReader.ReadStandaloneOutputDirectory(foreignDir)
+            Assert.Equal(DocHtmlResultState.Foreign, foreignResult.State)
+            Assert.Equal(DocHtmlRecordFault.ForeignTool, foreignResult.Fault)
+
+            Dim missingSource As New DocHtmlResult()
+            DocHtmlResultReader.ParseStandaloneRecord("{""schemaVersion"":1,""tool"":""doc-html-translate"",""complete"":" & Complete("none", "none") & "}", missingSource)
+            Assert.Equal(DocHtmlResultState.Foreign, missingSource.State)
+            Assert.Equal(DocHtmlRecordFault.Unparseable, missingSource.Fault)
+
+            Dim badSourceType As New DocHtmlResult()
+            DocHtmlResultReader.ParseStandaloneRecord("{""schemaVersion"":1,""tool"":""doc-html-translate"",""source"":42,""complete"":" & Complete("none", "none") & "}", badSourceType)
+            Assert.Equal(DocHtmlResultState.Foreign, badSourceType.State)
+            Assert.Equal(DocHtmlRecordFault.Unparseable, badSourceType.Fault)
+
+            Dim unsafeDir = Path.Combine(root, "unsafe")
+            Directory.CreateDirectory(unsafeDir)
+            File.WriteAllText(Path.Combine(unsafeDir, DocHtmlResultReader.RecordFileName), Record(Complete("none", "none")))
+            File.WriteAllText(Path.Combine(unsafeDir, DocHtmlResultReader.EntryFileName), "<script>location.replace(""../escape.html"");</script>")
+            Assert.Equal(DocHtmlResultState.Unsafe, DocHtmlResultReader.ReadStandaloneOutputDirectory(unsafeDir).State)
+        Finally
+            If Directory.Exists(root) Then Directory.Delete(root, True)
+        End Try
+    End Sub
 End Class
 #End If

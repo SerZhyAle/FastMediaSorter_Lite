@@ -250,8 +250,12 @@ Public NotInheritable Class CaptureAttestationFacts
         Assert.NotNull(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.ThemeLuminance(lightEditor, "editor")))
         Assert.Null(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.ThemeLuminance(darkEditor, "editor")))
         Assert.NotNull(ShownCapture.ThemeRenderRefusal("light", ShownCapture.ThemeLuminance(darkEditor, "editor")))
-        Assert.Equal("blank editor body", ShownCapture.ProductRenderRefusal(lightEditor, "editor"))
-        Assert.Equal("blank editor body", ShownCapture.ProductRenderRefusal(darkEditor, "editor"))
+        Dim lightRefusal As String = ShownCapture.ProductRenderRefusal(lightEditor, "editor")
+        Dim darkRefusal As String = ShownCapture.ProductRenderRefusal(darkEditor, "editor")
+        Assert.NotNull(lightRefusal)
+        Assert.Contains("software rendering", lightRefusal)
+        Assert.NotNull(darkRefusal)
+        Assert.Contains("software rendering", darkRefusal)
 
         For y As Integer = stripRows + 8 To stripRows + 15
             For x As Integer = 4 To 11
@@ -262,6 +266,106 @@ Public NotInheritable Class CaptureAttestationFacts
         editorWithImage.Freeze()
         Assert.Null(ShownCapture.ProductRenderRefusal(editorWithImage, "editor"))
     End Sub
+
+    <Theory>
+    <InlineData("settings", True)>
+    <InlineData("files", True)>
+    <InlineData("share-main", True)>
+    <InlineData("", True)>
+    <InlineData("settings", False)>
+    <InlineData("files", False)>
+    <InlineData("share-main", False)>
+    <InlineData("", False)>
+    Public Sub Blank_client_body_is_refused_for_every_window_with_software_rendering_hint(windowId As String, lightBody As Boolean)
+        Dim headerLevel As Byte = If(lightBody, CByte(40), CByte(235))
+        Dim bodyLevel As Byte = If(lightBody, CByte(255), CByte(32))
+        Dim frame As BitmapSource = FrameWithBody(100, 100, headerLevel, bodyLevel)
+        Dim refusal As String = ShownCapture.ProductRenderRefusal(frame, windowId)
+        Assert.NotNull(refusal)
+        Assert.Contains("blank client area", refusal)
+        Assert.Contains("software rendering", refusal)
+    End Sub
+
+    <Fact>
+    Public Sub Near_flat_client_body_with_window_border_is_refused()
+        Const w As Integer = 100
+        Const h As Integer = 100
+        Const stripRows As Integer = 15
+        Dim pixels(w * h * 4 - 1) As Byte
+        For y As Integer = 0 To h - 1
+            For x As Integer = 0 To w - 1
+                Dim idx As Integer = (y * w + x) * 4
+                Dim isBorder As Boolean = (y < stripRows) OrElse x = 0 OrElse x = w - 1 OrElse y = h - 1
+                Dim level As Byte = If(isBorder, CByte(45), If((x + y) Mod 5 = 0, CByte(253), CByte(255)))
+                pixels(idx) = level
+                pixels(idx + 1) = level
+                pixels(idx + 2) = level
+                pixels(idx + 3) = 255
+            Next
+        Next
+        Dim frame As BitmapSource = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, Nothing, pixels, w * 4)
+        frame.Freeze()
+
+        Dim refusal As String = ShownCapture.ProductRenderRefusal(frame, "settings")
+        Assert.NotNull(refusal)
+        Assert.Contains("software rendering", refusal)
+    End Sub
+
+    <Fact>
+    Public Sub Solid_frame_refusal_names_software_rendering()
+        Dim whiteRefusal As String = ShownCapture.ProductRenderRefusal(Solid(255), "settings")
+        Dim blackRefusal As String = ShownCapture.ProductRenderRefusal(Solid(0), "settings")
+        Assert.NotNull(whiteRefusal)
+        Assert.Contains("software rendering", whiteRefusal)
+        Assert.NotNull(blackRefusal)
+        Assert.Contains("software rendering", blackRefusal)
+    End Sub
+
+    <Theory>
+    <InlineData("settings")>
+    <InlineData("files")>
+    Public Sub Drawn_client_body_is_accepted_for_non_editor_windows(windowId As String)
+        Const w As Integer = 100
+        Const h As Integer = 100
+        Const stripRows As Integer = 15
+        Dim pixels(w * h * 4 - 1) As Byte
+        For y As Integer = 0 To h - 1
+            For x As Integer = 0 To w - 1
+                Dim idx As Integer = (y * w + x) * 4
+                Dim inHeader As Boolean = (y < stripRows)
+                Dim inControl As Boolean = (y >= 24 AndAlso y <= 60 AndAlso x >= 20 AndAlso x <= 75)
+                Dim b As Byte = If(inHeader, CByte(40), If(inControl, CByte(210), CByte(255)))
+                Dim g As Byte = If(inHeader, CByte(40), If(inControl, CByte(120), CByte(255)))
+                Dim r As Byte = If(inHeader, CByte(40), If(inControl, CByte(45), CByte(255)))
+                pixels(idx) = b
+                pixels(idx + 1) = g
+                pixels(idx + 2) = r
+                pixels(idx + 3) = 255
+            Next
+        Next
+        Dim frame As BitmapSource = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, Nothing, pixels, w * 4)
+        frame.Freeze()
+
+        Assert.Null(ShownCapture.ProductRenderRefusal(frame, windowId))
+    End Sub
+
+    Private Shared Function FrameWithBody(w As Integer, h As Integer, headerLevel As Byte, bodyLevel As Byte) As BitmapSource
+        Dim stripRows As Integer = Math.Max(1, CInt(Math.Floor(h * 0.15)))
+        Dim pixels(w * h * 4 - 1) As Byte
+        For y As Integer = 0 To h - 1
+            Dim level As Byte = If(y < stripRows, headerLevel, bodyLevel)
+            For x As Integer = 0 To w - 1
+                Dim idx As Integer = (y * w + x) * 4
+                pixels(idx) = level
+                pixels(idx + 1) = level
+                pixels(idx + 2) = level
+                pixels(idx + 3) = 255
+            Next
+        Next
+        Dim frame As BitmapSource = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, Nothing, pixels, w * 4)
+        frame.Freeze()
+        Return frame
+    End Function
 
     <Theory>
     <InlineData(False)>

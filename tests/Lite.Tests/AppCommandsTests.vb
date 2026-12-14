@@ -139,30 +139,44 @@ Public Class AppCommandsTests
             Assert.Contains(o.GetString("coldStart"), {"start", "oneshot", "refuse"})
             Assert.InRange(o.GetInt("timeoutMs", 0), 1, CommandBounds.MaxCompletionMs)
             Dim expectedRisk As String = If(o.GetString("name").StartsWith("phone-code", StringComparison.Ordinal) OrElse
-                                            o.GetString("name").StartsWith("stream-catalog", StringComparison.Ordinal),
+                                            o.GetString("name").StartsWith("stream-catalog", StringComparison.Ordinal) OrElse
+                                            o.GetString("name") = "picture crop" OrElse o.GetString("name") = "picture resize" OrElse
+                                            o.GetString("name") = "picture sheet" OrElse o.GetString("name") = "picture compare",
                                             CommandRisk.WritesUserData, CommandRisk.Safe)
-            ' L0318: reading what the window holds or shows is a rule-13 class above safe.
-            If o.GetString("name") = "file current" OrElse o.GetString("name") = "screenshot window" Then expectedRisk = CommandRisk.ReadsUserData
+            ' L0318 / FMSWIN-0726 / FMSWIN-0802: reading what the window, resource list or picture files hold is reads-user-data.
+            If o.GetString("name") = "file current" OrElse o.GetString("name") = "screenshot window" OrElse
+               o.GetString("name") = "resource list" OrElse o.GetString("name") = "picture info" Then expectedRisk = CommandRisk.ReadsUserData
             ' FMSWIN-0625: the six Windows power verbs carry REMOTE-CONTROL 0.11 rule 21's class.
             If o.GetString("name") = "device lock" OrElse o.GetString("name") = "device screen-off" OrElse
                o.GetString("name") = "device sleep" OrElse o.GetString("name") = "device hibernate" OrElse
                o.GetString("name") = "device restart" OrElse o.GetString("name") = "device shutdown" Then expectedRisk = CommandRisk.DevicePower
+            ' FMSWIN-0630: REMOTE-CONTROL 0.12 rules 26 and 27 add `device screenshot` (reads-user-data) and `device exec` (runs-code).
+            If o.GetString("name") = "device screenshot" Then expectedRisk = CommandRisk.ReadsUserData
+            If o.GetString("name") = "device exec" Then expectedRisk = CommandRisk.RunsCode
             Assert.Equal(expectedRisk, o.GetString("risk"))
         Next
         Assert.Equal({"commands", "version", "status", "show", "quit", "open", "phone-code receive",
                       "stream-catalog build", "stream-catalog check",
                       "file current", "file next", "file previous", "file first", "file last", "file goto",
                       "slideshow start", "slideshow stop", "screenshot window", "settings open",
+                      "exchange status", "resource list",
+                      "page status", "page open",
+                      "picture info", "picture crop", "picture resize", "picture sheet", "picture compare",
                       "device status", "device volume-get", "device volume-set", "device media-control",
                       "device lock", "device screen-off", "device keep-awake", "device brightness-set",
-                      "device notify", "device ring", "device sleep", "device hibernate",
-                      "device power-cancel", "device restart", "device shutdown"}, names.ToArray())
+                      "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
+                      "device power-cancel", "device restart", "device shutdown", "device exec"}, names.ToArray())
     End Sub
 
     <Fact>
     Public Sub Show_carries_the_frozen_aliases()
         Dim show As CommandSpec = ViewerCommandTable.Build().Find("show")
         Assert.Equal({"", "::fms-show-window::"}, show.Aliases.ToArray())
+        Dim pageArg As CommandArg = show.Args.Single(Function(a) a.Name = "page")
+        Assert.Equal({"external-control"}, pageArg.Values)
+        Dim parsedPage = ParseOk("show", "--page", "external-control")
+        Assert.Equal("show", parsedPage.Spec.Name)
+        Assert.Equal("external-control", parsedPage.Value("page"))
     End Sub
 
     ' --- rule 2: every old spelling stays an ordinary launch -----------------------------------------
@@ -219,7 +233,7 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub The_reserved_first_words_are_the_verb_starts_and_nothing_else()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        For Each word As String In {"commands", "version", "status", "show", "quit", "open", "phone-code", "stream-catalog", "file", "slideshow", "screenshot", "settings"}
+        For Each word As String In {"commands", "version", "status", "show", "quit", "open", "phone-code", "stream-catalog", "file", "slideshow", "screenshot", "settings", "exchange", "resource"}
             Assert.True(CommandLineParser.IsReservedFirstWord(word, manifest), word)
         Next
         For Each word As String In {"photo", "current", "window", "a.jpg", "-NoBack", ""}
@@ -982,7 +996,7 @@ Public Class AppCommandsTests
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
         For Each name As String In {"open", "stream-catalog build", "stream-catalog check",
                                     "file current", "file next", "file previous", "file first", "file last", "file goto",
-                                    "slideshow start", "screenshot window"}
+                                    "slideshow start", "screenshot window", "page status", "page open"}
             Assert.NotNull(manifest.Find(name).FindOption("json"))
             Assert.NotNull(manifest.Find(name).FindOption("result"))
             Assert.True(manifest.Find(name).Returns.Count > 0, name)
@@ -1019,8 +1033,13 @@ Public Class AppCommandsTests
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
         ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6), 1.3 added `commands --developer` (FMSWIN-0421),
         ' 1.4 added `settings open` (FMSWIN-0393 30-B2), 1.5 added the 15 `device *` verbs (FMSWIN-0625) and
-        ' 1.6 marked the viewer's own window verbs remote (FMSWIN-0630); the drive verbs still say they are new in 1.1.
-        Assert.Equal("1.6", ViewerCommandTable.CliVersion)
+        ' 1.6 marked the viewer's own window verbs remote (FMSWIN-0630), 1.7 the cold-start alias marks (FMSWIN-0720),
+        ' 1.8 added exchange verbs (FMSWIN-0726), 1.9 added `page status` and `page open` (FMSWIN-0766),
+        ' and 1.10 added `commands --lang` (FMSWIN-0776), 1.11 added `show --page external-control` (FMSWIN-0778),
+        ' and 1.12 added the five headless `picture *` verbs (FMSWIN-0802),
+        ' and 1.13 added REMOTE-CONTROL 0.23 rule 29 fields to `exchange status` (FMSWIN-0805);
+        ' the drive verbs still say they are new in 1.1.
+        Assert.Equal("1.13", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.NotNull(spec)

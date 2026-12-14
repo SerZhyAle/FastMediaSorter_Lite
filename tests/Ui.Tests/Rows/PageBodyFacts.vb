@@ -421,6 +421,123 @@ Public NotInheritable Class PageBodyFacts
             End Sub)
     End Sub
 
+    ''' <summary>FMSWIN-0779: a re-read is posted to the dispatcher, so a reader that threw there ended the program.</summary>
+    <Fact>
+    Public Sub SettingsPageBody_keeps_the_page_when_a_reader_throws_on_a_posted_refresh()
+        Sta.Run(
+            Sub()
+                Dim failing As Boolean = False
+                Dim pageFailing As Boolean = False
+                Dim words As String = "first"
+                Dim changed As Action = Nothing
+                Dim log As New WarningProbe()
+                Dim failOr As Func(Of String) =
+                    Function()
+                        If failing Then Throw New InvalidOperationException("C:\private\folder")
+                        Return words
+                    End Function
+
+                Dim sp As New SettingsPage With {
+                    .State = Function() If(pageFailing, Availability.Broken("", Nothing), Availability.Ready),
+                    .Groups = New SettingGroup() {
+                        New SettingGroup("g", "Group") With {
+                            .InitiallyOpen = True,
+                            .Rows = New SettingBase() {
+                                New StateSetting("bad-state", "Bad state") With {
+                                    .State = Function() If(failing, Availability.Broken("", Nothing), Availability.Ready),
+                                    .Text = Function() words},
+                                New BoolSetting("bad-condition", "Bad condition") With {
+                                    .Read = Function() True,
+                                    .Write = Sub(v)
+                                             End Sub,
+                                    .EnabledWhen = Function() failOr.Invoke().Length > 0},
+                                New StateSetting("good", "Good") With {
+                                    .State = Function() Availability.Ready,
+                                    .Text = Function() words}
+                            }
+                        },
+                        New SettingGroup("bad-group", "Bad group") With {
+                            .InitiallyOpen = True,
+                            .VisibleWhen = Function() failOr.Invoke().Length > 0,
+                            .Rows = New SettingBase() {
+                                New StateSetting("after", "After") With {
+                                    .State = Function() Availability.Ready,
+                                    .Text = Function() words}
+                            }
+                        }
+                    },
+                    .Subscribe = Function(callback)
+                                     changed = callback
+                                     Return New ReleaseProbe(Sub()
+                                                             End Sub)
+                                 End Function
+                }
+                Dim page As New PageNode("overview", "Overview", "media.video") With {
+                    .Purpose = "Overview",
+                    .Content = Function() sp
+                }
+                Dim win As New WindowSpec("manager", Function() "Manager", Function() NavTree.Single(page))
+                Dim bench As RowBench = RowBench.ShowPage(win, "overview", 744.0, 600.0, New ShellFixtureHost(), New FakeSession())
+                Dim bad = DirectCast(bench.Groups(0).Find("bad-state"), StateRowModel)
+                Dim good = DirectCast(bench.Groups(0).Find("good"), StateRowModel)
+                Dim after = DirectCast(bench.Groups(1).Find("after"), StateRowModel)
+
+                Trace.Listeners.Add(log)
+                Try
+                    failing = True
+                    words = "second"
+                    changed.Invoke()
+                    Sta.PumpDispatcher()
+                    Assert.Equal("first", bad.Words)
+                    Assert.Equal("second", good.Words)
+                    Assert.Equal("second", after.Words)
+                    Assert.True(bench.Groups(1).IsShown)
+
+                    Dim written As Integer = log.Lines.Count
+                    Assert.Contains(log.Lines, Function(l) l.Contains("row overview/bad-state: ArgumentException"))
+                    Assert.Contains(log.Lines, Function(l) l.Contains("row overview/bad-condition: InvalidOperationException"))
+                    Assert.Contains(log.Lines, Function(l) l.Contains("group overview/bad-group: InvalidOperationException"))
+                    Assert.DoesNotContain(log.Lines, Function(l) l.Contains("overview/good"))
+                    Assert.DoesNotContain(log.Lines, Function(l) l.Contains("private"))
+
+                    ' the next poll meets the same faults and does not write them again
+                    changed.Invoke()
+                    Sta.PumpDispatcher()
+                    Assert.Equal(written, log.Lines.Count)
+
+                    failing = False
+                    words = "third"
+                    changed.Invoke()
+                    Sta.PumpDispatcher()
+                    Assert.Equal("third", bad.Words)
+                    Assert.Equal("third", good.Words)
+
+                    pageFailing = True
+                    words = "fourth"
+                    changed.Invoke()
+                    Sta.PumpDispatcher()
+                    Assert.Equal("fourth", good.Words)
+                    Assert.Contains(log.Lines, Function(l) l.Contains("state of page overview: ArgumentException"))
+                Finally
+                    Trace.Listeners.Remove(log)
+                End Try
+                bench.Body.Close()
+            End Sub)
+    End Sub
+
+    Private NotInheritable Class WarningProbe
+        Inherits TraceListener
+
+        Public ReadOnly Property Lines As New List(Of String)()
+
+        Public Overrides Sub Write(message As String)
+        End Sub
+
+        Public Overrides Sub WriteLine(message As String)
+            If message IsNot Nothing AndAlso message.StartsWith("Refresh failed for ", StringComparison.Ordinal) Then Lines.Add(message)
+        End Sub
+    End Class
+
     Private NotInheritable Class ReleaseProbe
         Implements IDisposable
 

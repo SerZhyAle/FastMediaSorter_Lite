@@ -47,13 +47,8 @@ Friend Module OptionalRuntimeManager
     ''' * The size is a constant rather than a number inside a sentence, so the download
     '''   prompt cannot go stale when the pinned build changes size.
     ''' </summary>
-    Private Const FfmpegVersion As String = "9.0.1"
-    Private Const FfmpegArchiveName As String = "ffmpeg-" & FfmpegVersion & "-essentials_build.zip"
-    Private Const FfmpegUrl As String = "https://github.com/GyanD/codexffmpeg/releases/download/" & FfmpegVersion & "/" & FfmpegArchiveName
-    Private Const FfmpegSha256 As String = "fec81ae03971d9dd4be3ebe02e263bd2ec1d789483f931bdba5f5715e65da2e9"
-
     ''' <summary>Rounded down from the real 111 MB - the prompt says "about".</summary>
-    Friend Const FfmpegDownloadMb As Integer = 110
+    Friend Const FfmpegDownloadMb As Integer = RuntimeInstallPlan.FfmpegDownloadMb
 
     ' The only file extracted is RuntimeInstallPlan.FfmpegExeName: no ffplay, no ffprobe, no
     ' documentation. The gpl build is static, so there is nothing beside it to carry.
@@ -258,7 +253,7 @@ Friend Module OptionalRuntimeManager
     End Function
 
     Private Function FfmpegRuntimeRoot() As String
-        Return Path.Combine(OcrPaths.AppDataRoot(), "ffmpeg", FfmpegVersion)
+        Return Path.Combine(OcrPaths.AppDataRoot(), "ffmpeg", RuntimeInstallPlan.FfmpegVersion)
     End Function
 #End If
 
@@ -641,7 +636,7 @@ Friend Module OptionalRuntimeManager
                 Return RuntimeInstallPlan.VlcPackageSha256
 #If Not NETFRAMEWORK Then
             Case OptionalRuntimeKind.Ffmpeg
-                Return FfmpegSha256
+                Return RuntimeInstallPlan.FfmpegSha256
 #End If
             Case Else
                 Return ""
@@ -669,7 +664,7 @@ Friend Module OptionalRuntimeManager
                 Return VlcPackageUrl
 #If Not NETFRAMEWORK Then
             Case OptionalRuntimeKind.Ffmpeg
-                Return FfmpegUrl
+                Return RuntimeInstallPlan.FfmpegUrl
 #End If
             Case Else
                 Return ""

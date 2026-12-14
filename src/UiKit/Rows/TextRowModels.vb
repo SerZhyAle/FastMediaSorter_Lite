@@ -7,7 +7,7 @@ Namespace Rows
     Friend Class ChoiceRowModel
         Inherits ValueRowModel(Of String)
 
-        Private ReadOnly _choice As ChoiceSetting
+        Private _choice As ChoiceSetting
         Private _isDropDownOpen As Boolean
         Private _committing As Boolean
         Private _syncingChoices As Boolean
@@ -24,6 +24,14 @@ Namespace Rows
                 Return _choice
             End Get
         End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As ChoiceSetting = TryCast(setting, ChoiceSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _choice) Then Return
+            _choice = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+        End Sub
 
         Public ReadOnly Property Items As ObservableCollection(Of ChoiceItem)
 
@@ -56,7 +64,7 @@ Namespace Rows
             Set(value As String)
                 If _committing OrElse _syncingChoices Then Return
                 If String.Equals(value, Me.Value, StringComparison.Ordinal) Then Return
-                If value Is Nothing OrElse Not HasChoice(value) Then
+                If value Is Nothing OrElse Not HasSelectableChoice(value) Then
                     RaiseChanged(NameOf(SelectedId))
                     Return
                 End If
@@ -82,9 +90,9 @@ Namespace Rows
             ReadValue()
         End Sub
 
-        Private Function HasChoice(id As String) As Boolean
+        Private Function HasSelectableChoice(id As String) As Boolean
             For Each item As ChoiceItem In Items
-                If String.Equals(item.Id, id, StringComparison.Ordinal) Then Return True
+                If String.Equals(item.Id, id, StringComparison.Ordinal) Then Return item.IsEnabled
             Next
             Return False
         End Function
@@ -107,7 +115,9 @@ Namespace Rows
                 If candidate.Id IsNot Nothing AndAlso existingById.TryGetValue(candidate.Id, prev) AndAlso
                    String.Equals(prev.Text, candidate.Text, StringComparison.Ordinal) AndAlso
                    String.Equals(prev.Description, candidate.Description, StringComparison.Ordinal) AndAlso
-                   String.Equals(prev.Image, candidate.Image, StringComparison.Ordinal) Then
+                   String.Equals(prev.Image, candidate.Image, StringComparison.Ordinal) AndAlso
+                   String.Equals(prev.AutomationId, candidate.AutomationId, StringComparison.Ordinal) AndAlso
+                   prev.IsEnabled = candidate.IsEnabled Then
                     merged.Add(prev)
                 Else
                     merged.Add(candidate)
@@ -147,9 +157,21 @@ Namespace Rows
             _item = item
         End Sub
 
+        Friend ReadOnly Property Item As ChoiceItem
+            Get
+                Return _item
+            End Get
+        End Property
+
         Public ReadOnly Property Id As String
             Get
                 Return _item.Id
+            End Get
+        End Property
+
+        Public ReadOnly Property AutomationId As String
+            Get
+                Return If(Not String.IsNullOrEmpty(_item.AutomationId), _item.AutomationId, _item.Id)
             End Get
         End Property
 
@@ -165,6 +187,12 @@ Namespace Rows
             End Get
         End Property
 
+        Public ReadOnly Property IsEnabled As Boolean
+            Get
+                Return _item.IsEnabled
+            End Get
+        End Property
+
         Public ReadOnly Property GroupName As String
             Get
                 Return _owner.Id
@@ -176,7 +204,7 @@ Namespace Rows
                 Return String.Equals(_owner.SelectedId, _item.Id, StringComparison.Ordinal)
             End Get
             Set(value As Boolean)
-                If value Then
+                If value AndAlso _item.IsEnabled Then
                     _owner.SelectedId = _item.Id
                 End If
             End Set
@@ -230,7 +258,7 @@ Namespace Rows
             Dim nextList As New List(Of RadioOptionModel)()
             For Each item As ChoiceItem In Items
                 Dim opt As RadioOptionModel = Nothing
-                If existing.TryGetValue(item.Id, opt) Then
+                If existing.TryGetValue(item.Id, opt) AndAlso Object.ReferenceEquals(opt.Item, item) Then
                     nextList.Add(opt)
                 Else
                     nextList.Add(New RadioOptionModel(Me, item))
@@ -261,15 +289,29 @@ Namespace Rows
         Inherits ValueRowModel(Of String)
         Implements IEditCommit
 
+        Private _source As TextSetting
         Private _text As String = ""
 
         Public Sub New(setting As TextSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As TextSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As TextSetting = TryCast(setting, TextSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+            RaiseChanged(NameOf(IsMultiLine))
+        End Sub
 
         Public ReadOnly Property IsMultiLine As Boolean
             Get
@@ -318,15 +360,29 @@ Namespace Rows
         Inherits ValueRowModel(Of Integer)
         Implements IEditCommit
 
+        Private _source As SliderSetting
         Private _position As Double
 
         Public Sub New(setting As SliderSetting, scope As RowScope)
             MyBase.New(setting, scope)
-            Me.Source = setting
+            _source = setting
             InitializeModel()
         End Sub
 
         Public ReadOnly Property Source As SliderSetting
+            Get
+                Return _source
+            End Get
+        End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As SliderSetting = TryCast(setting, SliderSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _source) Then Return
+            _source = fresh
+            MyBase.Rebind(fresh)
+            RaiseChanged(NameOf(Source))
+            RaiseChanged(NameOf(LargeChange))
+        End Sub
 
         Public ReadOnly Property LargeChange As Double
             Get

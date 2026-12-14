@@ -87,7 +87,7 @@ Public Class LiveReconnectPolicyTests
 
         policy.NoteFatalTermination(LiveTerminationKind.LoopbackAddress)
         Assert.Equal(LiveTerminationKind.LoopbackAddress, policy.TerminationReason)
-        AssertMatchesTranslation("Устройство передало локальный адрес (loopback), недоступный с ПК", policy.GetTerminalStatusText())
+        AssertMatchesTranslation("Устройство передало внутренний адрес, недоступный с ПК. Проверьте, что оба устройства в одной сети Wi-Fi, и попробуйте снова.", policy.GetTerminalStatusText())
     End Sub
 
     Private Sub AssertMatchesTranslation(key As String, actual As String)

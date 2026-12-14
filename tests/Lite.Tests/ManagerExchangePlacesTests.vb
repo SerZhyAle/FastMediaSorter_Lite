@@ -202,5 +202,37 @@ Public Class ManagerExchangePlacesTests
         Dim refusal = Assert.Throws(Of ManagerExchangeException)(Sub() ManagerExchangeAccess.ValidateRecord(ManagerPlace.ForResource(descriptor), descriptor, snapshot))
         Assert.Equal(CType(expected, ManagerExchangeAvailability), refusal.State)
     End Sub
+
+    ''' <summary>FMSWIN-0826: the file panel's attach refusal needs the connection's failure beside the outcome, so a refused
+    ''' protected attach names the PIN and holds the prompt instead of a generic connection failure. The empty-PIN branch
+    ''' yields the same Auth refusal a wrong PIN yields through the dialer, without a network.</summary>
+    <Fact>
+    Public Async Function A_protected_attach_refusal_carries_the_failure_and_the_PIN_retry_sentence() As Task
+        Dim access As String = Nothing
+        Assert.True(ExchangeResourceAccess.TryBuild(
+            New FmsSftpCode({"192.168.1.23"}, 2022, "fms", "k7PmQ2wXr9TzS4vGnHb3JdLe",
+                            "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk", "", "", False), "/Camera", access))
+        Dim record As New ExchangeResourceRecord("{}", "resource", "device", ExchangeWire.KindSftpShare, "Same label", "online",
+                                                 access, isProtected:=True, protectionScheme:="pin-v1")
+        Dim spy As New ManagerDirectorySpy With {.Snapshot = New ExchangeDirectorySnapshot(1, {ExchangeTestDevice()}, {record},
+            Array.Empty(Of ExchangeBroadcastRecord)())}
+        Using adapter As New ManagerExchangePlaces(Function() {ExchangeTestAccount()}, Function() Array.Empty(Of ResourceDescriptor)(),
+            Function(e) New ManagerExchangeConnection(spy, Nothing))
+            Dim nodes As IReadOnlyList(Of ManagerExchangeNode) = ManagerExchangePlaces.Project(ExchangeTestAccount(), ExchangeTestReady(spy.Snapshot),
+                Array.Empty(Of ResourceDescriptor)(), Array.Empty(Of ManagerExchangeNode)())
+            Dim node As ManagerExchangeNode = nodes.Single(Function(n) n.Kind = ManagerExchangeNodeKind.Root)
+            Assert.Equal(ManagerExchangeAvailability.Locked, node.State)
+            Assert.True(node.PinProtected)
+
+            Dim failure As ResourceFailure = Nothing
+            Dim outcome As ExchangeAttachOutcome = Await adapter.AttachAsync(node, Nothing, CancellationToken.None, Sub(f) failure = f)
+            Assert.Equal(ExchangeAttachOutcome.ConnectionFailed, outcome)
+            Assert.NotNull(failure)
+            Assert.Equal(ResourceFailureKind.Auth, failure.Kind)
+            Assert.Equal(0, spy.AccessCalls)      ' the refusal is known without asking the agent for access
+            Assert.Equal(ResourceCredentialRules.RetryLine(pinMode:=True),
+                         ExchangeResourceText.AttachFailure(node.PinProtected, outcome, failure))
+        End Using
+    End Function
 End Class
 #End If

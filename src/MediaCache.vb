@@ -90,8 +90,8 @@ Friend NotInheritable Class MediaCache
 
     ''' <summary>Most recently offered first, so the eviction end is the last node.</summary>
     Private ReadOnly _entries As New LinkedList(Of MediaEntry)()
-    Private ReadOnly _capacity As Integer
-    Private ReadOnly _budgetBytes As Long
+    Private _capacity As Integer
+    Private _budgetBytes As Long
     Private _totalBytes As Long
 
     Friend Sub New(Optional capacity As Integer = DefaultCapacity,
@@ -99,6 +99,18 @@ Friend NotInheritable Class MediaCache
         _capacity = Math.Max(0, capacity)
         _budgetBytes = Math.Max(0L, budgetBytes)
     End Sub
+
+    Friend ReadOnly Property Capacity As Integer
+        Get
+            Return _capacity
+        End Get
+    End Property
+
+    Friend ReadOnly Property BudgetBytes As Long
+        Get
+            Return _budgetBytes
+        End Get
+    End Property
 
     Friend ReadOnly Property Count As Integer
         Get
@@ -111,6 +123,17 @@ Friend NotInheritable Class MediaCache
             Return _totalBytes
         End Get
     End Property
+
+    ''' <summary>Updates the entry-count and pixel-byte ceilings and evicts oldest entries until both hold.</summary>
+    Friend Sub Configure(capacity As Integer, budgetBytes As Long)
+        _capacity = Math.Max(0, capacity)
+        _budgetBytes = Math.Max(0L, budgetBytes)
+        While _entries.Count > _capacity OrElse _totalBytes > _budgetBytes
+            Dim oldest As LinkedListNode(Of MediaEntry) = _entries.Last
+            If oldest Is Nothing Then Exit While
+            Remove(oldest)
+        End While
+    End Sub
 
     ''' <summary>
     ''' May this picture be offered at all? Pure, so the three refusals are tested rather than read.
@@ -168,6 +191,85 @@ Friend NotInheritable Class MediaCache
             Remove(oldest)
         End While
     End Sub
+
+    ''' <summary>True when an entry for <paramref name="path"/> is currently in the cache.</summary>
+    Friend Function ContainsPath(path As String) As Boolean
+        If String.IsNullOrEmpty(path) Then Return False
+        Return Find(path) IsNot Nothing
+    End Function
+
+    ''' <summary>True when the cache holds a usable entry for <paramref name="path"/> matching the given stamps.</summary>
+    Friend Function ContainsFresh(path As String, writeTimeUtc As DateTime, length As Long,
+                                  exifAutoRotate As Boolean) As Boolean
+        If String.IsNullOrEmpty(path) Then Return False
+        Dim node As LinkedListNode(Of MediaEntry) = Find(path)
+        If node Is Nothing Then Return False
+        Dim entry As MediaEntry = node.Value
+        If entry.WriteTimeUtc <> writeTimeUtc OrElse entry.Length <> length OrElse
+           entry.ExifAutoRotate <> exifAutoRotate Then Return False
+        Try
+            Return entry.Picture IsNot Nothing AndAlso entry.Picture.Width > 0
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' Accepts a background-preloaded entry without evicting any entry listed in
+    ''' <paramref name="protectedPaths"/>. If fitting <paramref name="entry"/> would require evicting
+    ''' a protected entry, <paramref name="entry"/> is disposed and <c>False</c> is returned so the
+    ''' caller can stop preloading lower-priority neighbors.
+    ''' </summary>
+    Friend Function OfferPreloaded(entry As MediaEntry, protectedPaths As ISet(Of String)) As Boolean
+        If entry Is Nothing Then Return False
+        Dim cost As Long
+        Try
+            cost = entry.PixelBytes()
+        Catch ex As Exception
+            entry.Dispose()
+            Return False
+        End Try
+
+        If _capacity <= 0 OrElse cost > _budgetBytes OrElse String.IsNullOrEmpty(entry.Path) Then
+            entry.Dispose()
+            Return False
+        End If
+
+        Dim existingNode As LinkedListNode(Of MediaEntry) = Find(entry.Path)
+        Dim existingCost As Long = If(existingNode IsNot Nothing, existingNode.Value.CostBytes, 0L)
+        Dim projectedCount As Integer = _entries.Count - If(existingNode IsNot Nothing, 1, 0) + 1
+        Dim projectedBytes As Long = _totalBytes - existingCost + cost
+
+        Dim evictNodes As New List(Of LinkedListNode(Of MediaEntry))()
+        Dim node As LinkedListNode(Of MediaEntry) = _entries.Last
+        While node IsNot Nothing AndAlso (projectedCount > _capacity OrElse projectedBytes > _budgetBytes)
+            Dim prev As LinkedListNode(Of MediaEntry) = node.Previous
+            Dim nodePath As String = node.Value.Path
+            Dim isSame As Boolean = String.Equals(nodePath, entry.Path, StringComparison.OrdinalIgnoreCase)
+            Dim isProtected As Boolean = protectedPaths IsNot Nothing AndAlso protectedPaths.Contains(nodePath)
+            If Not isSame AndAlso Not isProtected Then
+                evictNodes.Add(node)
+                projectedCount -= 1
+                projectedBytes -= node.Value.CostBytes
+            End If
+            node = prev
+        End While
+
+        If projectedCount > _capacity OrElse projectedBytes > _budgetBytes Then
+            entry.Dispose()
+            Return False
+        End If
+
+        For Each victim As LinkedListNode(Of MediaEntry) In evictNodes
+            Remove(victim)
+        Next
+        If existingNode IsNot Nothing Then Remove(existingNode)
+
+        entry.CostBytes = cost
+        _entries.AddFirst(entry)
+        _totalBytes += cost
+        Return True
+    End Function
 
     ''' <summary>
     ''' Gives the picture of <paramref name="path"/> back, if the cache holds it and it is still

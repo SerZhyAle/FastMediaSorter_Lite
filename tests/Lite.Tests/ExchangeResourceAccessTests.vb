@@ -8,7 +8,7 @@ Imports Xunit
 ''' <summary>
 ''' Tickets 170 rule 3 and 171 rule 3: the `access` member and the whole `sftp-share` record, written by the producer and read by the consumer
 ''' through ONE module. The record is held to the catalog's shape (member order of the rung 1 vectors, no `presence`, at most 16 KiB), and a
-''' reader that finds no `root` falls back to "/" + the name.
+''' reader that finds no `root` defaults to "/" (DEVICE-EXCHANGE item O).
 ''' </summary>
 Public Class ExchangeResourceAccessTests
 
@@ -60,15 +60,27 @@ Public Class ExchangeResourceAccessTests
     End Sub
 
     <Fact>
-    Public Sub A_missing_root_falls_back_to_slash_and_the_name()
+    Public Sub A_missing_root_defaults_to_slash_while_fallback_root_builds_named_producer_roots()
         Dim text As String = Nothing
         Assert.True(Code().TryBuild(text))
         Dim json As String = "{""descriptor"":""" & text & """}"
         Dim info As ExchangeAccessInfo = Nothing
         Assert.True(ExchangeResourceAccess.TryRead(json, "Pixel 8", info))
-        Assert.Equal("/Pixel 8", info.Root)
+        Assert.Equal("/", info.Root)
         Assert.Equal("/Pixel 8", ExchangeResourceAccess.FallbackRoot("  Pixel 8 "))
         Assert.Equal("/DCIM/Camera", ExchangeResourceAccess.FallbackRoot("\DCIM\Camera\"))
+    End Sub
+
+    <Fact>
+    Public Sub Resource_record_reader_exposes_item_BA_root()
+        Dim rec As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource("{""resourceId"":""" & Rid & """,""deviceId"":""" & Did & """,""kind"":""sftp-share"",""name"":""SM-S731B"",""presence"":""online"",""hostKeyFingerprint"":""" & Fp & """,""root"":""/""}", rec))
+        Assert.Equal("/", rec.Root)
+        Assert.Equal(Fp, rec.HostKeyFingerprint)
+
+        Dim withoutRoot As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource("{""resourceId"":""" & Rid & """,""deviceId"":""" & Did & """,""kind"":""sftp-share"",""name"":""Legacy"",""presence"":""online""}", withoutRoot))
+        Assert.Equal("", withoutRoot.Root)
     End Sub
 
     <Theory>

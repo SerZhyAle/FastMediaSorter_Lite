@@ -3,6 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.Collections.Generic
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
@@ -13,8 +14,9 @@ Imports Sza.UiKit.Model
 ''' decision; the order of Save is the guard: no secret leaves the draft before the certificate is vouched for.</summary>
 Friend NotInheritable Class SignInDialog
 
-    Private Const ModePassword As String = "password"
-    Private Const ModeCode As String = "code"
+    Friend Const ModePassword As String = AccountSignInFlow.ModePassword
+    Friend Const ModeCode As String = AccountSignInFlow.ModeCode
+    Friend Const ModeInvitationWord As String = AccountSignInFlow.ModeInvitationWord
 
     Private Sub New()
     End Sub
@@ -35,7 +37,32 @@ Friend NotInheritable Class SignInDialog
         Finally
             flow.Wipe()                                                  ' the invitation code does not outlive the dialog
         End Try
+        Await AskFirstSignInIfDueAsync(session, agent)
         Await session.RefreshAsync()
+    End Function
+
+    ''' <summary>FMSWIN-0726 (REMOTE-CONTROL 0.15 rule 8): asks the first-sign-in opt-in once after sign-in completes.</summary>
+    Friend Shared Async Function AskFirstSignInIfDueAsync(session As IPageSession, agent As ExchangeDeviceAgent) As Task
+        If session Is Nothing OrElse agent Is Nothing Then Return
+        If Not agent.GetStatus().Configured Then Return
+        Dim folder As String = agent.CommandFolder()
+        If String.IsNullOrEmpty(folder) Then Return
+        Dim store As New ExternalControlOnboardingFile(folder)
+        If Not ExternalControlFirstSignIn.ShouldAskFirstSignIn(store, ExchangeCommandSwitches.ShareManager.IsOn) Then Return
+        Dim outcome As DialogOutcome = Await session.ShowAsync(ExternalControlDialogs.FirstSignInQuestion())
+        Dim accepted As Boolean = outcome IsNot Nothing AndAlso String.Equals(outcome.AnswerId, "yes", StringComparison.Ordinal)
+        Dim candidates As IReadOnlyList(Of RemoteControlCandidate) = agent.CommandControllerCandidates()
+        Dim controllers As New List(Of ExternalControlController)(candidates.Count)
+        For Each d As RemoteControlCandidate In candidates
+            controllers.Add(New ExternalControlController(d.DeviceId, d.KeyId, d.DeviceName, d.IsOnline, d.LastSeen, d.Program, declaresCommand:=d.DeclaresCommand))
+        Next
+        ExternalControlFirstSignIn.ApplyFirstSignInAnswer(
+            accepted,
+            ExchangeCommandSwitches.ShareManager,
+            AddressOf agent.UpdateCommandSettings,
+            ExchangeDeviceAgent.CommandEntryId,
+            controllers,
+            store)
     End Function
 
     ''' <summary>The dialog over a flow; Friend so AccountDialogScenes builds it over a scripted flow. deviceName Nothing is
@@ -67,6 +94,10 @@ Friend NotInheritable Class SignInDialog
         Dim probed As Func(Of Boolean) = Function() flow.Probe IsNot Nothing
         Dim codeMode As Func(Of Boolean) =
             Function() Not flow.Register AndAlso String.Equals(d.Get(Of String)("si-mode"), ModeCode, StringComparison.Ordinal)
+        Dim sharedWordMode As Func(Of Boolean) =
+            Function() Not flow.Register AndAlso String.Equals(d.Get(Of String)("si-mode"), ModeInvitationWord, StringComparison.Ordinal)
+        Dim isRegistering As Func(Of Boolean) =
+            Function() flow.Register OrElse sharedWordMode()
         Dim replaces As Func(Of Boolean) = Function() flow.ReplacesHeld(server(), login())
         Dim stringRead As Func(Of Boolean) = Function() current IsNot Nothing AndAlso current.IsUsable
 
@@ -96,22 +127,27 @@ Friend NotInheritable Class SignInDialog
                 New InfoSetting("si-string-read", Localization.T("Из строки")) With {
                     .Value = Function() If(stringRead(), ExchangeJoinText.StringRead(Localization.LtrValue(current.Value.Endpoint)), ""),
                     .VisibleWhen = stringRead},
-                New TextSetting("si-server", Localization.T("Сервер (хост:порт)")) With {
+                New TextSetting("si-server", Localization.T("Адрес сервера")) With {
                     .Read = Function() initialServer,
                     .LtrValue = True}}}
 
-        Dim cert As New SettingGroup("si-cert", Localization.T("Сертификат сервера")) With {
+        Dim cert As New SettingGroup("si-cert", Localization.T("Проверка сервера")) With {
             .InitiallyOpen = True, .Collapsible = False,
             .VisibleWhen = probed,
             .Rows = New SettingBase() {
-                New InfoSetting("si-fingerprint", Localization.T("Отпечаток сертификата сервера")) With {
-                    .Value = Function() FingerprintOf(flow), .IsData = True},
                 New InfoSetting("si-cert-note", Localization.T("Проверка")) With {
                     .Value = Function() CertNote(flow)},
-                New BoolSetting("si-trust", Localization.T("Доверять этому сертификату")) With {
-                    .Description = Localization.T("Отпечаток не подтверждён системой. Принимайте его, только если он совпадает с тем, что дал оператор сервера."),
+                New BoolSetting("si-trust", Localization.T("Доверять этому серверу")) With {
+                    .Description = Localization.T("Этот сервер ещё не подтверждён. Отметьте этот пункт, только если доверяете серверу."),
                     .Read = Function() False,
                     .VisibleWhen = Function() flow.NeedsTrust()}}}
+
+        Dim certDetails As New SettingGroup("si-cert-details", Localization.T("Подробности")) With {
+            .InitiallyOpen = False, .Collapsible = True,
+            .VisibleWhen = probed,
+            .Rows = New SettingBase() {
+                New InfoSetting("si-fingerprint", Localization.T("Код проверки сервера")) With {
+                    .Value = Function() FingerprintOf(flow), .IsData = True}}}
 
         Dim who As New SettingGroup("si-who", Localization.T("Учётная запись")) With {
             .InitiallyOpen = True, .Collapsible = False,
@@ -123,26 +159,33 @@ Friend NotInheritable Class SignInDialog
                     .Read = Function() ModePassword,
                     .Choices = Function() New ChoiceItem() {
                         New ChoiceItem(ModePassword, Localization.T("Войти с паролем")),
-                        New ChoiceItem(ModeCode, Localization.T("Войти по коду другого устройства"))},
+                        New ChoiceItem(ModeCode, Localization.T("Войти по коду другого устройства")),
+                        New ChoiceItem(ModeInvitationWord, Localization.T("Мне дали слово-приглашение"))},
                     .VisibleWhen = Function() Not flow.Register},
                 New SecretSetting("si-password", Localization.T("Пароль")) With {
                     .HasValue = Function() False,
-                    .VisibleWhen = Function() Not flow.Register AndAlso Not codeMode()},
+                    .VisibleWhen = Function() Not isRegistering() AndAlso Not codeMode()},
                 New SecretSetting("si-pairing-code", Localization.T("Код сопряжения")) With {
                     .Description = Localization.T("Код показан на другом устройстве, где вы уже вошли: кнопка «Добавить устройство»."),
                     .HasValue = Function() False,
                     .VisibleWhen = codeMode},
+                New SecretSetting("si-invitation-word", Localization.T("Слово-приглашение")) With {
+                    .Description = Localization.T("Введите слово-приглашение, которое вам дали. Оно не показывается на экране и нигде не сохраняется."),
+                    .HasValue = Function() False,
+                    .VisibleWhen = sharedWordMode},
                 New SecretSetting("si-new-password", Localization.T("Пароль учётной записи")) With {
                     .Description = ExchangeJoinText.PolicyLongForm(),
                     .HasValue = Function() False,
                     .Validate = Function(p) PolicyRefusal(p),
-                    .VisibleWhen = Function() flow.Register},
+                    .VisibleWhen = isRegistering},
                 New SecretSetting("si-new-password-repeat", Localization.T("Пароль ещё раз")) With {
                     .HasValue = Function() False,
-                    .VisibleWhen = Function() flow.Register},
+                    .VisibleWhen = isRegistering},
                 New InfoSetting("si-register-note", Localization.T("Регистрация")) With {
-                    .Value = Function() Localization.T("Строка содержит приглашение: будет создана новая учётная запись с этим логином и паролем."),
-                    .VisibleWhen = Function() flow.Register},
+                    .Value = Function() If(flow.Register,
+                                           Localization.T("Строка содержит приглашение: будет создана новая учётная запись с этим логином и паролем."),
+                                           Localization.T("По слову-приглашению будет создана новая учётная запись с этим логином и паролем.")),
+                    .VisibleWhen = isRegistering},
                 New TextSetting("si-device-name", Localization.T("Имя этого устройства")) With {
                     .Description = Localization.T("Так это устройство называется в списке устройств учётной записи."),
                     .Read = Function() initialName, .MaxLength = 64},
@@ -161,20 +204,23 @@ Friend NotInheritable Class SignInDialog
                     .Read = Function() False}}}
 
         Return New EditorDialog("dlg-signin", Localization.T("Вход в учётную запись обмена"),
-                                New SettingGroup() {connection, cert, who, options},
-                                Function(v, ct) SaveAsync(flow, v, server(), login(), codeMode(), replaces(), ct)) With {
+                                New SettingGroup() {connection, cert, certDetails, who, options},
+                                Function(v, ct) SaveAsync(flow, v, server(), login(), codeMode(), sharedWordMode(), replaces(), ct)) With {
             .Width = DialogWidth.Medium,
             .HelpSurface = "exchange-account",
-            .SaveCaption = Localization.T("Войти"),                       ' K-14: static; si-register-note says what happens
+            .SaveCaption = Localization.T("Войти"),
+            .SaveCaptionFor = Function(v) If(flow.Register OrElse String.Equals(v.Get(Of String)("si-mode"), ModeInvitationWord, StringComparison.Ordinal),
+                                             Localization.T("Создать учётную запись"),
+                                             Localization.T("Войти")),
             .Draft = d,
             .InitialFocus = If(seed.IsUsable OrElse initialServer.Length > 0, "si-login", "si-string"),
             .SaveIsDestructive = Function(v) replaces(),
             .Commands = New EditorCommand() {
-                New EditorCommand("si-check", Localization.T("Проверить сертификат"),
+                New EditorCommand("si-check", Localization.T("Проверить сервер"),
                                   Function(s) CheckAsync(flow, server(), s)) With {
                     .Glyph = "action.verify",
                     .DisabledReason = Function(v) If(server().Length = 0, Localization.T("Укажите адрес сервера."), Nothing)}},
-            .Validate = Function(v) ValidateDraft(flow, v, server(), login(), current, codeMode())}
+            .Validate = Function(v) ValidateDraft(flow, v, server(), login(), current, codeMode(), sharedWordMode())}
     End Function
 
     ''' <summary>si-check: the first contact alone, nothing is sent. A kept probe is drawn again without a second contact.</summary>
@@ -195,10 +241,10 @@ Friend NotInheritable Class SignInDialog
     ''' <summary>7.1 Validate, synchronous and without a window: the address, the string and the box naming one server, the login,
     ''' the secret typed (K-17: no required secret row), the certificate vouched for.</summary>
     Private Shared Function ValidateDraft(flow As AccountSignInFlow, v As DraftValues, server As String, login As String,
-                                          input As ExchangeConnectInput, codeMode As Boolean) As DraftResult
+                                          input As ExchangeConnectInput, codeMode As Boolean, sharedWordMode As Boolean) As DraftResult
         Dim address As ExchangeServerAddress = Nothing
         If Not ExchangeServerAddress.TryParse(server, address) Then
-            Return DraftResult.Refused(Localization.T("Проверьте адрес (хост:порт), логин и пароль или код."), "si-server")
+            Return DraftResult.Refused(Localization.T("Проверьте адрес сервера, логин и пароль или код."), "si-server")
         End If
         ' K-16: the string cannot replace a server the box already holds; its pin and invitation belong to its own server.
         If input IsNot Nothing AndAlso input.IsUsable AndAlso Not SameServer(address, input.Value.Endpoint) Then
@@ -207,60 +253,90 @@ Friend NotInheritable Class SignInDialog
                                 Localization.LtrValue(input.Value.Endpoint)), "si-server")
         End If
         If login.Length = 0 Then
-            Return DraftResult.Refused(Localization.T("Проверьте адрес (хост:порт), логин и пароль или код."), "si-login")
+            Return DraftResult.Refused(Localization.T("Проверьте адрес сервера, логин и пароль или код."), "si-login")
         End If
-        Dim secretRow As String = SecretRowOf(flow, codeMode)
+        Dim isSharedWord As Boolean = Not flow.Register AndAlso sharedWordMode
+        Dim isRegistering As Boolean = flow.Register OrElse isSharedWord
+        If isSharedWord AndAlso Not v.IsChanged("si-invitation-word") Then
+            Return DraftResult.Refused(Localization.T("Введите слово-приглашение."), "si-invitation-word")
+        End If
+        Dim secretRow As String = SecretRowOf(flow, codeMode, isSharedWord)
         If Not v.IsChanged(secretRow) Then
-            Return DraftResult.Refused(Localization.T("Проверьте адрес (хост:порт), логин и пароль или код."), secretRow)
+            Return DraftResult.Refused(Localization.T("Проверьте адрес сервера, логин и пароль или код."), secretRow)
         End If
-        If flow.Register AndAlso Not v.IsChanged("si-new-password-repeat") Then
+        If isRegistering AndAlso Not v.IsChanged("si-new-password-repeat") Then
             Return DraftResult.Refused(Localization.T("Пароли в двух полях не совпали."), "si-new-password-repeat")
         End If
         If flow.NeedsTrust() AndAlso Not flow.Trusted Then
-            Return DraftResult.Refused(Localization.T("Сертификат сервера не принят. Проверьте его и подтвердите отпечаток."), "si-trust")
+            Return DraftResult.Refused(Localization.T("Сервер не подтверждён. Отметьте согласие на доверие серверу и повторите вход."), "si-trust")
         End If
         Return DraftResult.Applied
     End Function
 
     ''' <summary>7.1 Save, steps 1-5 in order; the order is the guard.</summary>
     Private Shared Async Function SaveAsync(flow As AccountSignInFlow, v As DraftValues, server As String, login As String,
-                                            codeMode As Boolean, replaceHeld As Boolean,
+                                            codeMode As Boolean, sharedWordMode As Boolean, replaceHeld As Boolean,
                                             ct As CancellationToken) As Task(Of DraftResult)
         If flow.Probe Is Nothing Then                                    ' step 1: probe, send nothing
             Dim refusal As String = Await flow.ProbeAsync(server, ct)
             If refusal IsNot Nothing Then Return DraftResult.Refused(refusal, "si-server")
             If flow.NeedsTrust() Then                                    ' the kit draws si-cert for this refusal
-                Return DraftResult.Refused(Localization.T("Проверьте отпечаток сертификата и подтвердите его."), "si-trust")
+                Return DraftResult.Refused(Localization.T("Подтвердите сервер и повторите вход."), "si-trust")
             End If
         End If
         If Not flow.Trusted Then
-            Return DraftResult.Refused(Localization.T("Сертификат сервера не принят. Проверьте его и подтвердите отпечаток."), "si-trust")
+            Return DraftResult.Refused(Localization.T("Сервер не подтверждён. Отметьте согласие на доверие серверу и повторите вход."), "si-trust")
         End If
-        Dim secretRow As String = SecretRowOf(flow, codeMode)
+        Dim isSharedWord As Boolean = Not flow.Register AndAlso sharedWordMode
+        Dim isRegistering As Boolean = flow.Register OrElse isSharedWord
+        Dim secretRow As String = SecretRowOf(flow, codeMode, isSharedWord)
         Dim secret As SecureString = v.TakeSecret(secretRow)             ' step 2: only now (K-17: refused when empty)
         If secret Is Nothing OrElse secret.Length = 0 Then
             If secret IsNot Nothing Then secret.Dispose()
-            Return DraftResult.Refused(Localization.T("Проверьте адрес (хост:порт), логин и пароль или код."), secretRow)
+            Return DraftResult.Refused(Localization.T("Проверьте адрес сервера, логин и пароль или код."), secretRow)
         End If
-        If flow.Register Then
+        Dim invitationWord As SecureString = Nothing
+        If isSharedWord Then
+            invitationWord = v.TakeSecret("si-invitation-word")
+            If invitationWord Is Nothing OrElse invitationWord.Length = 0 Then
+                secret.Dispose()
+                If invitationWord IsNot Nothing Then invitationWord.Dispose()
+                Return DraftResult.Refused(Localization.T("Введите слово-приглашение."), "si-invitation-word")
+            End If
+        End If
+        If isRegistering Then
             Using repeat As SecureString = v.TakeSecret("si-new-password-repeat")
                 If Not SameSecret(secret, repeat) Then
                     secret.Dispose()
+                    If invitationWord IsNot Nothing Then invitationWord.Dispose()
                     Return DraftResult.Refused(Localization.T("Пароли в двух полях не совпали."), "si-new-password-repeat")
                 End If
             End Using
+            Dim plainCheck As String = New System.Net.NetworkCredential(String.Empty, secret).Password
+            Dim policyError As String = Nothing
+            Try
+                policyError = PolicyRefusal(plainCheck)
+            Finally
+                plainCheck = String.Empty
+            End Try
+            If policyError IsNot Nothing Then
+                secret.Dispose()
+                If invitationWord IsNot Nothing Then invitationWord.Dispose()
+                Return DraftResult.Refused(policyError, secretRow)
+            End If
         End If
         Dim deviceName As String = If(v.Get(Of String)("si-device-name"), "").Trim()
-        Dim outcome As AccountSignInFlow.Outcome = Await flow.SignInAsync(      ' steps 3-5; the flow disposes the secret
-            server, login, If(codeMode, ModeCode, ModePassword), secret,
+        Dim modeValue As String = If(isSharedWord, ModeInvitationWord, If(codeMode, ModeCode, ModePassword))
+        Dim outcome As AccountSignInFlow.Outcome = Await flow.SignInAsync(      ' steps 3-5; the flow disposes the secrets
+            server, login, modeValue, secret,
             deviceName, v.Get(Of Boolean)("si-publish"), v.Get(Of Boolean)("si-autostart"),
-            replaceHeld, ct)
+            replaceHeld, ct, invitationWord)
         If outcome.Succeeded Then Return DraftResult.Applied
         Return DraftResult.Refused(outcome.Refusal, RowOf(outcome.At, secretRow))
     End Function
 
-    Private Shared Function SecretRowOf(flow As AccountSignInFlow, codeMode As Boolean) As String
-        Return If(flow.Register, "si-new-password", If(codeMode, "si-pairing-code", "si-password"))
+    Private Shared Function SecretRowOf(flow As AccountSignInFlow, codeMode As Boolean, sharedWordMode As Boolean) As String
+        Return If(flow.Register OrElse sharedWordMode, "si-new-password", If(codeMode, "si-pairing-code", "si-password"))
     End Function
 
     Private Shared Function RowOf(at As AccountSignInFlow.Field, secretRow As String) As String
@@ -269,6 +345,7 @@ Friend NotInheritable Class SignInDialog
             Case AccountSignInFlow.Field.Server : Return "si-server"
             Case AccountSignInFlow.Field.Trust : Return "si-trust"
             Case AccountSignInFlow.Field.Secret : Return secretRow
+            Case AccountSignInFlow.Field.InvitationWord : Return "si-invitation-word"
             Case Else : Return Nothing
         End Select
     End Function
@@ -288,9 +365,9 @@ Friend NotInheritable Class SignInDialog
     Private Shared Function CertNote(flow As AccountSignInFlow) As String
         Dim probe As ExchangeCertificateInfo = flow.Probe
         If probe Is Nothing Then Return ""
-        If probe.PlatformValid Then Return Localization.T("Сертификат подтверждён системой, закреплять его не нужно.")
+        If probe.PlatformValid Then Return Localization.T("Сервер подтверждён автоматически, дополнительная проверка не нужна.")
         If flow.PinnedFromString.Length > 0 Then Return ExchangeJoinText.PinNote()
-        Return Localization.T("Сверьте его с отпечатком, который дал вам оператор сервера.")
+        Return Localization.T("Продолжайте, только если доверяете этому серверу. Код проверки можно посмотреть в «Подробностях».")
     End Function
 
     Private Shared Function StringRefusal(text As String) As String

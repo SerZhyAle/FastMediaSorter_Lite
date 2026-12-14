@@ -457,6 +457,8 @@ Friend NotInheritable Class ExchangeRemoteAdminSession
                 Return ExchangeRemoteAdminSignIn.Cancelled()
             Case ExchangeConnectFailure.TimedOut
                 Return ExchangeRemoteAdminSignIn.Unreachable(ExchangeRemoteAdminUnreachableReason.Timeout, "connect-timeout")
+            Case ExchangeConnectFailure.Unanswered
+                Return ExchangeRemoteAdminSignIn.Unreachable(ExchangeRemoteAdminUnreachableReason.Unanswered, "handshake-dropped")
             Case ExchangeConnectFailure.TlsFailed
                 Return ExchangeRemoteAdminSignIn.Unreachable(ExchangeRemoteAdminUnreachableReason.TlsFailed, "tls-failed")
             Case ExchangeConnectFailure.PinMismatch

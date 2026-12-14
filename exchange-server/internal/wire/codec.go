@@ -28,58 +28,59 @@ func LegacyProbeFrame() []byte {
 
 // registry maps a `type` to a constructor of its typed envelope.
 var registry = map[string]func() Envelope{
-	TypeEnroll:           func() Envelope { return new(Enroll) },
-	TypeEnrolled:         func() Envelope { return new(Enrolled) },
-	TypeHello:            func() Envelope { return new(Hello) },
-	TypeWelcome:          func() Envelope { return new(Welcome) },
-	TypeRefused:          func() Envelope { return new(Refused) },
-	TypeKeepalive:        func() Envelope { return new(Keepalive) },
-	TypeBye:              func() Envelope { return new(Bye) },
-	TypeList:             func() Envelope { return new(List) },
-	TypeDirectory:        func() Envelope { return new(Directory) },
-	TypeSubscribe:        func() Envelope { return new(Subscribe) },
-	TypeChanged:          func() Envelope { return new(Changed) },
-	TypePublish:          func() Envelope { return new(Publish) },
-	TypePublished:        func() Envelope { return new(Published) },
-	TypeUnpublish:        func() Envelope { return new(Unpublish) },
-	TypeBroadcastStart:   func() Envelope { return new(BroadcastStart) },
-	TypeBroadcastStarted: func() Envelope { return new(BroadcastStarted) },
-	TypeBroadcastUpdate:  func() Envelope { return new(BroadcastUpdate) },
-	TypeBroadcastEnd:     func() Envelope { return new(BroadcastEnd) },
-	TypePairingRequest:   func() Envelope { return new(PairingRequest) },
-	TypePairingCode:      func() Envelope { return new(PairingCode) },
-	TypeRevoke:           func() Envelope { return new(Revoke) },
-	TypeGrant:            func() Envelope { return new(Grant) },
-	TypeGranted:          func() Envelope { return new(Granted) },
-	TypeUngrant:          func() Envelope { return new(Ungrant) },
-	TypeConnect:          func() Envelope { return new(Connect) },
-	TypeConnected:        func() Envelope { return new(Connected) },
-	TypeOpen:             func() Envelope { return new(Open) },
-	TypeAttach:           func() Envelope { return new(Attach) },
-	TypeUpload:           func() Envelope { return new(Upload) },
-	TypeUploadAccepted:   func() Envelope { return new(UploadAccepted) },
-	TypeCast:             func() Envelope { return new(Cast) },
-	TypeCastOffer:        func() Envelope { return new(CastOffer) },
-	TypeCastAnswer:       func() Envelope { return new(CastAnswer) },
-	TypeCastResult:       func() Envelope { return new(CastResult) },
-	TypeCastStop:         func() Envelope { return new(CastStop) },
-	TypeClipboardPut:     func() Envelope { return new(ClipboardPut) },
-	TypeClipboardReady:   func() Envelope { return new(ClipboardReady) },
-	TypeClipboardStored:  func() Envelope { return new(ClipboardStored) },
-	TypeClipboardInfo:    func() Envelope { return new(ClipboardInfo) },
-	TypeClipboardState:   func() Envelope { return new(ClipboardState) },
-	TypeClipboardGet:     func() Envelope { return new(ClipboardGet) },
-	TypeClipboardValue:   func() Envelope { return new(ClipboardValue) },
-	TypeClipboardEmpty:   func() Envelope { return new(ClipboardEmpty) },
-	TypeRegister:         func() Envelope { return new(Register) },
-	TypePasswordChange:   func() Envelope { return new(PasswordChange) },
-	TypePasswordChanged:  func() Envelope { return new(PasswordChanged) },
-	TypeAccountDelete:    func() Envelope { return new(AccountDelete) },
-	TypeAccountDeleted:   func() Envelope { return new(AccountDeleted) },
-	TypeAdminAuth:        func() Envelope { return new(AdminAuth) },
-	TypeAdminAuthOK:      func() Envelope { return new(AdminAuthOK) },
-	TypeAdminRequest:     func() Envelope { return new(AdminRequest) },
-	TypeAdminReply:       func() Envelope { return new(AdminReply) },
+	TypeEnroll:                func() Envelope { return new(Enroll) },
+	TypeEnrolled:              func() Envelope { return new(Enrolled) },
+	TypeHello:                 func() Envelope { return new(Hello) },
+	TypeWelcome:               func() Envelope { return new(Welcome) },
+	TypeRefused:               func() Envelope { return new(Refused) },
+	TypeKeepalive:             func() Envelope { return new(Keepalive) },
+	TypeBye:                   func() Envelope { return new(Bye) },
+	TypeList:                  func() Envelope { return new(List) },
+	TypeDirectory:             func() Envelope { return new(Directory) },
+	TypeSubscribe:             func() Envelope { return new(Subscribe) },
+	TypeChanged:               func() Envelope { return new(Changed) },
+	TypePublish:               func() Envelope { return new(Publish) },
+	TypePublished:             func() Envelope { return new(Published) },
+	TypeUnpublish:             func() Envelope { return new(Unpublish) },
+	TypeBroadcastStart:        func() Envelope { return new(BroadcastStart) },
+	TypeBroadcastStarted:      func() Envelope { return new(BroadcastStarted) },
+	TypeBroadcastUpdate:       func() Envelope { return new(BroadcastUpdate) },
+	TypeBroadcastEnd:          func() Envelope { return new(BroadcastEnd) },
+	TypeBroadcastKeyframeHint: func() Envelope { return new(BroadcastKeyframeHint) },
+	TypePairingRequest:        func() Envelope { return new(PairingRequest) },
+	TypePairingCode:           func() Envelope { return new(PairingCode) },
+	TypeRevoke:                func() Envelope { return new(Revoke) },
+	TypeGrant:                 func() Envelope { return new(Grant) },
+	TypeGranted:               func() Envelope { return new(Granted) },
+	TypeUngrant:               func() Envelope { return new(Ungrant) },
+	TypeConnect:               func() Envelope { return new(Connect) },
+	TypeConnected:             func() Envelope { return new(Connected) },
+	TypeOpen:                  func() Envelope { return new(Open) },
+	TypeAttach:                func() Envelope { return new(Attach) },
+	TypeUpload:                func() Envelope { return new(Upload) },
+	TypeUploadAccepted:        func() Envelope { return new(UploadAccepted) },
+	TypeCast:                  func() Envelope { return new(Cast) },
+	TypeCastOffer:             func() Envelope { return new(CastOffer) },
+	TypeCastAnswer:            func() Envelope { return new(CastAnswer) },
+	TypeCastResult:            func() Envelope { return new(CastResult) },
+	TypeCastStop:              func() Envelope { return new(CastStop) },
+	TypeClipboardPut:          func() Envelope { return new(ClipboardPut) },
+	TypeClipboardReady:        func() Envelope { return new(ClipboardReady) },
+	TypeClipboardStored:       func() Envelope { return new(ClipboardStored) },
+	TypeClipboardInfo:         func() Envelope { return new(ClipboardInfo) },
+	TypeClipboardState:        func() Envelope { return new(ClipboardState) },
+	TypeClipboardGet:          func() Envelope { return new(ClipboardGet) },
+	TypeClipboardValue:        func() Envelope { return new(ClipboardValue) },
+	TypeClipboardEmpty:        func() Envelope { return new(ClipboardEmpty) },
+	TypeRegister:              func() Envelope { return new(Register) },
+	TypePasswordChange:        func() Envelope { return new(PasswordChange) },
+	TypePasswordChanged:       func() Envelope { return new(PasswordChanged) },
+	TypeAccountDelete:         func() Envelope { return new(AccountDelete) },
+	TypeAccountDeleted:        func() Envelope { return new(AccountDeleted) },
+	TypeAdminAuth:             func() Envelope { return new(AdminAuth) },
+	TypeAdminAuthOK:           func() Envelope { return new(AdminAuthOK) },
+	TypeAdminRequest:          func() Envelope { return new(AdminRequest) },
+	TypeAdminReply:            func() Envelope { return new(AdminReply) },
 
 	TypeSettingsSaveStandard:    func() Envelope { return new(SettingsSaveStandard) },
 	TypeSettingsSaved:           func() Envelope { return new(SettingsSaved) },
@@ -114,13 +115,30 @@ var registry = map[string]func() Envelope{
 
 	TypeCommandRequest: func() Envelope { return new(CommandRequest) },
 	TypeCommandResult:  func() Envelope { return new(CommandResult) },
+
+	TypeFilePut:          func() Envelope { return new(FilePut) },
+	TypeFileReady:        func() Envelope { return new(FileReady) },
+	TypeFileStored:       func() Envelope { return new(FileStored) },
+	TypeFileArrived:      func() Envelope { return new(FileArrived) },
+	TypeFileStatus:       func() Envelope { return new(FileStatus) },
+	TypeFileList:         func() Envelope { return new(FileList) },
+	TypeFileQueue:        func() Envelope { return new(FileQueue) },
+	TypeFileOutgoing:     func() Envelope { return new(FileOutgoing) },
+	TypeFileOutgoingList: func() Envelope { return new(FileOutgoingList) },
+	TypeFileGet:          func() Envelope { return new(FileGet) },
+	TypeFileData:         func() Envelope { return new(FileData) },
+	TypeFileAck:          func() Envelope { return new(FileAck) },
+	TypeFileCancel:       func() Envelope { return new(FileCancel) },
+	TypeFileOK:           func() Envelope { return new(FileOK) },
+	TypeFileState:        func() Envelope { return new(FileState) },
+	TypeFileStates:       func() Envelope { return new(FileStates) },
 }
 
 // Types lists every type this wire defines, sorted as the table of ticket 161 section 4.
 func Types() []string {
 	return []string{TypeEnroll, TypeEnrolled, TypeHello, TypeWelcome, TypeRefused, TypeKeepalive, TypeBye,
 		TypeList, TypeDirectory, TypeSubscribe, TypeChanged, TypePublish, TypePublished, TypeUnpublish,
-		TypeBroadcastStart, TypeBroadcastStarted, TypeBroadcastUpdate, TypeBroadcastEnd,
+		TypeBroadcastStart, TypeBroadcastStarted, TypeBroadcastUpdate, TypeBroadcastEnd, TypeBroadcastKeyframeHint,
 		TypePairingRequest, TypePairingCode, TypeRevoke, TypeGrant, TypeGranted, TypeUngrant,
 		TypeConnect, TypeConnected, TypeOpen, TypeAttach,
 		TypeUpload, TypeUploadAccepted, TypeCast, TypeCastOffer, TypeCastAnswer, TypeCastResult, TypeCastStop,
@@ -134,7 +152,11 @@ func Types() []string {
 		TypeTicketGet, TypeTicketData, TypeTicketAck, TypeTicketResult, TypeTicketState, TypeTicketStates,
 		TypeTicketProjectsPut, TypeTicketProjectsGet, TypeTicketProjects, TypeTicketOK,
 		TypeScheduleRequest, TypeScheduleResult,
-		TypeCommandRequest, TypeCommandResult}
+		TypeCommandRequest, TypeCommandResult,
+		TypeFilePut, TypeFileReady, TypeFileStored, TypeFileArrived, TypeFileStatus,
+		TypeFileList, TypeFileQueue, TypeFileOutgoing, TypeFileOutgoingList,
+		TypeFileGet, TypeFileData, TypeFileAck, TypeFileCancel, TypeFileOK,
+		TypeFileState, TypeFileStates}
 }
 
 // New returns a zero typed envelope of the given type, or nil for a type this wire does not define.
@@ -220,6 +242,18 @@ func Encode(e Envelope) ([]byte, error) {
 	case *TicketStates:
 		if v.Records == nil {
 			v.Records = []TicketStateRecord{}
+		}
+	case *FileQueue:
+		if v.Records == nil {
+			v.Records = []FileQueueRecord{}
+		}
+	case *FileOutgoingList:
+		if v.Records == nil {
+			v.Records = []FileOutgoingRecord{}
+		}
+	case *FileStates:
+		if v.Records == nil {
+			v.Records = []FileStateRecord{}
 		}
 	}
 	var buf bytes.Buffer
@@ -326,8 +360,9 @@ func (fw *FrameWriter) WriteFrame(frame []byte) error {
 // one frame and nothing more, so the bytes that follow stay in the underlying reader: after
 // `connected` or `upload-accepted` the stream is not envelopes any more.
 type FrameReader struct {
-	r     io.Reader
-	limit int
+	r       io.Reader
+	limit   int
+	partial bool
 }
 
 // NewFrameReader wraps r. limit is MaxFrame until the stream is authenticated.
@@ -336,19 +371,28 @@ func NewFrameReader(r io.Reader, limit int) *FrameReader { return &FrameReader{r
 // SetLimit changes the limit (the stream authenticated).
 func (fr *FrameReader) SetLimit(n int) { fr.limit = n }
 
+// Partial reports whether the last failed read consumed bytes of an incomplete frame. A timeout
+// with Partial() == false means zero bytes of the next frame were consumed, so the stream is still
+// aligned on a frame boundary and may be read again.
+func (fr *FrameReader) Partial() bool { return fr.partial }
+
 // ReadBody returns the next frame's JSON body. A length of zero or above the limit is ErrFrameSize
 // and the stream must be closed by the caller.
 func (fr *FrameReader) ReadBody() ([]byte, error) {
+	fr.partial = false
 	var hdr [4]byte
-	if _, err := io.ReadFull(fr.r, hdr[:]); err != nil {
+	if k, err := io.ReadFull(fr.r, hdr[:]); err != nil {
+		fr.partial = k > 0
 		return nil, err
 	}
 	n := binary.BigEndian.Uint32(hdr[:])
 	if n == 0 || int64(n) > int64(fr.limit) {
+		fr.partial = true
 		return nil, ErrFrameSize
 	}
 	body := make([]byte, n)
 	if _, err := io.ReadFull(fr.r, body); err != nil {
+		fr.partial = true
 		if err == io.EOF {
 			err = io.ErrUnexpectedEOF
 		}

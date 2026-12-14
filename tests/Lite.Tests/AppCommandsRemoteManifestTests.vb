@@ -20,14 +20,27 @@ Imports fmsl.AppCommands
 Public Class AppCommandsRemoteManifestTests
 
     Private Shared ReadOnly ViewerFirstSlice As String() = {"commands", "version", "status", "show", "quit"}
-    Private Shared ReadOnly ManagerFirstSlice As String() = {"commands", "version", "status", "show", "quit", "schedule open", "broadcast open"}
+    Private Shared ReadOnly ManagerBeforeDevice As String() = {
+        "commands", "version", "status", "show", "quit", "share add", "share remove", "schedule open",
+        "broadcast open", "broadcast list", "broadcast stop", "share list", "schedule list", "exchange status",
+        "schedule add", "schedule remove", "schedule run", "schedule history"}
 
     ''' <summary>The viewer's own window verbs marked remote by FMSWIN-0630 (REMOTE-CONTROL 0.12 rule 6), in manifest order:
     ''' <c>open</c> (the rule 6 path-as-data case), the six file moves and the two slideshow verbs.</summary>
     Private Shared ReadOnly ViewerNormalVerbs As String() = {"open", "file current", "file next", "file previous", "file first", "file last", "file goto", "slideshow start", "slideshow stop"}
 
+    ''' <summary>The viewer's exchange verbs marked remote by FMSWIN-0726 (REMOTE-CONTROL 0.15).</summary>
+    Private Shared ReadOnly ViewerExchangeVerbs As String() = {"exchange status", "resource list"}
+
     ''' <summary>The Share Manager's own normal verb marked remote by FMSWIN-0630 (REMOTE-CONTROL 0.12 rule 6).</summary>
     Private Shared ReadOnly ManagerNormalVerbs As String() = {"schedule open"}
+
+    ''' <summary>The Share Manager's exchange verbs marked remote by FMSWIN-0726 (REMOTE-CONTROL 0.15).</summary>
+    Private Shared ReadOnly ManagerExchangeVerbs As String() = {
+        "share add", "share remove", "broadcast list", "broadcast stop", "share list",
+        "schedule list", "exchange status", "schedule add", "schedule remove", "schedule run", "schedule history"}
+
+    Private Shared ReadOnly ManagerDeviceConfirmVerbs As String() = {"share add", "share remove", "schedule add", "schedule remove"}
 
     ''' <summary>The 17 Windows `device *` verbs of REMOTE-CONTROL 0.11 rule 19 and 0.12 rules 26 and 27, the same rows in both tables.</summary>
     Private Shared ReadOnly WindowsDeviceVerbs As String() = DeviceVerbRows.Verbs
@@ -66,21 +79,22 @@ Public Class AppCommandsRemoteManifestTests
     <Fact>
     Public Sub The_remote_member_is_written_with_confirm_and_since_and_read_back()
         Dim viewer As Dictionary(Of String, JsonObject) = RemoteMembersOf(ViewerCommandTable.Build().ToJsonText())
-        Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + WindowsDeviceVerbs.Length, viewer.Count)
+        Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + ViewerExchangeVerbs.Length + WindowsDeviceVerbs.Length, viewer.Count)
         For Each pair As KeyValuePair(Of String, JsonObject) In viewer
             Assert.Equal("grant", pair.Value.GetString("confirm"))
-            ' FMSWIN-0625: the `device *` verbs name the version that made them remote (rule 19); the first slice keeps its own.
-            ' FMSWIN-0630: the viewer's own window verbs name NormalSince (0.12 rule 6).
             Dim since As String = If(Array.IndexOf(WindowsDeviceVerbs, pair.Key) >= 0, ViewerCommandTable.DeviceSince,
-                                     If(Array.IndexOf(ViewerNormalVerbs, pair.Key) >= 0, ViewerCommandTable.NormalSince, ViewerCommandTable.RemoteSince))
+                                     If(Array.IndexOf(ViewerExchangeVerbs, pair.Key) >= 0, ViewerCommandTable.ExchangeSince,
+                                     If(Array.IndexOf(ViewerNormalVerbs, pair.Key) >= 0, ViewerCommandTable.NormalSince, ViewerCommandTable.RemoteSince)))
             Assert.Equal(since, pair.Value.GetString("since"))
         Next
         Dim manager As Dictionary(Of String, JsonObject) = RemoteMembersOf(ShareManagerCommandTable.Build().ToJsonText())
-        Assert.Equal(ManagerFirstSlice.Length + WindowsDeviceVerbs.Length, manager.Count)
+        Assert.Equal(ManagerBeforeDevice.Length + WindowsDeviceVerbs.Length, manager.Count)
         For Each pair As KeyValuePair(Of String, JsonObject) In manager
-            Assert.Equal("grant", pair.Value.GetString("confirm"))
+            Dim expectedConfirm As String = If(Array.IndexOf(ManagerDeviceConfirmVerbs, pair.Key) >= 0, "device", "grant")
+            Assert.Equal(expectedConfirm, pair.Value.GetString("confirm"))
             Dim since As String = If(Array.IndexOf(WindowsDeviceVerbs, pair.Key) >= 0, ShareManagerCommandTable.DeviceSince,
-                                     If(Array.IndexOf(ManagerNormalVerbs, pair.Key) >= 0, ShareManagerCommandTable.NormalSince, ShareManagerCommandTable.RemoteSince))
+                                     If(Array.IndexOf(ManagerExchangeVerbs, pair.Key) >= 0, ShareManagerCommandTable.ExchangeSince,
+                                     If(Array.IndexOf(ManagerNormalVerbs, pair.Key) >= 0, ShareManagerCommandTable.NormalSince, ShareManagerCommandTable.RemoteSince)))
             Assert.Equal(since, pair.Value.GetString("since"))
         Next
     End Sub
@@ -104,25 +118,25 @@ Public Class AppCommandsRemoteManifestTests
 
     <Fact>
     Public Sub The_remote_set_of_each_table_is_the_first_slice_the_normal_verbs_and_the_device_verbs()
-        Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(WindowsDeviceVerbs).ToArray()
-        Dim expectedManager As String() = ManagerFirstSlice.Concat(WindowsDeviceVerbs).ToArray()
+        Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(ViewerExchangeVerbs).Concat(WindowsDeviceVerbs).ToArray()
+        Dim expectedManager As String() = ManagerBeforeDevice.Concat(WindowsDeviceVerbs).ToArray()
         Assert.Equal(expectedViewer, RemoteNames(ViewerCommandTable.Build()).ToArray())
         Assert.Equal(expectedManager, RemoteNames(ShareManagerCommandTable.Build()).ToArray())
     End Sub
 
     <Fact>
     Public Sub Every_remote_shipping_verb_is_safe_power_or_one_of_the_012_verbs_and_no_credential_argument_is_remote()
-        ' Section 4.3 of the ticket: no reading or writing verb is remote in the shipping build, and no shipping verb is confirm device.
-        ' FMSWIN-0625: the `device-power` class of REMOTE-CONTROL 0.11 rule 21 is the one further class a shipping verb may carry.
-        ' FMSWIN-0630: 0.12 adds `device screenshot` of `reads-user-data` (rule 26) and `device exec` of `runs-code` (rule 27), and
-        ' a Sensitive argument of a remote verb is admitted only with its explicit RemoteData marker (rule 6: `open`'s target).
+        ' FMSWIN-0726 (REMOTE-CONTROL 0.15): exchange verbs add writes-user-data / leaves-machine and confirm: device for
+        ' share add, share remove, schedule add, and schedule remove; credential arguments remain non-remote.
         For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             For Each spec As CommandSpec In manifest.Commands
                 If spec.Remote Is Nothing Then Continue For
                 Dim label As String = manifest.Exe & " " & spec.Name
                 Assert.True(spec.Risk = CommandRisk.Safe OrElse spec.Risk = CommandRisk.DevicePower _
-                            OrElse spec.Risk = CommandRisk.ReadsUserData OrElse spec.Risk = CommandRisk.RunsCode, label & ": class " & spec.Risk)
-                Assert.True(spec.Remote.Confirm = CommandRemote.ConfirmGrant, label & ": confirm " & spec.Remote.Confirm)
+                            OrElse spec.Risk = CommandRisk.ReadsUserData OrElse spec.Risk = CommandRisk.WritesUserData _
+                            OrElse spec.Risk = CommandRisk.LeavesMachine OrElse spec.Risk = CommandRisk.RunsCode, label & ": class " & spec.Risk)
+                Dim expectedConfirm As String = If(Array.IndexOf(ManagerDeviceConfirmVerbs, spec.Name) >= 0, CommandRemote.ConfirmDevice, CommandRemote.ConfirmGrant)
+                Assert.Equal(expectedConfirm, spec.Remote.Confirm)
                 Assert.False(spec.Interactive, label & ": interactive")
                 For Each arg As CommandArg In spec.Args
                     Assert.True(Not arg.Sensitive OrElse arg.RemoteData, label & ": --" & arg.Name & " may carry a credential")
@@ -133,20 +147,30 @@ Public Class AppCommandsRemoteManifestTests
 
     <Fact>
     Public Sub The_command_set_version_of_each_program_is_held_and_the_since_of_the_member_stays_the_version_that_added_it()
-        ' The viewer's set moved on to 1.3 (the --developer option), 1.4 (settings open, FMSWIN-0393), 1.5 (the `device *` verbs,
-        ' FMSWIN-0625) and 1.6 (its own window verbs remote, FMSWIN-0630); the first-slice member stays as old as it is.
-        ' The Share Manager's set moved to 1.5 (show --page), 1.6 (the `device *` verbs, FMSWIN-0625) and 1.7 (`schedule open`
-        ' remote, FMSWIN-0630). APP-COMMANDS section 3: new remote verbs are a MINOR of the command set.
-        Assert.Equal("1.6", ViewerCommandTable.CliVersion)
+        ' FMSWIN-0726 (REMOTE-CONTROL 0.15): viewer moves to 1.8 and manager to 1.11 for exchange remote verbs;
+        ' FMSWIN-0766 (OCR-INVOCATION 1.3 Part 2): viewer moves to 1.9 (`page status`, `page open`);
+        ' FMSWIN-0752 -> 1.12, FMSWIN-0753 -> 1.13, FMSWIN-0754 -> 1.14 (`setup ticket-receive`),
+        ' FMSWIN-0760 -> 1.15 (`setup grant`/`revoke` `--transport`, `setup status` `transport`).
+        ' FMSWIN-0776 (REMOTE-CONTROL 0.20): viewer moves to 1.10 and manager to 1.17 (`commands --lang`, `remote.title`, `arg.title`, `remote.access`).
+        ' FMSWIN-0778: viewer moves to 1.11 (`show --page external-control`);
+        ' FMSWIN-0802: viewer moves to 1.12 (headless `picture *` verbs).
+        ' FMSWIN-0808: manager moves to 1.18 (`quit --stop-sharing`, `foldersOpen`/`sharingStopped`).
+        ' FMSWIN-0829: manager moves to 1.20 (`schedule list` adds `source`, `destination`, `startTime`, `intervalMinutes`).
+        ' FMSWIN-0805 (REMOTE-CONTROL 0.23 rule 29): viewer moves to 1.13 and manager to 1.21 (`exchange status` adds `connected`, `server`, `since`, `functions`).
+        Assert.Equal("1.13", ViewerCommandTable.CliVersion)
         Assert.Equal("1.2", ViewerCommandTable.RemoteSince)
         Assert.Equal("1.5", ViewerCommandTable.DeviceSince)
         Assert.Equal("1.6", ViewerCommandTable.NormalSince)
-        Assert.Equal("1.7", ShareManagerCommandTable.CliVersion)
+        Assert.Equal("1.8", ViewerCommandTable.ExchangeSince)
+        Assert.Equal("1.9", ViewerCommandTable.PageSince)
+        Assert.Equal("1.12", ViewerCommandTable.PictureSince)
+        Assert.Equal("1.21", ShareManagerCommandTable.CliVersion)
         Assert.Equal("1.4", ShareManagerCommandTable.RemoteSince)
         Assert.Equal("1.6", ShareManagerCommandTable.DeviceSince)
         Assert.Equal("1.7", ShareManagerCommandTable.NormalSince)
-        Assert.Equal("1.6", ViewerCommandTable.Build().CliVersion)
-        Assert.Equal("1.7", ShareManagerCommandTable.Build().CliVersion)
+        Assert.Equal("1.11", ShareManagerCommandTable.ExchangeSince)
+        Assert.Equal("1.13", ViewerCommandTable.Build().CliVersion)
+        Assert.Equal("1.21", ShareManagerCommandTable.Build().CliVersion)
         ' Rule 18 of the profile: a verb is never newer than its manifest.
         For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             Dim cli As Version = Version.Parse(manifest.CliVersion)
@@ -159,22 +183,22 @@ Public Class AppCommandsRemoteManifestTests
 
     <Fact>
     Public Sub The_documents_on_disk_carry_the_same_remote_verbs_as_the_tables()
-        Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(WindowsDeviceVerbs).ToArray()
-        Dim expectedManager As String() = ManagerFirstSlice.Concat(WindowsDeviceVerbs).ToArray()
+        Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(ViewerExchangeVerbs).Concat(WindowsDeviceVerbs).ToArray()
+        Dim expectedManager As String() = ManagerBeforeDevice.Concat(WindowsDeviceVerbs).ToArray()
         Dim viewer As Dictionary(Of String, JsonObject) = RemoteMembersOf(ConformanceSupport.TextOf("docs", "cli-commands.json"))
         Assert.Equal(expectedViewer, New List(Of String)(viewer.Keys).ToArray())
         Dim manager As Dictionary(Of String, JsonObject) = RemoteMembersOf(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
         Assert.Equal(expectedManager, New List(Of String)(manager.Keys).ToArray())
         Dim viewerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.json"))
-        Assert.Equal("1.6", viewerRoot.GetString("cliVersion"))
+        Assert.Equal("1.13", viewerRoot.GetString("cliVersion"))
         Dim managerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
-        Assert.Equal("1.7", managerRoot.GetString("cliVersion"))
+        Assert.Equal("1.21", managerRoot.GetString("cliVersion"))
     End Sub
 
     <Fact>
     Public Sub The_readable_document_names_each_remote_verb_once_and_has_a_section_for_them()
         Dim text As String = ConformanceSupport.TextOf("docs", "CLI.md")
-        Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + ManagerFirstSlice.Length + 2 * WindowsDeviceVerbs.Length,
+        Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + ViewerExchangeVerbs.Length + ManagerBeforeDevice.Length + 2 * WindowsDeviceVerbs.Length,
                      Regex.Matches(text, "- Remote: may be asked from another device of the same account").Count)
         Assert.Contains("Remote commands", text)
     End Sub

@@ -136,7 +136,7 @@ Public Class OcrPackDownloadTests
         ' The recorded estimate, rounded to whole MB, one fragment per language.
         Dim list As String = OcrPackDownload.MissingSizeList({"rus", "xyz"}, False)
         Assert.Contains("Русский", list)
-        Assert.Contains("МБ", list)
+        Assert.Contains(Localization.TF("{0} - {1} МБ", "Русский", "4"), list)
         Assert.DoesNotContain("xyz", list)
         Assert.DoesNotContain("{0}", list)
         Assert.Equal(String.Empty, OcrPackDownload.MissingSizeList(New String() {}, False))

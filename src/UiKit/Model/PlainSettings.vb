@@ -59,6 +59,8 @@ Namespace Model
 
         Public Property Commands As KitCommand()
         Public Property MenuCaption As String
+        ''' <summary>Keep the caption for search and accessibility while omitting it from the drawn row.</summary>
+        Public Property SearchOnlyCaption As Boolean
     End Class
 
     Public NotInheritable Class LinkSetting
@@ -96,6 +98,11 @@ Namespace Model
         Public Property RefreshEvery As TimeSpan = TimeSpan.FromMilliseconds(100)
     End Class
 
+    Public Enum CustomRowArrangement
+        Wide = 0
+        Inline = 1
+    End Enum
+
     Public NotInheritable Class CustomSetting
         Inherits SettingBase
 
@@ -104,6 +111,8 @@ Namespace Model
         End Sub
 
         Public Property Create As Func(Of FrameworkElement)
+        ''' <summary>Wide puts the editor below the caption. Inline uses the ordinary caption and editor columns.</summary>
+        Public Property Arrangement As CustomRowArrangement = CustomRowArrangement.Wide
     End Class
 
     Public Interface IValueSlot(Of T)
@@ -122,6 +131,8 @@ Namespace Model
         End Sub
 
         Public Property Create As Func(Of IValueSlot(Of T), FrameworkElement)
+        ''' <summary>Wide puts the editor below the caption. Inline uses the ordinary caption and editor columns.</summary>
+        Public Property Arrangement As CustomRowArrangement = CustomRowArrangement.Wide
         Public Property Scenes As ProbeSceneSpec()
 
         Friend Overrides Function CreateRowModel(scope As Rows.RowScope) As Rows.RowModel

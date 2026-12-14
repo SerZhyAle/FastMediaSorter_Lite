@@ -787,10 +787,10 @@ Partial Public Class Main_Form
         OpenSettings("file-types", "live_auto_cast")
     End Sub
 
-    ''' <summary>FMSWIN-0387 P4: the External control window's T1 actions ("Open the exchange settings", "Sign in again"): the settings
-    ''' window standing on the External control page.</summary>
+    ''' <summary>FMSWIN-0387 P4 / FMSWIN-0778: the External control window's T1 actions ("Open exchange settings", "Sign in again"):
+    ''' the settings window standing on the Devices (exchange accounts) page.</summary>
     Friend Sub ShowSettingsWindowAtResources()
-        OpenSettings("external-control")
+        OpenSettings("devices")
     End Sub
 #End If
 

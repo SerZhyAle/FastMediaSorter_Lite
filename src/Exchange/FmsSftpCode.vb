@@ -15,6 +15,10 @@ Imports System.Text
 '     id form exactly (22 base64url characters, no padding, 16 bytes, spare bits zero); `drv` is only `drv=1`;
 '   - a code that carries none of x, sid, drv is written `FMSSFTP1:` byte for byte; a `FMSSFTP1:` code is read by the v1 rules only
 '     and the v2 keys inside it are ignored;
+'   - `h` is always there, its value may be EMPTY (1.1 amendment M) where another way is named: a code with `x` + `sid` or `drv=1`. The
+'     one code with an empty list and no way of its own is the `access` of a resource record (DEVICE-EXCHANGE item HO: the record's own
+'     resource id is the way) - the `..RecordAccess` pair below, called by ExchangeResourceAccess only, never for a text a person takes
+'     in. An empty element inside a list stays a whole refusal;
 '   - a code that breaks any rule is refused whole, never partly read.
 '
 ' A password is a secret: nothing here prints a field (ToString names the class and nothing else), and the library holds no
@@ -26,7 +30,8 @@ Friend NotInheritable Class FmsSftpCode
     Public Const PrefixV1 As String = "FMSSFTP1:"
     Public Const PrefixV2 As String = "FMSSFTP2:"
 
-    ''' <summary>The host list in the producer's order (at least one).</summary>
+    ''' <summary>The host list in the producer's order. Empty when the producer has no address of its own to name: no direct address is
+    ''' dialled then, the code (or the record that holds it) names another way.</summary>
     Public ReadOnly Hosts As IReadOnlyList(Of String)
     Public ReadOnly Port As Integer
     Public ReadOnly Username As String
@@ -72,11 +77,21 @@ Friend NotInheritable Class FmsSftpCode
     ' --- writing ---------------------------------------------------------------------------------------------------------
 
     ''' <summary>The code text, or False when the fields break a rule (an unusable host or port, a fingerprint that is not the pin
-    ''' form, `x` without `sid` or the reverse, a malformed `x` or `sid`). A refusal is the only other answer: nothing is
-    ''' "fixed up".</summary>
+    ''' form, `x` without `sid` or the reverse, a malformed `x` or `sid`, no host and no other way). A refusal is the only other
+    ''' answer: nothing is "fixed up".</summary>
     Public Function TryBuild(ByRef code As String) As Boolean
+        Return Write(forRecord:=False, code:=code)
+    End Function
+
+    ''' <summary><see cref="TryBuild"/> for the `access` of a resource record, where the host list may be empty with no other way in the
+    ''' code (the file header).</summary>
+    Public Function TryBuildRecordAccess(ByRef code As String) As Boolean
+        Return Write(forRecord:=True, code:=code)
+    End Function
+
+    Private Function Write(forRecord As Boolean, ByRef code As String) As Boolean
         code = ""
-        If Not IsUsable() Then Return False
+        If Not IsUsable(forRecord) Then Return False
         Dim sb As New StringBuilder(If(IsV2, PrefixV2, PrefixV1))
         sb.Append("h=")
         For i As Integer = 0 To Hosts.Count - 1
@@ -98,7 +113,11 @@ Friend NotInheritable Class FmsSftpCode
 
     ''' <summary>Whether the fields can be written at all (the same rules the reader applies).</summary>
     Public Function IsUsable() As Boolean
-        If Hosts.Count = 0 Then Return False
+        Return IsUsable(forRecord:=False)
+    End Function
+
+    Private Function IsUsable(forRecord As Boolean) As Boolean
+        If Hosts.Count = 0 AndAlso Not forRecord AndAlso Not IsV2 Then Return False
         For Each h As String In Hosts
             If Not IsHost(h) Then Return False
         Next
@@ -140,6 +159,16 @@ Friend NotInheritable Class FmsSftpCode
 
     ''' <summary>Reads one code. False for anything that breaks a rule - the whole code is refused, nothing is partly read.</summary>
     Public Shared Function TryParse(text As String, ByRef code As FmsSftpCode) As Boolean
+        Return Read(text, forRecord:=False, code:=code)
+    End Function
+
+    ''' <summary><see cref="TryParse"/> for the `access` of a resource record, where the host list may be empty with no other way in the
+    ''' code (the file header). Never for a text a person takes in.</summary>
+    Public Shared Function TryParseRecordAccess(text As String, ByRef code As FmsSftpCode) As Boolean
+        Return Read(text, forRecord:=True, code:=code)
+    End Function
+
+    Private Shared Function Read(text As String, forRecord As Boolean, ByRef code As FmsSftpCode) As Boolean
         code = Nothing
         If text Is Nothing Then Return False
         Dim t As String = text.Trim()
@@ -181,11 +210,13 @@ Friend NotInheritable Class FmsSftpCode
            Not values.TryGetValue("u", rawUser) OrElse Not values.TryGetValue("fp", rawFp) Then Return False
 
         Dim hosts As New List(Of String)
-        For Each rawHost As String In rawHosts.Split(","c)
-            Dim host As String = Nothing
-            If Not TryDecode(rawHost, host) OrElse Not IsHost(host) Then Return False
-            hosts.Add(host)
-        Next
+        If rawHosts.Length > 0 Then
+            For Each rawHost As String In rawHosts.Split(","c)
+                Dim host As String = Nothing
+                If Not TryDecode(rawHost, host) OrElse Not IsHost(host) Then Return False
+                hosts.Add(host)
+            Next
+        End If
 
         Dim port As Integer
         ' decimal digits only (no sign, no space); 4.3 says "decimal, 1-65535", so "02022" is the port 2022
@@ -227,6 +258,7 @@ Friend NotInheritable Class FmsSftpCode
             drive = True
         End If
 
+        If hosts.Count = 0 AndAlso Not forRecord AndAlso Not hasX AndAlso Not drive Then Return False
         code = New FmsSftpCode(hosts, port, user, password, fp, exchange, shareId, drive)
         Return True
     End Function

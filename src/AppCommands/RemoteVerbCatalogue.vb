@@ -79,23 +79,59 @@ Namespace AppCommands
             Return New RemoteControlVerbCatalogue(infos)
         End Function
 
-        ''' <summary>The manifest as a controller may see it: the same product, exe and cliVersion, and only the admitted entries.</summary>
-        Friend Function RemoteManifest(manifest As CommandManifest) As CommandManifest
+        ''' <summary>The manifest as a controller may see it: the same product, exe and cliVersion, and only the admitted entries.
+        ''' When <paramref name="restartReturns"/> is a known REMOTE-CONTROL 0.17 return token, the copied <c>device restart</c>
+        ''' entry gains <c>remote.returns</c> without mutating the source manifest or top-level <c>returns[]</c>.
+        ''' REMOTE-CONTROL 0.20 rule 7 optionally attaches localized <c>remote.title</c>, argument <c>title</c>, and live
+        ''' per-controller <c>remote.access</c>.</summary>
+        Friend Function RemoteManifest(manifest As CommandManifest,
+                                       Optional restartReturns As String = Nothing,
+                                       Optional langTag As String = Nothing,
+                                       Optional titleOf As Func(Of String, String, String) = Nothing,
+                                       Optional argTitleOf As Func(Of String, String, String, String) = Nothing,
+                                       Optional accessOf As Func(Of String, String) = Nothing) As CommandManifest
             Dim view As New CommandManifest()
             If manifest IsNot Nothing Then
                 view.Product = manifest.Product
                 view.Exe = manifest.Exe
                 view.CliVersion = manifest.CliVersion
                 For Each spec As CommandSpec In RemoteEntries(manifest)
-                    view.Commands.Add(RemoteEntry(spec))
+                    Dim copy As CommandSpec = RemoteEntry(spec, langTag, argTitleOf)
+                    If copy.Remote IsNot Nothing Then
+                        Dim returnsVal As String = Nothing
+                        If String.Equals(spec.Name, "device restart", StringComparison.Ordinal) AndAlso
+                           DeviceRestartReturn.IsKnown(restartReturns) Then
+                            returnsVal = restartReturns
+                        End If
+                        Dim titleVal As String = If(titleOf Is Nothing, Nothing, TrimTitle(titleOf.Invoke(spec.Name, langTag), 40))
+                        Dim accessVal As String = NormalizeAccessToken(If(accessOf Is Nothing, Nothing, accessOf.Invoke(spec.Name)))
+                        copy.Remote = copy.Remote.WithMetadata(returnsVal, titleVal, accessVal)
+                    End If
+                    view.Commands.Add(copy)
                 Next
             End If
             Return view
         End Function
 
+        Private Function TrimTitle(value As String, maxLen As Integer) As String
+            If String.IsNullOrWhiteSpace(value) Then Return Nothing
+            Dim trimmed As String = value.Trim()
+            If trimmed.Length <= maxLen Then Return trimmed
+            Return trimmed.Substring(0, maxLen).TrimEnd()
+        End Function
+
+        Private Function NormalizeAccessToken(token As String) As String
+            Select Case token
+                Case "no-access", "ask", "always" : Return token
+                Case Else : Return Nothing
+            End Select
+        End Function
+
         ''' <summary>One admitted entry as a controller sees it: every member of the manifest entry, with the local-only options
         ''' removed from args[], from oneOf[] and from the synopsis. The entry in the table is not changed.</summary>
-        Friend Function RemoteEntry(spec As CommandSpec) As CommandSpec
+        Friend Function RemoteEntry(spec As CommandSpec,
+                                    Optional langTag As String = Nothing,
+                                    Optional argTitleOf As Func(Of String, String, String, String) = Nothing) As CommandSpec
             Dim copy As New CommandSpec With {
                 .Name = spec.Name, .Forward = spec.Forward, .Audience = spec.Audience, .DefaultFor = spec.DefaultFor, .Summary = spec.Summary,
                 .Synopsis = LocalOptionTokens.Replace(If(spec.Synopsis, String.Empty), String.Empty),
@@ -107,7 +143,10 @@ Namespace AppCommands
                 copy.AddAlias(spelling, info)
             Next
             For Each arg As CommandArg In spec.Args
-                If IsRemoteArg(arg.Name) Then copy.Args.Add(arg)
+                If IsRemoteArg(arg.Name) Then
+                    Dim argTitle As String = If(argTitleOf Is Nothing, Nothing, TrimTitle(argTitleOf.Invoke(spec.Name, arg.Name, langTag), 40))
+                    copy.Args.Add(If(String.IsNullOrEmpty(argTitle), arg, arg.WithTitle(argTitle)))
+                End If
             Next
             For Each oneGroup As String() In spec.OneOf
                 Dim kept As New List(Of String)()
@@ -126,14 +165,24 @@ Namespace AppCommands
 
         ''' <summary>The compact JSON text of <see cref="RemoteManifest"/>: the data member of the answer to a remote
         ''' <c>commands</c> request.</summary>
-        Friend Function CommandsDataJson(manifest As CommandManifest) As String
-            Return CommandJson.ToLine(RemoteManifest(manifest).ToJson())
+        Friend Function CommandsDataJson(manifest As CommandManifest,
+                                         Optional restartReturns As String = Nothing,
+                                         Optional langTag As String = Nothing,
+                                         Optional titleOf As Func(Of String, String, String) = Nothing,
+                                         Optional argTitleOf As Func(Of String, String, String, String) = Nothing,
+                                         Optional accessOf As Func(Of String, String) = Nothing) As String
+            Return CommandJson.ToLine(RemoteManifest(manifest, restartReturns, langTag, titleOf, argTitleOf, accessOf).ToJson())
         End Function
 
         ''' <summary>The answer to a remote <c>commands</c> request: status done, exit 0, and the remote view of the manifest as data
         ''' (REMOTE-CONTROL 0.6 rule 7; case R4 and R13: no verb that is not remote, and no test verb of a shipping build).</summary>
-        Friend Function CommandsAnswer(manifest As CommandManifest) As RemoteControlAnswer
-            Return RemoteControlAnswer.Done(CommandsDataJson(manifest))
+        Friend Function CommandsAnswer(manifest As CommandManifest,
+                                       Optional restartReturns As String = Nothing,
+                                       Optional langTag As String = Nothing,
+                                       Optional titleOf As Func(Of String, String, String) = Nothing,
+                                       Optional argTitleOf As Func(Of String, String, String, String) = Nothing,
+                                       Optional accessOf As Func(Of String, String) = Nothing) As RemoteControlAnswer
+            Return RemoteControlAnswer.Done(CommandsDataJson(manifest, restartReturns, langTag, titleOf, argTitleOf, accessOf))
         End Function
 
         Private Sub Scan(manifest As CommandManifest, admitted As List(Of CommandSpec), infos As List(Of RemoteControlVerbInfo), problems As List(Of String))

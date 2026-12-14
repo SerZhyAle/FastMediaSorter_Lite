@@ -27,6 +27,8 @@ Partial Public NotInheritable Class ModernViewerPreferences
     Public Const SecureRememberMinutesMax As Integer = 480
     Public Const TextPreviewMaxKbMin As Integer = 64
     Public Const TextPreviewMaxKbMax As Integer = 65536
+    Public Const BackgroundPreloadBufferSizeMin As Integer = 1
+    Public Const BackgroundPreloadBufferSizeMax As Integer = 20
     ''' <summary>The bounds of a saved free position of the recipients overlay (219 §3), in logical px
     ''' relative to the media area's top-left: generous enough for any drop on any desktop, tight enough
     ''' that a damaged stored value cannot place the panel in another postal code.</summary>
@@ -71,7 +73,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
     Public Property IncludeSubfolders As Boolean
     Public Property IncludedExtensions As String = ""
     Public Property SortOtherFiles As Boolean = False
-    Public Property DocumentExtensions As String = ".txt;.md;.log;.csv;.json;.xml;.html;.htm;.pdf;.epub;.fb2;.mobi"
+    Public Property DocumentExtensions As String = ".txt;.md;.log;.csv;.json;.xml;.html;.htm;.pdf;.epub;.fb2;.mobi;.azw3;.rtf"
     Public Property OtherExtensions As String = ""
 
     Public Function DocumentExtensionSet() As HashSet(Of String)
@@ -219,6 +221,10 @@ Partial Public NotInheritable Class ModernViewerPreferences
     Public Property SlideshowUiMode As String = "none"
 
     Public Property VideoAutoplay As Boolean = True
+    ''' <summary>FMSWIN-0782: a start with a video loads the display driver ahead (VideoDriverWarmUp). On by default;
+    ''' a machine it does not suit switches it off. Read at the start of the program, so a change waits for the next one.
+    ''' It describes this computer's graphics card, so it is never exchanged between devices.</summary>
+    Public Property PreloadVideoDriver As Boolean = True
     ''' <summary>Whether video files participate in folder navigation. On by default so
     ''' existing profiles keep their historical mixed image/video browsing behaviour.</summary>
     Public Property IncludeVideoInNavigation As Boolean = True
@@ -270,6 +276,12 @@ Partial Public NotInheritable Class ModernViewerPreferences
     ''' separate from StartupOpenMode - that one says WHAT to open, this one says "and
     ''' carry on from the same frame".</summary>
     Public Property ResumeLastPlayback As Boolean = False
+    ''' <summary>FMSWIN-0791: after displaying the current file, resolve the containing folder (on
+    ''' external single-file launches) and preload neighboring images in the background.</summary>
+    Public Property BackgroundPreload As Boolean = True
+    ''' <summary>FMSWIN-0791: total neighboring files around the current index to keep preloaded in
+    ''' memory (clamped to 1..20, RAM-bounded automatically).</summary>
+    Public Property BackgroundPreloadBufferSize As Integer = 6
     Public Property AllowNewWindows As Boolean = False
     Public Property RecentFilesLimit As Integer = 50
     Public Property RecentFoldersLimit As Integer = 100
@@ -521,6 +533,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.SlideshowUiMode = ReadChoice("SlideshowUiMode", p.SlideshowUiMode, "none", "toolbar", "toolbarAndStatus")
 
         p.VideoAutoplay = ReadBool("VideoAutoplay", p.VideoAutoplay)
+        p.PreloadVideoDriver = StoredPreloadVideoDriver()
         p.IncludeVideoInNavigation = ReadBool("IncludeVideoInNavigation", p.IncludeVideoInNavigation)
         p.RememberVideoPosition = ReadBool("RememberVideoPosition", p.RememberVideoPosition)
         p.VideoControlsHideDelaySec = ReadInt("VideoControlsHideDelaySec", p.VideoControlsHideDelaySec, 1, 15)
@@ -544,6 +557,8 @@ Partial Public NotInheritable Class ModernViewerPreferences
 
         p.StartupOpenMode = ReadChoice("StartupOpenMode", p.StartupOpenMode, "home", "lastFolder", "lastFile")
         p.ResumeLastPlayback = ReadBool("ResumeLastPlayback", p.ResumeLastPlayback)
+        p.BackgroundPreload = ReadBool("BackgroundPreload", p.BackgroundPreload)
+        p.BackgroundPreloadBufferSize = ReadInt("BackgroundPreloadBufferSize", p.BackgroundPreloadBufferSize, BackgroundPreloadBufferSizeMin, BackgroundPreloadBufferSizeMax)
         p.AllowNewWindows = ReadBool("AllowNewWindows", p.AllowNewWindows)
         p.RecentFilesLimit = ReadInt("RecentFilesLimit", p.RecentFilesLimit, 0, 200)
         p.RecentFoldersLimit = ReadInt("RecentFoldersLimit", p.RecentFoldersLimit, 0, 200)
@@ -639,6 +654,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         WriteBool("StopSlideshowOnManualNavigation", StopSlideshowOnManualNavigation)
         WriteString("SlideshowUiMode", SlideshowUiMode)
         WriteBool("VideoAutoplay", VideoAutoplay)
+        WriteBool("PreloadVideoDriver", PreloadVideoDriver)
         WriteBool("IncludeVideoInNavigation", IncludeVideoInNavigation)
         WriteBool("RememberVideoPosition", RememberVideoPosition)
         WriteString("VideoControlsHideDelaySec", VideoControlsHideDelaySec.ToString(CultureInfo.InvariantCulture))
@@ -662,6 +678,8 @@ Partial Public NotInheritable Class ModernViewerPreferences
 
         WriteString("StartupOpenMode", StartupOpenMode)
         WriteBool("ResumeLastPlayback", ResumeLastPlayback)
+        WriteBool("BackgroundPreload", BackgroundPreload)
+        WriteString("BackgroundPreloadBufferSize", BackgroundPreloadBufferSize.ToString(CultureInfo.InvariantCulture))
         ' Keep a primary process with an older in-memory value from resurrecting a
         ' choice that a secondary process just wrote for subsequent launches.
         AllowNewWindows = ReadBool("AllowNewWindows", AllowNewWindows)
@@ -926,6 +944,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         SleepTimerMinutes = Clamp(SleepTimerMinutes, 0, 180)
 
         StartupOpenMode = Choice(StartupOpenMode, "home", "home", "lastFolder", "lastFile")
+        BackgroundPreloadBufferSize = Clamp(BackgroundPreloadBufferSize, BackgroundPreloadBufferSizeMin, BackgroundPreloadBufferSizeMax)
         RecentFilesLimit = Clamp(RecentFilesLimit, 0, 200)
         RecentFoldersLimit = Clamp(RecentFoldersLimit, 0, 200)
         OcrDiskCacheMaxMb = Clamp(OcrDiskCacheMaxMb, 0, 1024)
@@ -968,6 +987,11 @@ Partial Public NotInheritable Class ModernViewerPreferences
 
     Private Shared Function ReadString(key As String, defaultValue As String) As String
         Return Microsoft.VisualBasic.Interaction.GetSetting(App_name, Second_App_Name, key, defaultValue)
+    End Function
+
+    ''' <summary>The one stored value the start needs before the window, and with it the whole object, is there.</summary>
+    Friend Shared Function StoredPreloadVideoDriver() As Boolean
+        Return ReadBool("PreloadVideoDriver", True)
     End Function
 
     Private Shared Function ReadBool(key As String, defaultValue As Boolean) As Boolean

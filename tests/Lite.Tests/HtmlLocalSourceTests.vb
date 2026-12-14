@@ -86,8 +86,25 @@ Public Class HtmlLocalSourceTests
 
     Private Function TryCaseSensitive(directory As String) As Boolean
         Try
-            Return RunTool("fsutil.exe", "file setCaseSensitiveInfo """ & directory & """ enable") = 0
+            If RunTool("fsutil.exe", "file setCaseSensitiveInfo """ & directory & """ enable") <> 0 Then Return False
+            ' fsutil exits 0 even when it prints "Access is denied" (e.g. on ReFS Dev Drives), so verify
+            ' that the directory actually distinguishes file names by case before returning True.
+            Dim probeLower As String = Path.Combine(directory, "a")
+            Dim probeUpper As String = Path.Combine(directory, "A")
+            Try
+                File.WriteAllText(probeLower, "")
+                Return Not File.Exists(probeUpper)
+            Finally
+                Try
+                    If File.Exists(probeLower) Then File.Delete(probeLower)
+                Catch
+                End Try
+            End Try
         Catch ex As System.ComponentModel.Win32Exception
+            Return False
+        Catch ex As IOException
+            Return False
+        Catch ex As UnauthorizedAccessException
             Return False
         End Try
     End Function

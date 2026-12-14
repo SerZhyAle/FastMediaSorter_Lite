@@ -691,14 +691,14 @@ Friend NotInheritable Class ManagerPageContext
             Return New FolderLine(Localization.T("Раздача выключена"), Tone.Neutral)
         End If
         Select Case source.Verdict
-            Case PortVerdict.Blocked : Return New FolderLine(ShareText.PortBlockedLine(status.ListenPort), Tone.Danger)
+            Case PortVerdict.Blocked : Return New FolderLine(ShareText.PortBlockedLine(status.ListenPort, IsExchangeSharingLive()), Tone.Danger)
             Case PortVerdict.Unknown : Return New FolderLine(ShareText.PortUnverifiedLine(status.ListenPort), Tone.Warning)
             Case PortVerdict.NotListening : Return New FolderLine(ShareText.PortNotAcceptingLine(status.ListenPort), Tone.Danger)
         End Select
         If source.PortProblem.Length > 0 Then Return New FolderLine(source.PortProblem, Tone.Danger)
         Dim served As Integer = source.Rows.Where(Function(r) r.Served).Count()
         ' Green only for a port that was checked and found open.
-        Return New FolderLine(Localization.TF("Раздача работает - папок: {0}, порт {1}", served, status.ListenPort),
+        Return New FolderLine(Localization.TF("Раздача работает - папок: {0}", served),
                               If(source.Verdict = PortVerdict.Open, Tone.Ok, Tone.Neutral))
     End Function
 
@@ -950,6 +950,8 @@ Friend NotInheritable Class ManagerPageContext
     Friend Property ReadTicketSettings As Func(Of TicketReceiveSettings)
     ''' <summary>Replaces <c>ExternalControlLauncher.PagePorts</c>; Nothing = live launcher ports.</summary>
     Friend Property ReadExternalControlPorts As Func(Of ExternalControlPorts)
+    ''' <summary>Fixture seam overriding whether Google Drive is signed in for External control availability.</summary>
+    Friend Property ReadDriveCommandConfigured As Func(Of Boolean)
     ''' <summary>Replaces <c>ExchangeDeviceHost.DriveSignInChanged</c>; Nothing = live host notification.</summary>
     Friend Property NotifyDriveSignInChanged As Action
     ''' <summary>Replaces <c>ContextHelp.Open</c> for the Drive page; Nothing = local help.</summary>
@@ -1008,6 +1010,14 @@ Friend NotInheritable Class ManagerPageContext
             Return If(ReadExchangeGate IsNot Nothing, ReadExchangeGate.Invoke(), ExchangeFeatures.IsEnabled())
         End Get
     End Property
+
+    ''' <summary>True when live exchange sharing is active (client gate open, agent online, publishing on).</summary>
+    Friend Function IsExchangeSharingLive() As Boolean
+        If Not ExchangeGateOpen Then Return False
+        Dim status As ExchangeDeviceStatus = AccountStatus()
+        If status Is Nothing OrElse Not status.Configured OrElse status.State <> ExchangeAgentState.Online Then Return False
+        Return Publishing.PublishShares()
+    End Function
 
     ''' <summary>True when the Media Exchange Server component is installed with this program.</summary>
     Friend ReadOnly Property LocalServerInstalled As Boolean
@@ -1206,6 +1216,33 @@ Friend NotInheritable Class ManagerPageContext
     ''' <summary>The external-control ports of the Share Manager (or fixture ports).</summary>
     Friend Function ExternalControlPorts() As ExternalControlPorts
         Return If(ReadExternalControlPorts IsNot Nothing, ReadExternalControlPorts.Invoke(), ExternalControlLauncher.PagePorts())
+    End Function
+
+    ''' <summary>Optional hook for opening the standalone External control window (no-op in fixtures when unset).</summary>
+    Friend OpenExternalControlAction As Action(Of Boolean)
+
+    ''' <summary>Opens the standalone External control kit window (FMSWIN-0778, WINDOW.md section 3).</summary>
+    Friend Sub OpenExternalControl(openedFromSwitchOn As Boolean)
+        If OpenExternalControlAction IsNot Nothing Then
+            OpenExternalControlAction.Invoke(openedFromSwitchOn)
+            Return
+        End If
+        If IsFixture Then Return
+        If openedFromSwitchOn Then ExternalControlLauncher.MarkOpenedFromSwitchOn()
+        Dim targetRow As String = If(openedFromSwitchOn, ExternalControlKeys.T3, Nothing)
+        KitWindows.Open(Nothing, ManagerUiCatalog.ExternalControl(Me), ExternalControlPage.WindowId, targetRow)
+    End Sub
+
+    ''' <summary>True when External control is available: exchange gate open and either an exchange server account or Google Drive is signed in.</summary>
+    Friend Function ExternalControlAvailable() As Boolean
+        If Not ExchangeGateOpen Then Return False
+        If If(AccountStatus()?.Configured, False) Then Return True
+        If ReadDriveCommandConfigured IsNot Nothing Then Return ReadDriveCommandConfigured.Invoke()
+        If IsFixture Then
+            Dim s As DriveChannelState = Drive.State
+            Return s = DriveChannelState.SignedIn OrElse s = DriveChannelState.Unavailable
+        End If
+        Return DriveChannelHosts.IsSignedInNow()
     End Function
 
     ''' <summary>The Google Drive page state (N-14), created on first read; building it creates no host.</summary>

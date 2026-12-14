@@ -355,7 +355,7 @@ func Open(opt Options) (*Store, error) {
 			g.GrantID = wire.NewID()
 			newGrantIDs = true
 		}
-		s.grants[grantKey(g.GrantedBy, g.TargetID, g.Account)] = &g
+		s.grants[grantMapKey(g)] = &g
 	}
 
 	// the dummy record: the same cost as a real one, a password that cannot be guessed

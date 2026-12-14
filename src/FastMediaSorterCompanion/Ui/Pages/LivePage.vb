@@ -108,8 +108,47 @@ Friend NotInheritable Class LivePage
             If Not answer.IsAffirmative Then Return
             need.Remember()
         End If
-        session.Start()
+        Dim result As LiveStartResult = session.Start()
+        If result IsNot Nothing AndAlso Not result.Ok AndAlso result.Refusal = LiveStartRefusal.EncoderUnavailable AndAlso c.Session IsNot Nothing Then
+            Dim dlAnswer As DialogOutcome = Await c.Session.ShowAsync(MissingRuntimeQuestion())
+            If dlAnswer.IsAffirmative Then
+                Dim downloaded As Boolean = False
+                Dim cancelled As Boolean = False
+                Await c.Session.RunInStatusAsync(Localization.T("Загрузка.."),
+                    Async Function(sink, ct)
+                        Try
+                            Await LiveFfmpegRuntime.DownloadAsync(
+                                Sub(pct) sink.Report(pct / 100.0, Localization.TF("Загрузка.. {0}%", pct.ToString())),
+                                ct)
+                            downloaded = True
+                        Catch ex As OperationCanceledException
+                            cancelled = True
+                        Catch ex As Exception
+                            Diagnostics.Trace.WriteLine("LiveFfmpegRuntime download failed: " & ex.GetType().Name)
+                        End Try
+                    End Function)
+                If downloaded Then
+                    session.Start()
+                ElseIf cancelled Then
+                    c.Session.Notify(Localization.T("Загрузка отменена."), Tone.Info)
+                Else
+                    c.Session.Notify(Localization.T("Не удалось скачать нужную часть. Проверьте интернет и попробуйте снова."), Tone.Danger)
+                End If
+            End If
+        End If
         If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
+    End Function
+
+    ''' <summary>FMSWIN-0835: one-button prompt when the live broadcast runtime is not yet on disk.</summary>
+    Friend Shared Function MissingRuntimeQuestion() As QuestionDialog
+        Return New QuestionDialog("live_missing_runtime",
+                                  Localization.T("Нужна ещё одна часть программы"),
+                                  Localization.TF("Чтобы вести трансляцию, программе нужна ещё одна часть (около {0} МБ). Скачать её?",
+                                                  LiveFfmpegRuntime.DownloadMb.ToString())) With {
+            .Severity = Tone.Info,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel),
+                New DialogAnswer("download", Localization.T("Скачать"), AnswerRole.Affirmative) With {.IsDefault = True}}}
     End Function
 
     ''' <summary>D1 of structure 7.5. The stored consent is RelayConsentNeed = Nothing, so SkipWhen is not needed here.</summary>

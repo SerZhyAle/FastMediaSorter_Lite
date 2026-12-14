@@ -58,18 +58,41 @@ Public NotInheritable Class ExternalControlKeys
     Public Const T1 As String = "t1"
     Public Const StateOff As String = "state-off"
     Public Const StateNoServer As String = "state-no-server"
+    Public Const StateNoChannel As String = "state-no-channel"
     Public Const OpenExchange As String = "open-exchange"
     Public Const StateSignIn As String = "state-sign-in"
     Public Const SignIn As String = "sign-in"
     Public Const StateOffline As String = "state-offline"
+    Public Const StateOfflineChannel As String = "state-offline-channel"
     Public Const StateReady As String = "state-ready"
     Public Const T2 As String = "t2"
     Public Const T3 As String = "t3"
     Public Const T3Off As String = "t3-off"
     Public Const T3Empty As String = "t3-empty"
+    Public Const T3EmptyChannel As String = "t3-empty-channel"
     Public Const Online As String = "online"
     Public Const OfflineSince As String = "offline-since"
+    Public Const LastSeen As String = "last-seen"
     Public Const AllowDevice As String = "allow-device"
+    Public Const T3For As String = "t3-for"
+    Public Const AllDevices As String = "all-devices"
+    Public Const SumNone As String = "sum-none"
+    Public Const SumSafe As String = "sum-safe"
+    Public Const SumAll As String = "sum-all"
+    Public Const SumCustom As String = "sum-custom"
+    Public Const ColCommand As String = "col-command"
+    Public Const ColNone As String = "col-none"
+    Public Const ColAsk As String = "col-ask"
+    Public Const ColAlways As String = "col-always"
+    Public Const Mixed As String = "mixed"
+    Public Const RowBasics As String = "row-basics"
+    Public Const BulkNone As String = "bulk-none"
+    Public Const BulkSafe As String = "bulk-safe"
+    Public Const BulkAsk As String = "bulk-ask"
+    Public Const BulkAlways As String = "bulk-always"
+    Public Const BulkCopy As String = "bulk-copy"
+    Public Const BulkDone As String = "bulk-done"
+    Public Const Undo As String = "undo"
     Public Const ClassSafe As String = "class-safe"
     Public Const ClassReadsUserData As String = "class-reads-user-data"
     Public Const ClassWritesUserData As String = "class-writes-user-data"
@@ -83,6 +106,7 @@ Public NotInheritable Class ExternalControlKeys
     Public Const Always As String = "always"
     Public Const AlwaysTitle As String = "always-title"
     Public Const AlwaysBody As String = "always-body"
+    Public Const BulkAlwaysBody As String = "bulk-always-body"
     Public Const Cancel As String = "cancel"
     Public Const SaveFailed As String = "save-failed"
     Public Const T4 As String = "t4"
@@ -105,8 +129,26 @@ Public NotInheritable Class ExternalControlKeys
     Public Const Waiting As String = "waiting"
     Public Const WaitingGd As String = "waiting-gd"
     Public Const SendTitle As String = "send-title"
+    Public Const SendTitleNamed As String = "send-title-named"
+    Public Const SendClassLeavesMachine As String = "send-class-leaves-machine"
+    Public Const SendClassDevicePower As String = "send-class-device-power"
+    Public Const SendClassRunsCode As String = "send-class-runs-code"
+    Public Const SendRestartAfterSignIn As String = "send-restart-after-sign-in"
     Public Const C3 As String = "c3"
     Public Const C3Empty As String = "c3-empty"
+    Public Const ViewControl As String = "view-control"
+    Public Const ViewThis As String = "view-this"
+    Public Const GSound As String = "g-sound"
+    Public Const GScreen As String = "g-screen"
+    Public Const GPower As String = "g-power"
+    Public Const GFind As String = "g-find"
+    Public Const GBroadcasts As String = "g-broadcasts"
+    Public Const GShares As String = "g-shares"
+    Public Const GSchedule As String = "g-schedule"
+    Public Const GTerminal As String = "g-terminal"
+    Public Const More As String = "more"
+    Public Const NotAllowedThere As String = "not-allowed-there"
+    Public Const ConnectedTo As String = "connected-to"
 
     ' The outcome words (WINDOW.md section 6, "The outcome words"): the tokens are the log's own. `timeout` is C3 only, a target has none.
     Public Const OutcomeDone As String = "done"
@@ -129,12 +171,29 @@ Public NotInheritable Class ExternalControlKeys
     ''' <summary>Every key the dual-role window shows (WINDOW.md 0.11 section 6: the target rows T1 to T5, then the
     ''' controller rows C1 to C3), in the order of the catalog's table.</summary>
     Public Shared ReadOnly TargetKeys As IReadOnlyList(Of String) = New List(Of String)({
-        Name, [Switch], SwitchNote, [Open], [Close], T1, StateOff, StateNoServer, OpenExchange, StateSignIn, SignIn, StateOffline, StateReady,
-        T2, T3, T3Off, T3Empty, Online, OfflineSince, AllowDevice, ClassSafe, ClassReadsUserData, ClassWritesUserData, ClassLeavesMachine,
+        Name, [Switch], SwitchNote, [Open], [Close], T1, StateOff, StateNoServer, StateNoChannel, OpenExchange, StateSignIn, SignIn, StateOffline, StateOfflineChannel, StateReady,
+        T2, T3, T3Off, T3Empty, T3EmptyChannel, Online, OfflineSince, LastSeen, AllowDevice,
+        T3For, AllDevices, SumNone, SumSafe, SumAll, SumCustom,
+        ColCommand, ColNone, ColAsk, ColAlways, Mixed, RowBasics,
+        BulkNone, BulkSafe, BulkAsk, BulkAlways, BulkCopy, BulkDone, Undo,
+        ClassSafe, ClassReadsUserData, ClassWritesUserData, ClassLeavesMachine,
         ClassDevicePower, ClassRunsCode, TransportServer, TransportViaGd,
-        NoAccess, Ask, Always, AlwaysTitle, AlwaysBody, Cancel, SaveFailed, T4, AsksHere, T5, T5Empty, OpenLog,
+        NoAccess, Ask, Always, AlwaysTitle, AlwaysBody, BulkAlwaysBody, Cancel, SaveFailed, T4, AsksHere, T5, T5Empty, OpenLog,
         PromptTitle, PromptKind, PromptCountdown, Allow, Decline,
-        PowerTitle, PowerCountdown, PowerCancel, C1, C1Empty, C2, Send, Waiting, WaitingGd, SendTitle, C3, C3Empty}).AsReadOnly()
+        PowerTitle, PowerCountdown, PowerCancel, C1, C1Empty, C2, Send, Waiting, WaitingGd, SendTitle,
+        SendTitleNamed, SendClassLeavesMachine, SendClassDevicePower, SendClassRunsCode, SendRestartAfterSignIn,
+        C3, C3Empty,
+        ViewControl, ViewThis,
+        GSound, GScreen, GPower, GFind, GBroadcasts, GShares, GSchedule, GTerminal,
+        More, NotAllowedThere, ConnectedTo}).AsReadOnly()
+
+    ''' <summary>The fixed non-program intent group keys of C2 (WINDOW.md 0.20 section 4 C2).</summary>
+    Public Shared ReadOnly PanelGroupKeys As IReadOnlyList(Of String) = New List(Of String)({
+        GSound, GScreen, GPower, GFind, GBroadcasts, GShares, GSchedule, GTerminal}).AsReadOnly()
+
+    ''' <summary>The standardized argument field keys of C2 (WINDOW.md 0.20 section 6).</summary>
+    Public Shared ReadOnly FieldNameKeys As IReadOnlyList(Of String) = New List(Of String)({
+        "title", "text", "minutes", "seconds", "delay-seconds", "folder", "for", "command"}).AsReadOnly()
 
     ''' <summary>The outcome tokens a target's line can carry, in the order of the catalog's table.</summary>
     Public Shared ReadOnly OutcomeTokens As IReadOnlyList(Of String) = New List(Of String)({
@@ -151,6 +210,16 @@ Public NotInheritable Class ExternalControlKeys
             Case RemoteControlRisk.DevicePower : Return ClassDevicePower
             Case RemoteControlRisk.RunsCode : Return ClassRunsCode
             Case Else : Return ClassLeavesMachine
+        End Select
+    End Function
+
+    ''' <summary>Controller-side class key without "this device" (WINDOW.md 0.17 section 4 C2 and section 6).</summary>
+    Public Shared Function SendClassKey(risk As RemoteControlRisk) As String
+        Select Case risk
+            Case RemoteControlRisk.LeavesMachine : Return SendClassLeavesMachine
+            Case RemoteControlRisk.DevicePower : Return SendClassDevicePower
+            Case RemoteControlRisk.RunsCode : Return SendClassRunsCode
+            Case Else : Return ClassKey(risk)
         End Select
     End Function
 
@@ -174,6 +243,22 @@ Public NotInheritable Class ExternalControlKeys
         End Select
     End Function
 
+    ''' <summary>The key of the T1 state line, accounting for Google Drive carrier support (WINDOW.md 0.18).</summary>
+    Public Shared Function StateKey(state As ExternalControlState, supportsDrive As Boolean) As String
+        If supportsDrive Then
+            Select Case state
+                Case ExternalControlState.NoServer : Return StateNoChannel
+                Case ExternalControlState.Offline : Return StateOfflineChannel
+            End Select
+        End If
+        Return StateKey(state)
+    End Function
+
+    ''' <summary>The key of the empty T3 controller list line (WINDOW.md 0.18).</summary>
+    Public Shared Function T3EmptyKey(supportsDrive As Boolean) As String
+        Return If(supportsDrive, T3EmptyChannel, T3Empty)
+    End Function
+
     ''' <summary>The key of the T1 action button, or Nothing for no action.</summary>
     Public Shared Function ActionKey(action As ExternalControlActionKind) As String
         Select Case action
@@ -181,6 +266,64 @@ Public NotInheritable Class ExternalControlKeys
             Case ExternalControlActionKind.SignIn : Return SignIn
             Case Else : Return Nothing
         End Select
+    End Function
+
+End Class
+
+''' <summary>FMSWIN-0778 (REMOTE-CONTROL 0.21, WINDOW.md 0.21 section 3): stable element AutomationIds shared by both
+''' Windows programs. Pure, deterministic, carrying no device name, account, address or translated text.</summary>
+Public NotInheritable Class ExternalControlElementIds
+
+    Private Sub New()
+    End Sub
+
+    Public Shared Function VerbSlug(verbName As String) As String
+        If String.IsNullOrWhiteSpace(verbName) Then Return String.Empty
+        Return verbName.Trim().Replace(" "c, "-"c)
+    End Function
+
+    Public Shared Function Device(oneBasedIndex As Integer) As String
+        Return "device." & oneBasedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    End Function
+
+    Public Shared Function Row(rowIdOrVerb As String) As String
+        Return "row." & VerbSlug(rowIdOrVerb)
+    End Function
+
+    Public Shared Function CellPrefix(rowIdOrVerb As String) As String
+        Return "cell." & VerbSlug(rowIdOrVerb)
+    End Function
+
+    Public Shared Function ClassCellPrefix(classKey As String) As String
+        Return "cell." & If(classKey, String.Empty)
+    End Function
+
+    Public Shared Function Cell(rowIdOrVerb As String, columnId As String) As String
+        Return CellPrefix(rowIdOrVerb) & "." & If(columnId, String.Empty)
+    End Function
+
+    Public Shared Function ClassCell(classKey As String, columnId As String) As String
+        Return ClassCellPrefix(classKey) & "." & If(columnId, String.Empty)
+    End Function
+
+    Public Shared Function DoCommand(verbName As String) As String
+        Return "do." & VerbSlug(verbName)
+    End Function
+
+    Public Shared Function DoCommandValue(verbName As String, valueToken As String) As String
+        Return "do." & VerbSlug(verbName) & "." & If(valueToken, String.Empty)
+    End Function
+
+    Public Shared Function DoCommandRow(verbName As String, oneBasedIndex As Integer) As String
+        Return "do." & VerbSlug(verbName) & "." & oneBasedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    End Function
+
+    Public Shared Function Arg(verbName As String, argName As String) As String
+        Return "arg." & VerbSlug(verbName) & "." & If(argName, String.Empty)
+    End Function
+
+    Public Shared Function Answer(verbName As String) As String
+        Return "answer." & VerbSlug(verbName)
     End Function
 
 End Class

@@ -188,6 +188,16 @@ func (f *fakeBackend) TicketGet(st *rendezvous.Stream, sess *rendezvous.Session,
 	_ = st.Send(wire.Refuse(wire.ReasonUnavailable))
 }
 
+func (f *fakeBackend) FilePut(st *rendezvous.Stream, sess *rendezvous.Session, e *wire.FilePut) {
+	defer st.Close()
+	_ = st.Send(wire.Refuse(wire.ReasonUnavailable))
+}
+
+func (f *fakeBackend) FileGet(st *rendezvous.Stream, sess *rendezvous.Session, e *wire.FileGet) {
+	defer st.Close()
+	_ = st.Send(wire.Refuse(wire.ReasonUnavailable))
+}
+
 func (f *fakeBackend) Listen(st *rendezvous.Stream, id string) {
 	defer st.Close()
 	f.listened <- id
@@ -615,17 +625,59 @@ func TestTheFirstEnvelopeAfterAuthenticationFixesTheRole(t *testing.T) {
 	}
 }
 
-func TestAnAuthenticatedStreamThatSaysNothingIsClosed(t *testing.T) {
+func TestAnAuthenticatedStreamThatSaysNothingBecomesControl(t *testing.T) {
 	p := testkit.TestParams()
-	p.FirstFrameTimeout = 300 * time.Millisecond
+	p.FirstFrameTimeout = 200 * time.Millisecond
 	env := startLayer(t, func(c *rendezvous.Config) { c.Params = p })
 	c := env.enrolled(t)
+	select {
+	case got := <-env.be.controlFirst:
+		if got != nil {
+			t.Fatalf("silent stream promoted with unexpected first envelope: %T", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a silent authenticated stream must become the control stream after FirstFrameTimeout")
+	}
+	if err := c.Send(&wire.Keepalive{}); err != nil {
+		t.Fatalf("send keepalive after silent promotion: %v", err)
+	}
+	if r, err := c.Recv(2 * time.Second); err != nil {
+		t.Fatalf("recv keepalive after silent promotion: %v", err)
+	} else if _, ok := r.(*wire.Keepalive); !ok {
+		t.Fatalf("want keepalive, got %T %+v", r, r)
+	}
+	if err := c.Send(&wire.Bye{}); err != nil {
+		t.Fatalf("send bye: %v", err)
+	}
+	select {
+	case <-env.be.controlDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the backend's control loop did not end on bye")
+	}
+	if !readsEOF(c.Conn, 2*time.Second) {
+		t.Fatal("the stream must be closed once the control loop returns")
+	}
+}
+
+func TestAnAuthenticatedStreamWithPartialFrameIsStillClosed(t *testing.T) {
+	p := testkit.TestParams()
+	p.FirstFrameTimeout = 200 * time.Millisecond
+	env := startLayer(t, func(c *rendezvous.Config) { c.Params = p })
+	c := env.enrolled(t)
+	if err := c.SendRaw([]byte{0x00, 0x00}); err != nil { // half a 4-byte length prefix, then stall
+		t.Fatal(err)
+	}
 	start := time.Now()
 	if !readsEOF(c.Conn, 3*time.Second) {
-		t.Fatal("a stream that never says what it is must be closed")
+		t.Fatal("an authenticated stream stalled mid-frame must still be closed")
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("closed after %v", d)
+	}
+	select {
+	case got := <-env.be.controlFirst:
+		t.Fatalf("Control was called for a partial frame: %T", got)
+	case <-time.After(150 * time.Millisecond):
 	}
 }
 

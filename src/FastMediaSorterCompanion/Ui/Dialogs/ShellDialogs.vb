@@ -31,13 +31,39 @@ Friend NotInheritable Class ShellDialogs
                 New DialogAnswer("apply", Localization.T("Применить"), AnswerRole.Affirmative)}}
     End Function
 
-    ''' <summary>9.2. Asked by the tray only when BusyItems() is not empty.</summary>
-    Friend Shared Function ExitBusy(items As IReadOnlyList(Of String)) As QuestionDialog
+    ''' <summary>One-line summary of whether shared folders remain open after exit.</summary>
+    Friend Shared Function ExitFoldersLine(workerRunning As Boolean) As String
+        If workerRunning Then
+            Return Localization.T("Общие папки останутся открыты в этой сети после выхода, пока их не закрыть.")
+        End If
+        Return Localization.T("Общие папки закрыты.")
+    End Function
+
+    ''' <summary>9.2. Asked by the tray when BusyItems() is not empty or the share worker is serving.</summary>
+    Friend Shared Function ExitBusy(items As IReadOnlyList(Of String), Optional workerRunning As Boolean = False) As QuestionDialog
         Dim list As IReadOnlyList(Of String) = If(items, Array.Empty(Of String)())
+        If workerRunning Then
+            Dim message As String = If(list.Count > 0,
+                Localization.T("Выход остановит то, что выполняется сейчас. Выйти из программы?"),
+                ExitFoldersLine(True))
+            Dim detail As String = If(list.Count > 0,
+                ExitFoldersLine(True),
+                Localization.T("В учётной записи обмена этот ПК станет не в сети. Можно закрыть папки вместе с выходом."))
+            Return New QuestionDialog("exit-busy", Localization.T("Выход"), message) With {
+                .Detail = detail,
+                .Severity = Tone.Warning,
+                .Details = If(list.Count > 0, Function() list, Nothing),
+                .Width = DialogWidth.Narrow,
+                .Answers = New DialogAnswer() {
+                    New DialogAnswer("stay", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
+                    New DialogAnswer("exit", Localization.T("Оставить папки и выйти"), AnswerRole.Negative),
+                    New DialogAnswer("exit-stop", Localization.T("Закрыть папки и выйти"), AnswerRole.Affirmative)}}
+        End If
         Return New QuestionDialog("exit-busy", Localization.T("Выход"),
                                   Localization.T("Выход остановит то, что выполняется сейчас. Выйти из программы?")) With {
+            .Detail = ExitFoldersLine(False),
             .Severity = Tone.Warning,
-            .Details = Function() list,
+            .Details = If(list.Count > 0, Function() list, Nothing),
             .Width = DialogWidth.Narrow,
             .Answers = New DialogAnswer() {
                 New DialogAnswer("stay", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
@@ -55,7 +81,7 @@ Friend NotInheritable Class ShellDialogs
         End If
         Return BuildBusyItems(
             live IsNot Nothing AndAlso live.Running,
-            If(live IsNot Nothing, live.SourceName, ""),
+            If(live IsNot Nothing, live.DisplayTitle(), ""),
             runningOps,
             clipboardRunning)
     End Function

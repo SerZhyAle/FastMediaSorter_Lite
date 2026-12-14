@@ -62,6 +62,8 @@ Friend NotInheritable Class ClipboardMessages
                 Return OnServer(line.Label, ReasonText(ConnectionDiagnosisMessages.ServerNoE2e.Code))
             Case ClipboardLineCode.E2eMissing
                 Return OnServer(line.Label, ReasonText(ConnectionDiagnosisMessages.E2eMissing.Code))
+            Case ClipboardLineCode.NoOtherDevice
+                Return OnServer(line.Label, ReasonText(ConnectionDiagnosisMessages.NoOtherDevice.Code))
             Case ClipboardLineCode.KeyChanged
                 Return OnServer(line.Label, ReasonText(ConnectionDiagnosisMessages.KeyChanged.Code))
             Case ClipboardLineCode.SealedFailed

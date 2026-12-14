@@ -114,7 +114,7 @@ Friend Module ExchangeDeviceText
             Case ExchangeAgentState.SignInAgain
                 Return Localization.T("Нужно войти снова.")
             Case ExchangeAgentState.PinMismatch
-                Return Localization.T("Сертификат сервера изменился. Дальнейшие попытки остановлены.")
+                Return Localization.T("Сервер обмена изменился. Дальнейшие попытки остановлены.")
             Case ExchangeAgentState.UpdateNeeded
                 ' `version-unsupported` (item CZ): the two sides speak different versions; the table asks for no update
                 Return TableText(ConnectionDiagnosisMessages.VersionUnsupported)
@@ -136,14 +136,14 @@ Friend Module ExchangeDeviceText
                     Case "bad-credentials" : Return Localization.T("Сервер не принял вход этого устройства.")
                     Case "device-revoked" : Return Localization.T("Это устройство отозвано в учётной записи.")
                     Case "signed-out" : Return TableText(ConnectionDiagnosisMessages.SignedOut)   ' item AT/BR: the password was changed; the entry stays and asks for it
-                    Case "no-token" : Return Localization.T("На этом ПК нет сохранённого токена.")
+                    Case "no-token" : Return Localization.T("На этом ПК нет сохранённого входа. Войдите снова.")
                     Case "bad-address" : Return Localization.T("Сохранённый адрес сервера не читается.")
                     Case Else : Return ""
                 End Select
             Case ExchangeAgentState.PinMismatch
                 Return If(status.LastReason = "untrusted",
-                          Localization.T("Сертификат сервера не принят системой, а отпечаток не закреплён."),
-                          Localization.T("Сертификат сервера не совпадает с принятым отпечатком."))
+                          Localization.T("Этот сервер ещё не подтверждён на этом ПК."),
+                          Localization.T("Этот сервер не похож на тот, который вы подтвердили ранее."))
             Case Else
                 Return ""
         End Select
@@ -163,7 +163,7 @@ Friend Module ExchangeDeviceText
                 Return ConnectionDiagnosisMessages.TlsFailed
             Case ExchangeEnrollOutcome.Network
                 Return ConnectionDiagnosisMessages.UnreachableServer
-            Case ExchangeEnrollOutcome.TimedOut
+            Case ExchangeEnrollOutcome.TimedOut, ExchangeEnrollOutcome.Unanswered
                 Return ConnectionDiagnosisMessages.Unanswered   ' the server did not answer; `timeout` is the CAST row of the other device
             Case Else
                 Return Nothing
@@ -179,12 +179,12 @@ Friend Module ExchangeDeviceText
             Case ExchangeEnrollOutcome.Enrolled
                 Return ""
             Case ExchangeEnrollOutcome.Untrusted
-                Return Localization.T("Сертификат сервера не принят. Проверьте его и подтвердите отпечаток.") & " " &
-                       Localization.T("Подключение без проверки сертификата не предусмотрено.")
+                Return Localization.T("Сервер не подтверждён. Отметьте согласие на доверие серверу и повторите вход.") & " " &
+                       Localization.T("Подключение без подтверждения сервера не предусмотрено.")
             Case ExchangeEnrollOutcome.BadInput
-                Return Localization.T("Проверьте адрес (хост:порт), логин и пароль или код.")
+                Return Localization.T("Проверьте адрес сервера, логин и пароль или код.")
             Case ExchangeEnrollOutcome.StoreFailed
-                Return Localization.T("Вход выполнен, но токен не удалось сохранить на этом ПК. Повторите вход.")
+                Return Localization.T("Вход выполнен, но его не удалось сохранить на этом ПК. Повторите вход.")
             Case ExchangeEnrollOutcome.Cancelled
                 Return ""
             Case Else
@@ -243,7 +243,7 @@ Friend Module ExchangeDeviceText
 
     ''' <summary>The edit keeps the device, the sign-in key, the remembered certificate and the published shares.</summary>
     Friend Function UpdateAddressQuestion(oldAddress As String, newAddress As String) As String
-        Return Localization.TF("Сервер обмена сменил адрес.{0}Был: {1}{0}Стал: {2}{0}{0}Обновить адрес записи? Устройство, ключ входа, отпечаток и опубликованные папки сохраняются.",
+        Return Localization.TF("Сервер обмена сменил адрес.{0}Был: {1}{0}Стал: {2}{0}{0}Обновить адрес записи? Устройство, сохранённый вход и опубликованные папки сохраняются.",
                                vbLf, oldAddress, newAddress)
     End Function
 

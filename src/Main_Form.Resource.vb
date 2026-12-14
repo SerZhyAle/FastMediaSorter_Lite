@@ -151,7 +151,7 @@ Partial Public Class Main_Form
     ''' only turns a connected provider into the current folder, and disposes it again if that
     ''' fails. A plain folder is not a resource and never comes through here.
     ''' </summary>
-    Friend Async Sub EnterResource(resource As ResourceDescriptor, provider As IFileSystemProvider)
+    Friend Async Sub EnterResource(resource As ResourceDescriptor, provider As IFileSystemProvider, notifyFailure As Action(Of String))
         LeaveArchive()
         LeaveResource()
         SlideShowStop()
@@ -219,8 +219,10 @@ Partial Public Class Main_Form
                 RestoreResourceFolder(previousFolder, previousBox)
                 ' One sentence that says WHICH kind of trouble (the folder is gone, the server said no, the
                 ' link dropped), never the exception's own text.
-                lbl_Status.Text = Localization.TF("«{0}»: {1}", If(resource?.DisplayName, ""),
-                                                  ResourceMessages.ForFailure(ResourceFailure.FromException(ex)))
+                Dim failure As ResourceFailure = ResourceFailure.FromException(ex)
+                Dim message As String = Localization.TF("«{0}»: {1}", If(resource?.DisplayName, ""), ResourceMessages.ForFailure(failure))
+                lbl_Status.Text = message
+                ResourceUiRules.NotifySettingsOpenFailure(notifyFailure, message, failure)
             End If
         End Try
     End Sub
@@ -228,7 +230,11 @@ Partial Public Class Main_Form
     Private Sub ShowResourceListingLimit(session As ResourceSession)
         Dim sftp As SftpProvider = TryCast(session.Provider, SftpProvider)
         If sftp IsNot Nothing AndAlso sftp.WasTruncated Then
-            lbl_Status.Text = Localization.TF("Показаны первые {0} записей", session.Entries.Count.ToString())
+            If sftp.WasTruncatedByTimeout Then
+                lbl_Status.Text = Localization.TF("Сервер перестал отвечать - показано {0} записей", session.Entries.Count)
+            Else
+                lbl_Status.Text = Localization.TF("Показаны первые {0} записей", session.Entries.Count.ToString())
+            End If
         End If
         ' item CO: the folder says it is opened through Drive and with what delay
         If session.Provider.Kind = ResourceKind.Drive Then lbl_Status.Text = ExchangeResourceText.OpenedViaDrive(session.Resource.DisplayName)

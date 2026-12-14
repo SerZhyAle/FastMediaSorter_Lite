@@ -76,10 +76,10 @@ Partial Public NotInheritable Class Localization
             "Turn on..", "Увімкнути..", "Einschalten..", "Attiva..",
             "Activar..", "Activer..", "Ativar..", "تشغيل..",
             "चालू करें..", "চালু করুন..", "آن کریں..", "开启..")
-        Add("работает · папок: {0} · порт {1}",
-            "running · folders: {0} · port {1}", "працює · папок: {0} · порт {1}", "läuft · Ordner: {0} · Port {1}", "in esecuzione · cartelle: {0} · porta {1}",
-            "en funcionamiento · carpetas: {0} · puerto {1}", "en marche · dossiers : {0} · port {1}", "em execução · pastas: {0} · porta {1}", "يعمل · المجلدات: {0} · المنفذ {1}",
-            "चल रहा है · फ़ोल्डर: {0} · पोर्ट {1}", "চলছে · ফোল্ডার: {0} · পোর্ট {1}", "چل رہا ہے · فولڈرز: {0} · پورٹ {1}", "运行中 · 文件夹：{0} · 端口 {1}")
+        Add("работает · папок: {0}",
+            "running · folders: {0}", "працює · папок: {0}", "läuft · Ordner: {0}", "in esecuzione · cartelle: {0}",
+            "en funcionamiento · carpetas: {0}", "en marche · dossiers : {0}", "em execução · pastas: {0}", "يعمل · المجلدات: {0}",
+            "चल रहा है · फ़ोल्डर: {0}", "চলছে · ফোল্ডার: {0}", "چل رہا ہے · فولڈرز: {0}", "运行中 · 文件夹：{0}")
         Add("Папки..",
             "Folders..", "Папки..", "Ordner..", "Cartelle..",
             "Carpetas..", "Dossiers..", "Pastas..", "المجلدات..",
@@ -100,10 +100,10 @@ Partial Public NotInheritable Class Localization
             "Network settings..", "Налаштування мережі..", "Netzwerkeinstellungen..", "Impostazioni di rete..",
             "Configuración de red..", "Paramètres réseau..", "Configurações de rede..", "إعدادات الشبكة..",
             "नेटवर्क सेटिंग्स..", "নেটওয়ার্ক সেটিংস..", "نیٹ ورک کی ترتیبات..", "网络设置..")
-        Add("Открыть порт..",
-            "Open the port..", "Відкрити порт..", "Port öffnen..", "Apri la porta..",
-            "Abrir el puerto..", "Ouvrir le port..", "Abrir a porta..", "فتح المنفذ..",
-            "पोर्ट खोलें..", "পোর্ট খুলুন..", "پورٹ کھولیں..", "打开端口..")
+        Add("Разрешить доступ..",
+            "Allow access..", "Дозволити доступ..", "Zugriff erlauben..", "Consenti accesso..",
+            "Permitir acceso..", "Autoriser l'accès..", "Permitir acesso..", "السماح بالوصول..",
+            "पहुँच की अनुमति दें..", "অ্যাক্সেসের অনুমতি দিন..", "رسائی کی اجازت دیں..", "允许访问..")
 
         ' --- exchange account card ---
         Add("не настроена",
@@ -122,10 +122,10 @@ Partial Public NotInheritable Class Localization
             "sign in again", "потрібно увійти знову", "erneut anmelden", "accedi di nuovo",
             "vuelva a iniciar sesión", "reconnectez-vous", "entre novamente", "سجّل الدخول مرة أخرى",
             "फिर से साइन इन करें", "আবার সাইন ইন করুন", "دوبارہ سائن ان کریں", "请重新登录")
-        Add("сертификат сервера изменился",
-            "the server certificate changed", "сертифікат сервера змінився", "das Serverzertifikat hat sich geändert", "il certificato del server è cambiato",
-            "el certificado del servidor cambió", "le certificat du serveur a changé", "o certificado do servidor mudou", "تغيّرت شهادة الخادم",
-            "सर्वर प्रमाणपत्र बदल गया", "সার্ভারের সার্টিফিকেট বদলে গেছে", "سرور کا سرٹیفکیٹ بدل گیا", "服务器证书已更改")
+        Add("сервер изменился, нужно подтвердить",
+            "the server changed, confirmation needed", "сервер змінився, потрібне підтвердження", "der Server hat sich geändert, Bestätigung nötig", "il server è cambiato, serve conferma",
+            "el servidor cambió, requiere confirmación", "le serveur a changé, confirmation nécessaire", "o servidor mudou, confirmação necessária", "تغيّر الخادم، يلزم التأكيد",
+            "सर्वर बदल गया, पुष्टि आवश्यक है", "সার্ভার বদলেছে, নিশ্চিতকরণ দরকার", "سرور بدل گیا، تصدیق درکار ہے", "服务器已变更，需要确认")
         Add("нужна новая версия программы",
             "a newer version of the program is needed", "потрібна новіша версія програми", "eine neuere Programmversion ist nötig", "serve una versione più recente del programma",
             "se necesita una versión más reciente del programa", "une version plus récente du programme est nécessaire", "é necessária uma versão mais recente do programa", "يلزم إصدار أحدث من البرنامج",

@@ -178,7 +178,9 @@ func (e *Engine) Connect(st *Stream, sess *Session, m *wire.Connect) {
 		}
 	case m.ShareID != "":
 		key = tunnel.ResourceKey(target.Account, target.ResourceID)
-		build = func(tid string) *wire.Open { return &wire.Open{TunnelID: tid, ShareID: m.ShareID} }
+		build = func(tid string) *wire.Open {
+			return &wire.Open{TunnelID: tid, ShareID: m.ShareID, GrantID: target.GrantID}
+		}
 	default:
 		key = tunnel.ResourceKey(target.Account, target.ResourceID)
 		build = func(tid string) *wire.Open { return &wire.Open{TunnelID: tid, ResourceID: target.ResourceID} }

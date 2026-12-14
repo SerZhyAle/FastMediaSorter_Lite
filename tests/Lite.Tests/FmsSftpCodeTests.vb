@@ -61,7 +61,46 @@ Public Class FmsSftpCodeTests
             Assert.Equal(text, rebuilt)
             seen += 1
         Next
-        Assert.Equal(5, seen)
+        Assert.Equal(7, seen)
+    End Sub
+
+    ''' <summary>ANYWHERE-ACCESS 1.1 amendment M and DEVICE-EXCHANGE item HO: an empty host list with no other way is the `access` of a
+    ''' resource record and nothing else - the record form reads and writes it, as a code a person takes in it is refused.</summary>
+    <Fact>
+    Public Sub An_empty_host_list_alone_is_read_only_as_the_access_of_a_record()
+        Dim seen As Integer = 0
+        For Each v As JsonElement In Vectors.GetProperty("recordAccessOnly").EnumerateArray()
+            Dim name As String = v.GetProperty("name").GetString()
+            Dim text As String = v.GetProperty("code").GetString()
+            Dim code As FmsSftpCode = Nothing
+            Assert.False(FmsSftpCode.TryParse(text, code), name & " is not a code a person takes in")
+            Assert.Null(code)
+            Assert.True(FmsSftpCode.TryParseRecordAccess(text, code), name & " must be read as a record access")
+            Assert.Empty(code.Hosts)
+            Assert.Equal(v.GetProperty("port").GetInt32(), code.Port)
+            Assert.Equal(v.GetProperty("username").GetString(), code.Username)
+            Assert.Equal(v.GetProperty("password").GetString(), code.Password)
+            Assert.Equal(v.GetProperty("fingerprint").GetString(), code.Fingerprint)
+            Assert.False(code.IsV2)
+            Dim rebuilt As String = Nothing
+            Assert.False(code.TryBuild(rebuilt))
+            Assert.True(code.TryBuildRecordAccess(rebuilt))
+            ' a code with none of x, sid, drv is written with the v1 prefix, whichever prefix it was read with
+            Assert.Equal(FmsSftpCode.PrefixV1 & text.Substring(FmsSftpCode.PrefixV1.Length), rebuilt)
+            seen += 1
+        Next
+        Assert.Equal(2, seen)
+    End Sub
+
+    ''' <summary>The record form loosens the empty list and nothing else.</summary>
+    <Fact>
+    Public Sub The_record_form_refuses_everything_else_the_code_refuses()
+        For Each v As JsonElement In Vectors.GetProperty("refused").EnumerateArray()
+            Dim reason As String = v.GetProperty("reason").GetString()
+            Dim code As FmsSftpCode = Nothing
+            Assert.Equal(reason.EndsWith("empty hosts without tunnel or drive", StringComparison.Ordinal),
+                         FmsSftpCode.TryParseRecordAccess(v.GetProperty("code").GetString(), code))
+        Next
     End Sub
 
     <Fact>
@@ -71,7 +110,9 @@ Public Class FmsSftpCodeTests
             Assert.True(FmsSftpCode.TryParse(v.GetProperty("code").GetString(), code))
             Dim stripped As FmsSftpCode = New FmsSftpCode(code.Hosts, code.Port, code.Username, code.Password, code.Fingerprint, "", "", False)
             Dim text As String = Nothing
-            Assert.True(stripped.TryBuild(text))
+            ' with no address either, nothing is left to reach the folder by: such a code is not written at all
+            Assert.Equal(code.Hosts.Count > 0, stripped.TryBuild(text))
+            If code.Hosts.Count = 0 Then Continue For
             Assert.StartsWith(FmsSftpCode.PrefixV1, text, StringComparison.Ordinal)
         Next
     End Sub
@@ -102,7 +143,7 @@ Public Class FmsSftpCodeTests
             Assert.Null(code)
             seen += 1
         Next
-        Assert.Equal(9, seen)
+        Assert.Equal(12, seen)
     End Sub
 
     <Theory>

@@ -81,6 +81,7 @@ Namespace Streams
 
             Dim parseResult = M3uPlaylistReader.ReadPath(inputPath)
             report.TotalEntriesFound = parseResult.TotalEntriesFound
+            report.IgnoredHeaderValueCount = parseResult.IgnoredHeaderValueCount
             report.Refusals.AddRange(parseResult.Refusals)
             report.Skipped.AddRange(parseResult.Skipped)
 

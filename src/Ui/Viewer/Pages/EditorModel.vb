@@ -17,7 +17,7 @@ Imports Sza.UiKit.Model
 ''' </summary>
 Friend NotInheritable Class EditorModel
 
-    Private Shared _sessionJpegConfirmed As Boolean
+    Private Shared _sessionJpegQuestionOff As Boolean
 
     ''' <summary>The longer side of the picture the colour preview is computed on.</summary>
     Friend Const Preview_Max_Side As Integer = 1600
@@ -36,13 +36,13 @@ Friend NotInheritable Class EditorModel
     Private _savedOverOriginal As Boolean
     Private _discardConfirmed As Boolean
     Private _closeQuestionOpen As Boolean
-    Private _isolatedJpegConfirmed As Boolean
+    Private _isolatedJpegQuestionOff As Boolean
 
     Friend Sub New(ctx As ViewerPageContext, document As EditorDocument)
         If document Is Nothing Then Throw New ArgumentNullException(NameOf(document))
         _ctx = ctx
         _document = document
-        ConfirmationsOffProvider = Function() Is_no_request_before_file_operation
+        ConfirmationsOffProvider = Function() Is_no_request_before_jpeg_recompress
         ColorPicker = AddressOf EditorSystemDialogs.PickColor
         SaveFilePicker = AddressOf EditorSystemDialogs.PickSavePath
     End Sub
@@ -79,15 +79,17 @@ Friend NotInheritable Class EditorModel
 
     Friend Property UseIsolatedJpegSession As Boolean
 
-    Friend Property JpegConfirmed As Boolean
+    ''' <summary>The user ticked «do not ask until the program closes» inside the JPEG question. Answering the question
+    ''' alone never sets it (APP-BEHAVIOUR rule 5: only the user's choice switches a confirmation off).</summary>
+    Friend Property JpegQuestionOffForRun As Boolean
         Get
-            Return If(UseIsolatedJpegSession, _isolatedJpegConfirmed, _sessionJpegConfirmed)
+            Return If(UseIsolatedJpegSession, _isolatedJpegQuestionOff, _sessionJpegQuestionOff)
         End Get
         Set(value As Boolean)
             If UseIsolatedJpegSession Then
-                _isolatedJpegConfirmed = value
+                _isolatedJpegQuestionOff = value
             Else
-                _sessionJpegConfirmed = value
+                _sessionJpegQuestionOff = value
             End If
         End Set
     End Property
@@ -530,11 +532,14 @@ Friend NotInheritable Class EditorModel
         End If
 
         Dim overOriginal As Boolean = String.Equals(target, _document.SourcePath, StringComparison.OrdinalIgnoreCase)
+        ' Picking the original in the file dialog re-compresses it as "Save" does, and the system's
+        ' "replace?" does not say that quality is lost.
+        If overOriginal AndAlso Not Await ConfirmJpegIfNeededAsync(target, session) Then Return False
         Return Await WriteToAsync(target, overOriginal, session)
     End Function
 
     Friend Async Function ConfirmJpegIfNeededAsync(targetPath As String, session As IPageSession) As Task(Of Boolean)
-        If Not EditorSaveRules.NeedsJpegConfirmation(targetPath, JpegConfirmed, ConfirmationsOff) Then
+        If Not EditorSaveRules.NeedsJpegConfirmation(targetPath, JpegQuestionOffForRun, ConfirmationsOff) Then
             Return True
         End If
         If session Is Nothing Then Return False
@@ -548,7 +553,7 @@ Friend NotInheritable Class EditorModel
         If outcome Is Nothing OrElse Not String.Equals(outcome.AnswerId, "save", StringComparison.Ordinal) Then
             Return False
         End If
-        JpegConfirmed = True
+        If outcome.OptionChecked Then JpegQuestionOffForRun = True
         Return True
     End Function
 

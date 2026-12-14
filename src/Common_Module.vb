@@ -55,6 +55,11 @@ Module Common_Module
     Public Current_File_Name As String
     Public Current_Image_Path As String
     Public Is_no_request_before_file_operation As Boolean = False
+#If Not NETFRAMEWORK Then
+    ''' <summary>The JPEG re-compression question has its own opt-out in the mainline: one choice covers one kind of
+    ''' action (APP-BEHAVIOUR rule 5). The fallback keeps the single box above.</summary>
+    Public Is_no_request_before_jpeg_recompress As Boolean = False
+#End If
     Public Is_Video_Loop As Boolean = False
     Public Picture_Box_Width_At_Panel As Integer = 80
     Public Picture_Box_Height_At_Panel As Integer = 80

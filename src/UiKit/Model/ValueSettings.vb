@@ -23,6 +23,10 @@ Namespace Model
         Public ReadOnly Property Text As String
         Public Property Description As String
         Public Property Image As String                   ' logical asset name (a flag beside an endonym, G53)
+        ''' <summary>Optional UI Automation AutomationId published on ComboBoxItem or RadioButton; Nothing leaves ComboBoxItem unset and RadioButton on Id.</summary>
+        Public Property AutomationId As String
+        ''' <summary>Whether this option can be selected; defaults to True so existing callers stay enabled.</summary>
+        Public Property IsEnabled As Boolean = True
 
         Public Overrides Function ToString() As String
             Return Host.KitBidi.Plain(Text)

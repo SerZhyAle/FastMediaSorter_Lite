@@ -11,7 +11,8 @@ Imports System.IO
 '   Share_TicketInboxFolder      the inbox root (item FD): the folder that holds new/ processing/ done/ failed/ and projects.json.
 '
 ' Reading creates no value and no folder. `IsActive` is the one question the agent asks: switched on AND the folder is a
-' fully qualified path that exists. The writers are for the settings window only; `Changed` tells the agent to re-evaluate.
+' fully qualified path that exists. The writers are for the settings window and the local setup command (`setup ticket-receive`);
+' `Changed` tells the agent to re-evaluate.
 
 ''' <summary>The receiving switch and the inbox root, as the agent reads them.</summary>
 Friend Interface ITicketReceiveSettings
@@ -56,16 +57,25 @@ Friend NotInheritable Class TicketReceiveSettings
         Return _port.GetValue(InboxFolderValueName).Trim()
     End Function
 
-    Public Function IsActive() As Boolean Implements ITicketReceiveSettings.IsActive
-        If Not IsEnabled() Then Return False
-        Dim folder As String = InboxFolder()
+    ''' <summary>Whether the configured inbox folder is a fully qualified path that exists now (even while the switch is off).</summary>
+    Public Function InboxFolderExists() As Boolean
+        Return FolderExists(InboxFolder())
+    End Function
+
+    ''' <summary>Whether <paramref name="folder"/> is a fully qualified path that exists now, using the configured existence probe.</summary>
+    Friend Function FolderExists(folder As String) As Boolean
+        Dim candidate As String = If(folder, "").Trim()
         ' Fully qualified: "\foo" and "C:foo" are rooted but resolve against the current directory or drive.
-        If folder.Length = 0 OrElse Not Path.IsPathFullyQualified(folder) Then Return False
+        If candidate.Length = 0 OrElse Not Path.IsPathFullyQualified(candidate) Then Return False
         Try
-            Return _folderExists(folder)
+            Return _folderExists(candidate)
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException
             Return False
         End Try
+    End Function
+
+    Public Function IsActive() As Boolean Implements ITicketReceiveSettings.IsActive
+        Return IsEnabled() AndAlso InboxFolderExists()
     End Function
 
     ''' <summary>The switch; written only when it changes. For the settings window.</summary>
@@ -82,6 +92,31 @@ Friend NotInheritable Class TicketReceiveSettings
         If Not Store(InboxFolderValueName, value) Then Return
         RaiseEvent Changed(Me, EventArgs.Empty)
     End Sub
+
+    ''' <summary>Applies the switch and optional inbox folder (<c>Nothing</c> keeps the current folder) for the local setup command,
+    ''' raising <see cref="Changed"/> at most once. Returns False when writing failed.</summary>
+    Friend Function Apply(enabled As Boolean, folder As String, ByRef changed As Boolean) As Boolean
+        changed = False
+        Dim previousFolder As String = InboxFolder()
+        Dim folderChanged As Boolean = False
+        If folder IsNot Nothing Then
+            Dim trimmed As String = folder.Trim()
+            If Not String.Equals(previousFolder, trimmed, StringComparison.Ordinal) Then
+                If Not Store(InboxFolderValueName, trimmed) Then Return False
+                folderChanged = True
+            End If
+        End If
+        Dim enabledChanged As Boolean = (IsEnabled() <> enabled)
+        If enabledChanged Then
+            If Not Store(EnabledValueName, If(enabled, "1", "0")) Then
+                If folderChanged Then Store(InboxFolderValueName, previousFolder)
+                Return False
+            End If
+        End If
+        changed = folderChanged OrElse enabledChanged
+        If changed Then RaiseEvent Changed(Me, EventArgs.Empty)
+        Return True
+    End Function
 
     Private Function Store(name As String, value As String) As Boolean
         Try

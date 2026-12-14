@@ -90,11 +90,41 @@ try {
     $global:LASTEXITCODE = 0
 }
 
+# Copy one staged file into a deploy target. A target that already holds the same bytes is left alone:
+# a FileDO started from bin\Release (a Share Manager backup or fill run, the Disk Manager, a parallel
+# test, a scanner) keeps the exe open, and overwriting identical bytes is what failed a local build.
+# A real change gets a short retry for a momentary hold, then an error that names the holders it can see.
+function Copy-PayloadFile([string]$source, [string]$targetDir) {
+    $dest = Join-Path $targetDir (Split-Path $source -Leaf)
+    if (Test-Path -LiteralPath $dest) {
+        $same = $false
+        try {
+            $same = ((Get-Item -LiteralPath $dest).Length -eq (Get-Item -LiteralPath $source).Length) -and
+                ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash)
+        } catch { $same = $false }   # an unreadable target is not proven equal: copy and let that answer
+        if ($same) { return }
+    }
+    for ($attempt = 1; ; $attempt++) {
+        try { Copy-Item -LiteralPath $source -Destination $dest -Force; return }
+        catch {
+            $failure = $_.Exception.Message
+            if ($attempt -lt 6) { Start-Sleep -Milliseconds 500; continue }
+            $prefix = Join-Path $targetDir ''
+            $holders = @(Get-Process -Name 'filedo', 'filedo_win' -ErrorAction SilentlyContinue | Where-Object {
+                    $p = $null; try { $p = $_.Path } catch { }
+                    $p -and $p.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+                } | ForEach-Object { '{0} (PID {1})' -f $_.ProcessName, $_.Id })
+            $who = if ($holders.Count -gt 0) { 'running from there: ' + ($holders -join ', ') } else { 'no FileDO process from that folder is visible - an elevated process, a test run or a scanner may hold it' }
+            throw ('Cannot replace ' + $dest + ' with a different FileDO: the file is in use (' + $who + '). Close it and build again. ' + $failure)
+        }
+    }
+}
+
 if ($Destination) {
     $target = Join-Path $Destination 'filedo'
     New-Item -ItemType Directory -Path $target -Force | Out-Null
     foreach ($fileName in @('filedo.exe', 'filedo.sha256', 'release.json')) {
-        Copy-Item -LiteralPath (Join-Path $payload $fileName) -Destination $target -Force
+        Copy-PayloadFile (Join-Path $payload $fileName) $target
     }
 }
 Write-Host ('Staged FileDO ' + $manifest.version + ' (' + $manifest.origin + '): ' + $binaryHash)

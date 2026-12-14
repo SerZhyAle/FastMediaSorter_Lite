@@ -4,6 +4,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Text
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
@@ -80,7 +81,10 @@ Friend NotInheritable Class ViewerDialogDoors
     Friend Shared Property AskPasswordDoor As Func(Of IWin32Window, String, String, Boolean, Boolean, SecretAnswer)
     Friend Shared Property ChangePasswordDoor As Func(Of IWin32Window, String, ExchangePasswordChangeAnswer)
     Friend Shared Property StandardDoor As Func(Of IWin32Window, Boolean, String, Boolean, IReadOnlyList(Of String))
+    Friend Shared Property StandardExecuteDoor As Func(Of IWin32Window, Boolean, String, Boolean, Func(Of IReadOnlyList(Of String), CancellationToken, Task(Of String)), Boolean)
     Friend Shared Property ConnectDoor As Func(Of IWin32Window, String, ExchangeEntry, ExchangeEntry)
+    Friend Shared Property ConfirmTrustDoor As Func(Of IWin32Window, String, String, String, Boolean)
+    Friend Shared Property PinMismatchDoor As Action(Of IWin32Window, String, String, String, String)
     Friend Shared Property ReceivePhoneCodeDoor As Func(Of IWin32Window, String)
     Friend Shared Property ExportDoor As Action(Of IWin32Window, ResourceDescriptor, IResourceSecretStore)
 
@@ -118,6 +122,13 @@ Friend NotInheritable Class ViewerDialogDoors
         Dim door = StandardDoor
         If door IsNot Nothing Then Return door(owner, save, serverName, sealedMode)
         Return Nothing
+    End Function
+
+    Friend Shared Function Standard(owner As IWin32Window, save As Boolean, serverName As String, sealedMode As Boolean,
+                                    execute As Func(Of IReadOnlyList(Of String), CancellationToken, Task(Of String))) As Boolean
+        Dim door = StandardExecuteDoor
+        If door IsNot Nothing Then Return door(owner, save, serverName, sealedMode, execute)
+        Return False
     End Function
 
     Friend Shared Function Connect(owner As IWin32Window, initialText As String, signInAgain As ExchangeEntry) As ExchangeEntry
@@ -158,19 +169,28 @@ Friend NotInheritable Class ViewerDialogDoors
         End Using
     End Function
 
-    Friend Shared Sub ShowConnectPinMismatch(ownerHandle As IntPtr, endpoint As String, expected As String, seen As String)
+    Friend Shared Sub ShowConnectPinMismatch(ownerHandle As IntPtr, endpoint As String, expected As String, seen As String, Optional isNotNamed As Boolean = False)
         Dim owner As IWin32Window = If(ownerHandle = IntPtr.Zero, Nothing, New OwnerHandleWindow(ownerHandle))
+        Dim door = PinMismatchDoor
+        If door IsNot Nothing Then
+            door(owner, ExchangeEntryText.ConnectTitle(), ExchangeEntryText.PinMismatch(endpoint, expected, seen, isNotNamed), expected, seen)
+            Return
+        End If
         ViewerBox.ShowNamed(owner, "AS-OK", "q.connect-pin-mismatch",
-                            ExchangeEntryText.PinMismatch(endpoint, expected, seen),
+                            ExchangeEntryText.PinMismatch(endpoint, expected, seen, isNotNamed),
                             ExchangeEntryText.ConnectTitle(),
                             MessageBoxButtons.OK, MessageBoxIcon.Warning)
     End Sub
 
+    Friend Shared Function ConfirmTrust(owner As IWin32Window, title As String, question As String, fingerprint As String, Optional questionId As String = "q.connect-trust") As Boolean
+        Dim door = ConfirmTrustDoor
+        If door IsNot Nothing Then Return door(owner, title, question, fingerprint)
+        Return AskDialogs.Choose(owner, AskSpecs.TrustCertificate(title, question, questionId)) = AskSpecs.TrustAccept
+    End Function
+
     Friend Shared Function ConfirmConnectTrust(ownerHandle As IntPtr, hostPort As String, fingerprint As String) As Boolean
         Dim owner As IWin32Window = If(ownerHandle = IntPtr.Zero, Nothing, New OwnerHandleWindow(ownerHandle))
-        Return AskDialogs.Choose(owner, AskSpecs.TrustCertificate(ExchangeEntryText.TrustTitle(),
-                                                                  ExchangeEntryText.TrustQuestion(hostPort, fingerprint),
-                                                                  "q.connect-trust")) = AskSpecs.TrustAccept
+        Return ConfirmTrust(owner, ExchangeEntryText.TrustTitle(), ExchangeEntryText.TrustQuestion(hostPort, fingerprint), fingerprint, "q.connect-trust")
     End Function
 
     Friend Shared Function PickOpenFile(ownerHandle As IntPtr, title As String, filter As String) As String
@@ -221,10 +241,18 @@ Friend NotInheritable Class ResourcePinPromptUi
     End Sub
 
     Friend Shared Property KitDoor As Func(Of IWin32Window, String, Boolean, String)
+    Friend Shared Property KitCheckDoor As Func(Of IWin32Window, String, Func(Of String, CancellationToken, Task(Of String)), String)
 
     Friend Shared Function Ask(owner As IWin32Window, resourceName As String, Optional retry As Boolean = False) As String
         Dim door = KitDoor
         If door IsNot Nothing Then Return door(owner, resourceName, retry)
+        Return Nothing
+    End Function
+
+    Friend Shared Function AskWithCheck(owner As IWin32Window, resourceName As String,
+                                        check As Func(Of String, CancellationToken, Task(Of String))) As String
+        Dim door = KitCheckDoor
+        If door IsNot Nothing Then Return door(owner, resourceName, check)
         Return Nothing
     End Function
 End Class

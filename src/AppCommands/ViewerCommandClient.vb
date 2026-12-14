@@ -12,6 +12,8 @@ Imports System.Threading
 ' before anything else of the viewer is loaded, answers "commands" and "version" itself, hands
 ' every other verb to the running copy over WM_COPYDATA with its own tag, waits for the reply file
 ' the request names, prints the answer to the console it was started from and exits with its code.
+' With nothing running, a command that needs the viewer starts it as a process of its own and then
+' does the same (0.4 item AC): this process never becomes the viewer.
 ' Called from MyApplication_Startup before the single-instance mutex; the mainline only.
 Namespace AppCommands
 
@@ -27,42 +29,8 @@ Namespace AppCommands
             End Get
         End Property
 
-        ''' <summary>True once a cold-start <c>show</c> made this process the first instance: the
-        ''' command line was a command, not a file, so Form1_Load and the welcome wizard read it as empty.</summary>
-        Friend Property LaunchArgumentsConsumed As Boolean
-
-        ''' <summary>What a cold-start <c>open</c> hands the launch in place of the command line: the target as the text the
-        ''' bare launch has always taken (L0317). Empty for a cold <c>show</c>.</summary>
-        Friend Property ColdLaunchText As String
-
-        Private coldPhoneCodeFile As String
-        Private coldSettingsNode As String
-        Private coldSettingsRow As String
-
-        ''' <summary>The launch argument text of Form1_Load and the welcome wizard: the command line itself, except when a
-        ''' command made this process the viewer - then what that command carries, or nothing.</summary>
-        Friend Function LaunchArgumentText(commandLine As String) As String
-            If LaunchArgumentsConsumed Then Return If(ColdLaunchText, String.Empty)
-            Return commandLine
-        End Function
-
-        ''' <summary>The file a cold <c>phone-code receive</c> names, once: the viewer takes it when its window is up.</summary>
-        Friend Function TakeColdPhoneCodeFile() As String
-            Dim file As String = coldPhoneCodeFile
-            coldPhoneCodeFile = Nothing
-            Return file
-        End Function
-
-        ''' <summary>The page a cold <c>settings open</c> names, once: the viewer opens it when its window is up.</summary>
-        Friend Function TakeColdSettingsNode(ByRef row As String) As String
-            Dim node As String = coldSettingsNode
-            row = coldSettingsRow
-            coldSettingsNode = Nothing
-            coldSettingsRow = Nothing
-            Return node
-        End Function
-
         Private Const PollMs As Integer = 20
+        Private Const RetryPauseMs As Integer = 100
 
         Private Enum Delivery
             Delivered
@@ -98,7 +66,7 @@ Namespace AppCommands
         ''' <summary>
         ''' True when the command line was a command and this process is done: <paramref name="exitCode"/>
         ''' is the process exit code. False when it is an ordinary launch (a path, an empty line, a frozen
-        ''' spelling) or a cold-start <c>show</c>, and the viewer starts as before.
+        ''' spelling), and the viewer starts as before.
         ''' </summary>
         Friend Function TryRun(args As String(), ByRef exitCode As Integer) As Boolean
             exitCode = CommandExit.Done
@@ -138,6 +106,24 @@ Namespace AppCommands
                     ' Oneshot (rule 10): runs in this process, never touches the mutex or a window.
                     exitCode = RunStreamCatalog(parsed, requestId, wantsJson, resultPath)
                     Return True
+                Case "page status"
+                    exitCode = Emit(ViewerPageCommands.BuildPageStatusResponse(
+                        requestId, ViewerPageCommands.ReadHtmlViewerEnabled(), HtmlRuntimeService.PlatformOutcome(),
+                        Function() HtmlRuntimeService.Detect().Status), wantsJson, resultPath)
+                    Return True
+                Case "picture info", "picture crop", "picture resize", "picture sheet", "picture compare"
+                    ' Oneshot (FMSWIN-0802): runs in this process, never touches the mutex or opens a viewer window.
+                    Dim picResponse As CommandResponse = PictureCliRunner.Run(parsed, requestId, Environment.CurrentDirectory)
+                    exitCode = Emit(picResponse, wantsJson, If(picResponse.ExitCode = CommandExit.Done, resultPath, Nothing))
+                    Return True
+                Case "page open"
+                    Dim resolvedFolder As String = Nothing
+                    If Not ViewerPageCommands.ResolveFolderArgument(Environment.CurrentDirectory, parsed.Value("in"), resolvedFolder) Then
+                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
+                            New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--in"})),
+                            wantsJson, Nothing)
+                        Return True
+                    End If
                 Case "open"
                     If parsed.Options.ContainsKey("target-file") Then
                         ' Item H.2: the target is read here, once, and stands in the request as the positional it replaces.
@@ -175,19 +161,49 @@ Namespace AppCommands
             request.Args.AddRange(parsed.RawArgs)
             If resultPath IsNot Nothing Then request.ResultPath = SafeFullPath(resultPath)
 
+            ' Item AC: a command of cold start "start" finds a viewer or brings one up, and one bound covers the
+            ' start, the wait for it and the command itself.
+            Dim mayStart As Boolean = (parsed.Spec.ColdStart = "start")
+            Dim deadlineMs As Long = CommandRequest.MonotonicMs() + parsed.Spec.CompletionMs()
+            Dim startViewer As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
+                Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, String.Empty,
+                    If(parsed.Spec.Name = "open" OrElse parsed.Spec.Name = "page open", ColdStartHandOff.MarkTargetFollows, ColdStartHandOff.MarkPlain)))
+            If mayStart AndAlso Not TryBringUpViewer(parsed, requestId, wantsJson, resultPath, startViewer, deadlineMs, exitCode) Then Return True
+
             Dim outcome As Delivery = Deliver(request)
+            While mayStart AndAlso outcome = Delivery.NoTarget AndAlso CommandRequest.MonotonicMs() < deadlineMs
+                ' The instance that held the claim a moment ago has gone (a quit under way). Nothing was written to
+                ' it, so the request may still go to the next one.
+                Thread.Sleep(RetryPauseMs)
+                If Not TryBringUpViewer(parsed, requestId, wantsJson, resultPath, startViewer, deadlineMs, exitCode) Then Return True
+                outcome = Deliver(request)
+            End While
             Select Case outcome
                 Case Delivery.NoTarget
                     Select Case parsed.Spec.ColdStart
                         Case "start"
-                            ' show, open or phone-code receive with nothing running: this process becomes the viewer
-                            ' (rule 10) - unless the command is refused before it starts anything.
-                            If Not TryColdStart(parsed, requestId, wantsJson, resultPath, exitCode) Then Return True
-                            Return False
-                        Case "oneshot"
-                            ' quit with nothing running is done (rule 17).
-                            exitCode = Emit(CommandResponse.Done(requestId, Localization.T("Приложение не было запущено.")), wantsJson, resultPath)
+                            ' No instance holds the claim after the start: the command failed (item AC.3).
+                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                                                                      AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath)
                             Return True
+                        Case "oneshot"
+                            Select Case parsed.Spec.Name
+                                Case "exchange status"
+                                    exitCode = Emit(ViewerExchangeObserve.ExchangeStatusResponse(requestId, running:=False), wantsJson, resultPath)
+                                    Return True
+                                Case "resource list"
+                                    If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
+                                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
+                                                                                  AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing)
+                                        Return True
+                                    End If
+                                    exitCode = Emit(ViewerExchangeObserve.ResourceListResponse(requestId), wantsJson, resultPath)
+                                    Return True
+                                Case Else
+                                    ' quit with nothing running is done (rule 17).
+                                    exitCode = Emit(CommandResponse.Done(requestId, Localization.T("Приложение не было запущено.")), wantsJson, resultPath)
+                                    Return True
+                            End Select
                         Case Else
                             exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.NotRunning,
                                                                       AppCommandsText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath)
@@ -206,7 +222,8 @@ Namespace AppCommands
                     Return True
             End Select
 
-            Dim response As CommandResponse = WaitForReply(request.ReplyPath, parsed.Spec.CompletionMs(), requestId)
+            Dim replyMs As Integer = If(mayStart, CInt(Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())), parsed.Spec.CompletionMs())
+            Dim response As CommandResponse = WaitForReply(request.ReplyPath, replyMs, requestId)
             If response Is Nothing Then
                 response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
             End If
@@ -215,35 +232,57 @@ Namespace AppCommands
         End Function
 
         ''' <summary>
-        ''' A command of cold start <c>start</c> found no running viewer. True: this process becomes the viewer, with
-        ''' what the command carries kept for Form1_Load. False: it was refused here (the setting of rule 13 is off, or
-        ''' the file is not there) and <paramref name="exitCode"/> is the answer already printed.
+        ''' APP-COMMANDS 0.4 item AC, for a command of cold start <c>start</c>. True: a viewer is there to take the
+        ''' request, started here as a process of its own when none was. False: <paramref name="exitCode"/> is the
+        ''' answer already printed - the command is refused before anything starts (item AC.5), the viewer did not come
+        ''' up, or the bound passed. A viewer that was started is never killed.
         ''' </summary>
-        Private Function TryColdStart(parsed As ParsedCommand, requestId As String, wantsJson As Boolean, resultPath As String,
-                                      ByRef exitCode As Integer) As Boolean
-            Select Case parsed.Spec.Name
-                Case "open"
-                    ColdLaunchText = OpenTargets.ToLegacyArgument(
-                        OpenTargets.ResolveAgainst(Environment.CurrentDirectory, parsed.Positionals(0)), parsed.Flag("no-back"))
-                Case "phone-code receive"
-                    If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
-                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
-                                                                  AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, resultPath)
-                        Return False
-                    End If
-                    Dim file As String = SafeFullPath(parsed.Value("secret-file"))
-                    If Not IO.File.Exists(file) Then
-                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
-                                                                  Localization.T("Файл или папка не найдены.")), wantsJson, resultPath)
-                        Return False
-                    End If
-                    coldPhoneCodeFile = file
-                Case "settings open"
-                    coldSettingsNode = parsed.Positionals(0)
-                    coldSettingsRow = parsed.Value("row")
+        Private Function TryBringUpViewer(parsed As ParsedCommand, requestId As String, wantsJson As Boolean, resultPath As String,
+                                          startViewer As Func(Of Func(Of Boolean)), deadlineMs As Long, ByRef exitCode As Integer) As Boolean
+            If ColdStartHandOff.Observe(Main_Form.app_Mutex_Name) = InstanceState.None Then
+                Dim refused As CommandResponse = RefusalWithoutStart(parsed, requestId)
+                If refused IsNot Nothing Then
+                    exitCode = Emit(refused, wantsJson, resultPath)
+                    Return False
+                End If
+            End If
+            Select Case ColdStartHandOff.EnsureListening(Main_Form.app_Mutex_Name, startViewer, deadlineMs)
+                Case HandOffResult.TimedOut
+                    exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
+                                                              AppCommandsText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
+                    Return False
+                Case HandOffResult.StartFailed
+                    exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                                                              AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath)
+                    Return False
             End Select
-            LaunchArgumentsConsumed = True
             Return True
+        End Function
+
+        ''' <summary>What a command that would only be refused answers without starting the viewer for it: the setting
+        ''' of rule 13 is off, or the file it names is not there. Nothing when the viewer is to be started.</summary>
+        Private Function RefusalWithoutStart(parsed As ParsedCommand, requestId As String) As CommandResponse
+            If parsed.Spec.Name = "page open" Then
+                Dim availabilityRefusal As CommandResponse = ViewerPageCommands.RefusalForAvailability(
+                    requestId, ViewerPageCommands.ReadHtmlViewerEnabled(), HtmlRuntimeService.PlatformOutcome(),
+                    Function() HtmlRuntimeService.Detect().Status)
+                If availabilityRefusal IsNot Nothing Then Return availabilityRefusal
+                Dim resolvedFolder As String = Nothing
+                If Not ViewerPageCommands.ResolveFolderArgument(Environment.CurrentDirectory, parsed.Value("in"), resolvedFolder) Then
+                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
+                        New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--in"}))
+                End If
+                Dim result As DocHtmlResult = DocHtmlResultReader.ReadStandaloneOutputDirectory(resolvedFolder)
+                Return ViewerPageCommands.RefusalForResult(requestId, result)
+            End If
+            If parsed.Spec.Name <> "phone-code receive" Then Return Nothing
+            If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
+                Return CommandResponse.ForReason(requestId, CommandReasons.SwitchOff, AppCommandsText.ForReason(CommandReasons.SwitchOff))
+            End If
+            If Not IO.File.Exists(SafeFullPath(parsed.Value("secret-file"))) Then
+                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+            End If
+            Return Nothing
         End Function
 
         ''' <summary>
@@ -325,12 +364,7 @@ Namespace AppCommands
                     sawViewer = True
                 End If
                 For Each target As ViewerProcessTarget In targets
-                    Dim windowHandles As New List(Of IntPtr)()
-                    If target.MainWindowHandle <> IntPtr.Zero Then
-                        windowHandles.Add(target.MainWindowHandle)
-                    ElseIf target.TopLevelHandles IsNot Nothing Then
-                        windowHandles.AddRange(target.TopLevelHandles)
-                    End If
+                    Dim windowHandles As List(Of IntPtr) = ViewerProcessDiscovery.CandidateHandles(target)
                     Try
                         AllowSetForegroundWindow(target.Pid)
                     Catch ex As Exception

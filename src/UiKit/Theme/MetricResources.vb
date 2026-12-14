@@ -20,7 +20,8 @@ Namespace Theme
                 If prop.PropertyType IsNot GetType(Double) Then Continue For
                 Dim raw As Double = CDbl(prop.GetValue(metrics))
                 Dim value As Double
-                If String.Equals(prop.Name, NameOf(Global.Sza.UiKit.Host.KitMetrics.Factor), StringComparison.Ordinal) Then
+                If String.Equals(prop.Name, NameOf(Global.Sza.UiKit.Host.KitMetrics.Factor), StringComparison.Ordinal) OrElse
+                   String.Equals(prop.Name, NameOf(Global.Sza.UiKit.Host.KitMetrics.TextScaleFactor), StringComparison.Ordinal) Then
                     value = raw
                 ElseIf String.Equals(prop.Name, NameOf(Global.Sza.UiKit.Host.KitMetrics.Border), StringComparison.Ordinal) Then
                     value = Math.Max(1.0, RoundHalf(raw))

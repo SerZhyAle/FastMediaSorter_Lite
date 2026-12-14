@@ -287,7 +287,50 @@ Friend Enum ExchangeAttachOutcome
     ''' <summary>Item FB: this device and its own record hold a key, the device that has the folder does not: `e2e-missing-peer`. The cure
     ''' is on the other device, so the sentence says that and asks for nothing here.</summary>
     E2eMissingPeer = 12
+    ''' <summary>The folder is locked with a PIN and nobody was asked for it ("attach everything listed" asks nothing).</summary>
+    PinNeeded = 13
 End Enum
+
+''' <summary>One listed folder that "attach everything" left alone, and everything its reason is said from.</summary>
+Friend NotInheritable Class ExchangeSkippedFolder
+
+    Friend Sub New(folderName As String, deviceName As String, outcome As ExchangeAttachOutcome, deviceOnline As Boolean,
+                   Optional sharePaused As Boolean = False, Optional failure As ResourceFailure = Nothing)
+        Me.FolderName = If(folderName, "")
+        Me.DeviceName = If(deviceName, "")
+        Me.Outcome = outcome
+        Me.DeviceOnline = deviceOnline
+        Me.SharePaused = sharePaused
+        Me.Failure = failure
+    End Sub
+
+    Friend ReadOnly Property FolderName As String
+    Friend ReadOnly Property DeviceName As String
+    Friend ReadOnly Property Outcome As ExchangeAttachOutcome
+    Friend ReadOnly Property DeviceOnline As Boolean
+    Friend ReadOnly Property SharePaused As Boolean
+    ''' <summary>What the connection said, for <see cref="ExchangeAttachOutcome.ConnectionFailed"/>.</summary>
+    Friend ReadOnly Property Failure As ResourceFailure
+
+End Class
+
+''' <summary>What "attach everything listed" came to: nothing it looked at is left without a word.</summary>
+Friend NotInheritable Class ExchangeAttachAllResult
+
+    Friend Sub New(listKnown As Boolean, attached As Integer, alreadyAttached As Integer, skipped As IReadOnlyList(Of ExchangeSkippedFolder))
+        Me.ListKnown = listKnown
+        Me.Attached = attached
+        Me.AlreadyAttached = alreadyAttached
+        Me.Skipped = If(skipped, New List(Of ExchangeSkippedFolder)())
+    End Sub
+
+    ''' <summary>False when the server has not told its list yet (or cannot now).</summary>
+    Friend ReadOnly Property ListKnown As Boolean
+    Friend ReadOnly Property Attached As Integer
+    Friend ReadOnly Property AlreadyAttached As Integer
+    Friend ReadOnly Property Skipped As IReadOnlyList(Of ExchangeSkippedFolder)
+
+End Class
 
 ''' <summary>Attaching, and following the producer. The registry and the credential go through ResourceCommit (the secret first, the reference
 ''' last); the agent is asked for `access` one resource at a time, the only place a secret crosses to this program.</summary>
@@ -357,6 +400,12 @@ Friend NotInheritable Class ExchangeSync
         Return viaEntry Is Nothing OrElse viaEntry.Session.SignInCuresMissingAccess
     End Function
 
+    ''' <summary>Whether an attach refusal is a rejected resource PIN that stays in the PIN prompt.</summary>
+    Friend Shared Function ShouldRetryPin(isProtected As Boolean, outcome As ExchangeAttachOutcome, failure As ResourceFailure) As Boolean
+        Return isProtected AndAlso outcome = ExchangeAttachOutcome.ConnectionFailed AndAlso failure IsNot Nothing AndAlso
+               failure.Kind = ResourceFailureKind.Auth AndAlso Not ExchangeTunnelRules.NeedsSignIn(failure)
+    End Function
+
     ''' <summary>The user ticked a resource: ask the agent for its access, build the resource, store it (the credential through the DPAPI blob).</summary>
     Friend Async Function AttachAsync(record As ExchangeResourceRecord, deviceName As String, ct As CancellationToken, Optional resourcePin As String = Nothing,
                                      Optional reportFailure As Action(Of ResourceFailure) = Nothing) As Task(Of ExchangeAttachOutcome)
@@ -405,17 +454,39 @@ Friend NotInheritable Class ExchangeSync
 
     ''' <summary>Ticket 187 rule 7: attaches the listed resources that can be attached now - supported kind, the producer online with an `access`.
     ''' The user's act ("Attach everything listed") or, per entry and off by default, the setting that attaches NEW ones (the caller passes only
-    ''' the ids that were not seen before). Returns how many were attached; one that is already attached, offline or unusable is skipped.</summary>
-    Friend Async Function AttachListedAsync(state As ExchangeDevicesState, only As ISet(Of String), ct As CancellationToken) As Task(Of Integer)
+    ''' the ids that were not seen before). Every folder the person sees in the list is accounted for in the result: attached, attached
+    ''' before, or skipped with its reason. This device's own records are not in that list and are passed over.</summary>
+    Friend Async Function AttachListedAsync(state As ExchangeDevicesState, only As ISet(Of String), ct As CancellationToken) As Task(Of ExchangeAttachAllResult)
+        If state Is Nothing OrElse state.Snapshot Is Nothing Then Return New ExchangeAttachAllResult(False, 0, 0, Nothing)
         Dim attached As Integer = 0
-        If state Is Nothing OrElse state.Snapshot Is Nothing Then Return 0
+        Dim already As Integer = 0
+        Dim skipped As New List(Of ExchangeSkippedFolder)()
         For Each record As ExchangeResourceRecord In state.Snapshot.Resources
             If only IsNot Nothing AndAlso Not only.Contains(record.ResourceId) Then Continue For
-            If Not record.IsSupportedKind OrElse Not (record.HasAccess OrElse record.HasSealedAccess) Then Continue For
-            Dim outcome As ExchangeAttachOutcome = Await AttachAsync(record, DeviceNameOf(state.Snapshot, record.ResourceId), ct).ConfigureAwait(False)
-            If outcome = ExchangeAttachOutcome.Attached Then attached += 1
+            If state.OwnDeviceId.Length > 0 AndAlso String.Equals(record.DeviceId, state.OwnDeviceId, StringComparison.Ordinal) Then Continue For
+            If ResourceOrigin.FindByExchangeId(_load.Invoke(), record.ResourceId, _entryId) IsNot Nothing Then
+                already += 1
+                Continue For
+            End If
+            Dim device As ExchangeDeviceRecord = state.Snapshot.Devices.FirstOrDefault(Function(d) String.Equals(d.DeviceId, record.DeviceId, StringComparison.Ordinal))
+            Dim online As Boolean = device IsNot Nothing AndAlso device.IsOnline
+            Dim failure As ResourceFailure = Nothing
+            Dim outcome As ExchangeAttachOutcome
+            If record.IsSupportedKind AndAlso record.CanAuthorize AndAlso Not online AndAlso Not (record.HasAccess OrElse record.HasSealedAccess) Then
+                outcome = ExchangeAttachOutcome.NoAccess     ' an offline device has nothing to hand out: the answer is known without asking
+            Else
+                outcome = Await AttachAsync(record, DeviceNameOf(state.Snapshot, record.ResourceId), ct, Nothing, Sub(f) failure = f).ConfigureAwait(False)
+                If outcome = ExchangeAttachOutcome.ConnectionFailed AndAlso record.IsProtected Then outcome = ExchangeAttachOutcome.PinNeeded
+            End If
+            Select Case outcome
+                Case ExchangeAttachOutcome.Attached : attached += 1
+                Case ExchangeAttachOutcome.AlreadyAttached : already += 1
+                Case Else
+                    If device Is Nothing Then Continue For     ' not in the list on the screen, so there is no row to explain
+                    skipped.Add(New ExchangeSkippedFolder(record.Name, DeviceNameOf(state.Snapshot, record.ResourceId), outcome, online, device.IsSharePaused, failure))
+            End Select
         Next
-        Return attached
+        Return New ExchangeAttachAllResult(True, attached, already, skipped)
     End Function
 
     ''' <summary>Follows the producer for one attached resource: asks for its current `access`, and replaces the kept one when it differs
@@ -451,9 +522,11 @@ Friend NotInheritable Class ExchangeSync
         End Try
         If Not access.Reply.IsOk Then Return New ExchangeFollowOutcome(resource, False)     ' no access now (offline), a sealed state or no agent: nothing to follow
         If IsOtherResource(listed, access.AccessJson) Then Return New ExchangeFollowOutcome(resource, False)     ' item DI: not merged
-        ' a producer whose access names no root keeps the root the resource already has: the name that would rebuild "/" + name is that root's
+        ' DEVICE-EXCHANGE item O: an `access` that omits `root` defaults to "/", so a resource attached before that fix with an invented
+        ' "/<name>" root is corrected to "/" here instead of feeding the stored RootPath back as a fallback name.
+        Dim draftName As String = If(listed IsNot Nothing AndAlso listed.Name.Length > 0, listed.Name, resource.DisplayName)
         Dim draft As ExchangeAttachDraft = ExchangeAttach.BuildDraft(resource.ExchangeResourceId, resource.ExchangeDeviceId, deviceName,
-                                                                     If(resource.RootPath, "").Trim("/"c), access.AccessJson, _newId, _entryId)
+                                                                     draftName, access.AccessJson, _newId, _entryId)
         If draft Is Nothing Then Return New ExchangeFollowOutcome(resource, False)
         draft.Descriptor.PinRequired = resource.PinRequired
         draft.Descriptor.ProtectionUnsupported = resource.ProtectionUnsupported

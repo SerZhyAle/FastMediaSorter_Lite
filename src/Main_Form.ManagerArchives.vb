@@ -10,7 +10,7 @@ Partial Public Class Main_Form
 
     Private Sub ShowManagerArchiveProgress(count As Integer, bytes As Long)
         If manager_Archive_Preparing Is Nothing OrElse IsDisposed Then Return
-        SayProgress(Localization.TF("Архив: записей {0}; байт {1}", count, bytes))
+        SayProgress(Localization.TF("Архив: записей {0}; размер: {1}", count, PanelText.FormatSize(bytes)))
         RaiseEvent ManagerArchiveProgress(Me, New BatchProgressEventArgs(count, 0, "", bytes, 0))
     End Sub
 

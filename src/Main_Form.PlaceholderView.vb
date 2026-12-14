@@ -160,15 +160,19 @@ Partial Public Class Main_Form
         If Localization.IsRightToLeft() Then flags = flags Or TextFormatFlags.RightToLeft
 
         Dim ext As String = MediaKindClassifier.ExtensionOf(content_Placeholder_Path)
-        Dim isDocHtmlEbook As Boolean = (ext = ".epub" OrElse ext = ".fb2" OrElse ext = ".mobi")
+        Dim isDocHtmlMain As Boolean = DocHtmlFormats.IsPlaceholderMainActionExtension(ext)
         ' Names the key the open action answers to NOW (123 UX-112: it can be moved); with the shortcut taken
         ' away the line is left out - a double click on the placeholder still opens the file.
         Dim openKey As String = OpenContentKeyLabel()
         Dim enterActionText As String = ""
         If openKey.Length > 0 Then
-            enterActionText = If(isDocHtmlEbook,
-                Localization.TF("{0} - открыть в doc-html-translate", openKey),
-                Localization.TF("{0} - открыть в программе по умолчанию", openKey))
+            If DocHtmlViewerSetup.PlaceholderShowsConvertHere(ext, GetModernPreferences(), IsDocumentConverterAvailableForUi()) Then
+                enterActionText = Localization.TF("{0} - преобразовать и показать здесь", openKey)
+            ElseIf isDocHtmlMain Then
+                enterActionText = Localization.TF("{0} - открыть в doc-html-translate", openKey)
+            Else
+                enterActionText = Localization.TF("{0} - открыть в программе по умолчанию", openKey)
+            End If
         End If
 
         Using nameFont As New Font(ScriptFonts.Family("Segoe UI"), Math.Max(8.0F, 16.0F * fit) * pointScale, FontStyle.Bold),
@@ -196,14 +200,8 @@ Partial Public Class Main_Form
             If generation <> media_Generation OrElse Not (IsContentPlaceholderShown() OrElse IsTextDocumentShown() OrElse IsPdfDocumentShown()) OrElse IsDisposed Then Return
 
             Dim ext As String = MediaKindClassifier.ExtensionOf(filePath)
-            If ext = ".epub" OrElse ext = ".fb2" OrElse ext = ".mobi" Then
-                ' Hand off to doc-html-translate (§4)
-                Dim exe As String = DocHtmlTranslate.FindExe()
-                If exe.Length > 0 AndAlso File.Exists(exe) Then
-                    Process.Start(New ProcessStartInfo(exe, DocHtmlTranslate.BuildArguments("", False, "", filePath)) With {.UseShellExecute = False})
-                Else
-                    OfferInstallCompanion()
-                End If
+            If DocHtmlFormats.IsPlaceholderMainActionExtension(ext) Then
+                OpenDocumentConversion(filePath)
             Else
                 Process.Start(New ProcessStartInfo(filePath) With {.UseShellExecute = True})
             End If

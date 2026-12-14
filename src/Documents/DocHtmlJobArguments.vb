@@ -74,6 +74,59 @@ Public NotInheritable Class DocHtmlJobArguments
         Return args
     End Function
 
+    ''' <summary>
+    ''' Builds arguments for the converter's <c>convert</c> verb with optional <c>--result &lt;path&gt;</c>
+    ''' when <c>commands --json</c> advertises <c>convert</c> (FMSWIN-0765). Falls back to <see cref="Build"/> on older builds.
+    ''' </summary>
+    Public Shared Function BuildConvertVerb(inputPath As String, outputRoot As String, mode As String, force As Boolean,
+                                            Optional resultJsonPath As String = "", Optional noOpen As Boolean = True,
+                                            Optional options As DocHtmlJobOptions = Nothing) As IReadOnlyList(Of String)
+        If Not IsKnownMode(mode) Then Return Nothing
+        If Not IsAbsolutePath(inputPath) OrElse Not IsAbsolutePath(outputRoot) Then Return Nothing
+        If Not String.IsNullOrEmpty(resultJsonPath) AndAlso Not IsAbsolutePath(resultJsonPath) Then Return Nothing
+        Dim o = If(options, New DocHtmlJobOptions())
+        Dim local = String.Equals(mode, ModeLocal, StringComparison.Ordinal)
+        Dim paid = String.Equals(mode, ModePaid, StringComparison.Ordinal)
+        If paid AndAlso Not IsAcceptableCostLimit(o.PaidCostLimit) Then Return Nothing
+
+        Dim args As New List(Of String) From {"convert", "--folder", outputRoot}
+        If String.Equals(mode, ModeConvert, StringComparison.Ordinal) Then
+            args.Add("--notranslate")
+        ElseIf local Then
+            args.Add("--ollama")
+            If Not AddValue(args, "--ollama-model", o.LocalModel, AddressOf IsModelName) Then Return Nothing
+            If Not AddValue(args, "--src", o.SourceLanguage, AddressOf IsLanguageList) Then Return Nothing
+            If Not AddValue(args, "--dst", o.TargetLanguage, AddressOf IsLanguageList) Then Return Nothing
+        ElseIf paid Then
+            args.Add("--google")
+            args.Add("--max-cost")
+            args.Add(o.PaidCostLimit.ToString("0.##", Globalization.CultureInfo.InvariantCulture))
+            If Not AddValue(args, "--src", o.SourceLanguage, AddressOf IsLanguageList) Then Return Nothing
+            If Not AddValue(args, "--dst", o.TargetLanguage, AddressOf IsLanguageList) Then Return Nothing
+        End If
+        If o.OcrForce Then args.Add("--ocr")
+        If Not AddValue(args, "--ocr-lang", o.OcrLanguages, AddressOf IsLanguageList) Then Return Nothing
+        If force Then args.Add("--force")
+        If noOpen Then args.Add("--noopen")
+        If Not String.IsNullOrEmpty(resultJsonPath) Then
+            args.Add("--result")
+            args.Add(resultJsonPath)
+        End If
+        args.Add(inputPath)
+        Return args
+    End Function
+
+    ''' <summary>
+    ''' Builds arguments for <c>doc-html-ui.exe</c>: <c>open --in &lt;path&gt;</c> when <paramref name="supportsOpenVerb"/>
+    ''' is true, or an empty list on older converters so the window still opens as before.
+    ''' </summary>
+    Public Shared Function BuildUiOpenArguments(documentPath As String, supportsOpenVerb As Boolean) As IReadOnlyList(Of String)
+        If Not supportsOpenVerb OrElse Not IsAbsolutePath(documentPath) Then
+            Return Array.Empty(Of String)()
+        End If
+        Return New String() {"open", "--in", documentPath}
+    End Function
+
     ''' <summary>Section 5 DocumentPaidCostLimit: a positive finite per-run cap of at least one cent and at most
     ''' <see cref="MaxPaidCostLimit"/>. Zero, a negative, NaN or an infinity is refused - zero would mean "no limit".</summary>
     Public Shared Function IsAcceptableCostLimit(value As Double) As Boolean

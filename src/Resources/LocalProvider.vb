@@ -53,6 +53,7 @@ Friend NotInheritable Class LocalProvider
         Dim files As List(Of FileInfo) = FolderScan.EnumerateFiles(dirPath, includeSubfolders, ct)
         Dim result As New List(Of ResourceEntry)(files.Count)
         For Each f As FileInfo In files
+            ct.ThrowIfCancellationRequested()
             result.Add(ToEntry(f))
         Next
         Return result

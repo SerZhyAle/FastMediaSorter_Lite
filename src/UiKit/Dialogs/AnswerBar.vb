@@ -54,6 +54,48 @@ Namespace Dialogs
         End Function
     End Class
 
+    ''' <summary>A wrap panel whose every line finishes at the reading end: an answer group that
+    ''' wraps keeps its short line under the buttons it belongs to (BUTTONS section 13 item N).
+    ''' Right to left needs no case of its own, because layout mirrors the whole panel.</summary>
+    Friend NotInheritable Class EndWrapPanel
+        Inherits WrapPanel
+
+        ' Layout rounding may leave the panel a fraction narrower than the line it measured.
+        Private Const Slack As Double = 0.5
+
+        Protected Overrides Function ArrangeOverride(finalSize As Size) As Size
+            Dim top As Double = 0.0
+            Dim first As Integer = 0
+            Dim width As Double = 0.0
+            Dim height As Double = 0.0
+            For i As Integer = 0 To InternalChildren.Count - 1
+                Dim size As Size = InternalChildren(i).DesiredSize
+                If i > first AndAlso width + size.Width > finalSize.Width + Slack Then
+                    ArrangeLine(first, i - 1, finalSize.Width - width, top, height)
+                    top += height
+                    first = i
+                    width = 0.0
+                    height = 0.0
+                End If
+                width += size.Width
+                height = Math.Max(height, size.Height)
+            Next
+            If InternalChildren.Count > 0 Then
+                ArrangeLine(first, InternalChildren.Count - 1, finalSize.Width - width, top, height)
+            End If
+            Return finalSize
+        End Function
+
+        Private Sub ArrangeLine(first As Integer, last As Integer, left As Double, top As Double, height As Double)
+            Dim x As Double = left
+            For i As Integer = first To last
+                Dim child As UIElement = InternalChildren(i)
+                child.Arrange(New Rect(x, top, child.DesiredSize.Width, height))
+                x += child.DesiredSize.Width
+            Next
+        End Sub
+    End Class
+
     ''' <summary>Single dialog answer bar: leading commands and Other answers at reading start,
     ''' standard answers in AnswerRules.Order at reading end.</summary>
     Friend NotInheritable Class AnswerBar

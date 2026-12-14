@@ -30,9 +30,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
 
     ''' <summary>The entry id of the Share Manager's one account in its grants file and in the judge (the viewer has one per exchange entry).</summary>
     Friend Const CommandEntryId As String = "share-manager"
+    ''' <summary>The independent carrier entry id for Google Drive controllers in the grants store (REMOTE-CONTROL 0.18 rule 9).</summary>
+    Friend Const DriveCommandEntryId As String = "share-manager-drive"
 
     ''' <summary>The command target of this agent, Nothing until something needs it. Guarded by <c>_gate</c>.</summary>
     Private _commandTarget As ExchangeCommandTarget
+    ''' <summary>The independent Drive command target of this agent, Nothing until a Drive request arrives. Guarded by <c>_gate</c>.</summary>
+    Private _driveCommandTarget As ExchangeCommandTarget
+    Private ReadOnly _commandSettingsGate As New Object()
 
     ''' <summary>FMSWIN-0625: the controller carrier of the agent's live session and the session it was made for (a result is matched
     ''' by requestId inside the carrier that sent). Guarded by <c>_gate</c>.</summary>
@@ -44,7 +49,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Return _ports.CommandRunner IsNot Nothing
     End Function
 
-    Private Function CommandFolder() As String
+    Friend Function CommandFolder() As String
         Return _ports.Credentials.FolderPath
     End Function
 
@@ -68,13 +73,44 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             .Switch = If(_ports.CommandSwitch, ExchangeCommandSwitches.Off),
             .Runner = _ports.CommandRunner,
             .Prompt = _ports.CommandPrompt,
-            .Log = _ports.Log}
+            .Log = _ports.Log,
+            .SettingsGate = _commandSettingsGate}
         Return New ExchangeCommandTarget(CommandEntryId, ports)
+    End Function
+
+    Private Function EnsureDriveCommandTarget() As ExchangeCommandTarget
+        If _ports.CommandRunner Is Nothing Then Return Nothing
+        SyncLock _gate
+            If _disposed Then Return Nothing
+            If _driveCommandTarget Is Nothing Then _driveCommandTarget = CreateDriveCommandTarget()
+            Return _driveCommandTarget
+        End SyncLock
+    End Function
+
+    Private Function CreateDriveCommandTarget() As ExchangeCommandTarget
+        Dim folder As String = CommandFolder()
+        Dim ports As New ExchangeCommandPorts With {
+            .Store = New ExchangeCommandSettingsStore(folder),
+            .Ring = New RemoteControlRing(New ExchangeCommandRingFile(folder, fileName:=ExchangeCommandFiles.DriveRingFileName)),
+            .PersonLog = New ExchangeCommandLogFile(folder),
+            .Catalogue = ShareManagerRemoteTable.Catalogue,
+            .Switch = If(_ports.CommandSwitch, ExchangeCommandSwitches.Off),
+            .Runner = _ports.CommandRunner,
+            .Prompt = _ports.CommandPrompt,
+            .Log = _ports.Log,
+            .SettingsGate = _commandSettingsGate}
+        Return New ExchangeCommandTarget(DriveCommandEntryId, ports)
     End Function
 
     Private Function ExistingCommandTarget() As ExchangeCommandTarget
         SyncLock _gate
             Return _commandTarget
+        End SyncLock
+    End Function
+
+    Private Function ExistingDriveCommandTarget() As ExchangeCommandTarget
+        SyncLock _gate
+            Return _driveCommandTarget
         End SyncLock
     End Function
 
@@ -140,6 +176,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Return target.HandleRequestAsync(channel, message, ct)
     End Function
 
+    ''' <summary>Handles one incoming Drive `COMMAND_REQUEST` against the isolated Drive carrier grant scope (<see cref="DriveCommandEntryId"/>).</summary>
+    Friend Function HandleDriveCommandRequestAsync(channel As IExchangeCommandChannel, message As ExchangeEnvelope, ct As CancellationToken) As Task
+        If channel Is Nothing OrElse message Is Nothing Then Return Task.CompletedTask
+        Dim target As ExchangeCommandTarget = EnsureDriveCommandTarget()
+        If target Is Nothing Then Return Task.CompletedTask
+        Return target.HandleRequestAsync(channel, message, ct)
+    End Function
+
     ''' <summary>The directory moved (rule 9): a controller that left the account, lost `e2e-v1` or changed its key drops out of the grants. With the
     ''' switch off and no target yet nothing is created for a feature nobody uses; a target that exists keeps reconciling.</summary>
     Private Sub ReconcileCommandGrants(session As ExchangeControlSession)
@@ -153,12 +197,38 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End If
         Try
             target.OnDirectoryChanged(session)
+            ReconcileCommandOnboarding(target)
         Catch ex As Exception When TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
             _ports.Log.Invoke("Exchange agent: the remote command grants could not follow the directory: " & ex.GetType().Name)
         End Try
     End Sub
 
+    Private Sub ReconcileCommandOnboarding(target As ExchangeCommandTarget)
+        Dim folder As String = CommandFolder()
+        If String.IsNullOrEmpty(folder) OrElse target Is Nothing Then Return
+        Dim switchOn As Boolean = _ports.CommandSwitch IsNot Nothing AndAlso _ports.CommandSwitch.IsOn
+        Dim candidates As IReadOnlyList(Of RemoteControlCandidate) = CommandControllerCandidates()
+        Dim controllers As New List(Of ExternalControlController)(candidates.Count)
+        For Each d As RemoteControlCandidate In candidates
+            controllers.Add(New ExternalControlController(d.DeviceId, d.KeyId, d.DeviceName, d.IsOnline, d.LastSeen, d.Program, declaresCommand:=d.DeclaresCommand))
+        Next
+        Dim newlyJoined As IReadOnlyList(Of ExternalControlController) = ExternalControlFirstSignIn.ProcessDirectorySnapshot(
+            New ExternalControlOnboardingFile(folder),
+            switchOn,
+            target.Snapshot(),
+            AddressOf target.UpdateSettings,
+            CommandEntryId,
+            controllers)
+        If newlyJoined.Count > 0 Then
+            _ports.OnNewCommandDevices?.Invoke(newlyJoined)
+        End If
+    End Sub
+
     Private Sub DisposeCommandTarget()
+        DisposeAllCommandTargets()
+    End Sub
+
+    Private Sub DisposeServerCommandTarget()
         Dim target As ExchangeCommandTarget
         Dim carrier As ExchangeSessionCommandCarrier
         SyncLock _gate
@@ -177,20 +247,75 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End If
     End Sub
 
-    ''' <summary>The account was left: the controllers the person ticked and the ring of handled requests go with it (the grants name devices of that
-    ''' account). The person's own log of what ran on this PC stays: it holds no secret and is the one record the person may still want. Deletes only
-    ''' what exists; nothing is created.</summary>
+    Private Sub DisposeDriveCommandTarget()
+        Dim driveTarget As ExchangeCommandTarget
+        SyncLock _gate
+            driveTarget = _driveCommandTarget
+            _driveCommandTarget = Nothing
+        End SyncLock
+        If driveTarget IsNot Nothing Then
+            Try : driveTarget.Dispose() : Catch : End Try
+        End If
+    End Sub
+
+    Private Sub DisposeAllCommandTargets()
+        DisposeServerCommandTarget()
+        DisposeDriveCommandTarget()
+    End Sub
+
+    ''' <summary>The exchange account was left: server-carrier grants and the server ring go with it, while Drive-carrier grants
+    ''' (<see cref="DriveCommandEntryId"/>) and the Drive ring stay intact. The person's own log stays.</summary>
     Private Sub ForgetCommandFiles()
-        DisposeCommandTarget()
+        DisposeServerCommandTarget()
+        RemoveGrantEntry(CommandEntryId)
         Dim folder As String = CommandFolder()
-        For Each name As String In {ExchangeCommandFiles.SettingsFileName, ExchangeCommandFiles.RingFileName}
+        Try
+            Dim ringPath As String = System.IO.Path.Combine(folder, ExchangeCommandFiles.RingFileName)
+            If File.Exists(ringPath) Then File.Delete(ringPath)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            _ports.Log.Invoke("Exchange agent: a remote command file could not be removed: " & ex.GetType().Name)
+        End Try
+        ExternalControlOnboardingFile.DeleteIfExists(folder)
+    End Sub
+
+    ''' <summary>Google Drive was signed out: Drive-carrier grants (<see cref="DriveCommandEntryId"/>) and the Drive ring are dropped,
+    ''' while exchange-server grants and the server ring stay intact.</summary>
+    Friend Sub ForgetDriveCommandState()
+        DisposeDriveCommandTarget()
+        RemoveGrantEntry(DriveCommandEntryId)
+        Dim folder As String = CommandFolder()
+        Try
+            Dim ringPath As String = System.IO.Path.Combine(folder, ExchangeCommandFiles.DriveRingFileName)
+            If File.Exists(ringPath) Then File.Delete(ringPath)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            _ports.Log.Invoke("Exchange agent: a Drive command file could not be removed: " & ex.GetType().Name)
+        End Try
+    End Sub
+
+    Private Sub RemoveGrantEntry(entryId As String)
+        Dim folder As String = CommandFolder()
+        If String.IsNullOrWhiteSpace(folder) Then Return
+        SyncLock _commandSettingsGate
             Try
-                Dim path As String = System.IO.Path.Combine(folder, name)
-                If File.Exists(path) Then File.Delete(path)
+                Dim store As New ExchangeCommandSettingsStore(folder)
+                If Not File.Exists(store.FilePath) Then Return
+                Dim remaining As RemoteControlSettings = store.Load().WithoutEntry(entryId)
+                Dim anyLeft As Boolean = False
+                For Each remainingId As String In remaining.EntryIds
+                    If remaining.Controllers(remainingId).Count > 0 Then
+                        anyLeft = True
+                        Exit For
+                    End If
+                Next
+                If anyLeft Then
+                    store.Save(remaining)
+                Else
+                    File.Delete(store.FilePath)
+                End If
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
                 _ports.Log.Invoke("Exchange agent: a remote command file could not be removed: " & ex.GetType().Name)
             End Try
-        Next
+        End SyncLock
     End Sub
 
     ' ---- the settings surface (slice P8) ---------------------------------------------------------------------
@@ -199,8 +324,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Friend Function CommandSnapshot() As RemoteControlSettings
         Dim target As ExchangeCommandTarget = ExistingCommandTarget()
         If target IsNot Nothing Then Return target.Snapshot()
+        Dim driveTarget As ExchangeCommandTarget = ExistingDriveCommandTarget()
+        If driveTarget IsNot Nothing Then Return driveTarget.Snapshot()
         Dim commandSwitch As IExchangeCommandSwitch = If(_ports.CommandSwitch, ExchangeCommandSwitches.Off)
-        Return New ExchangeCommandSettingsStore(CommandFolder()).Load().WithListening(commandSwitch.IsOn)
+        SyncLock _commandSettingsGate
+            Return New ExchangeCommandSettingsStore(CommandFolder()).Load().
+                MigrateForCatalogue(ShareManagerRemoteTable.Catalogue.Verbs()).
+                WithListening(commandSwitch.IsOn)
+        End SyncLock
     End Function
 
     ''' <summary>The ONE writer of the grants (a tick, a class, a consent): load, change and save in one step under the target's lock, so the
@@ -208,8 +339,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Friend Function UpdateCommandSettings(change As Func(Of RemoteControlSettings, RemoteControlSettings)) As Boolean
         If change Is Nothing Then Throw New ArgumentNullException(NameOf(change))
         Dim target As ExchangeCommandTarget = EnsureCommandTarget()
-        If target Is Nothing Then Return False
-        Return target.UpdateSettings(change)
+        If target IsNot Nothing Then Return target.UpdateSettings(change)
+        Dim driveTarget As ExchangeCommandTarget = EnsureDriveCommandTarget()
+        If driveTarget Is Nothing Then Return False
+        Return driveTarget.UpdateSettings(change)
     End Function
 
     ''' <summary>The last lines of the person's log of rule 11, oldest first. A pure read: nothing is created.</summary>
@@ -237,9 +370,63 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             Dim record As ExchangeDeviceRecord = Nothing
             names.TryGetValue(device.DeviceId, record)
             list.Add(New RemoteControlCandidate(device.DeviceId, device.Kem, If(record Is Nothing, "", record.DeviceName), record IsNot Nothing AndAlso record.IsOnline,
-                                                If(record Is Nothing, "", record.LastSeen), If(record Is Nothing, "", record.Product)))
+                                                If(record Is Nothing, "", record.LastSeen), If(record Is Nothing, "", record.Product), RemoteControlTransportKind.Server,
+                                                record IsNot Nothing AndAlso record.HasCapability(ExchangeCommandDeclaration.Capability)))
         Next
         Return list.AsReadOnly()
+    End Function
+
+    ''' <summary>Drive-discovered controller candidates (`fmsx-device-&lt;deviceId&gt;.json` with `e2eKey` + `e2e-v1`, excluding this PC,
+    ''' with first-seen key trust per DEVICE-EXCHANGE item DG; REMOTE-CONTROL 0.18 rule 9).</summary>
+    Friend Function DriveCommandControllerCandidates() As IReadOnlyList(Of RemoteControlCandidate)
+        Dim list As New List(Of RemoteControlCandidate)()
+        Dim snapshot As ExchangeDirectorySnapshot = If(_ports.DriveDirectory Is Nothing, Nothing, _ports.DriveDirectory.Invoke())
+        If snapshot Is Nothing OrElse snapshot.Revision = 0 Then Return list.AsReadOnly()
+        Dim ownDriveId As String = If(_ports.DriveDeviceId Is Nothing, String.Empty, _ports.DriveDeviceId.Invoke())
+        If String.IsNullOrEmpty(ownDriveId) Then Return list.AsReadOnly()
+        Dim trust As IExchangeSealedTrustStore = TrustStore()
+        For Each record As ExchangeDeviceRecord In snapshot.Devices
+            If record Is Nothing OrElse String.IsNullOrEmpty(record.DeviceId) Then Continue For
+            If String.Equals(record.DeviceId, ownDriveId, StringComparison.Ordinal) Then Continue For
+            If Not record.HasCapability(ExchangeSealedNames.CapabilityE2e) OrElse String.IsNullOrWhiteSpace(record.E2eKem) Then Continue For
+            Dim kept As String = trust.TryGet(ownDriveId, record.DeviceId)
+            If kept.Length = 0 Then
+                trust.Keep(ownDriveId, record.DeviceId, record.E2eKem)
+                kept = record.E2eKem
+            ElseIf Not String.Equals(kept, record.E2eKem, StringComparison.Ordinal) Then
+                Continue For
+            End If
+            list.Add(New RemoteControlCandidate(record.DeviceId, kept, record.DeviceName, record.IsOnline,
+                                                record.LastSeen, record.Product, RemoteControlTransportKind.Drive,
+                                                record.HasCapability(ExchangeCommandDeclaration.Capability)))
+        Next
+        Return list.AsReadOnly()
+    End Function
+
+    ''' <summary>Reconciles Drive controller grants (<see cref="DriveCommandEntryId"/>) against the latest Drive directory snapshot
+    ''' without touching exchange-server grants (<see cref="CommandEntryId"/>).</summary>
+    Friend Function ReconcileDriveCommandGrants(devices As IReadOnlyList(Of RemoteControlDirectoryDevice)) As Boolean
+        If devices Is Nothing OrElse _ports.CommandRunner Is Nothing Then Return False
+        Dim hasActiveTarget As Boolean = ExistingDriveCommandTarget() IsNot Nothing OrElse
+                                         (_ports.CommandSwitch IsNot Nothing AndAlso _ports.CommandSwitch.IsOn) OrElse
+                                         CommandSnapshot().Controllers(DriveCommandEntryId).Count > 0
+        If Not hasActiveTarget Then Return False
+        Dim ownDriveId As String = If(_ports.DriveDeviceId Is Nothing, String.Empty, _ports.DriveDeviceId.Invoke())
+        Dim trust As IExchangeSealedTrustStore = TrustStore()
+        Dim checked As New List(Of RemoteControlDirectoryDevice)(devices.Count)
+        For Each device As RemoteControlDirectoryDevice In devices
+            If device Is Nothing OrElse String.IsNullOrEmpty(device.DeviceId) Then Continue For
+            If Not String.IsNullOrEmpty(ownDriveId) AndAlso String.Equals(device.DeviceId, ownDriveId, StringComparison.Ordinal) Then Continue For
+            Dim holds As Boolean = device.HoldsE2e AndAlso Not String.IsNullOrWhiteSpace(device.KeyId)
+            If holds AndAlso Not String.IsNullOrEmpty(ownDriveId) Then
+                Dim kept As String = trust.TryGet(ownDriveId, device.DeviceId)
+                If kept.Length > 0 AndAlso Not String.Equals(kept, device.KeyId, StringComparison.Ordinal) Then
+                    holds = False
+                End If
+            End If
+            checked.Add(New RemoteControlDirectoryDevice(device.DeviceId, device.KeyId, holds, device.DeviceName))
+        Next
+        Return UpdateCommandSettings(Function(settings) settings.Reconcile(DriveCommandEntryId, checked))
     End Function
 
 End Class
@@ -257,14 +444,19 @@ Friend NotInheritable Class RemoteControlCandidate
     Public ReadOnly Property LastSeen As String
     ''' <summary>FMSWIN-0387 P1: the directory record's `product`, "" when the record has none.</summary>
     Public ReadOnly Property Program As String
+    Public ReadOnly Property Transport As RemoteControlTransportKind
+    Public ReadOnly Property DeclaresCommand As Boolean
 
-    Public Sub New(deviceId As String, keyId As String, deviceName As String, isOnline As Boolean, Optional lastSeen As String = "", Optional program As String = "")
+    Public Sub New(deviceId As String, keyId As String, deviceName As String, isOnline As Boolean, Optional lastSeen As String = "", Optional program As String = "",
+                   Optional transport As RemoteControlTransportKind = RemoteControlTransportKind.Server, Optional declaresCommand As Boolean = True)
         Me.DeviceId = If(deviceId, "")
         Me.KeyId = If(keyId, "")
         Me.DeviceName = If(deviceName, "")
         Me.IsOnline = isOnline
         Me.LastSeen = If(lastSeen, "")
         Me.Program = If(program, "")
+        Me.Transport = transport
+        Me.DeclaresCommand = declaresCommand
     End Sub
 
     Public Overrides Function ToString() As String

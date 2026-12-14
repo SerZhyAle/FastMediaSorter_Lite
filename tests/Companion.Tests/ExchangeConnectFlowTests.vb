@@ -66,8 +66,13 @@ Public Class ExchangeConnectFlowTests
             Dim result As ExchangeConnectResult = Await ExchangeConnectFlow.RunAsync(StringOf(acc, fp:=wrong), "alice", ExchangeStubAccount.Password, "", "",
                 ports, Function(host, fp) True, CancellationToken.None)
             Assert.Equal(ExchangeConnectResultKind.PinMismatch, result.Kind)
+            Assert.False(result.HasHeldServerEntry)
             Assert.Equal(wrong, result.Expected)
             Assert.Equal(acc.Fingerprint, result.Seen)
+            Dim message As String = ExchangeEntryText.PinMismatch(acc.Address, result.Expected, result.Seen, isNotNamed:=True)
+            Assert.StartsWith(ConnectionDiagnosisLocalization.GetMessageText("certificate-not-named", "en"), message)
+            Assert.Contains(wrong, message)
+            Assert.Contains(acc.Fingerprint, message)
             Assert.Empty(acc.EnrollPasswordsSeen())
             Assert.Empty(acc.Received())
             Assert.Equal(0, ports.Entries.Count())
@@ -122,6 +127,9 @@ Public Class ExchangeConnectFlowTests
             Dim changed As ExchangeConnectResult = Await ExchangeConnectFlow.RunAsync(acc.Address, "alice", ExchangeStubAccount.Password, other, "", ports,
                                                                                      noQuestion, CancellationToken.None)
             Assert.Equal(ExchangeConnectResultKind.PinMismatch, changed.Kind)
+            Assert.True(changed.HasHeldServerEntry)
+            Dim changedMessage As String = ExchangeEntryText.PinMismatch(acc.Address, changed.Expected, changed.Seen, isNotNamed:=False)
+            Assert.StartsWith(ConnectionDiagnosisLocalization.GetMessageText("certificate-changed", "en"), changedMessage)
             Assert.Equal(acc.Fingerprint, ports.Entries.Find(first.Entry.Id).Pin)
         End Using
     End Function

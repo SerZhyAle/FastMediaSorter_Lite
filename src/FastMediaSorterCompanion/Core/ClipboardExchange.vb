@@ -181,6 +181,8 @@ Friend Enum ClipboardLineCode
     OverDriveLimit = 34
     ''' <summary>The file's name is outside the forms of item CN.</summary>
     DriveBadName = 35
+    ''' <summary>Label: the directory lists no other device of the account (`no-other-device`, item HQ).</summary>
+    NoOtherDevice = 36
 End Enum
 
 Friend NotInheritable Class ClipboardLine
@@ -432,7 +434,14 @@ Friend NotInheritable Class ClipboardExchange
     Private Shared Function BlockedBefore(sealing As ExchangeClipboardSealing, label As String) As ClipboardLine
         If sealing Is Nothing OrElse sealing.Directory Is Nothing OrElse Not sealing.Directory.ServerKnown Then Return Nothing
         If Not sealing.Directory.ServerSealed Then Return New ClipboardLine(ClipboardLineCode.ServerNoE2e, label, ConnectionDiagnosisMessages.ServerNoE2e.Code)
-        If sealing.OwnKey Is Nothing OrElse sealing.Directory.Recipients(True).Count = 0 Then
+        If sealing.OwnKey Is Nothing Then
+            Return New ClipboardLine(ClipboardLineCode.E2eMissing, label, ConnectionDiagnosisMessages.E2eMissing.Code)
+        End If
+        If sealing.Directory.Recipients(True).Count = 0 Then
+            Dim msg As ConnectionDiagnosisMessage = ExchangeSealedRecipients.NoRecipientMessage(True, sealing.Directory)
+            If msg Is ConnectionDiagnosisMessages.NoOtherDevice Then
+                Return New ClipboardLine(ClipboardLineCode.NoOtherDevice, label, ConnectionDiagnosisMessages.NoOtherDevice.Code)
+            End If
             Return New ClipboardLine(ClipboardLineCode.E2eMissing, label, ConnectionDiagnosisMessages.E2eMissing.Code)
         End If
         Return Nothing
@@ -631,6 +640,8 @@ Friend NotInheritable Class ClipboardExchange
             ' A clear value is refused for the same reason as one from a device without a key (item DP).
             Case ExchangeClipboardOutcome.E2eMissing, ExchangeClipboardOutcome.ClearRefused
                 Return New ClipboardLine(ClipboardLineCode.E2eMissing, label, ConnectionDiagnosisMessages.E2eMissing.Code)
+            Case ExchangeClipboardOutcome.NoOtherDevice
+                Return New ClipboardLine(ClipboardLineCode.NoOtherDevice, label, ConnectionDiagnosisMessages.NoOtherDevice.Code)
             Case ExchangeClipboardOutcome.KeyChanged
                 Return New ClipboardLine(ClipboardLineCode.KeyChanged, label, ConnectionDiagnosisMessages.KeyChanged.Code)
             Case ExchangeClipboardOutcome.SealedFailed
@@ -651,6 +662,8 @@ Friend NotInheritable Class ClipboardExchange
                         Return New ClipboardLine(ClipboardLineCode.Failure, label, ConnectionDiagnosisMessages.TlsFailed.Code)
                     Case ExchangeOpenOutcome.Network
                         Return New ClipboardLine(ClipboardLineCode.Failure, label, ConnectionDiagnosisMessages.UnreachableServer.Code)
+                    Case ExchangeOpenOutcome.TimedOut, ExchangeOpenOutcome.Unanswered
+                        Return New ClipboardLine(ClipboardLineCode.Failure, label, ConnectionDiagnosisMessages.Unanswered.Code)
                     Case Else
                         Return New ClipboardLine(ClipboardLineCode.Failure, label, ConnectionDiagnosisMessages.Unanswered.Code)
                 End Select

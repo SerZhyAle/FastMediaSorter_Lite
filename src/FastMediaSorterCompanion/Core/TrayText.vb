@@ -36,7 +36,7 @@ Friend Module TrayText
     Friend Function SharingSegments(counters As SharingCounters, Optional firewallClosed As Boolean = False) As IList(Of String)
         Dim segments As New List(Of String) From {Localization.T("Общий доступ включён")}
         If firewallClosed Then
-            segments.Add(Localization.T(" · порт закрыт"))
+            segments.Add(Localization.T(" · доступ закрыт"))
         End If
         If counters IsNot Nothing AndAlso counters.HasStats Then
             segments.Add(Localization.TF(" · подключений: {0}", counters.TotalConnections))
@@ -73,7 +73,7 @@ Friend Module TrayText
             segments.Add(Localization.T(" · общий доступ включён"))
         End If
         If snapshot.Fails("firewall") Then
-            segments.Add(Localization.T(" · порт закрыт"))
+            segments.Add(Localization.T(" · доступ закрыт"))
         End If
         If segments.Count > 1 AndAlso String.Concat(segments).Length <= MaxLength Then
             Return String.Concat(segments)

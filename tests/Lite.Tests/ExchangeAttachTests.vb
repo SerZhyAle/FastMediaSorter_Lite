@@ -20,6 +20,28 @@ Public Class ExchangeAttachTests
     Private Const Did As String = "AAECAwQFBgcICQoLDA0ODw"
     Private Const Password As String = "k7PmQ2wXr9TzS4vGnHb3JdLe"
 
+    <Fact>
+    Public Sub Only_a_protected_resource_PIN_refusal_retries_in_the_PIN_prompt()
+        Dim auth As New ResourceFailure(ResourceFailureKind.Auth)
+        Dim transport As New ResourceFailure(ResourceFailureKind.Transport)
+        Dim signedOut As New ResourceFailure(ResourceFailureKind.Auth, detail:="signed-out")
+
+        Assert.True(ExchangeSync.ShouldRetryPin(True, ExchangeAttachOutcome.ConnectionFailed, auth))
+        Assert.False(ExchangeSync.ShouldRetryPin(False, ExchangeAttachOutcome.ConnectionFailed, auth))
+        Assert.False(ExchangeSync.ShouldRetryPin(True, ExchangeAttachOutcome.ConnectionFailed, transport))
+        Assert.False(ExchangeSync.ShouldRetryPin(True, ExchangeAttachOutcome.Attached, Nothing))
+        Assert.False(ExchangeSync.ShouldRetryPin(True, ExchangeAttachOutcome.ConnectionFailed, signedOut))
+
+        Assert.Equal(ResourceCredentialRules.RetryLine(pinMode:=True),
+                     ExchangeResourceText.AttachFailure(True, ExchangeAttachOutcome.ConnectionFailed, auth))
+        Assert.Equal(ResourceMessages.ForFailure(auth),
+                     ExchangeResourceText.AttachFailure(False, ExchangeAttachOutcome.ConnectionFailed, auth))
+        Assert.NotEqual(ResourceMessages.ForFailure(auth),
+                        ExchangeResourceText.AttachFailure(True, ExchangeAttachOutcome.ConnectionFailed, auth))
+        Assert.Equal(ResourceMessages.ForFailure(signedOut),
+                     ExchangeResourceText.AttachFailure(True, ExchangeAttachOutcome.ConnectionFailed, signedOut))
+    End Sub
+
     Private Shared Function Access(Optional hosts As String() = Nothing, Optional port As Integer = 2022, Optional password As String = Password,
                                    Optional fp As String = Fp, Optional root As String = "/Camera") As String
         Dim json As String = Nothing
@@ -117,11 +139,11 @@ Public Class ExchangeAttachTests
     End Sub
 
     <Fact>
-    Public Sub A_missing_root_falls_back_to_slash_and_the_name_and_a_third_party_name_is_kept_as_it_is()
+    Public Sub A_missing_root_defaults_to_slash_and_a_third_party_name_is_kept_as_it_is()
         Dim text As String = Nothing
         Assert.True(New FmsSftpCode({"192.168.1.23"}, 2022, "fms", Password, Fp, "", "", False).TryBuild(text))
         Dim made As ExchangeAttachDraft = ExchangeAttach.BuildDraft(Rid, Did, "Phone", "Pixel 8", "{""descriptor"":""" & text & """}", Function() "id")
-        Assert.Equal("/Pixel 8", made.Descriptor.RootPath)
+        Assert.Equal("/", made.Descriptor.RootPath)
         Assert.Equal("Pixel 8", made.Descriptor.DisplayName)
     End Sub
 

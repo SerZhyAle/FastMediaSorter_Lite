@@ -19,7 +19,7 @@ type Params struct {
 	IdleTimeout       time.Duration // a bridge with no byte either way is closed (item L)
 	PeekTimeout       time.Duration // for the first byte, outside TLS and inside it
 	HandshakeTimeout  time.Duration
-	FirstFrameTimeout time.Duration // for the first envelope, and again for the first one after `welcome`
+	FirstFrameTimeout time.Duration // for the first envelope (closes if silent), and after `welcome`/`enrolled` before a silent authenticated stream becomes the control stream
 	MaxConns          int
 	SweepInterval     time.Duration
 	// Directory caps (ticket 163, working numbers until rung 2).
@@ -59,6 +59,13 @@ type Params struct {
 	TicketPutBase time.Duration
 	TicketPutRate int64
 	TicketPutMax  time.Duration
+	// Targeted sealed file transfers (DEVICE-EXCHANGE 1.36 item HT, FMSWIN-0801).
+	FileBytes           int64
+	FilesPerAccount     int
+	FileBytesPerAccount int64
+	FilePutBase         time.Duration
+	FilePutRate         int64
+	FilePutMax          time.Duration
 }
 
 // DefaultParams returns the working defaults.
@@ -98,7 +105,34 @@ func DefaultParams() Params {
 		TicketPutBase: 30 * time.Second,
 		TicketPutRate: 64 << 10,
 		TicketPutMax:  time.Hour,
+
+		FileBytes:           accounts.DefaultFileBytes,
+		FilesPerAccount:     accounts.DefaultFilesPerAccount,
+		FileBytesPerAccount: accounts.DefaultFileBytesPerAccount,
+		// 30 s + 64 KiB/s floor, capped at 3 hours so the 512 MiB default finishes comfortably.
+		FilePutBase: 30 * time.Second,
+		FilePutRate: 64 << 10,
+		FilePutMax:  3 * time.Hour,
 	}
+}
+
+// filePutWindow bounds total transfer duration from `file-ready` to the last byte.
+func (p Params) filePutWindow(size int64) time.Duration {
+	if p.FilePutMax <= 0 {
+		return 0
+	}
+	d := p.FilePutBase
+	if p.FilePutRate > 0 && size > 0 {
+		secs := size / p.FilePutRate
+		if secs > int64(p.FilePutMax/time.Second) {
+			return p.FilePutMax
+		}
+		d += time.Duration(secs) * time.Second
+	}
+	if d > p.FilePutMax {
+		d = p.FilePutMax
+	}
+	return d
 }
 
 // ticketPutWindow is the whole time a ticket put of size sealed bytes may take, from `ticket-ready` to its last byte:
@@ -144,5 +178,6 @@ func (p Params) Policy() accounts.Policy {
 		Devices: p.DevicesPerAccount, Resources: p.ResourcesPerAccount, Broadcasts: p.BroadcastsPerAccount,
 		BroadcastsPerDevice: p.BroadcastsPerDevice, ClipboardBytes: p.ClipboardBytes, Notes: p.NotesPerAccount, NotesBytes: p.NotesMaxBytes,
 		TicketBytes: p.TicketBytes, TicketsPerAccount: p.TicketsPerAccount, TicketBytesPerAccount: p.TicketBytesPerAccount,
+		FileBytes: p.FileBytes, FilesPerAccount: p.FilesPerAccount, FileBytesPerAccount: p.FileBytesPerAccount,
 	}}
 }

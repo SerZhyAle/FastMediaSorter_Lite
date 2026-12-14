@@ -39,6 +39,7 @@ Friend Interface IViewerFileHost
                                       Optional archiveOptions As ManagerArchiveOptions = Nothing) As Task(Of Boolean)
     Event ManagerLocationChanged As EventHandler(Of ManagerLocationChangedEventArgs)
     Event ManagerArchiveProgress As EventHandler(Of BatchProgressEventArgs)
+    Event ManagerPrepareProgress As EventHandler(Of BatchProgressEventArgs)
     ' resources (Main_Form.Resource.vb); the credential goes into the browser's cache only
     Function ManagerCredentialOf(descriptor As ResourceDescriptor) As String
     Sub ManagerStartFolder(ByRef resourceId As String, ByRef directory As String)
@@ -60,5 +61,6 @@ Friend Interface IViewerFileHost
     ' the two windows routed through kit dialogs with old-form fallback
     Sub ShowBatchReport(ownerHandle As IntPtr, report As BatchReport)
     Sub ShowLocalProperties(ownerHandle As IntPtr, diskPath As String)
+    Sub ShowPhotoCompare(ownerHandle As IntPtr, leftPath As String, rightPath As String)
 End Interface
 #End If

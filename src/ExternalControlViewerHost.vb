@@ -34,8 +34,19 @@ Friend NotInheritable Class ExternalControlViewerHost
 
     ''' <summary>The registry value that keeps the window's rectangle (the window writes and reads its own text format).</summary>
     Friend Const BoundsKey As String = "ExternalControl_Bounds"
+    Friend Const LastTargetKey As String = "ExternalControl_LastTarget"
+    Friend Const LastViewKey As String = "ExternalControl_LastView"
 
     Private Shared ReadOnly Catalogue As New Lazy(Of RemoteControlVerbCatalogue)(Function() RemoteVerbCatalogue.Build(ViewerCommandTable.Build()))
+    Private Shared _openedFromSwitchOn As Integer
+
+    Friend Shared Sub MarkOpenedFromSwitchOn()
+        Interlocked.Exchange(_openedFromSwitchOn, 1)
+    End Sub
+
+    Friend Shared Function ConsumeOpenedFromSwitchOn() As Boolean
+        Return Interlocked.Exchange(_openedFromSwitchOn, 0) = 1
+    End Function
 
     Friend Shared Function CreatePorts(ownerForm As Form) As ExternalControlPorts
         Dim store As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
@@ -50,6 +61,9 @@ Friend NotInheritable Class ExternalControlViewerHost
             .SignIn = Sub() OpenSettingsAtResources(ownerForm),
             .LoadBounds = Function() GetSetting(App_name, Second_App_Name, BoundsKey, String.Empty),
             .SaveBounds = Sub(text) SaveSetting(App_name, Second_App_Name, BoundsKey, text),
+            .LoadLastView = Function() GetSetting(App_name, Second_App_Name, LastViewKey, String.Empty),
+            .SaveLastView = Sub(viewKey) SaveSetting(App_name, Second_App_Name, LastViewKey, If(viewKey, String.Empty)),
+            .OpenedFromSwitchOn = AddressOf ConsumeOpenedFromSwitchOn,
             .Ask = Function(parent, spec) AskDialogs.Choose(parent, spec),
             .ShowWindow = Sub(window, parent) DialogLayer.ShowViewerWindow(window, parent),
             .Controller = ExternalControlViewerController.Current().Runtime}
@@ -73,7 +87,8 @@ Friend NotInheritable Class ExternalControlViewerHost
 
     Private Shared Function ControllersOf(host As ExchangeCommandHost, entryId As String) As IReadOnlyList(Of ExternalControlController)
         Return host.Controllers(entryId).Select(
-            Function(device) New ExternalControlController(device.DeviceId, device.KeyId, device.DeviceName, device.IsOnline, device.LastSeen, device.Program)).
+            Function(device) New ExternalControlController(device.DeviceId, device.KeyId, device.DeviceName, device.IsOnline, device.LastSeen, device.Program,
+                                                           declaresCommand:=device.DeclaresCommand)).
             ToList().AsReadOnly()
     End Function
 
@@ -119,6 +134,8 @@ Friend NotInheritable Class ExternalControlViewerController
     Private Sub New()
         Runtime.Devices = Function() Devices()
         Runtime.CarrierOf = Function(device) CarrierFor(device)
+        Runtime.LoadLastTargetId = Function() GetSetting(App_name, Second_App_Name, ExternalControlViewerHost.LastTargetKey, String.Empty)
+        Runtime.SaveLastTargetId = Sub(id) SaveSetting(App_name, Second_App_Name, ExternalControlViewerHost.LastTargetKey, If(id, String.Empty))
         Runtime.Log = Sub(line As String) AppFileLogger.WriteLine(line)
     End Sub
 

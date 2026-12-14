@@ -57,14 +57,17 @@ Friend NotInheritable Class ExchangeCommandController
     Public ReadOnly LastSeen As String
     ''' <summary>FMSWIN-0387 P1: the directory record's `product` ("" when the record has none); the window names the program that way.</summary>
     Public ReadOnly Program As String
+    ''' <summary>REMOTE-CONTROL 0.22 case W19: True when the directory record declares capability <c>command-v1</c>.</summary>
+    Public ReadOnly DeclaresCommand As Boolean
 
-    Public Sub New(deviceId As String, deviceName As String, keyId As String, Optional isOnline As Boolean = False, Optional lastSeen As String = "", Optional program As String = "")
+    Public Sub New(deviceId As String, deviceName As String, keyId As String, Optional isOnline As Boolean = False, Optional lastSeen As String = "", Optional program As String = "", Optional declaresCommand As Boolean = True)
         Me.DeviceId = If(deviceId, String.Empty)
         Me.DeviceName = If(deviceName, String.Empty)
         Me.KeyId = If(keyId, String.Empty)
         Me.IsOnline = isOnline
         Me.LastSeen = If(lastSeen, String.Empty)
         Me.Program = If(program, String.Empty)
+        Me.DeclaresCommand = declaresCommand
     End Sub
 
     Public Overrides Function ToString() As String
@@ -90,25 +93,29 @@ Friend NotInheritable Class ExchangeCommandEntryInfo
     End Function
 End Class
 
-''' <summary>The three files of one entry's remote control, as the host reaches them: the grants, the ring of handled requests and the
-''' person's log (with its tail reader).</summary>
+''' <summary>The files of one entry's remote control, as the host reaches them: the grants, the ring of handled requests,
+''' the person's log (with its tail reader) and the first-sign-in onboarding state.</summary>
 Friend NotInheritable Class ExchangeCommandEntryStorage
     Public ReadOnly Store As IRemoteControlStore
     Public ReadOnly RingStorage As IRemoteControlRingStorage
     Public ReadOnly PersonLog As IRemoteControlLogSink
     Public ReadOnly TailOf As Func(Of Integer, IReadOnlyList(Of String))
+    Public ReadOnly Onboarding As IExternalControlOnboardingStore
 
-    Public Sub New(store As IRemoteControlStore, ringStorage As IRemoteControlRingStorage, personLog As IRemoteControlLogSink, tailOf As Func(Of Integer, IReadOnlyList(Of String)))
+    Public Sub New(store As IRemoteControlStore, ringStorage As IRemoteControlRingStorage, personLog As IRemoteControlLogSink, tailOf As Func(Of Integer, IReadOnlyList(Of String)),
+                   Optional onboarding As IExternalControlOnboardingStore = Nothing)
         Me.Store = store
         Me.RingStorage = ringStorage
         Me.PersonLog = personLog
         Me.TailOf = tailOf
+        Me.Onboarding = onboarding
     End Sub
 
     ''' <summary>The real storage in one entry's folder (the folder of its token store). Constructing does no I/O.</summary>
     Friend Shared Function ForFolder(folder As String) As ExchangeCommandEntryStorage
         Dim log As New ExchangeCommandLogFile(folder)
-        Return New ExchangeCommandEntryStorage(New ExchangeCommandSettingsStore(folder), New ExchangeCommandRingFile(folder), log, AddressOf log.Tail)
+        Return New ExchangeCommandEntryStorage(New ExchangeCommandSettingsStore(folder), New ExchangeCommandRingFile(folder), log, AddressOf log.Tail,
+                                               New ExternalControlOnboardingFile(folder))
     End Function
 End Class
 
@@ -137,6 +144,10 @@ Friend NotInheritable Class ExchangeCommandHostPorts
     Public Property Ticker As Func(Of Action, IDisposable) = Nothing
 
     Public Property Poll As TimeSpan = TimeSpan.FromSeconds(15)
+
+    ''' <summary>FMSWIN-0726 (REMOTE-CONTROL 0.15 rule 8): notified when a directory snapshot reveals newly joined
+    ''' <c>e2e-v1</c> devices on an entry while listening is on.</summary>
+    Public Property OnNewDevices As Action(Of String, IReadOnlyList(Of ExternalControlController)) = Nothing
 
     Public Overrides Function ToString() As String
         Return NameOf(ExchangeCommandHostPorts)
@@ -167,15 +178,17 @@ Friend NotInheritable Class ExchangeEntrySessionHold
         Dim live As ExchangeControlSession = _session.LiveControlSession()
         If live Is Nothing OrElse Not live.Model.HasSnapshot Then Return list.AsReadOnly()
         ' FMSWIN-0387 P1: the program of a device is the directory record's `product`; the sealed layer's own view does not carry it.
-        Dim products As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        Dim records As New Dictionary(Of String, ExchangeDeviceRecord)(StringComparer.Ordinal)
         For Each record As ExchangeDeviceRecord In live.Model.Snapshot().Devices
-            products(record.DeviceId) = If(record.Product, String.Empty)
+            records(record.DeviceId) = record
         Next
         For Each device As ExchangeSealedDevice In live.Sealed.Devices()
             If device.IsSelf OrElse device.State <> ExchangeSealState.Ready Then Continue For
-            Dim product As String = Nothing
-            If Not products.TryGetValue(device.DeviceId, product) Then product = String.Empty
-            list.Add(New ExchangeCommandController(device.DeviceId, device.DeviceName, device.Kem, device.IsOnline, device.LastSeen, product))
+            Dim record As ExchangeDeviceRecord = Nothing
+            records.TryGetValue(device.DeviceId, record)
+            Dim product As String = If(record IsNot Nothing AndAlso record.Product IsNot Nothing, record.Product, String.Empty)
+            Dim declaresCommand As Boolean = record IsNot Nothing AndAlso record.HasCapability(ExchangeCommandDeclaration.Capability)
+            list.Add(New ExchangeCommandController(device.DeviceId, device.DeviceName, device.Kem, device.IsOnline, device.LastSeen, product, declaresCommand))
         Next
         Return list.AsReadOnly()
     End Function
@@ -493,7 +506,33 @@ Friend NotInheritable Class ExchangeCommandHost
     Private Sub AfterHold(h As Handle, hold As IExchangeCommandHold)
         If hold.IsDeclarationDue() Then StartRefresh(hold)
         Dim channel As IExchangeCommandChannel = hold.LiveChannel()
-        If channel IsNot Nothing Then h.Target.OnDirectoryChanged(channel)
+        If channel IsNot Nothing Then
+            h.Target.OnDirectoryChanged(channel)
+            ReconcileOnboarding(h, channel)
+        End If
+    End Sub
+
+    Private Sub ReconcileOnboarding(h As Handle, channel As IExchangeCommandChannel)
+        If h Is Nothing OrElse h.Storage Is Nothing OrElse h.Storage.Onboarding Is Nothing OrElse channel Is Nothing Then Return
+        Dim devices As IReadOnlyList(Of RemoteControlDirectoryDevice) = channel.DirectoryDevices()
+        If devices Is Nothing Then Return
+        Dim ownId As String = channel.OwnDeviceId
+        Dim controllers As New List(Of ExternalControlController)()
+        For Each d As RemoteControlDirectoryDevice In devices
+            If d Is Nothing OrElse Not d.HoldsE2e OrElse String.IsNullOrEmpty(d.DeviceId) OrElse String.IsNullOrEmpty(d.KeyId) Then Continue For
+            If String.Equals(d.DeviceId, ownId, StringComparison.Ordinal) Then Continue For
+            controllers.Add(New ExternalControlController(d.DeviceId, d.KeyId, d.DeviceName))
+        Next
+        Dim newlyJoined As IReadOnlyList(Of ExternalControlController) = ExternalControlFirstSignIn.ProcessDirectorySnapshot(
+            h.Storage.Onboarding,
+            _ports.Switch.IsOn,
+            h.Target.Snapshot(),
+            AddressOf h.Target.UpdateSettings,
+            h.Entry.Id,
+            controllers)
+        If newlyJoined.Count > 0 Then
+            _ports.OnNewDevices?.Invoke(h.Entry.Id, newlyJoined)
+        End If
     End Sub
 
     Private Function TakeHold(entry As ExchangeEntry) As IExchangeCommandHold
@@ -589,7 +628,13 @@ Friend NotInheritable Class ExchangeCommandHost
         If Not _ports.Switch.IsOn Then Return False
         Dim target As ExchangeCommandTarget = TargetForRequest(entryId)
         If target Is Nothing Then Return False
-        Return target.OnDirectoryChanged(channel)
+        Dim changed As Boolean = target.OnDirectoryChanged(channel)
+        Dim h As Handle = Nothing
+        SyncLock _gate
+            _handles.TryGetValue(If(entryId, String.Empty), h)
+        End SyncLock
+        ReconcileOnboarding(h, channel)
+        Return changed
     End Function
 
     Private Function TargetForRequest(entryId As String) As ExchangeCommandTarget

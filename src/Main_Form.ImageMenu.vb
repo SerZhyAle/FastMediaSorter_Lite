@@ -22,6 +22,7 @@ Imports System.Windows.Forms
 Partial Public Class Main_Form
 
     Private image_Menu As ContextMenuStrip
+    Private help_Menu As ContextMenuStrip
     Private WithEvents btn_Image_Menu As Button
 
     Private Sub EnsureImageMenuButton()
@@ -40,14 +41,18 @@ Partial Public Class Main_Form
     ''' wandered to by the time the item is picked.</summary>
     Private image_Menu_Anchor As Point
 
+    ''' <summary>A picture is on screen, so the picture menu has a file to act on.</summary>
+    Private Function HasPictureMenu() As Boolean
+        Return (is_PictureBox1_Visible OrElse is_PictureBox2_Visible) AndAlso Not String.IsNullOrEmpty(Current_File_Name)
+    End Function
+
     ''' <summary>
     ''' Opens the picture menu, and says whether it did. False when there is no picture on
     ''' screen - the caller then falls back to the historical middle-click rename, so a
     ''' middle click over a playing video or an empty window behaves as it always has.
     ''' </summary>
     Private Function TryShowImageContextMenu(Optional atScreen As Point? = Nothing) As Boolean
-        If Not is_PictureBox1_Visible AndAlso Not is_PictureBox2_Visible Then Return False
-        If String.IsNullOrEmpty(Current_File_Name) Then Return False
+        If Not HasPictureMenu() Then Return False
 
         ' The pointer for the mouse door, a given point for the keyboard's (UX-104 of 123).
         Dim at As Point = If(atScreen.HasValue, atScreen.Value, Cursor.Position)
@@ -67,7 +72,8 @@ Partial Public Class Main_Form
     ''' The keyboard's door to the media menu (UX-104 of 123): Menu / Shift+F10, or the user's own key for
     ''' the <c>mediaMenu</c> action. Opens the menu of the current kind - the video and audio menu while
     ''' LibVLC owns the file, the picture menu over a picture - at the centre of the media area, since a
-    ''' key press carries no pointer position. Nothing opens over an empty window.
+    ''' key press carries no pointer position. With no file menu to offer - an empty window, a document -
+    ''' it opens a menu that holds Help.
     ''' </summary>
     Friend Sub ShowMediaMenuFromKeyboard()
         If panel_Media Is Nothing Then Return
@@ -76,10 +82,19 @@ Partial Public Class Main_Form
         ' otherwise the file flips out from under the open menu.
         If is_Vlc_Playing AndAlso vlc_Media_Player IsNot Nothing Then
             ShowVideoContextMenu(centre, True)
-        ElseIf is_PictureBox1_Visible OrElse is_PictureBox2_Visible Then
+        ElseIf HasPictureMenu() Then
             SlideShowStop()
             TryShowImageContextMenu(centre)
+        Else
+            ShowHelpOnlyMenu(centre)
         End If
+    End Sub
+
+    Private Sub ShowHelpOnlyMenu(atScreen As Point)
+        If help_Menu Is Nothing Then help_Menu = New ContextMenuStrip()
+        ClearAndDisposeItems(help_Menu.Items)
+        AddHelpItem(help_Menu.Items)
+        ChromeShowToolStripMenu(help_Menu.Items, atScreen, fromKeyboard:=True)
     End Sub
 
     Private Sub BuildImageMenu()
@@ -130,6 +145,23 @@ Partial Public Class Main_Form
             image_Menu.Items.Add(New ToolStripSeparator())
         End If
 
+        ' --- converter actions for comic archives and document placeholders (FMSWIN-0765)
+        If IsArchiveMode() AndAlso DocHtmlFormats.IsComicArchivePath(OpenArchivePath()) Then
+            Dim comicPath As String = OpenArchivePath()
+            AddMenuItem(image_Menu.Items, Localization.T("Преобразовать комикс в doc-html-translate.."),
+                        Sub() OpenDocumentConversion(comicPath))
+            image_Menu.Items.Add(New ToolStripSeparator())
+        ElseIf IsContentPlaceholderShown() AndAlso Not IsArchiveMode() AndAlso Not IsResourceMode() AndAlso
+               Not IsSecureContentOnScreen() AndAlso DocHtmlFormats.IsConvertibleDocumentPath(content_Placeholder_Path) Then
+            Dim docPath As String = content_Placeholder_Path
+            Dim docExt As String = MediaKindClassifier.ExtensionOf(docPath)
+            Dim caption As String = If(DocHtmlViewerSetup.PlaceholderShowsConvertHere(docExt, GetModernPreferences(), IsDocumentConverterAvailableForUi()),
+                                       Localization.T("Преобразовать и показать здесь"),
+                                       Localization.T("Обработать в doc-html-translate"))
+            AddMenuItem(image_Menu.Items, caption, Sub() OpenDocumentConversion(docPath))
+            image_Menu.Items.Add(New ToolStripSeparator())
+        End If
+
         ' --- the picture itself
         AddMenuItem(image_Menu.Items, Localization.T("Повернуть по часовой (R)"),
                     Sub() RotateActiveImage(True), actionId:="rotateCw")
@@ -160,6 +192,10 @@ Partial Public Class Main_Form
         ' --- navigation
         image_Menu.Items.Add(New ToolStripSeparator())
         AddNavigationItems(image_Menu.Items)
+
+        ' --- help, before the file block so delete stays last
+        image_Menu.Items.Add(New ToolStripSeparator())
+        AddHelpItem(image_Menu.Items)
 
         ' --- the file: one block, the same in the video menu (125 UX-330)
         image_Menu.Items.Add(New ToolStripSeparator())

@@ -8,6 +8,7 @@ Imports Xunit
 ''' Ticket FMSWIN-0400, slice 11-D1: the mapping between the stored resource parameters and the editor's draft
 ''' (structure sm-folders 5.1, DS-2). Pure values: no fact reads or writes the registry and none builds a form.
 ''' </summary>
+<Collection(UiLanguageCollection.Name)>
 Public Class ResourceParamsDraftTests
 
     Private Shared Function Save(p As ShareRootParams, access As String, Optional soft As Boolean = False) As ShareRootParams
@@ -135,6 +136,25 @@ Public Class ResourceParamsDraftTests
     <InlineData(3601, False)>
     Public Sub Slideshow_range_is_one_to_3600(seconds As Integer, expected As Boolean)
         Assert.Equal(expected, ResourceParamsDraft.SlideshowInRange(seconds))
+    End Sub
+
+    <Fact>
+    Public Sub Pin_description_explains_other_devices_without_file_name_or_code_wording()
+        Dim saved As String = Localization.CurrentCode
+        Try
+            For Each code As String In Localization.Codes
+                Localization.CurrentCode = code
+                Dim text As String = ResourceParamsDialog.PinDescription()
+                Assert.False(String.IsNullOrWhiteSpace(text))
+                Assert.Contains("PIN", text, StringComparison.OrdinalIgnoreCase)
+                Assert.DoesNotContain(".fmscfg", text, StringComparison.OrdinalIgnoreCase)
+                Assert.DoesNotContain("fmscfg", text, StringComparison.OrdinalIgnoreCase)
+                Assert.DoesNotContain("code", text, StringComparison.OrdinalIgnoreCase)
+                Assert.DoesNotContain("код", text, StringComparison.OrdinalIgnoreCase)
+            Next
+        Finally
+            Localization.CurrentCode = saved
+        End Try
     End Sub
 
 End Class

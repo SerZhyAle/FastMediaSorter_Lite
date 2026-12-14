@@ -102,7 +102,7 @@
          would - the versioned package Sza.UiKit from the local feed (repository-root
          nuget.config; dist\nuget is packed by tools/Pack-UiKit.ps1). The Compile include
          below is the program-side host adapter (src/UiKitHost), not kit source. -->
-    <PackageReference Include="Sza.UiKit" Version="0.3.2" />
+    <PackageReference Include="Sza.UiKit" Version="0.10.0" />
     <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
@@ -190,6 +190,7 @@
     <!-- The product's visible names, spelled once (docs/guides/PRODUCT_NAMING.md). -->
     <Compile Include="..\ProductNames.vb" Link="Core\ProductNames.vb" />
     <Compile Include="..\InstallComponentSelection.vb" Link="Core\InstallComponentSelection.vb" />
+    <Compile Include="..\RuntimeInstallPlan.vb" Link="Core\RuntimeInstallPlan.vb" />
     <!--
       The shared command profile (portfolio contract APP-COMMANDS, ticket L0316): the strict parser, the request and
       response lines, the gate by risk class and the reply-file helpers are the viewer's library, linked - not copied -
@@ -210,6 +211,8 @@
          is the pure half the docs generator also compiles. -->
     <Compile Include="..\AppCommands\DeviceVerbRows.vb" Link="AppCommands\DeviceVerbRows.vb" />
     <Compile Include="..\AppCommands\DeviceVerbs.vb" Link="AppCommands\DeviceVerbs.vb" />
+    <!-- FMSWIN-0720 (APP-COMMANDS 0.4 item AC): the waiting client hand-off of a cold start, one copy for both programs. -->
+    <Compile Include="..\AppCommands\ColdStartHandOff.vb" Link="AppCommands\ColdStartHandOff.vb" />
     <Compile Include="..\Localization\Localization.AppCommands.vb" Link="Localization\Localization.AppCommands.vb" />
     <Compile Include="..\Localization\Localization.RemoteControl.vb" Link="Localization\Localization.RemoteControl.vb" />
     <Compile Include="..\Localization\Localization.ExternalControl.vb" Link="Localization\Localization.ExternalControl.vb" />

@@ -79,7 +79,8 @@ Friend NotInheritable Class CountingRunner
     Public ReadOnly Runs As New List(Of String)()
     Public ReadOnly ArgsSeen As New List(Of String)()
 
-    Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+    Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                             Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
         Dim n As Integer
         SyncLock Runs
             Runs.Add(verb)
@@ -865,6 +866,94 @@ Public Class ExchangeCommandTargetTests
             Wipe(folder)
         End Try
     End Sub
+
+    Private NotInheritable Class PreValidatingConsentAwareRunner
+        Implements IRemoteControlVerbRunner, IRemoteControlPreValidator, IRemoteControlConsentAwareRunner
+
+        Public PreValidateCalls As Integer
+        Public RefusePre As Boolean
+        Public ReadOnly ConsentsSeen As New List(Of RemoteControlConsentOutcome)()
+        Public ReadOnly VerbsSeen As New List(Of String)()
+
+        Public Function ValidateBeforeConsent(verb As String, argsJson As String) As RemoteControlAnswer Implements IRemoteControlPreValidator.ValidateBeforeConsent
+            PreValidateCalls += 1
+            If RefusePre Then
+                Return RemoteControlAnswer.Create(RemoteControlStatus.Refused, 10, "bad-argument", "Blocked before prompt.", Nothing)
+            End If
+            Return Nothing
+        End Function
+
+        Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                                 Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+            Return RunWithConsentAsync(verb, argsJson, controller, RemoteControlConsentOutcome.Allow, ct, stillPermitted)
+        End Function
+
+        Public Function RunWithConsentAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef,
+                                            consent As RemoteControlConsentOutcome, ct As CancellationToken,
+                                            Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlConsentAwareRunner.RunWithConsentAsync
+            VerbsSeen.Add(verb)
+            ConsentsSeen.Add(consent)
+            Return Task.FromResult(RemoteControlAnswer.Done("{""consent"":" & CInt(consent).ToString(Globalization.CultureInfo.InvariantCulture) & "}"))
+        End Function
+    End Class
+
+    Private NotInheritable Class OutcomePromptStub
+        Implements IRemoteControlConsentPrompt, IRemoteControlConsentOutcomePrompt
+
+        Public Outcome As RemoteControlConsentOutcome = RemoteControlConsentOutcome.Allow
+        Public Calls As Integer
+
+        Public Async Function AskAsync(request As RemoteControlConsentRequest, ct As CancellationToken) As Task(Of Boolean) Implements IRemoteControlConsentPrompt.AskAsync
+            Return (Await AskOutcomeAsync(request, ct)) <> RemoteControlConsentOutcome.Declined
+        End Function
+
+        Public Function AskOutcomeAsync(request As RemoteControlConsentRequest, ct As CancellationToken) As Task(Of RemoteControlConsentOutcome) Implements IRemoteControlConsentOutcomePrompt.AskOutcomeAsync
+            Calls += 1
+            Return Task.FromResult(Outcome)
+        End Function
+    End Class
+
+    <Fact>
+    Public Async Function PreValidator_RefusesBeforeConsentPromptOpens_AndRecordsInRing() As Task
+        Using rig As New CommandRig()
+            Dim runner As New PreValidatingConsentAwareRunner() With {.RefusePre = True}
+            rig.Ports.Runner = runner
+            rig.Target = New ExchangeCommandTarget(RemoteControlTestKit.KitEntryId, rig.Ports)
+
+            Dim frame As ExchangeEnvelope = rig.Frame(Json("conformance confirm"), "req-pre-1")
+            Await rig.SendAsync(frame)
+            Await rig.SendAsync(frame)
+
+            Assert.Empty(rig.Prompt.Asked)
+            Assert.Empty(runner.VerbsSeen)
+            Assert.Equal(1, runner.PreValidateCalls)
+            Dim answer As RemoteControlAnswer = rig.AnswerOf("req-pre-1")
+            Assert.Equal(RemoteControlStatus.Refused, answer.Status)
+            Assert.Equal(10, answer.ExitCode)
+            Assert.Equal("bad-argument", answer.Reason)
+            Assert.Equal("Blocked before prompt.", answer.Message)
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function ConsentOutcomePrompt_PassesAllowAndPublishToConsentAwareRunner() As Task
+        Using rig As New CommandRig()
+            Dim runner As New PreValidatingConsentAwareRunner()
+            Dim prompt As New OutcomePromptStub() With {.Outcome = RemoteControlConsentOutcome.AllowAndPublish}
+            rig.Ports.Runner = runner
+            rig.Ports.Prompt = prompt
+            rig.Target = New ExchangeCommandTarget(RemoteControlTestKit.KitEntryId, rig.Ports)
+
+            Await rig.SendAsync(rig.Frame(Json("conformance confirm"), "req-outcome-1"))
+
+            Assert.Equal(1, prompt.Calls)
+            Assert.Equal(New String() {"conformance confirm"}, runner.VerbsSeen.ToArray())
+            Assert.Equal(New RemoteControlConsentOutcome() {RemoteControlConsentOutcome.AllowAndPublish}, runner.ConsentsSeen.ToArray())
+            Dim answer As RemoteControlAnswer = rig.AnswerOf("req-outcome-1")
+            Assert.Equal(RemoteControlStatus.Done, answer.Status)
+            Assert.Contains("""consent"":2", answer.DataJson)
+        End Using
+    End Function
 
 End Class
 #End If

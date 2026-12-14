@@ -17,6 +17,8 @@ Friend NotInheritable Class InvitationDialogs
     Friend Const CreateId As String = "exchange.inv.create.dialog"
     Friend Const SharedCodeId As String = "exchange.reg.shared.dialog"
     Friend Const CreatedId As String = "exchange.inv.created"
+    Friend Const NoAddressId As String = "exchange.inv.no-address"
+    Friend Const OpenNetworkAnswerId As String = "open-network"
 
     Friend Const KindMember As String = "member"
     Friend Const KindGuest As String = "guest"
@@ -160,6 +162,21 @@ Friend NotInheritable Class InvitationDialogs
             .HelpSurface = "exchange-server-settings",
             .HelpAnchor = "exchange-invitation-create",
             .Width = DialogWidth.Medium}
+    End Function
+
+    ''' <summary>Refusal shown when creating an invitation before a public address is configured (FMSWIN-0833).</summary>
+    Friend Shared Function NoAddress() As QuestionDialog
+        Return New QuestionDialog(NoAddressId,
+                                  Localization.T("Адрес для других устройств не задан"),
+                                  ExchangeAdminText.InvitationNeedsAddress()) With {
+            .Detail = Localization.T("Откройте страницу «Сеть и сертификат» и выберите домашний или внешний адрес, либо введите адрес сервера вручную."),
+            .Severity = Tone.Warning,
+            .HelpSurface = "exchange-server-settings",
+            .HelpAnchor = "exchange-invitation-create",
+            .Width = DialogWidth.Medium,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel),
+                New DialogAnswer(OpenNetworkAnswerId, Localization.T("Открыть «Сеть и сертификат»"), AnswerRole.Affirmative) With {.IsDefault = True}}}
     End Function
 
     Private Shared Function CreateChoices(offered As Boolean) As ChoiceItem()

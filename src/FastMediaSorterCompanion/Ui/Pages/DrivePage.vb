@@ -111,14 +111,17 @@ Friend NotInheritable Class DrivePage
         Return If(DriveChannelText.StateDetail(m.State, m.LastFailure, m.HasReachedDrive), "")
     End Function
 
-    ''' <summary>Structure 5.2, row drv-state.</summary>
+    ''' <summary>Structure 5.2, row drv-state. State and failure are read once: the channel changes them on its own thread,
+    ''' and the sentence of a state read later may be empty, which a reason never is (FMSWIN-0779).</summary>
     Private Shared Function StateOf(m As DrivePageModel, signIn As KitCommand) As Availability
-        Select Case m.State
-            Case DriveChannelState.NotConfigured : Return Availability.Restricted(Detail(m))
+        Dim state As DriveChannelState = m.State
+        Dim failure As ExchangeDriveFailure = m.LastFailure
+        Select Case state
+            Case DriveChannelState.NotConfigured : Return Availability.Restricted(DriveChannelText.StateDetail(state, failure))
             Case DriveChannelState.SignedOut
-                If m.LastFailure = ExchangeDriveFailure.SignedOut Then Return Availability.Broken(Detail(m), signIn)
-                Return Availability.Off(Detail(m), signIn)
-            Case DriveChannelState.Unavailable : Return Availability.Broken(DriveChannelText.FailureDetail(m.LastFailure), Nothing)
+                Dim why As String = DriveChannelText.StateDetail(state, failure)
+                Return If(failure = ExchangeDriveFailure.SignedOut, Availability.Broken(why, signIn), Availability.Off(why, signIn))
+            Case DriveChannelState.Unavailable : Return Availability.Broken(DriveChannelText.FailureDetail(failure), Nothing)
             Case Else : Return Availability.Ready
         End Select
     End Function

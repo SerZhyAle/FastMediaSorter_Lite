@@ -1046,10 +1046,14 @@ Public Class TesseractOcrEngine
     ''' in the log the same way they are in the message).</summary>
     Private Shared Sub LogPackFailure(code As String, failure As OcrPackDownloadException)
         Dim inner As Exception = failure.InnerException
-        Dim cause As String = If(inner Is Nothing, String.Empty,
-                                 " - [" & inner.GetType().FullName & "] " & inner.Message)
-        AppFileLogger.WriteLine("OCR language pack download failed (" & code & "): " &
-                                failure.Kind.ToString().ToLowerInvariant() & cause)
+        If inner Is Nothing Then
+            AppFileLogger.WriteLine("OCR language pack download failed (" & code & "): " &
+                                    failure.Kind.ToString().ToLowerInvariant())
+        Else
+            AppFileLogger.WriteLine("OCR language pack download failed (" & code & "): " &
+                                    failure.Kind.ToString().ToLowerInvariant() &
+                                    " - [" & inner.GetType().FullName & "] " & inner.Message)
+        End If
     End Sub
 
     ''' <summary>Deletes the staged partial file; present on every failure path, so a partial

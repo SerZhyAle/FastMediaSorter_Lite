@@ -83,7 +83,7 @@ Public Class ManagerSnapshotBuilderTests
         Assert.True(snap.Parts.ContainsKey("live"))
         Assert.True(snap.Parts.ContainsKey("program"))
         Assert.Equal(OverviewMark.Working, snap.Part("sharing").Mark)
-        Assert.Equal(Localization.TF("работает · папок: {0} · порт {1}", 3, 2222), snap.Part("sharing").Words)
+        Assert.Equal(Localization.TF("работает · папок: {0}", 3), snap.Part("sharing").Words)
         Assert.All(snap.Lines, Sub(l) Assert.Equal(FixedNow, l.TakenAt))
     End Sub
 

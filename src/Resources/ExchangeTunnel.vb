@@ -47,6 +47,13 @@ Friend NotInheritable Class ExchangeTunnelRules
         Return endpoint IsNot Nothing AndAlso String.Equals(endpoint.Kind, TunnelKind, StringComparison.Ordinal)
     End Function
 
+    ''' <summary>The tunnel was refused because this computer is signed out of the exchange server (or was removed from the account). It is an
+    ''' <see cref="ResourceFailureKind.Auth"/> failure, but asking for the FOLDER's password again would not cure it.</summary>
+    Friend Shared Function NeedsSignIn(failure As ResourceFailure) As Boolean
+        Return failure IsNot Nothing AndAlso failure.Kind = ResourceFailureKind.Auth AndAlso
+               (String.Equals(failure.Detail, "signed-out", StringComparison.Ordinal) OrElse String.Equals(failure.Detail, "device-revoked", StringComparison.Ordinal))
+    End Function
+
 End Class
 
 Friend Enum ExchangeTunnelFailure
@@ -507,6 +514,25 @@ Friend NotInheritable Class ExchangeTunnelSources
                                                 Function() ReadShareId(secrets, handle), resource.TunnelPin, consent, persistPin,
                                                 ExchangeTlsTransport.Instance, ExchangeTlsCertificateProbe.Instance, ProductVersion())
         End If
+        Return Nothing
+    End Function
+
+    ''' <summary>The exchange server this resource's tunnel goes through, or Nothing: what the connection diagnosis asks about when the resource
+    ''' has no direct address of its own. An address only - no token and no share id is read.</summary>
+    Friend Shared Function ServerOf(resource As ResourceDescriptor) As ExchangeServerAddress
+        If ResourceOrigin.IsLink(resource) Then
+            If String.IsNullOrEmpty(resource.TunnelHost) OrElse Not resource.TunnelPort.HasValue Then Return Nothing
+            Return New ExchangeServerAddress(resource.TunnelHost, resource.TunnelPort.Value)
+        End If
+        If Not ResourceOrigin.IsExchange(resource) Then Return Nothing
+        Dim address As ExchangeServerAddress = Nothing
+        If Not String.IsNullOrEmpty(resource.ExchangeEntryId) Then
+            Dim entry As ExchangeEntry = ExchangeEntryStore.CreateDefault().Find(resource.ExchangeEntryId)
+            If entry IsNot Nothing AndAlso entry.TryGetAddress(address) Then Return address
+            Return Nothing
+        End If
+        Dim account As ExchangeAccount = ExchangeAccountStore.CreateDefault().Load()
+        If account IsNot Nothing AndAlso account.TryGetAddress(address) Then Return address
         Return Nothing
     End Function
 

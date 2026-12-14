@@ -472,7 +472,7 @@ Public Class ExchangeSealedBoxTests
                     End Using
                 Next
             Next
-            Assert.Equal(7, opened)     ' access x2, grant x1, broadcast x2, clipboard x2
+            Assert.Equal(8, opened)     ' access x2, grant x1, broadcast x2, clipboard x2, command x1
         End Using
     End Sub
 

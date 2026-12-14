@@ -107,15 +107,16 @@ Partial Public Class Main_Form
     ''' Puts the media at an absolute scale, keeping the point under
     ''' <paramref name="anchorOnPanel"/> visually still (spec 4.1).
     ''' </summary>
-    Private Sub ApplyZoomFactor(factor As Double, anchorOnPanel As Point)
+    Private Sub ApplyZoomFactor(factor As Double, anchorOnPanel As Point, Optional snap As Boolean = True)
         Dim img As Image = ActiveMediaImage()
         If img Is Nothing OrElse panel_Media Is Nothing Then Return
 
         Dim fit As Double = FitFactorFor(img)
-        Dim target As Double = ZoomMath.Clamp(ZoomMath.Snap(factor, fit), fit)
+        Dim candidate As Double = If(snap, ZoomMath.Snap(factor, fit), factor)
+        Dim target As Double = ZoomMath.Clamp(candidate, fit)
 
         ' Landing back on Fit is Fit - not a free zoom that merely looks like it.
-        If Math.Abs(target - fit) < 0.0000001 Then
+        If snap AndAlso Math.Abs(target - fit) < 0.0000001 Then
             ZoomToFit()
             Return
         End If
@@ -203,6 +204,12 @@ Partial Public Class Main_Form
     Friend Sub ZoomToActualSize(anchorOnPanel As Point)
         If Not IsZoomableMediaShown() Then Return
         ApplyZoomFactor(1.0, anchorOnPanel)
+    End Sub
+
+    ''' <summary>Explicit scale picked from the zoom label menu, centered on the media panel without snapping back to Fit.</summary>
+    Friend Sub ZoomToPreset(factor As Double)
+        If Not IsZoomableMediaShown() Then Return
+        ApplyZoomFactor(factor, PanelCentreAnchor(), snap:=False)
     End Sub
 
     ''' <summary>One zoom notch about an anchor point.</summary>

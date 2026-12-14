@@ -83,6 +83,8 @@ Friend NotInheritable Class ExchangeClipboardSeal
     ''' <summary>DEVICE-EXCHANGE 1.20 item GJ: the bytes of a ticket packet are sealed segment by segment exactly as item DN seals a
     ''' clipboard value, with this `info` instead.</summary>
     Public Shared ReadOnly TicketValueKeyInfo As Byte() = Encoding.ASCII.GetBytes("fmsx-e2e-v1 ticket")
+    ''' <summary>DEVICE-EXCHANGE 1.36 item HU: targeted file transfer sealed segments use this `info`.</summary>
+    Public Shared ReadOnly FileValueKeyInfo As Byte() = Encoding.ASCII.GetBytes("fmsx-e2e-v1 file")
 
     ''' <summary>The value key: HKDF-SHA256 with CK as the input key, an empty salt, `fmsx-e2e-v1 clipboard`, 32 bytes.</summary>
     Public Shared Function ValueKey(contentKey As Byte()) As Byte()

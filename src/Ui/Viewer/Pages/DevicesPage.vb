@@ -143,14 +143,14 @@ Friend NotInheritable Class DevicesPage
                     activeSession = c.Session
                     Return backend.SaveStandardAsync(entryIdOf(c), c.Session)
                 End Function) With {
-                .NeedsSelection = True, .SingleSelection = True, .Place = moreAndMenu, .Glyph = "action.upload",
+                .Place = moreAndMenu, .Glyph = "action.upload",
                 .CanRun = canStandard, .DisabledReason = Function(c) noSelection},
             New KitCommand("devices_read_standard", ExchangeEntryText.ReadStandardButton(),
                 Function(c)
                     activeSession = c.Session
                     Return backend.ReadStandardAsync(entryIdOf(c), c.Session)
                 End Function) With {
-                .NeedsSelection = True, .SingleSelection = True, .Place = moreAndMenu, .Glyph = "action.download",
+                .Place = moreAndMenu, .Glyph = "action.download",
                 .CanRun = canStandard, .DisabledReason = Function(c) noSelection},
             New KitCommand("devices_sign_out", ExchangeEntryText.SignOutButton(),
                 Function(c)
@@ -204,10 +204,47 @@ Friend NotInheritable Class DevicesPage
                     .MinWidth = 140, .Weight = 1, .Priority = 2, .Trim = ColumnTrim.End, .MaxLines = 1, .Sortable = False}},
             .Commands = commandSet}
 
+        Dim ecPorts As ExternalControlPorts = ctx.Host.CreateExternalControlPorts()
+        Dim ecGroup As SettingGroup = ExternalControlDialogs.SettingsGroup(
+            ExchangeCommandSwitchNames.Viewer,
+            Function() ecPorts,
+            Sub(fromSwitch) ctx.Host.OpenExternalControlWindow(fromSwitch),
+            part:="exchange-account")
+
         Return New ListPage With {
-            .Subscribe = Function(changed) backend.Subscribe(changed),
+            .Subscribe = Function(changed) SubscribeWithSwitch(backend, ecPorts, changed),
+            .Above = New SettingGroup() {ecGroup},
             .List = list}
     End Function
+
+    Private Shared Function SubscribeWithSwitch(backend As IDevicesPageBackend, ports As ExternalControlPorts, changed As Action) As IDisposable
+        Dim inner As IDisposable = backend.Subscribe(changed)
+        If ports Is Nothing OrElse ports.Switch Is Nothing OrElse changed Is Nothing Then Return inner
+        Dim disp As System.Windows.Threading.Dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher
+        Dim onSwitch As EventHandler = Sub(s, e)
+                                           Try
+                                               disp.BeginInvoke(changed)
+                                           Catch
+                                           End Try
+                                       End Sub
+        AddHandler ports.Switch.Changed, onSwitch
+        Return New CombinedDispose(inner, Sub() RemoveHandler ports.Switch.Changed, onSwitch)
+    End Function
+
+    Private NotInheritable Class CombinedDispose
+        Implements IDisposable
+        Private _inner As IDisposable
+        Private _extra As Action
+        Friend Sub New(inner As IDisposable, extra As Action)
+            _inner = inner : _extra = extra
+        End Sub
+        Public Sub Dispose() Implements IDisposable.Dispose
+            Dim e As Action = Interlocked.Exchange(_extra, Nothing)
+            e?.Invoke()
+            Dim i As IDisposable = Interlocked.Exchange(_inner, Nothing)
+            i?.Dispose()
+        End Sub
+    End Class
 
     Friend Shared Function UpdateAddressQuestion(oldAddress As String, newAddress As String) As QuestionDialog
         Return New QuestionDialog("q.devices-update-address", ExchangeResourceText.SectionTitle(),
@@ -225,6 +262,25 @@ Friend NotInheritable Class DevicesPage
             .Answers = New DialogAnswer() {
                 New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
                 New DialogAnswer("signout", ExchangeEntryText.SignOutButton(), AnswerRole.Destructive)}}
+    End Function
+
+    ''' <summary>What "attach everything listed" could not attach: the folders of each device with the reason of each.</summary>
+    Friend Shared Function AttachAllReport(result As ExchangeAttachAllResult) As ReportDialog
+        Dim sections As ReportSection() = result.Skipped.
+            GroupBy(Function(f) f.DeviceName, StringComparer.CurrentCultureIgnoreCase).
+            Select(Function(g) New ReportSection(g.Key, g.Select(
+                Function(f) New ReportLine(f.FolderName, ExchangeResourceText.SkipReason(f)) With {.Tone = Tone.Warning}).ToArray())).ToArray()
+        Return New ReportDialog("devices-attach-report", ExchangeResourceText.SectionTitle(), ExchangeEntryText.AttachAllLine(result)) With {
+            .Width = DialogWidth.Medium,
+            .Severity = Tone.Warning,
+            .Sections = sections}
+    End Function
+
+    ''' <summary>The report as the interface catalogue draws it.</summary>
+    Friend Shared Function SampleAttachAllReport() As ReportDialog
+        Return AttachAllReport(New ExchangeAttachAllResult(True, 1, 0, New List(Of ExchangeSkippedFolder) From {
+            New ExchangeSkippedFolder("Camera", "Pixel 8", ExchangeAttachOutcome.PinNeeded, deviceOnline:=True),
+            New ExchangeSkippedFolder("Photos", "Home PC", ExchangeAttachOutcome.NoAccess, deviceOnline:=False)}))
     End Function
 
     Private Shared Function IsAttached(row As DeviceListRow) As Boolean

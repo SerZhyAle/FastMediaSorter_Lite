@@ -333,6 +333,7 @@ Friend NotInheritable Class ExchangeProducerSummary
             Dim publisher As ExchangePublisher = agent.Publisher
             If status Is Nothing OrElse Not status.Configured OrElse publisher Is Nothing OrElse Not publisher.Settings.PublishShares() Then Return ""
             Dim snapshot As ExchangePublishSnapshot = publisher.Snapshot
+            If snapshot.Block = ExchangePublishBlock.Off Then Return ""   ' nothing was decided yet
             If snapshot.Block = ExchangePublishBlock.None AndAlso snapshot.Rows.Count = 0 Then Return ""
             Return ExchangePublishModel.Build(True, status.State = ExchangeAgentState.Online, True, False, snapshot).StateLine
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException

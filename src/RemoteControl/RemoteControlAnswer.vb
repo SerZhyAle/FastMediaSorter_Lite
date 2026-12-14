@@ -61,18 +61,24 @@ Public NotInheritable Class RemoteControlAnswer
 
     ''' <summary>The verb ran and finished: status done, exit 0, with the verb's returns[] as data. Rule 5 (0.12, rule 27:
     ''' <c>device exec</c>): <paramref name="truncated"/> marks data cut to the payload bound.</summary>
-    Public Shared Function Done(Optional dataJson As String = Nothing, Optional truncated As Boolean = False) As RemoteControlAnswer
-        Return Create(RemoteControlStatus.Done, 0, Nothing, Nothing, dataJson, truncated)
+    Public Shared Function Done(Optional dataJson As String = Nothing, Optional truncated As Boolean = False, Optional message As String = Nothing) As RemoteControlAnswer
+        Return Create(RemoteControlStatus.Done, 0, Nothing, message, dataJson, truncated)
     End Function
 
-    ''' <summary>The verb was started and finishes later (a wait: accepted verb): status accepted, exit 0.</summary>
-    Public Shared Function Accepted() As RemoteControlAnswer
-        Return Create(RemoteControlStatus.Accepted, 0, Nothing, Nothing, Nothing)
+    ''' <summary>The verb was started and finishes later (a wait: accepted verb): status accepted, exit 0, with optional
+    ''' <paramref name="dataJson"/> (such as <c>returns</c> on <c>device restart</c>) and diagnostic <paramref name="message"/>.</summary>
+    Public Shared Function Accepted(Optional dataJson As String = Nothing, Optional message As String = Nothing) As RemoteControlAnswer
+        Return Create(RemoteControlStatus.Accepted, 0, Nothing, message, dataJson)
     End Function
 
     ''' <summary>The verb ran and the operation failed (exit 1 unless the verb says another).</summary>
     Public Shared Function Failed(reason As String, message As String, Optional exitCode As Integer = 1) As RemoteControlAnswer
         Return Create(RemoteControlStatus.Failed, exitCode, reason, message, Nothing)
+    End Function
+
+    ''' <summary>The verb ran and the operation failed with structured diagnostic data (for example <c>blockedBy</c> on a vetoed restart).</summary>
+    Public Shared Function Failed(reason As String, message As String, exitCode As Integer, dataJson As String) As RemoteControlAnswer
+        Return Create(RemoteControlStatus.Failed, exitCode, reason, message, dataJson)
     End Function
 
     ''' <summary>The one clear payload, UTF-8 JSON. When it would pass 65536 bytes the data member is cut and truncated is

@@ -131,6 +131,23 @@ Friend NotInheritable Class GeneralPage
             Localization.T("При запуске открыть файл, который был на экране, и продолжить видео с той же позиции. Если файл недоступен - окно остаётся пустым."),
             Function(p) p.ResumeLastPlayback, Sub(p, v) p.ResumeLastPlayback = v)
 
+        Dim backgroundPreload = PageRows.Bool(ctx, "background_preload", Localization.T("Фоновая подгрузка"),
+            Localization.T("После показа текущего файла программа на фоне читает папку и заранее подгружает в память ближайшие файлы вперёд и назад."),
+            Function(p) p.BackgroundPreload, Sub(p, v) p.BackgroundPreload = v)
+        backgroundPreload.Key = "BackgroundPreload"
+        backgroundPreload.DefaultValue = Function() True
+
+        Dim preloadBuffer = PageRows.Number(ctx, "background_preload_buffer_size", Localization.T("Размер буфера"),
+            Localization.T("Сколько соседних файлов вперёд и назад держать в памяти на фоне. Общий расход памяти ограничен автоматически."),
+            ModernViewerPreferences.BackgroundPreloadBufferSizeMin,
+            ModernViewerPreferences.BackgroundPreloadBufferSizeMax,
+            BackgroundPreloadPlan.DefaultBufferSize,
+            Nothing,
+            Function(p) p.BackgroundPreloadBufferSize, Sub(p, v) p.BackgroundPreloadBufferSize = v)
+        preloadBuffer.Key = "BackgroundPreloadBufferSize"
+        preloadBuffer.EnabledWhen = Function() ctx.Preferences.Invoke().BackgroundPreload
+        preloadBuffer.DisabledReason = Function() Localization.T("Сначала включите фоновую подгрузку.")
+
         Dim newWindows As New BoolSetting("allow_new_windows", Localization.T("Разрешать запуск в новых окнах")) With {
             .Description = Localization.T("Действует со следующего запуска. Настройки и позицию окна хранит первое окно. Помните: выделив в проводнике десять файлов, вы получите десять окон. По умолчанию выключено."),
             .Key = "AllowNewWindows",
@@ -143,7 +160,7 @@ Friend NotInheritable Class GeneralPage
             .DefaultValue = Function() False}
 
         Dim appCommandsRow As New BoolSetting("app_commands", Localization.T("Разрешить команды от других программ")) With {
-            .Description = Localization.T("Безопасные команды (commands, version, status, show, quit) работают всегда. Команды, затрагивающие файлы, экран, буфер обмена или сеть, выполняются только при включённой настройке; ни одна команда её не меняет."),
+            .Description = Localization.T("Безопасные команды (commands, version, status, show, quit) работают всегда. Команды, затрагивающие файлы, экран, буфер обмена или сеть, выполняются только при включённой настройке. Изменить её можно здесь или командой setup на этом компьютере."),
             .Key = "AllowAppCommands",
             .Read = Function() AppCommands.AppCommandsSetting.IsAllowed(),
             .Write = Sub(v) AppCommands.AppCommandsSetting.SetAllowed(v),
@@ -160,7 +177,7 @@ Friend NotInheritable Class GeneralPage
 
         Return New SettingGroup("startup", Localization.T("Запуск")) With {
             .InitiallyOpen = True,
-            .Rows = New SettingBase() {startOpen, resumeRow, newWindows, appCommandsRow, welcome}}
+            .Rows = New SettingBase() {startOpen, resumeRow, backgroundPreload, preloadBuffer, newWindows, appCommandsRow, welcome}}
     End Function
 
     ' ---- 2.5 advanced «Перенос и сброс настроек» -----------------------------------------------------------------

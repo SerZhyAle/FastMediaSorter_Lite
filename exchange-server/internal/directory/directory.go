@@ -102,6 +102,11 @@ type Hooks struct {
 	// BroadcastRemoved: a broadcast left the directory, with why and how its removal was fanned out
 	// (ticket 271). Called once per broadcast, after the lock, after BroadcastGone; it is for the log.
 	BroadcastRemoved func(account string, r BroadcastRemoval)
+	// BeforePush is an opt-in fault-injection seam called before a directory `changed` frame is queued
+	// to a subscriber (production servers leave it nil). Returning false drops that push without
+	// removing the subscription so the subscriber sees a revision gap on the next push. Runs under the
+	// directory lock; implementations must not call back into Dir.
+	BeforePush func(account, deviceID string, revision int64) (send bool)
 }
 
 // Why a broadcast left the directory (ticket 271): the reason the log carries next to the removal.
@@ -188,6 +193,7 @@ type broState struct {
 	id, device   string
 	rec          *wire.Record
 	maxListeners int
+	keyframeHint bool
 	// verifiers are the credential pairs the relay checks a listener against (item BF): in memory only, with
 	// the broadcast, never part of rec or raw (so never in a directory, a changed push or an admin view).
 	// nil or empty: the relay checks nobody. Replaced wholesale, never edited in place, so a Target may share it.
@@ -487,6 +493,10 @@ func (t *tx) commit() {
 		if err != nil {
 			go sink.Close() // never under the lock: closing a TLS stream may wait on a slow peer
 			delete(h.subs, id)
+			t.fan.Dropped++
+			continue
+		}
+		if t.hooks.BeforePush != nil && !t.hooks.BeforePush(h.login, id, h.revision) {
 			t.fan.Dropped++
 			continue
 		}

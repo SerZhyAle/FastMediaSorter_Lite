@@ -39,6 +39,9 @@ Friend NotInheritable Class ViewerKitHost
     End Property
 
     Public Overrides Function OpenAsset(logicalName As String) As Stream
+        If String.Equals(logicalName, "glyphs/exchange-mark.svg", StringComparison.Ordinal) Then
+            logicalName = "exchange-mark/svg/exchange-mark-mono.svg"
+        End If
         Return RuntimeBootstrap.OpenBundledAsset(logicalName)
     End Function
 

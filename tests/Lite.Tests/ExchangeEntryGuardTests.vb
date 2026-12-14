@@ -85,7 +85,8 @@ Public Class ExchangeEntryGuardTests
             "ManagerExchangePlaces.vb", "ManagerExchangeAccess.vb", "ManagerProviderOpener.vb",
             "ExchangeDevicesPageBackend.vb", "ExchangeConsumerPortsFactory.vb", "ExternalControlViewerHost.vb", "ResourceCommit.vb",
             "ExchangeViewerEntries.vb", "ExchangeEntrySession.vb", "ExchangeConsumer.vb",
-            "ExchangeConnectFlow.vb", "ExchangeEntries.vb", "ExchangeTunnel.vb", "HostingProbesLive.vb", "ExchangeEntryApi.vb", "ExchangeDevices.vb", "ExchangeEntryText.vb"}
+            "ExchangeConnectFlow.vb", "ExchangeEntries.vb", "ExchangeTunnel.vb", "HostingProbesLive.vb", "ExchangeEntryApi.vb", "ExchangeDevices.vb", "ExchangeEntryText.vb",
+            "ViewerExchangeObserve.vb"} ' exchange status CLI observe reads ExchangeEntryStore.CreateDefault().Load() behind ExchangeFeatures.IsEnabled() without opening a session
         For Each f As String In Directory.GetFiles(Path.Combine(Root(), "src"), "*.vb", SearchOption.AllDirectories)
             If f.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar) OrElse f.Contains(Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar) Then Continue For
             If f.Contains(Path.DirectorySeparatorChar & "FastMediaSorterCompanion" & Path.DirectorySeparatorChar) Then Continue For

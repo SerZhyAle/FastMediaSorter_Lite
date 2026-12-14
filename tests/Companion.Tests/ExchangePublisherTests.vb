@@ -98,6 +98,7 @@ Public Class ExchangePublisherTests
         Public StatusCalls As Integer
         Public Invalidations As Integer
         Public PinLocked As Boolean
+        Public Labels As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
         Public WorkerDialFails As Boolean
         Public AfterPublish As Action
         Public PinProbe As Action
@@ -121,6 +122,10 @@ Public Class ExchangePublisherTests
                               PinProbe?.Invoke()
                               Return PinLocked
                           End Function,
+                .LabelFor = Function(hostPath)
+                                Dim value As String = Nothing
+                                Return If(hostPath IsNot Nothing AndAlso Labels.TryGetValue(hostPath, value), value, "")
+                            End Function,
                 .Log = Sub(line)
                            Rig.Log.Enqueue(line)
                            If line.StartsWith("Exchange producer: published resource ", StringComparison.Ordinal) Then AfterPublish?.Invoke()
@@ -973,6 +978,34 @@ Public Class ExchangePublisherTests
         Assert.Null(GetType(WorkerResponse).Assembly.GetType("FastMediaSorterCompanion.WorkerExchange"))
         Assert.Null(GetType(WorkerResponse).Assembly.GetType("FastMediaSorterCompanion.WorkerExchangeShare"))
     End Sub
+
+    <Fact>
+    Public Async Function A_changed_label_republishes_the_new_name_while_keeping_resource_id_and_root() As Task
+        Using acc As New ExchangeStubAccount()
+            Using kit As New Kit()
+                kit.Status = Kit.StatusOf("LAB Evening")
+                kit.Settings.SetPublishShares(True)
+                Using agent As ExchangeDeviceAgent = Await EnrollOnlineAsync(kit, acc)
+                    Await WaitForSnapshotAsync(kit, Function(s) s.Rows.Count = 1 AndAlso s.Rows(0).State = ExchangePublishState.Published)
+                    Dim beforeJson As String = Latest(acc, "LAB Evening")
+                    Assert.NotNull(beforeJson)
+                    Dim idBefore As String = IdOf(beforeJson, "resourceId")
+                    Dim rootBefore As String = IdOf(beforeJson, "root")
+                    Assert.Equal("/LAB Evening", rootBefore)
+
+                    kit.Labels("C:\__fms_test__\LAB Evening") = "LAB Pictures"
+                    kit.Publisher.Notify()
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() Latest(acc, "LAB Pictures") IsNot Nothing))
+                    Await WaitForSnapshotAsync(kit, Function(s) s.RowFor("LAB Evening") IsNot Nothing AndAlso s.RowFor("LAB Evening").DisplayName = "LAB Pictures")
+
+                    Dim afterJson As String = Latest(acc, "LAB Pictures")
+                    Assert.Equal(idBefore, IdOf(afterJson, "resourceId"))
+                    Assert.Equal(rootBefore, IdOf(afterJson, "root"))
+                    Assert.Equal(0, acc.CountOf("unpublish"))
+                End Using
+            End Using
+        End Using
+    End Function
 
     <Fact>
     Public Sub The_producer_never_logs_an_access_a_share_id_or_a_raw_resource_id_by_construction()

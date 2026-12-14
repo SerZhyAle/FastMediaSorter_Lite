@@ -70,7 +70,6 @@ Public NotInheritable Class SettingsRouteTests
     <InlineData("resources/server", Nothing)>
     <InlineData("devices", Nothing)>
     <InlineData("resources/devices", Nothing)>
-    <InlineData("external-control", Nothing)>
     <InlineData("ocr", "ocr_enabled")>
     <InlineData("file-manager", "file_manager_view_mode")>
     <InlineData("files/archives", Nothing)>
@@ -105,7 +104,7 @@ Public NotInheritable Class SettingsRouteTests
         Dim ids = SettingsRoute.AcceptedNodeIds(Spec(), AllParts)
         For Each required As String In {"general", "recipients", "images", "video", "audio", "files", "file-types",
                                         "explorer-menu", "history", "file-manager", "ocr", "translation", "hotkeys", "gestures",
-                                        "storage", "companion-programs", "about", "documents", "resources", "devices", "external-control"}
+                                        "storage", "companion-programs", "about", "documents", "resources", "devices"}
             Assert.Contains(required, ids)
         Next
     End Sub

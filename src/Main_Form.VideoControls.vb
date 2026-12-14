@@ -267,7 +267,8 @@ Partial Public Class Main_Form
         Dim minimum As Integer = UiScale.Px(ChromeMetrics.TransportTimeWidth, factor)
         If video_Clock_Width > 0 AndAlso String.Equals(video_Clock_Sample, video_Clock_Sample_Wanted, StringComparison.Ordinal) Then Return video_Clock_Width
         video_Clock_Sample = video_Clock_Sample_Wanted
-        video_Clock_Width = Math.Max(minimum, MeasureBarText(video_Clock_Sample, lbl_Video_Time.Font) + 2 * UiScale.Px(ChromeMetrics.CaptionPadding, factor))
+        Dim clockFont As Font = If(lbl_Video_Time.RowFont, lbl_Video_Time.Font)
+        video_Clock_Width = Math.Max(minimum, MeasureBarText(video_Clock_Sample, clockFont) + 2 * UiScale.Px(ChromeMetrics.CaptionPadding, factor))
         Return video_Clock_Width
     End Function
 
@@ -299,7 +300,7 @@ Partial Public Class Main_Form
             .ButtonWidth = UiScale.Px(ChromeMetrics.TransportButtonWidth, factor),
             .SpeedWidth = SpeedButtonWidth(),
             .TimeWidth = ClockWidth(),
-            .BadgeWidth = If(badge.Length = 0, 0, MeasureBarText(badge, lbl_Video_Ab.Font) + 2 * UiScale.Px(ChromeMetrics.CaptionPadding, factor)),
+            .BadgeWidth = If(badge.Length = 0, 0, MeasureBarText(badge, If(lbl_Video_Ab.RowFont, lbl_Video_Ab.Font)) + 2 * UiScale.Px(ChromeMetrics.CaptionPadding, factor)),
             .VolumeWidth = UiScale.Px(ChromeMetrics.TransportVolumeWidth, factor),
             .SeekMinimum = UiScale.Px(ChromeMetrics.TransportSeekMinimum, factor),
             .HandleWidth = If(btn_Video_Move Is Nothing, 0, UiScale.Px(ChromeMetrics.MinTarget, factor))}
@@ -1060,6 +1061,20 @@ Partial Public Class Main_Form
         End Sub
 
         Private _designScale As Single
+        Private _rowFont As Font
+
+        ''' <summary>Pre-scaled pixel font for painting without assigning Control.Font, so WinForms PerMonitorV2
+        ''' handle creation does not rescale it a second time on a non-system-scale monitor (FMSWIN-0788).</summary>
+        Public Property RowFont As Font
+            Get
+                Return _rowFont
+            End Get
+            Set(value As Font)
+                If Object.ReferenceEquals(_rowFont, value) Then Return
+                _rowFont = value
+                Invalidate()
+            End Set
+        End Property
 
         ''' <summary>The owner's layout factor for the chip's padding (K x the interface scale x the panel size, as the
         ''' bar's own parts take it); 0 = this control's own dpi factor only (L0363 A-D16, L0361 S4 pixel form).</summary>
@@ -1097,8 +1112,9 @@ Partial Public Class Main_Form
             e.Graphics.Clear(BackColor)
             Dim flags As TextFormatFlags = TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or
                                            TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine
+            Dim captionFont As Font = If(_rowFont, Font)
             If chip <> Color.Empty AndAlso Text.Length > 0 Then
-                Dim size As Size = TextRenderer.MeasureText(e.Graphics, Text, Font, New Size(Integer.MaxValue, Integer.MaxValue), flags)
+                Dim size As Size = TextRenderer.MeasureText(e.Graphics, Text, captionFont, New Size(Integer.MaxValue, Integer.MaxValue), flags)
                 Dim pad As Integer = Math.Max(3, DesignPx(4))
                 Dim box As New Rectangle((Width - size.Width) \ 2 - pad, (Height - size.Height) \ 2 - pad \ 2, size.Width + 2 * pad, size.Height + pad)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
@@ -1114,7 +1130,7 @@ Partial Public Class Main_Form
                     End Using
                 End Using
             End If
-            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, flags)
+            TextRenderer.DrawText(e.Graphics, Text, captionFont, ClientRectangle, ForeColor, flags)
             If ringColor <> Color.Empty Then
 
                 PaintTransportFocus(e.Graphics, ClientRectangle, ringColor, FocusRingWidth, FocusRingScale)
@@ -1275,6 +1291,20 @@ Partial Public Class Main_Form
         End Sub
 
         Private _designScale As Single
+        Private _rowFont As Font
+
+        ''' <summary>Pre-scaled pixel font for painting without assigning Control.Font, so WinForms PerMonitorV2
+        ''' handle creation does not rescale it a second time on a non-system-scale monitor (FMSWIN-0788).</summary>
+        Public Property RowFont As Font
+            Get
+                Return _rowFont
+            End Get
+            Set(value As Font)
+                If Object.ReferenceEquals(_rowFont, value) Then Return
+                _rowFont = value
+                Invalidate()
+            End Set
+        End Property
 
         ''' <summary>The owner's layout factor for the track, the thumb, the marks and the hover chip (K x the interface
         ''' scale x the panel size, as the bar's own parts take it), so the painted details grow with the bar they sit in;
@@ -1361,7 +1391,8 @@ Partial Public Class Main_Form
         Private Sub PaintBubble(g As Graphics, trackTop As Integer, w As Integer)
             Dim flags As TextFormatFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine Or
                                            TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter
-            Dim size As Size = TextRenderer.MeasureText(g, _hoverText, Font, New Size(Integer.MaxValue, Integer.MaxValue), flags)
+            Dim captionFont As Font = If(_rowFont, Font)
+            Dim size As Size = TextRenderer.MeasureText(g, _hoverText, captionFont, New Size(Integer.MaxValue, Integer.MaxValue), flags)
             Dim pad As Integer = Math.Max(2, DesignPx(3))
             Dim box_W As Integer = size.Width + 2 * pad
             Dim box_H As Integer = size.Height + pad
@@ -1371,7 +1402,7 @@ Partial Public Class Main_Form
             Using b As New SolidBrush(_thumb)
                 g.FillRectangle(b, box)
             End Using
-            TextRenderer.DrawText(g, _hoverText, Font, box, BackColor, flags)
+            TextRenderer.DrawText(g, _hoverText, captionFont, box, BackColor, flags)
         End Sub
 
         Private Sub SetFromMouse(x As Integer)

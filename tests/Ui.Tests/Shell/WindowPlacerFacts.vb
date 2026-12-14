@@ -99,6 +99,14 @@ Public NotInheritable Class WindowPlacerFacts
                     PumpFor(200)
                     Assert.Equal(1, host.SavePlacementCalls)
 
+                    ' A maximize reports its move while WindowState still reads Normal: the window handle decides.
+                    w1.Placer.IsHeldByWindows = Function(hwnd) True
+                    w1.Placer.Reader = Function(hwnd) New Int32Rect(-8, -8, 1936, 1216)
+                    w1.Left = -31800
+                    PumpFor(200)
+                    Assert.Equal(800, host.Placements("kburst").Width)
+                    w1.Placer.IsHeldByWindows = Function(hwnd) False
+
                     w1.WindowState = WindowState.Maximized
                     w1.Placer.Reader = Function(hwnd) New Int32Rect(0, 0, 1920, 1080)
                 Finally

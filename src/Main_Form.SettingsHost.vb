@@ -45,6 +45,27 @@ Friend Module SettingsWindowViewerOpener
         If Not wasOpen Then AddHandler opened.Closed, Sub() viewer.ReleaseAlwaysOnTop()
     End Sub
 
+    ''' <summary>FMSWIN-0778 (REMOTE-CONTROL 0.21, WINDOW.md section 3): opens the standalone External control window
+    ''' (one instance, 720x600 default, 560x480 minimum). Turning the switch on from Settings opens it on view-this at T3.</summary>
+    Friend Sub OpenExternalControl(Optional openedFromSwitchOn As Boolean = False)
+        Dim viewer As Main_Form = Main_Form
+        If viewer.InvokeRequired Then
+            viewer.BeginInvoke(New MethodInvoker(Sub() OpenExternalControl(openedFromSwitchOn)))
+            Return
+        End If
+        If openedFromSwitchOn Then ExternalControlViewerHost.MarkOpenedFromSwitchOn()
+        Dim spec As WindowSpec = ViewerUiCatalog.ExternalControl(SettingsWindowOpener.SettingsContext())
+        If Main_Form.SyncKitTopMost Is Nothing Then
+            Main_Form.SyncKitTopMost = AddressOf KitWindows.SyncTopMost
+        End If
+        Dim wasOpen As Boolean = KitWindows.Find(ExternalControlPage.WindowId) IsNot Nothing
+        Dim targetRow As String = If(openedFromSwitchOn, ExternalControlKeys.T3, Nothing)
+        Dim opened As Sza.UiKit.Shell.KitWindow = KitWindows.Open(viewer, spec, ExternalControlPage.WindowId, targetRow)
+        If opened Is Nothing Then Return
+        viewer.HoldAlwaysOnTop()
+        If Not wasOpen Then AddHandler opened.Closed, Sub() viewer.ReleaseAlwaysOnTop()
+    End Sub
+
 End Module
 
 ''' <summary>The viewer's own host: every member is one call on the viewer's default instance.</summary>
@@ -488,8 +509,8 @@ Friend NotInheritable Class MainFormSettingsHost
         Main_Form.ActivateExchangeServerEntryPoint()
     End Sub
 
-    Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor) Implements ISettingsViewerHost.ConnectAndEnterResource
-        Main_Form.ConnectAndEnterResource(descriptor, String.Empty)
+    Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing) Implements ISettingsViewerHost.ConnectAndEnterResource
+        Main_Form.ConnectAndEnterResource(descriptor, String.Empty, notifyFailure)
     End Sub
 
     Public Sub ApplyResourceChanges(removedIds As IReadOnlyList(Of String)) Implements ISettingsViewerHost.ApplyResourceChanges
@@ -536,6 +557,14 @@ Friend NotInheritable Class MainFormSettingsHost
     Public Function CreateExternalControlPorts() As ExternalControlPorts Implements ISettingsViewerHost.CreateExternalControlPorts
         Return ExternalControlViewerHost.CreatePorts(Nothing)
     End Function
+
+    Public Sub OpenExternalControlWindow(openedFromSwitchOn As Boolean) Implements ISettingsViewerHost.OpenExternalControlWindow
+        OpenExternalControl(openedFromSwitchOn)
+    End Sub
+
+    Public Sub OpenDevicesSettings() Implements ISettingsViewerHost.OpenDevicesSettings
+        OpenSettings("devices")
+    End Sub
 
     Public Function SyncExplorerContextMenu() As Boolean Implements ISettingsViewerHost.SyncExplorerContextMenu
         Return Main_Form.SyncExplorerContextMenu()

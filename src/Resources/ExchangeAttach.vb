@@ -12,9 +12,11 @@ Imports System.Text.Json
 '
 '   - ATTACH is the user's mark: a producer's record (its name, its device, its `access`) becomes a resource of kind SFTP whose Origin is
 '     Exchange, bound to the producer's resource id; the host list of the code is the candidate list, the fingerprint the pin, the password
-'     goes through ResourceCommit (a DPAPI blob under a handle) and never into the registry JSON;
+'     goes through ResourceCommit (a DPAPI blob under a handle) and never into the registry JSON. An EMPTY host list (item HO: a phone on
+'     mobile data has no address to give) is a whole access too: the resource is kept with NoDirectAddress and opens through the tunnel;
 '   - FOLLOWING the producer: a later `access` that differs REPLACES the kept one (new password, new address set, new pin) and the user is
-'     told once on the row, because a host key is an identity - a quiet swap would hide a reinstall or worse (Q171-3);
+'     told once on the row, because a host key is an identity - a quiet swap would hide a reinstall or worse (Q171-3). Leaving home and
+'     coming back (the address list becoming empty, or filled again) is followed without a word: it happens several times a day;
 '   - STATES, and the rule that absence is not authority: `available`; `device offline` when the producer's device is offline;
 '     `no longer published` ONLY when a successful full list shows the id gone (or its device revoked); and `unknown` - no change of state
 '     at all - when the directory could not be fetched. NOTHING in this file or its callers deletes, renames or edits a resource because of
@@ -107,14 +109,24 @@ Friend NotInheritable Class ExchangeAttach
         If String.IsNullOrEmpty(root) Then Return Nothing
 
         Dim hosts As IReadOnlyList(Of String) = info.Code.Hosts
+        Dim away As Boolean = hosts.Count = 0
         Dim descriptor As New ResourceDescriptor With {
-            .Id = newId(), .DisplayName = If(String.IsNullOrWhiteSpace(name), hosts(0), name.Trim()), .Kind = ResourceKind.Sftp,
-            .Host = hosts(0), .Port = info.Code.Port, .UserName = info.Code.Username, .RootPath = root,
+            .Id = newId(), .Kind = ResourceKind.Sftp, .NoDirectAddress = away,
+            .Port = info.Code.Port, .UserName = info.Code.Username, .RootPath = root,
             .ReadOnlyHint = False, .PinnedFingerprint = info.Code.Fingerprint,
             .Endpoints = hosts.Select(Function(h) New ResourceEndpoint With {.Kind = KindOfHost(h), .Host = h, .Port = info.Code.Port}).ToList(),
             .Origin = ResourceOrigin.Exchange, .ExchangeResourceId = resourceId, .ExchangeDeviceId = deviceId, .ExchangeDeviceName = deviceName,
             .ExchangeEntryId = If(String.IsNullOrEmpty(entryId), Nothing, entryId)}
+        descriptor.Host = If(away, ResourceAddressNames.StandInHost(descriptor), hosts.FirstOrDefault())
+        descriptor.DisplayName = NameOfDraft(name, deviceName, If(away, resourceId, hosts.FirstOrDefault()), away)
         Return New ExchangeAttachDraft(descriptor, info.Code.Password)
+    End Function
+
+    ''' <summary>The producer's name of the folder; without one the first address, or - with no address either - the device's name.</summary>
+    Private Shared Function NameOfDraft(name As String, deviceName As String, fallback As String, away As Boolean) As String
+        If Not String.IsNullOrWhiteSpace(name) Then Return name.Trim()
+        If away AndAlso Not String.IsNullOrWhiteSpace(deviceName) Then Return deviceName.Trim()
+        Return fallback
     End Function
 
     ''' <summary>The record of a folder attached through Google Drive (ticket 269 P3.3): nothing but the identity of the folder and of its
@@ -130,20 +142,41 @@ Friend NotInheritable Class ExchangeAttach
     ''' <summary>Whether the kept resource already says what the draft says: the same addresses in the same order, port, user, root, pin and password.</summary>
     Friend Shared Function SameAccess(existing As ResourceDescriptor, existingPassword As String, draft As ExchangeAttachDraft) As Boolean
         If existing Is Nothing OrElse draft Is Nothing Then Return False
+        Return SameAddresses(existing, draft.Descriptor) AndAlso SameKeys(existing, existingPassword, draft)
+    End Function
+
+    ''' <summary>The half of <see cref="SameAccess"/> that says who and what: lock, user, root, pin, password.</summary>
+    Private Shared Function SameKeys(existing As ResourceDescriptor, existingPassword As String, draft As ExchangeAttachDraft) As Boolean
         Dim d As ResourceDescriptor = draft.Descriptor
-        If existing.PinRequired <> d.PinRequired OrElse existing.ProtectionUnsupported <> d.ProtectionUnsupported Then Return False
-        If Not String.Equals(existing.Host, d.Host, StringComparison.OrdinalIgnoreCase) OrElse existing.Port <> d.Port OrElse
-           Not String.Equals(existing.UserName, d.UserName, StringComparison.Ordinal) OrElse
-           Not String.Equals(existing.RootPath, d.RootPath, StringComparison.Ordinal) OrElse
-           Not String.Equals(existing.PinnedFingerprint, d.PinnedFingerprint, StringComparison.Ordinal) Then Return False
+        Return existing.PinRequired = d.PinRequired AndAlso existing.ProtectionUnsupported = d.ProtectionUnsupported AndAlso
+               String.Equals(existing.UserName, d.UserName, StringComparison.Ordinal) AndAlso
+               String.Equals(existing.RootPath, d.RootPath, StringComparison.Ordinal) AndAlso
+               String.Equals(existing.PinnedFingerprint, d.PinnedFingerprint, StringComparison.Ordinal) AndAlso
+               String.Equals(If(existingPassword, ""), draft.Password, StringComparison.Ordinal)
+    End Function
+
+    ''' <summary>The half that says where. Two sides with no direct address say the same, whatever name each is kept under.</summary>
+    Private Shared Function SameAddresses(existing As ResourceDescriptor, d As ResourceDescriptor) As Boolean
+        If existing.NoDirectAddress OrElse d.NoDirectAddress Then Return existing.NoDirectAddress AndAlso d.NoDirectAddress
+        If Not String.Equals(existing.Host, d.Host, StringComparison.OrdinalIgnoreCase) OrElse existing.Port <> d.Port Then Return False
         Dim a As List(Of String) = HostsOf(existing)
         Dim b As List(Of String) = HostsOf(d)
         If a.Count <> b.Count Then Return False
         For i As Integer = 0 To a.Count - 1
             If Not String.Equals(a(i), b(i), StringComparison.OrdinalIgnoreCase) Then Return False
         Next
-        Return String.Equals(If(existingPassword, ""), draft.Password, StringComparison.Ordinal)
+        Return True
     End Function
+
+    ''' <summary>Takes where the draft says the folder is. When it has no address now, the one kept stays as the resource's NAME only: a fast
+    ''' slot, the last folder and a place of the file manager go on meaning this resource, and nothing dials it.</summary>
+    Private Shared Sub TakeAddresses(target As ResourceDescriptor, d As ResourceDescriptor)
+        target.NoDirectAddress = d.NoDirectAddress
+        target.Endpoints = d.Endpoints
+        If d.NoDirectAddress Then Return
+        target.Host = d.Host
+        target.Port = d.Port
+    End Sub
 
     Private Shared Function HostsOf(r As ResourceDescriptor) As List(Of String)
         Dim list As New List(Of String)
@@ -157,24 +190,25 @@ Friend NotInheritable Class ExchangeAttach
     End Function
 
     ''' <summary>Follows the producer (item 9.2, Q171-3): the kept resource takes the draft's addresses, user, root, pin and password, and
-    ''' carries a notice when anything of them changed. The resource's id, its name, its last-used time and everything the user may have set
-    ''' stay; the same object comes back unchanged when the access is the same. <paramref name="existingPassword"/> is what is stored now.</summary>
+    ''' carries a notice when anything of them changed - except the address list alone going empty or coming back (item HO), which is stored and
+    ''' not announced. The resource's id, its name, its last-used time and everything the user may have set stay; the same object comes back
+    ''' unchanged when the access is the same. <paramref name="existingPassword"/> is what is stored now.</summary>
     Friend Shared Function Follow(existing As ResourceDescriptor, existingPassword As String, draft As ExchangeAttachDraft, deviceName As String) As ExchangeFollowResult
         If Not ResourceOrigin.IsExchange(existing) OrElse draft Is Nothing Then Return New ExchangeFollowResult(existing, Nothing, False)
         Dim d As ResourceDescriptor = draft.Descriptor
-        Dim changed As Boolean = Not SameAccess(existing, existingPassword, draft)
+        Dim keysChanged As Boolean = Not SameKeys(existing, existingPassword, draft)
+        Dim addressesChanged As Boolean = Not SameAddresses(existing, d)
         Dim nameChanged As Boolean = Not String.Equals(If(deviceName, ""), If(existing.ExchangeDeviceName, ""), StringComparison.Ordinal)
-        If Not changed AndAlso Not nameChanged Then Return New ExchangeFollowResult(existing, Nothing, False)
+        If Not keysChanged AndAlso Not addressesChanged AndAlso Not nameChanged Then Return New ExchangeFollowResult(existing, Nothing, False)
 
         Dim next_ As ResourceDescriptor = System.Text.Json.JsonSerializer.Deserialize(Of ResourceDescriptor)(System.Text.Json.JsonSerializer.Serialize(existing))
         next_.ExchangeDeviceName = If(String.IsNullOrEmpty(deviceName), existing.ExchangeDeviceName, deviceName)
-        If Not changed Then Return New ExchangeFollowResult(next_, Nothing, False)
-        next_.Host = d.Host
-        next_.Port = d.Port
+        If addressesChanged Then TakeAddresses(next_, d)
+        Dim worthANotice As Boolean = keysChanged OrElse (addressesChanged AndAlso Not existing.NoDirectAddress AndAlso Not d.NoDirectAddress)
+        If Not worthANotice Then Return New ExchangeFollowResult(next_, Nothing, False)
         next_.UserName = d.UserName
         next_.RootPath = d.RootPath
         next_.PinnedFingerprint = d.PinnedFingerprint
-        next_.Endpoints = d.Endpoints
         next_.PinRequired = d.PinRequired
         next_.ProtectionUnsupported = d.ProtectionUnsupported
         next_.ExchangeNotice = True

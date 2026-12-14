@@ -43,6 +43,15 @@ Friend NotInheritable Class ScheduledDialogScenes
                 .States = New String() {"default"}},
             New DialogScene("scheduled-password-not-stored", "scheduled-manager",
                             Function(state) ScheduledOutcomeDialogs.PasswordNotStored()) With {
+                .States = New String() {"default"}},
+            New DialogScene("scheduled-backup-restore", "scheduled-manager",
+                            Function(state) RestorePickerScene(ctx, state)) With {
+                .States = New String() {"default", "empty", "backup-no-filedo"}},
+            New DialogScene("scheduled-backup-restore-run", "scheduled-manager",
+                            Function(state) RestoreRunScene(ctx, state)) With {
+                .States = New String() {"default", "failed"}},
+            New DialogScene("scheduled-backup-restore-result", "scheduled-manager",
+                            Function(state) RestoreResultScene(ctx)) With {
                 .States = New String() {"default"}}}
     End Function
 
@@ -200,6 +209,67 @@ Friend NotInheritable Class ScheduledDialogScenes
             Case Else
                 Return Nothing
         End Select
+    End Function
+
+    Private Shared Function RestorePickerScene(ctx As ManagerPageContext, state As String) As EditorDialog
+        Dim s As String = If(state, "default")
+        Dim sceneCtx As ManagerPageContext = ForScene(ctx, s)
+        Dim op As ScheduledOperation = SampleOperation("backup")
+        Dim scan As ScheduledBackupScanResult = SampleRestoreScan(op, s)
+        Dim initialTarget As String = If(String.Equals(s, "empty", StringComparison.Ordinal), "", "D:\Restored\Documents")
+        Return ScheduledBackupRestoreDialog.BuildPicker(sceneCtx, op, scan, "", initialTarget)
+    End Function
+
+    Private Shared Function RestoreRunScene(ctx As ManagerPageContext, state As String) As ProgressDialog
+        Dim s As String = If(state, "default")
+        Dim sceneCtx As ManagerPageContext = ForScene(ctx, s)
+        Dim op As ScheduledOperation = SampleOperation("backup")
+        Dim copy As ScheduledBackupCopy = SampleRestoreCopies()(0)
+        Dim probeFailure As JobResult = If(String.Equals(s, "failed", StringComparison.Ordinal),
+            JobResult.Failed(ScheduledBackupRestoreText.FailureMessage(BackupRestoreFailureCode.TargetNotEmpty, "D:\Restored\Documents", copy.FileName), canRetry:=False),
+            Nothing)
+        Return ScheduledBackupRestoreDialog.BuildProgress(sceneCtx, op, copy, "D:\Restored\Documents", probeFailure)
+    End Function
+
+    Private Shared Function RestoreResultScene(ctx As ManagerPageContext) As ReportDialog
+        Dim op As ScheduledOperation = SampleOperation("backup")
+        Dim copy As ScheduledBackupCopy = SampleRestoreCopies()(0)
+        Dim result As New BackupRestoreRunResult With {
+            .Code = BackupRestoreFailureCode.None,
+            .TargetFolder = "D:\Restored\Documents",
+            .ArchivePath = copy.FullPath,
+            .FilesRestored = 142L,
+            .BytesRestored = 19293798L}
+        Return ScheduledBackupRestoreDialog.BuildSuccessReport(ctx, op, copy, result)
+    End Function
+
+    Private Shared Function SampleRestoreScan(op As ScheduledOperation, state As String) As ScheduledBackupScanResult
+        Dim scan As New ScheduledBackupScanResult With {
+            .DestinationFolder = op.Destination.Path}
+        If String.Equals(state, "empty", StringComparison.Ordinal) Then
+            scan.Copies = Array.Empty(Of ScheduledBackupCopy)()
+        Else
+            scan.Copies = SampleRestoreCopies()
+        End If
+        Return scan
+    End Function
+
+    Private Shared Function SampleRestoreCopies() As IReadOnlyList(Of ScheduledBackupCopy)
+        Return New ScheduledBackupCopy() {
+            New ScheduledBackupCopy With {
+                .FileName = "Documents-schedsce_002.zip",
+                .FullPath = "D:\Backups\Documents\Documents-schedsce_002.zip",
+                .Timestamp = New DateTime(2026, 11, 25, 3, 0, 0, DateTimeKind.Unspecified),
+                .SizeBytes = 19293798L,
+                .GenerationNumber = 2,
+                .Retention = BackupRetentionMode.Generations},
+            New ScheduledBackupCopy With {
+                .FileName = "Documents-schedsce_001.zip",
+                .FullPath = "D:\Backups\Documents\Documents-schedsce_001.zip",
+                .Timestamp = New DateTime(2026, 11, 24, 3, 0, 0, DateTimeKind.Unspecified),
+                .SizeBytes = 18769510L,
+                .GenerationNumber = 1,
+                .Retention = BackupRetentionMode.Generations}}
     End Function
 
     Private NotInheritable Class SceneVolumeProbe

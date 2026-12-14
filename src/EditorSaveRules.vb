@@ -117,12 +117,12 @@ Friend NotInheritable Class EditorSaveRules
     End Function
 
     Friend Shared Function NeedsJpegConfirmation(targetPath As String,
-                                                 alreadyConfirmed As Boolean,
+                                                 questionOffForRun As Boolean,
                                                  confirmationsOff As Boolean) As Boolean
         If String.IsNullOrEmpty(targetPath) Then Return False
         Dim extension As String = Path.GetExtension(targetPath).ToLowerInvariant()
         If extension <> ".jpg" AndAlso extension <> ".jpeg" Then Return False
-        If alreadyConfirmed OrElse confirmationsOff Then Return False
+        If questionOffForRun OrElse confirmationsOff Then Return False
         Return True
     End Function
 

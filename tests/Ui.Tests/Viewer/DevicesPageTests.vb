@@ -1,5 +1,6 @@
 Option Strict On
 
+Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
@@ -72,6 +73,52 @@ Public NotInheritable Class DevicesPageTests
         Assert.Equal(Localization.T("Отмена"), signOutQ.Answers.Single(Function(a) a.Id = "cancel").Caption)
         Assert.Equal(ExchangeEntryText.SignOutButton(), signOutQ.Answers.Single(Function(a) a.Id = "signout").Caption)
         Assert.DoesNotContain(signOutQ.Answers, Function(a) a.Caption = Localization.T("Да") OrElse a.Caption = Localization.T("Нет"))
+    End Sub
+
+    ''' <summary>FMSWIN-0773: "attach everything listed" names each folder it left alone under its device, with the reason.</summary>
+    <Fact>
+    Public Sub Attach_all_report_names_every_skipped_folder_with_its_reason()
+        Dim skipped As New List(Of ExchangeSkippedFolder) From {
+            New ExchangeSkippedFolder("Camera", "Phone", ExchangeAttachOutcome.PinNeeded, deviceOnline:=True),
+            New ExchangeSkippedFolder("Photos", "Home PC", ExchangeAttachOutcome.NoAccess, deviceOnline:=False),
+            New ExchangeSkippedFolder("Music", "Phone", ExchangeAttachOutcome.Unusable, deviceOnline:=True)}
+        Dim result As New ExchangeAttachAllResult(True, 2, 0, skipped)
+        Dim report As ReportDialog = DevicesPage.AttachAllReport(result)
+        Assert.Equal("devices-attach-report", report.Id)
+        Assert.Equal(ExchangeEntryText.AttachAllLine(result), report.Summary)
+        Assert.Equal({"Phone", "Home PC"}, report.Sections.Select(Function(s) s.Caption).ToArray())
+        Assert.Equal({"Camera", "Music"}, report.Sections(0).Lines.Select(Function(l) l.Label).ToArray())
+        For Each folder As ExchangeSkippedFolder In skipped
+            Dim line = report.Sections.SelectMany(Function(s) s.Lines).Single(Function(l) l.Label = folder.FolderName)
+            Assert.Equal(ExchangeResourceText.SkipReason(folder), line.Value)
+            Assert.False(String.IsNullOrWhiteSpace(line.Value))
+        Next
+        Assert.NotEmpty(DevicesPage.SampleAttachAllReport().Sections)
+    End Sub
+
+    ''' <summary>FMSWIN-0810: save and read settings for other devices are enabled with no folder row selected when a sole connected account offers settings.</summary>
+    <Fact>
+    Public Sub Standard_commands_are_enabled_without_selection_when_sole_account_offers_settings()
+        Dim fx As New ViewerFixture()
+        Dim backend = fx.SettingsHost.CreateDevicesBackend()
+        Dim page = DevicesPage.Build(fx.Context(), backend)
+        Dim list = Assert.IsType(Of ListSpec(Of DeviceListRow))(page.List)
+        Dim emptySelection As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), Nothing)
+
+        For Each cmdId As String In {"devices_save_standard", "devices_read_standard"}
+            Dim cmd = list.Commands.Single(Function(k) k.Id = cmdId)
+            Assert.False(cmd.NeedsSelection)
+            Assert.False(cmd.SingleSelection)
+            Assert.True(cmd.CanRun.Invoke(emptySelection), cmdId & " must be enabled without row selection")
+        Next
+
+        Dim emptyBackend = New FixtureDevicesBackend(empty:=True)
+        Dim emptyPage = DevicesPage.Build(fx.Context(), emptyBackend)
+        Dim emptyList = Assert.IsType(Of ListSpec(Of DeviceListRow))(emptyPage.List)
+        For Each cmdId As String In {"devices_save_standard", "devices_read_standard"}
+            Dim cmd = emptyList.Commands.Single(Function(k) k.Id = cmdId)
+            Assert.False(cmd.CanRun.Invoke(emptySelection), cmdId & " must be disabled when no account is connected")
+        Next
     End Sub
 
 End Class

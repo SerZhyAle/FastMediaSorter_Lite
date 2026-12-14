@@ -50,8 +50,8 @@ Public NotInheritable Class GeneralPageTests
                      GroupOf(page, "basic").Rows.Select(Function(r) r.Id).ToArray())
         Assert.Equal(New String() {"chrome_pinned", "chrome_size", "chrome_scale", "chrome_opacity", "chrome_corners", "chrome_reset_places"},
                      GroupOf(page, "interface").Rows.Select(Function(r) r.Id).ToArray())
-        Assert.Equal(New String() {"startup_open", "resume_last_playback", "allow_new_windows", "app_commands",
-                                   "welcome_replay"},
+        Assert.Equal(New String() {"startup_open", "resume_last_playback", "background_preload", "background_preload_buffer_size",
+                                   "allow_new_windows", "app_commands", "welcome_replay"},
                      GroupOf(page, "startup").Rows.Select(Function(r) r.Id).ToArray())
         Assert.Equal(New String() {"settings_export_personal", "settings_transfer", "profile_reset_all"},
                      GroupOf(page, "advanced").Rows.Select(Function(r) r.Id).ToArray())
@@ -111,6 +111,35 @@ Public NotInheritable Class GeneralPageTests
         Assert.Equal(1, fixture.AppliedCount)
         Assert.Equal(10, row.Read.Invoke())
         Assert.Equal(6, row.DefaultValue.Invoke())
+    End Sub
+
+    <Fact>
+    Public Sub BackgroundPreload_Rows_Follow_Defaults_And_Enablement()
+        Dim fixture As New ViewerFixture()
+        Dim page As SettingsPage = Build(fixture)
+        Dim preloadRow As BoolSetting = DirectCast(RowOf(page, "background_preload"), BoolSetting)
+        Dim bufferRow As NumberSetting = DirectCast(RowOf(page, "background_preload_buffer_size"), NumberSetting)
+
+        Assert.Equal("BackgroundPreload", preloadRow.Key)
+        Assert.True(CBool(preloadRow.DefaultValue.Invoke()))
+        Assert.True(preloadRow.Read.Invoke())
+
+        Assert.Equal("BackgroundPreloadBufferSize", bufferRow.Key)
+        Assert.Equal(1, bufferRow.Minimum)
+        Assert.Equal(20, bufferRow.Maximum)
+        Assert.Equal(6, bufferRow.DefaultValue.Invoke())
+        Assert.Equal(6, bufferRow.Read.Invoke())
+        Assert.True(bufferRow.EnabledWhen.Invoke())
+
+        bufferRow.Write.Invoke(12)
+        Assert.Equal(12, fixture.Preferences.BackgroundPreloadBufferSize)
+        Assert.Equal(1, fixture.AppliedCount)
+
+        preloadRow.Write.Invoke(False)
+        Assert.False(fixture.Preferences.BackgroundPreload)
+        Assert.Equal(2, fixture.AppliedCount)
+        Assert.False(bufferRow.EnabledWhen.Invoke())
+        Assert.Equal(Localization.T("Сначала включите фоновую подгрузку."), bufferRow.DisabledReason.Invoke())
     End Sub
 
     <Fact>

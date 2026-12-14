@@ -73,10 +73,10 @@ Friend NotInheritable Class AccountDialogScenes
             New DialogScene("dlg-guest-withdraw", "share-main",
                             Function(state) PublishingPage.GuestWithdrawQuestion()) With {
                 .States = New String() {"default"}},
-            New DialogScene("dlg-ec-always", "share-main",
+            New DialogScene("dlg-ec-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlPage.AlwaysQuestion("Pixel 8")) With {
                 .States = New String() {"default"}},
-            New DialogScene("dlg-ec-log", "share-main", Function(state) ExternalControlLogScene(state)) With {
+            New DialogScene("dlg-ec-log", ExternalControlPage.WindowId, Function(state) ExternalControlLogScene(state)) With {
                 .States = New String() {"default", "empty"}},
             New DialogScene("dlg-drv-signout", "share-main",
                             Function(state) DrivePage.SignOutQuestion()) With {

@@ -62,6 +62,19 @@ Friend NotInheritable Class ScheduledHistoryPage
                                     ScheduledHistoryRows.ResultTone(e) = ScheduledRowTone.Error)},
             .Details = Function(e) DetailGroups(e),
             .Commands = New KitCommand() {
+                New KitCommand("managerSchedHistoryRestoreBackup", Localization.T("Восстановить копию.."),
+                    Function(c)
+                        Dim entry As JournalEntry = SelectedEntry(c)
+                        If entry Is Nothing OrElse c.Session Is Nothing Then Return Task.CompletedTask
+                        Dim state As ScheduledOperationState = ctx.FindScheduledOperationState(entry.OperationId)
+                        If state Is Nothing Then Return Task.CompletedTask
+                        Return ctx.RestoreBackupAsync(c.Session, state.Operation, entry.Destination)
+                    End Function) With {
+                    .Glyph = "action.unarchive",
+                    .NeedsSelection = True, .SingleSelection = True,
+                    .Place = CommandPlace.Bar Or CommandPlace.RowMenu,
+                    .CanRun = Function(c) HistoryRestoreReason(ctx, c) Is Nothing,
+                    .DisabledReason = Function(c) HistoryRestoreReason(ctx, c)},
                 New KitCommand("managerSchedClearHistory", Localization.T("Очистить журнал"),
                     Async Function(c)
                         Await ctx.ClearHistoryAsync()
@@ -166,6 +179,25 @@ Friend NotInheritable Class ScheduledHistoryPage
         Dim parent As String = IO.Path.GetDirectoryName(place)
         If Not String.IsNullOrEmpty(parent) AndAlso IO.Directory.Exists(parent) Then Return ($"""{parent}""", True)
         Return (Nothing, True)
+    End Function
+
+    Private Shared Function SelectedEntry(c As CommandContext) As JournalEntry
+        If c Is Nothing OrElse c.SelectedRows.Count <> 1 Then Return Nothing
+        Return TryCast(c.SelectedRows(0), JournalEntry)
+    End Function
+
+    Private Shared Function HistoryRestoreReason(ctx As ManagerPageContext, c As CommandContext) As String
+        If ctx.Engine Is Nothing Then
+            Return Localization.T("Механизм выполнения не запущен. Закройте менеджер общего доступа и откройте его снова.")
+        End If
+        Dim entry As JournalEntry = SelectedEntry(c)
+        If entry Is Nothing Then Return ""
+        Dim state As ScheduledOperationState = ctx.FindScheduledOperationState(entry.OperationId)
+        If state Is Nothing Then
+            Return Localization.T("Операция не найдена в текущем списке операций.")
+        End If
+        Dim check As ScheduledCommandState = ScheduledBackupRestorePolicy.CheckOperation(state.Operation, state.IsRunning, state.IsQueued)
+        Return If(check.Enabled, Nothing, check.Reason)
     End Function
 
     Private Shared Function ToKit(t As ScheduledRowTone) As Tone

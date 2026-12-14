@@ -1,4 +1,5 @@
 Imports System.ComponentModel
+Imports System.Windows.Media
 Imports Sza.UiKit.Model
 
 Namespace Shell
@@ -17,6 +18,7 @@ Namespace Shell
 
         Private _isOpen As Boolean
         Private _isExpanded As Boolean = True
+        Private _holdsOpenPage As Boolean
 
         Public Sub New(kind As RailRowKind, id As String, caption As String)
             Me.Kind = kind
@@ -29,6 +31,42 @@ Namespace Shell
         Public ReadOnly Property Caption As String
         Public Property Glyph As String
         Public Property Entry As NavEntry
+        Public ReadOnly Property IdentityInk As String
+            Get
+                Return TryCast(Entry, PageNode)?.IdentityInk
+            End Get
+        End Property
+
+        Public ReadOnly Property IdentityGlyphInk As Brush
+            Get
+                Return _identityGlyphInk
+            End Get
+        End Property
+        Private _identityGlyphInk As Brush
+
+        Public ReadOnly Property HoveredIdentityGlyphInk As Brush
+            Get
+                Return _hoveredIdentityGlyphInk
+            End Get
+        End Property
+        Private _hoveredIdentityGlyphInk As Brush
+
+        Public ReadOnly Property SelectedIdentityGlyphInk As Brush
+            Get
+                Return _selectedIdentityGlyphInk
+            End Get
+        End Property
+        Private _selectedIdentityGlyphInk As Brush
+
+        Friend Sub SetIdentityGlyphInks(normal As Brush, hovered As Brush, selected As Brush)
+            If normal Is Nothing AndAlso IdentityGlyphInk Is Nothing Then Return
+            _identityGlyphInk = normal
+            _hoveredIdentityGlyphInk = hovered
+            _selectedIdentityGlyphInk = selected
+            RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(IdentityGlyphInk)))
+            RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(HoveredIdentityGlyphInk)))
+            RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(SelectedIdentityGlyphInk)))
+        End Sub
         Public Property State As PartState
         Public Property Reason As String
         Public Property Badge As String
@@ -37,6 +75,30 @@ Namespace Shell
         Public Property IsCollapsible As Boolean
         Public Property IsIndented As Boolean
         Public Property SectionId As String
+
+        ''' <summary>The pages of a heading's section, children included, drawn or folded away; Nothing on every
+        ''' other row.</summary>
+        Public Property PageIds As IReadOnlyList(Of String)
+
+        ''' <summary>A folded heading whose section holds the open page: it draws a mark of its own and takes
+        ''' neither the selected nor the open state (SETTINGS-NAVIGATION 2.8 item X).</summary>
+        Public Property HoldsOpenPage As Boolean
+            Get
+                Return _holdsOpenPage
+            End Get
+            Set(value As Boolean)
+                If _holdsOpenPage = value Then Return
+                _holdsOpenPage = value
+                RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(HoldsOpenPage)))
+            End Set
+        End Property
+
+        ''' <summary>True for a folded heading whose section holds this page.</summary>
+        Friend Function FoldsAway(pageId As String) As Boolean
+            Return Kind = RailRowKind.Heading AndAlso IsCollapsible AndAlso Not IsExpanded AndAlso
+                   Not String.IsNullOrEmpty(pageId) AndAlso PageIds IsNot Nothing AndAlso
+                   PageIds.Contains(pageId, StringComparer.Ordinal)
+        End Function
 
         Public Property IsExpanded As Boolean
             Get
@@ -100,13 +162,15 @@ Namespace Shell
                     Id, "|",
                     Caption, "|",
                     If(Glyph, ""), "|",
+                    If(IdentityInk, ""), "|",
                     CInt(State).ToString(Globalization.CultureInfo.InvariantCulture), "|",
                     If(Badge, ""), "|",
                     CInt(BadgeTone).ToString(Globalization.CultureInfo.InvariantCulture), "|",
                     If(Tip, ""), "|",
                     If(IsCollapsible, "1", "0"),
                     If(IsExpanded, "1", "0"),
-                    If(IsIndented, "1", "0"))
+                    If(IsIndented, "1", "0"), "|",
+                    If(PageIds Is Nothing, "", String.Join(",", PageIds)))
             End Get
         End Property
 

@@ -2086,10 +2086,11 @@ if ($Check) {
     # (the header box reaches past the content edge so the brand text keeps its padding; forced-colour glyphs and pressed controls).
     # Re-vendored 2026-11-22 to PAGE-STYLE 3.13 for the Cyrillic fonts (FMSWIN-0252).
     # Re-vendored 2026-12-02 to PAGE-STYLE 3.14 for the icon-only theme toggle (FMSWIN-0524).
+    # Re-vendored 2026-12-13 to PAGE-STYLE 3.16 for light-theme .quickstart/.secnum contrast (FMSWIN-0794).
     # Hashed with CRLF folded to LF: the catalog file is LF, and a text=auto checkout with
     # core.autocrlf turns the working copy CRLF without changing a single character of the kit.
     # assets/sza-kit.css is also marked -text in .gitattributes (PAGE-STYLE section 0 step 1), so a new clone is LF.
-    $pinnedKitSha = 'B784A1B0237A86AA554757ABD249B12DBA62773704F4E14E061864E281C550DA'
+    $pinnedKitSha = '40061D690214AB92A8350901739CAAA8D101DFCD51B0105272EC73DF45E7BD03'
     $kitFile = Join-Path $Root 'assets/sza-kit.css'
     if (-not (Test-Path $kitFile)) {
         $problems += "Kit identity: missing assets/sza-kit.css"
@@ -2128,6 +2129,7 @@ if ($Check) {
         'https://serzhyale.github.io/DeviceInfo_Android/',
         'https://serzhyale.github.io/Tourist_Android/',
         'https://serzhyale.github.io/Filler_Android/',
+        'https://knc.sza.od.ua/',
         'https://sza.od.ua/'
     )
     $actualFamilyUrls = @($copy._family.members | ForEach-Object { $_.url })

@@ -23,6 +23,7 @@ Friend NotInheritable Class FilePanelViewerHost
         AddHandler _viewer.BatchCompleted, AddressOf OnBatchCompleted
         AddHandler _viewer.ManagerLocationChanged, AddressOf OnManagerLocationChanged
         AddHandler _viewer.ManagerArchiveProgress, AddressOf OnManagerArchiveProgress
+        AddHandler _viewer.ManagerPrepareProgress, AddressOf OnManagerPrepareProgress
     End Sub
 
     Friend Sub Detach()
@@ -33,6 +34,7 @@ Friend NotInheritable Class FilePanelViewerHost
         RemoveHandler _viewer.BatchCompleted, AddressOf OnBatchCompleted
         RemoveHandler _viewer.ManagerLocationChanged, AddressOf OnManagerLocationChanged
         RemoveHandler _viewer.ManagerArchiveProgress, AddressOf OnManagerArchiveProgress
+        RemoveHandler _viewer.ManagerPrepareProgress, AddressOf OnManagerPrepareProgress
     End Sub
 
     Public Event BatchProgressChanged As EventHandler(Of BatchProgressEventArgs) Implements IViewerFileHost.BatchProgressChanged
@@ -40,6 +42,7 @@ Friend NotInheritable Class FilePanelViewerHost
     Public Event BatchCompleted As EventHandler(Of BatchFinishedEventArgs) Implements IViewerFileHost.BatchCompleted
     Public Event ManagerLocationChanged As EventHandler(Of ManagerLocationChangedEventArgs) Implements IViewerFileHost.ManagerLocationChanged
     Public Event ManagerArchiveProgress As EventHandler(Of BatchProgressEventArgs) Implements IViewerFileHost.ManagerArchiveProgress
+    Public Event ManagerPrepareProgress As EventHandler(Of BatchProgressEventArgs) Implements IViewerFileHost.ManagerPrepareProgress
 
     Private Sub OnBatchProgressChanged(sender As Object, e As BatchProgressEventArgs)
         RaiseEvent BatchProgressChanged(Me, e)
@@ -59,6 +62,10 @@ Friend NotInheritable Class FilePanelViewerHost
 
     Private Sub OnManagerArchiveProgress(sender As Object, e As BatchProgressEventArgs)
         RaiseEvent ManagerArchiveProgress(Me, e)
+    End Sub
+
+    Private Sub OnManagerPrepareProgress(sender As Object, e As BatchProgressEventArgs)
+        RaiseEvent ManagerPrepareProgress(Me, e)
     End Sub
 
     Public Function SnapshotFileList() As PanelListSnapshot Implements IViewerFileHost.SnapshotFileList
@@ -167,6 +174,12 @@ Friend NotInheritable Class FilePanelViewerHost
     Public Sub ShowLocalProperties(ownerHandle As IntPtr, diskPath As String) Implements IViewerFileHost.ShowLocalProperties
         If String.IsNullOrWhiteSpace(diskPath) Then Return
         FileDetailsDialogs.Show(WrapOwner(ownerHandle), diskPath, Nothing)
+    End Sub
+
+    Public Sub ShowPhotoCompare(ownerHandle As IntPtr, leftPath As String, rightPath As String) Implements IViewerFileHost.ShowPhotoCompare
+        Using document As PhotoCompareDocument = PhotoCompareDocument.Open(leftPath, rightPath)
+            Dim unused As Object = KitWindows.OpenModal(WrapOwner(ownerHandle), PhotoCompareWindow.Window(ViewerPageContext.Current, document))
+        End Using
     End Sub
 
     Private Function WrapOwner(ownerHandle As IntPtr) As IWin32Window

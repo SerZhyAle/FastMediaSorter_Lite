@@ -2,7 +2,7 @@
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.6, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.13, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -15,10 +15,10 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`commands`](#commands) | List the commands this program accepts. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`version`](#version) | Print the version of this program. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`status`](#status) | Report whether the program is running and ready for commands. | `safe` | exit 11, not running | 2000 ms |
-| [`show`](#show) | Bring the window to the front, starting the program when it is not running. | `safe` | starts the program | 5000 ms |
+| [`show`](#show) | Bring the window to the front, or open the window named by --page, starting the program when it is not running. A start with no arguments is this verb: with the program not running it starts as a plain launch always did; with it running, the window comes to the front, or another window opens when Settings allow several. | `safe` | starts the program | 30000 ms |
 | [`quit`](#quit) | Close the running program. | `safe` | answers by itself, starts no window | 10000 ms |
 | [`open`](#open) | Show a file or a folder in the viewer, or hand a resource locator or a document the viewer reads to the dialog that reads it. The bare launch (the verb word left out) is this verb. | `safe` | starts the program | 60000 ms |
-| [`phone-code receive`](#phone-code-receive) | Take the connection code a phone showed (relayed by the Share Manager) into the Resources panel's import dialog; nothing is added until the person confirms. | `writes-user-data` | starts the program | 20000 ms |
+| [`phone-code receive`](#phone-code-receive) | Take the connection code a phone showed (relayed by the Share Manager) into the Resources panel's import dialog; nothing is added until the person confirms. | `writes-user-data` | starts the program | 30000 ms |
 | [`file current`](#file-current) | Say which file the viewer shows now. | `reads-user-data` | exit 11, not running | 2000 ms |
 | [`file next`](#file-next) | Show the next file of the listing, as the right arrow does; on the last file it stays there, where the arrow key wraps to the first. | `safe` | exit 11, not running | 5000 ms |
 | [`file previous`](#file-previous) | Show the previous file of the listing; on the first file it stays there. | `safe` | exit 11, not running | 5000 ms |
@@ -28,13 +28,22 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`slideshow start`](#slideshow-start) | Start the slideshow as the toolbar button does, or at random with --random. | `safe` | exit 11, not running | 5000 ms |
 | [`slideshow stop`](#slideshow-stop) | Stop the slideshow. | `safe` | exit 11, not running | 5000 ms |
 | [`screenshot window`](#screenshot-window) | Save what the viewer window shows now as a PNG image. | `reads-user-data` | exit 11, not running | 10000 ms |
-| [`settings open`](#settings-open) | Open the Settings window on a page, and on a row of it when one is named. | `safe` | starts the program | 5000 ms |
+| [`settings open`](#settings-open) | Open the Settings window on a page, and on a row of it when one is named. | `safe` | starts the program | 30000 ms |
+| [`exchange status`](#exchange-status) | Report whether an exchange account is set up and whether it is connected. | `safe` | answers by itself, starts no window | 5000 ms |
+| [`resource list`](#resource-list) | List configured media resources (names and types, never passwords or addresses). | `reads-user-data` | answers by itself, starts no window | 5000 ms |
+| [`page status`](#page-status) | Report whether the HTML page viewer can show a finished converter result now. | `safe` | answers by itself, starts no window | 5000 ms |
+| [`page open`](#page-open) | Show a finished doc-html-translate output folder in the viewer. | `safe` | starts the program | 60000 ms |
+| [`picture info`](#picture-info) | Read dimensions, format, transparency, orientation and file size for one picture or a folder, and optionally check required limits. | `reads-user-data` | answers by itself, starts no window | 60000 ms |
+| [`picture crop`](#picture-crop) | Cut a rectangle out of a picture and write it to a new file, optionally magnified so small details are easier to see. | `writes-user-data` | answers by itself, starts no window | 60000 ms |
+| [`picture resize`](#picture-resize) | Resize or convert one picture or a folder of pictures into a new file or folder without changing the originals. | `writes-user-data` | answers by itself, starts no window | 300000 ms |
+| [`picture sheet`](#picture-sheet) | Place several pictures side by side on one sheet with each picture's file name captioned below it. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
+| [`picture compare`](#picture-compare) | Compare two pictures, report whether they are the same or differ, how much area differs and where, and optionally save a marked diff image. | `writes-user-data` | answers by itself, starts no window | 60000 ms |
 | [`device status`](#device-status) | Report the state of this device: power, screen, volume and lock. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-get`](#device-volume-get) | Say the device's master volume. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-set`](#device-volume-set) | Set the device's master volume, change it by a delta, or mute it. | `safe` | exit 11, not running | 5000 ms |
 | [`device media-control`](#device-media-control) | Control media playback: play or pause, next, previous, stop. | `safe` | exit 11, not running | 5000 ms |
-| [`device lock`](#device-lock) | Lock this device. | `device-power` | exit 11, not running | 5000 ms |
-| [`device screen-off`](#device-screen-off) | Turn the device's screens off. | `device-power` | exit 11, not running | 5000 ms |
+| [`device lock`](#device-lock) | Lock this device after a countdown of 15 seconds. | `device-power` | exit 11, not running | 30000 ms |
+| [`device screen-off`](#device-screen-off) | Turn the device's screens off after a countdown of 15 seconds. | `device-power` | exit 11, not running | 30000 ms |
 | [`device keep-awake`](#device-keep-awake) | Keep the device awake while this program runs, or let it sleep again. | `safe` | exit 11, not running | 5000 ms |
 | [`device brightness-set`](#device-brightness-set) | Set the screens' brightness over DDC-CI, where a screen answers it. | `safe` | exit 11, not running | 10000 ms |
 | [`device notify`](#device-notify) | Show a notification on this device, in this program's own news surface. | `safe` | exit 11, not running | 10000 ms |
@@ -63,7 +72,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 
 ## Risk classes and the setting
 
-A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (Settings, General) is off. It is off until the person turns it on, and no command changes it.
+A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (Settings, General) is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it.
 
 ## Remote commands
 
@@ -74,7 +83,7 @@ A command marked **Remote** may also be asked from another device of the same ex
 List the commands this program accepts.
 
 ```
-commands [--json] [--developer]
+commands [--json] [--developer] [--lang <tag>]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
@@ -84,6 +93,7 @@ commands [--json] [--developer]
 | --- | --- | --- | --- |
 | `--json` | bool | no | print the manifest (docs/cli-commands.json) instead of the readable list; it carries every command |
 | `--developer` | bool | no | list the developer commands in the readable list too |
+| `--lang` | string | no | language tag (such as en, ru, uk) for localized remote command and argument titles; falls back to English |
 
 | Exit | Meaning |
 | --- | --- |
@@ -165,20 +175,26 @@ Expect: 0 while the program runs, 11 otherwise.
 
 ## show
 
-Bring the window to the front, starting the program when it is not running.
+Bring the window to the front, or open the window named by --page, starting the program when it is not running. A start with no arguments is this verb: with the program not running it starts as a plain launch always did; with it running, the window comes to the front, or another window opens when Settings allow several.
 
 ```
-show
+show [--page <page>]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 - Also reached by: (no arguments), `::fms-show-window::`.
 
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--page` | enum | no | the surface to open: external-control opens the External control window without changing any setting |
+
 | Exit | Meaning |
 | --- | --- |
-| 0 | shown |
-| 2 | the running copy is older and must be restarted |
+| 0 | the window is on the screen |
+| 1 | the program could not be started |
+| 2 | not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted |
+| 10 | unknown option or value |
 | 11 | busy |
 
 ```bat
@@ -186,6 +202,12 @@ start /wait FastMediaSorter_LITE.exe show
 ```
 
 Expect: exit 0 and the window in front.
+
+```bat
+start /wait FastMediaSorter_LITE.exe show --page external-control
+```
+
+Expect: exit 0 and the External control window is on screen.
 
 ## quit
 
@@ -244,7 +266,8 @@ Exactly one of `<target>`, `--target-file` is given.
 | Exit | Meaning |
 | --- | --- |
 | 0 | shown, or handed to the dialog that reads it |
-| 2 | not proven: the running program may still be working |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
 | 10 | no target given, both a target and --target-file given, or the file holds no single line |
 | 11 | the target or the --target-file file does not exist, or the viewer is busy |
 | 15 | the network share did not answer |
@@ -275,7 +298,7 @@ Take the connection code a phone showed (relayed by the Share Manager) into the 
 phone-code receive --secret-file <path>
 ```
 
-- Risk: `writes-user-data`; with nothing running: starts the program; answer: `done` within 20000 ms; idempotent: no; since 1.0.
+- Risk: `writes-user-data`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: no; since 1.0.
 - Also reached by: `::fms-phone-code::`, `::fms-phone-code-file::`.
 
 | Option | Kind | Required | Meaning |
@@ -285,6 +308,8 @@ phone-code receive --secret-file <path>
 | Exit | Meaning |
 | --- | --- |
 | 0 | the import dialog is shown |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
 | 10 | no --secret-file given |
 | 11 | the file does not exist, or the viewer is busy |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
@@ -595,7 +620,7 @@ Open the Settings window on a page, and on a row of it when one is named.
 settings open <node> [--row <id>] [--json]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.4.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.4.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -610,6 +635,7 @@ settings open <node> [--row <id>] [--json]
 | Exit | Meaning |
 | --- | --- |
 | 0 | opened |
+| 1 | the program could not be started |
 | 2 | not proven: no answer inside the bound, or the running copy is older and must be restarted |
 | 10 | no node given, no page has this id (the reply lists the ids), or the page belongs to a part that is not installed or not enabled |
 | 11 | busy: a modal dialog of the viewer is open |
@@ -619,6 +645,385 @@ start /wait FastMediaSorter_LITE.exe settings open ocr
 ```
 
 Expect: exit 0 and the page ocr on screen.
+
+## exchange status
+
+Report whether an exchange account is set up and whether it is connected.
+
+```
+exchange status [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.8.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.8.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `accountConfigured` | bool | whether at least one exchange account entry is configured in the viewer |
+| `entryCount` | int | how many exchange account entries are configured |
+| `onlineCount` | int | how many configured entries currently hold a live exchange connection |
+| `state` | string | not-configured, online, offline or stopped; no account name, device id, key, token or certificate fingerprint |
+| `listening` | bool | whether this viewer accepts commands from the person's other devices |
+| `connected` | bool | true while a live exchange server control stream is open (welcome received), else false (REMOTE-CONTROL 0.23 rule 29) |
+| `server` | string | server endpoint as <host>:<port> (IPv6 in square brackets); when disconnected, the configured server it would connect to; empty when none |
+| `since` | string | UTC ISO 8601 session start ending in Z; empty while disconnected or unknown |
+| `functions` | string | comma-separated active function tokens without spaces (commands, receive); empty when none |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 10 | unknown option |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange status --result C:\temp\ex.json' -Wait; Get-Content C:\temp\ex.json -Raw | ConvertFrom-Json
+```
+
+Expect: an object with accountConfigured, entryCount, onlineCount, state, listening, connected, server, since and functions.
+
+## resource list
+
+List configured media resources (names and types, never passwords or addresses).
+
+```
+resource list [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.8.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.8.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `resources` | array | one object per configured resource: id, name, kind (sftp, smb, drive or other), origin (manual, exchange or link) and readOnly (bool); no address, port, login, folder path or credential |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 10 | unknown option |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'resource list --result C:\temp\res.json' -Wait; (Get-Content C:\temp\res.json -Raw | ConvertFrom-Json).resources.Count
+```
+
+Expect: the number of configured media resources.
+
+## page status
+
+Report whether the HTML page viewer can show a finished converter result now.
+
+```
+page status [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.9.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `available` | bool | true when a converted page can be shown now |
+| `reason` | string | when available is false: off, runtime-missing or unsupported; absent when true |
+| `recordSchema` | int | highest converter record schema this viewer reads |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 10 | unknown option |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'page status --result C:\temp\page-status.json' -Wait; Get-Content C:\temp\page-status.json -Raw | ConvertFrom-Json
+```
+
+Expect: an object with available, recordSchema, and reason when unavailable.
+
+## page open
+
+Show a finished doc-html-translate output folder in the viewer.
+
+```
+page open --in <folder> [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.9.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--in` | path | yes | The converter output folder that holds .doc-html-translate.json (not a page file and not the parent folder). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `shown` | bool | true once the page is shown on screen |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the page is shown |
+| 1 | the program could not be started |
+| 2 | not proven: the bound passed |
+| 10 | no --in given, or the folder value is invalid |
+| 11 | no finished result in that folder, the page view is off or not ready, or the viewer is busy |
+
+```bat
+start /wait FastMediaSorter_LITE.exe page open --in D:\Converted\book
+```
+
+Expect: exit 0; the converted page is on screen.
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'page open --in D:\Converted\book --result C:\temp\page-open.json' -Wait
+```
+
+Expect: exit 0; the file holds {"shown":true}.
+
+## picture info
+
+Read dimensions, format, transparency, orientation and file size for one picture or a folder, and optionally check required limits.
+
+```
+picture info <target> [--recursive] [--width <n>] [--height <n>] [--min-width <n>] [--min-height <n>] [--max-width <n>] [--max-height <n>] [--format <format>] [--no-alpha] [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 60000 ms; idempotent: yes; since 1.12.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<target>` | path | yes | A picture file or a folder of pictures to inspect. |
+| `--recursive` | bool | no | Include pictures in subfolders when target is a folder. |
+| `--width` | int | no | Require exact display width in pixels. |
+| `--height` | int | no | Require exact display height in pixels. |
+| `--min-width` | int | no | Require display width at least this many pixels. |
+| `--min-height` | int | no | Require display height at least this many pixels. |
+| `--max-width` | int | no | Require display width at most this many pixels. |
+| `--max-height` | int | no | Require display height at most this many pixels. |
+| `--format` | enum | no | Require this picture container format. |
+| `--no-alpha` | bool | no | Require pictures without transparency (no alpha channel). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `count` | int | number of pictures inspected |
+| `passed` | bool | true when every picture was readable and met all given limits |
+| `failedCount` | int | number of pictures that failed a limit or could not be read |
+| `items` | array | one object per picture: path, name, readable, width, height, format, hasAlpha, orientation, exifOrientation, bytes, frames, and meetsLimits/violations when limits are given |
+| `failed` | array | only the pictures that did not meet the limits or could not be read: path, name and violations |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | inspected |
+| 1 | inspection failed |
+| 10 | usage or invalid limit |
+| 11 | the target does not exist or contains no pictures |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'picture info D:\store-shots --width 1080 --height 1920 --no-alpha --result C:\temp\shots.json' -Wait -PassThru
+```
+
+Expect: exit 0; shots.json names any picture that does not meet 1080x1920 without transparency.
+
+## picture crop
+
+Cut a rectangle out of a picture and write it to a new file, optionally magnified so small details are easier to see.
+
+```
+picture crop <input> --x <n> --y <n> --width <n> --height <n> --out <path> [--scale <n>] [--quality <n>] [--overwrite] [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 60000 ms; idempotent: yes; since 1.12.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<input>` | path | yes | The source picture file; never modified. |
+| `--x` | int | yes | Left pixel coordinate of the crop rectangle (0 or greater). |
+| `--y` | int | yes | Top pixel coordinate of the crop rectangle (0 or greater). |
+| `--width` | int | yes | Width of the crop rectangle in pixels (clamped to the right edge). |
+| `--height` | int | yes | Height of the crop rectangle in pixels (clamped to the bottom edge). |
+| `--out` | path | yes | Output picture file (.png, .jpg, .jpeg, .webp, .bmp or .tiff). Must differ from input; its folder must exist. |
+| `--scale` | int | no | Magnification percentage, 100 to 1000 (for example 200 doubles each side). |
+| `--quality` | int | no | Compression quality, 1 to 100, for JPEG or lossy WebP output. |
+| `--overwrite` | bool | no | Replace an existing output file (never allows replacing the original input). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `out` | path | the output file written |
+| `width` | int | output width in pixels |
+| `height` | int | output height in pixels |
+| `format` | string | output format |
+| `bytes` | int | output file size in bytes |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | saved |
+| 1 | the picture could not be read or written |
+| 10 | invalid rectangle, scale, quality, output format or --out equals input |
+| 11 | the input or output folder does not exist, or --out exists without --overwrite (reason exists) |
+| 13 | not enough space or output exceeds the pixel budget |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'picture crop D:\screen.png --x 100 --y 60 --width 320 --height 180 --scale 200 --out C:\temp\detail.png --overwrite' -Wait -PassThru
+```
+
+Expect: exit 0; detail.png is a 640x360 magnified crop and screen.png is unchanged.
+
+## picture resize
+
+Resize or convert one picture or a folder of pictures into a new file or folder without changing the originals.
+
+```
+picture resize <input> --out <path> [--max-side <n>] [--width <n>] [--height <n>] [--format <format>] [--quality <n>] [--allow-upscale] [--recursive] [--overwrite] [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 300000 ms; idempotent: yes; since 1.12.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<input>` | path | yes | A picture file or a folder of pictures; originals are never modified. |
+| `--out` | path | yes | Output picture file (for a single input) or output folder (for a folder input; created if its parent folder exists). Must not overwrite any original. |
+| `--max-side` | int | no | Fit the longest side to at most this many pixels while keeping aspect ratio. |
+| `--width` | int | no | Maximum target width in pixels while keeping aspect ratio. |
+| `--height` | int | no | Maximum target height in pixels while keeping aspect ratio. |
+| `--format` | enum | no | Output format for conversion (png, jpg, jpeg, webp, bmp or tiff). |
+| `--quality` | int | no | Compression quality, 1 to 100, for JPEG or lossy WebP output. |
+| `--allow-upscale` | bool | no | Allow enlarging pictures that are already smaller than the requested size. |
+| `--recursive` | bool | no | Include subfolders when input is a folder, mirroring the relative layout under --out. |
+| `--overwrite` | bool | no | Replace existing output files (never allows replacing any original input). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `count` | int | number of output files written |
+| `out` | path | the output file or folder |
+| `items` | array | one object per written file: input, out, width, height, format and bytes |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | saved |
+| 1 | a picture could not be read or written |
+| 10 | invalid dimensions, quality, format, or an output collides with an original |
+| 11 | the input or parent folder does not exist, no pictures found, or an output exists without --overwrite (reason exists) |
+| 13 | not enough space or output exceeds the pixel budget |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'picture resize D:\photos --out D:\photos-small --max-side 1600 --format jpg --quality 88' -Wait -PassThru
+```
+
+Expect: exit 0; resized JPEGs appear in D:\photos-small and D:\photos is unchanged.
+
+## picture sheet
+
+Place several pictures side by side on one sheet with each picture's file name captioned below it.
+
+```
+picture sheet --in <path> [--in <path> ...] --out <path> [--columns <n>] [--cell-width <n>] [--cell-height <n>] [--padding <n>] [--background <color>] [--no-caption] [--overwrite] [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 120000 ms; idempotent: yes; since 1.12.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--in` | path | yes | A picture file or a folder of pictures; repeat --in to pass several files in order. |
+| `--out` | path | yes | Output sheet file (.png, .jpg, .jpeg, .webp, .bmp or .tiff). Must differ from every input; its folder must exist. |
+| `--columns` | int | no | Number of columns (1 to 64); chosen automatically from the picture count when omitted. |
+| `--cell-width` | int | no | Maximum picture width per tile in pixels (32 to 4096). |
+| `--cell-height` | int | no | Maximum picture height per tile in pixels (32 to 4096). |
+| `--padding` | int | no | Spacing around and between tiles in pixels (0 to 256). |
+| `--background` | enum | no | Sheet background colour: white, black, gray or transparent. |
+| `--no-caption` | bool | no | Omit the file name caption below each picture. |
+| `--overwrite` | bool | no | Replace an existing output file. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `out` | path | the sheet file written |
+| `width` | int | sheet width in pixels |
+| `height` | int | sheet height in pixels |
+| `columns` | int | columns in the grid |
+| `rows` | int | rows in the grid |
+| `count` | int | number of pictures placed on the sheet |
+| `captions` | array | the file names placed under the tiles, in order |
+| `bytes` | int | output file size in bytes |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | saved |
+| 1 | a picture could not be read or the sheet could not be written |
+| 10 | invalid grid option, output format, or --out equals an input |
+| 11 | an input or the output folder does not exist, no pictures found, or --out exists without --overwrite (reason exists) |
+| 13 | not enough space or the sheet exceeds the pixel budget |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'picture sheet --in D:\screens --out C:\temp\screens-sheet.png --overwrite' -Wait -PassThru
+```
+
+Expect: exit 0; one sheet image holds all screens side by side with their file names below.
+
+## picture compare
+
+Compare two pictures, report whether they are the same or differ, how much area differs and where, and optionally save a marked diff image.
+
+```
+picture compare <first> <second> [--out <path>] [--tolerance <n>] [--overwrite] [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 60000 ms; idempotent: yes; since 1.12.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<first>` | path | yes | The first picture file. |
+| `<second>` | path | yes | The second picture file. |
+| `--out` | path | no | Optional output picture (.png, .jpg, .jpeg, .webp, .bmp or .tiff) marking the differing pixels and bounding box. Must differ from both inputs; its folder must exist. |
+| `--tolerance` | int | no | Maximum per-channel delta (0 to 255) still treated as equal. |
+| `--overwrite` | bool | no | Replace an existing --out file. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `same` | bool | true when both pictures match within tolerance and have the same size |
+| `verdict` | string | same or differ |
+| `sameSize` | bool | true when both pictures have the same upright dimensions |
+| `firstWidth` | int | first picture width in pixels |
+| `firstHeight` | int | first picture height in pixels |
+| `secondWidth` | int | second picture width in pixels |
+| `secondHeight` | int | second picture height in pixels |
+| `diffPixels` | int | number of differing pixels |
+| `totalPixels` | int | total compared pixels across the union canvas |
+| `diffPercent` | number | percentage of area that differs (0 to 100) |
+| `bounds` | object | bounding box {x, y, width, height} of all differing pixels, or null when same |
+| `out` | path | written diff image path when --out was given |
+| `bytes` | int | written diff image size in bytes when --out was given |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | compared |
+| 1 | a picture could not be read or the diff image could not be written |
+| 10 | invalid tolerance, output format, or --out equals an input |
+| 11 | an input or the --out folder does not exist, or --out exists without --overwrite (reason exists) |
+| 13 | not enough space or picture exceeds the pixel budget |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'picture compare D:\before.png D:\after.png --out C:\temp\diff.png --overwrite --result C:\temp\diff.json' -Wait -PassThru
+```
+
+Expect: exit 0; diff.json reports same/differ, diffPercent and bounds, and diff.png highlights the change.
 
 ## device status
 
@@ -682,6 +1087,12 @@ device volume-get [--stream <master>]
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorter_LITE.exe device volume-get
+```
+
+Expect: exit 0 and the master volume level and mute state.
+
 ## device volume-set
 
 Set the device's master volume, change it by a delta, or mute it.
@@ -713,6 +1124,12 @@ Exactly one of `--level`, `--delta`, `--mute` is given.
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorter_LITE.exe device volume-set --level 50
+```
+
+Expect: exit 0 and the master volume set to 50.
+
 ## device media-control
 
 Control media playback: play or pause, next, previous, stop.
@@ -742,13 +1159,13 @@ Expect: exit 0 and the next track of what plays.
 
 ## device lock
 
-Lock this device.
+Lock this device after a countdown of 15 seconds.
 
 ```
 device lock
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
 
 | Exit | Meaning |
@@ -756,6 +1173,7 @@ device lock
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
 
 ```bat
 start /wait FastMediaSorter_LITE.exe device lock
@@ -765,13 +1183,13 @@ Expect: exit 0 and the desktop locked.
 
 ## device screen-off
 
-Turn the device's screens off.
+Turn the device's screens off after a countdown of 15 seconds.
 
 ```
 device screen-off
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
 
 | Exit | Meaning |
@@ -779,6 +1197,13 @@ device screen-off
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device screen-off
+```
+
+Expect: exit 0 and the screens turned off.
 
 ## device keep-awake
 
@@ -806,6 +1231,12 @@ device keep-awake [--enabled] [--minutes <n>]
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorter_LITE.exe device keep-awake --enabled --minutes 30
+```
+
+Expect: exit 0 and the device kept awake for 30 minutes.
+
 ## device brightness-set
 
 Set the screens' brightness over DDC-CI, where a screen answers it.
@@ -826,6 +1257,12 @@ device brightness-set --level <0..100>
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device brightness-set --level 70
+```
+
+Expect: exit 0 and supported screens set to 70 percent brightness.
 
 ## device notify
 
@@ -850,6 +1287,12 @@ device notify --title <text> [--text <text>] [--sound]
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorter_LITE.exe device notify --title "Backup done"
+```
+
+Expect: exit 0 and the notice shown on this device.
+
 ## device ring
 
 Play a chime on this device to find it.
@@ -871,6 +1314,12 @@ device ring [--seconds <5..60>] [--stop]
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device ring --seconds 10
+```
+
+Expect: exit 0 and the chime playing for 10 seconds.
 
 ## device screenshot
 
@@ -907,18 +1356,25 @@ Put this device to sleep.
 device sleep [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device sleep --delay-seconds 30
+```
+
+Expect: exit 0 and the device entering sleep after the delay and countdown.
 
 ## device hibernate
 
@@ -928,18 +1384,25 @@ Hibernate this device.
 device hibernate [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device hibernate --delay-seconds 30
+```
+
+Expect: exit 0 and the device hibernating after the delay and countdown.
 
 ## device power-cancel
 
@@ -962,6 +1425,12 @@ device power-cancel
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorter_LITE.exe device power-cancel
+```
+
+Expect: exit 0 and any pending power countdown cancelled.
+
 ## device restart
 
 Restart this device, closing nothing by force.
@@ -970,18 +1439,29 @@ Restart this device, closing nothing by force.
 device restart [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `returns` | string | by-itself when Windows will sign the user in again without a person and bring this program back; after-sign-in when someone must sign in on the device first |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device restart --delay-seconds 30
+```
+
+Expect: exit 0 and the system restarting after the delay and countdown; a program with unsaved work still stops it.
 
 ## device shutdown
 
@@ -991,18 +1471,19 @@ Shut this device down, closing nothing by force.
 device shutdown [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
 
 ```bat
 start /wait FastMediaSorter_LITE.exe device shutdown
@@ -1023,7 +1504,7 @@ device exec --command <text> [--timeout <10..600>]
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. |
+| `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused. |
 | `--timeout` | int | no | How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout). |
 
 | Returned | Kind | Meaning |
@@ -1130,7 +1611,7 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.7, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.22, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -1143,28 +1624,47 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`commands`](#share-manager-commands) | List the commands this program accepts. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`version`](#share-manager-version) | Print the version of this program. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`status`](#share-manager-status) | Report whether the Share Manager is running and ready for commands. | `safe` | exit 11, not running | 2000 ms |
-| [`show`](#share-manager-show) | Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. | `safe` | starts the program | 5000 ms |
-| [`quit`](#share-manager-quit) | Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. | `safe` | answers by itself, starts no window | 10000 ms |
-| [`start`](#share-manager-start) | Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does. | `safe` | starts the program | 20000 ms |
-| [`share add`](#share-manager-share-add) | Propose a folder to share; the person answers the proposal in the manager before anything is shared. | `leaves-machine` | starts the program | 5000 ms |
-| [`resource add`](#share-manager-resource-add) | Open the guided flow that adds a resource, with the camera QR scan when --camera is given. | `safe` | starts the program | 10000 ms |
-| [`schedule open`](#share-manager-schedule-open) | Open the Scheduled file operations window; a folder pre-fills the source of a new operation that the person still has to save. | `safe` | starts the program | 10000 ms |
-| [`broadcast open`](#share-manager-broadcast-open) | Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected. | `safe` | starts the program | 10000 ms |
+| [`show`](#share-manager-show) | Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward. | `safe` | starts the program | 30000 ms |
+| [`quit`](#share-manager-quit) | Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open. | `safe` | answers by itself, starts no window | 10000 ms |
+| [`start`](#share-manager-start) | Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does. | `safe` | starts the program | 30000 ms |
+| [`share add`](#share-manager-share-add) | Propose a folder to share; the person answers the proposal in the manager before anything is shared. | `leaves-machine` | starts the program | 30000 ms |
+| [`share remove`](#share-manager-share-remove) | Stop sharing a folder and remove it from the Share Manager's list; files on disk are not touched. | `leaves-machine` | starts the program | 30000 ms |
+| [`resource add`](#share-manager-resource-add) | Open the guided flow that adds a resource, with the camera QR scan when --camera is given. | `safe` | starts the program | 30000 ms |
+| [`schedule open`](#share-manager-schedule-open) | Open the Scheduled file operations window; a folder pre-fills the source of a new operation that the person still has to save. | `safe` | starts the program | 30000 ms |
+| [`broadcast open`](#share-manager-broadcast-open) | Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected. | `safe` | starts the program | 30000 ms |
+| [`broadcast list`](#share-manager-broadcast-list) | List active HTTP broadcasts and any running live broadcast without secrets. | `safe` | starts the program | 5000 ms |
+| [`broadcast stop`](#share-manager-broadcast-stop) | Stop an active HTTP broadcast or live broadcast by id. | `safe` | starts the program | 30000 ms |
 | [`clipboard send`](#share-manager-clipboard-send) | Send the clipboard to the exchange server and say how it went. | `leaves-machine` | answers by itself, starts no window | 120000 ms |
 | [`clipboard get`](#share-manager-clipboard-get) | Fetch the newest clipboard from the exchange server into the local clipboard and say how it went. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
 | [`share list`](#share-manager-share-list) | List the folders the Share Manager shares and the state of each. | `reads-user-data` | exit 11, not running | 5000 ms |
 | [`schedule list`](#share-manager-schedule-list) | List the scheduled file operations with their next run and their last result; with no manager running the program reads the operations, answers and exits, starting no scheduler. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
 | [`exchange status`](#share-manager-exchange-status) | Say what the exchange client last knew about its server; no network call is made. With no manager running the program reads whether an account is set up, answers (state stopped, no request waiting) and exits. | `safe` | answers by itself, starts no window | 5000 ms |
-| [`schedule add`](#share-manager-schedule-add) | Create or update a scheduled backup operation without opening a window. | `writes-user-data` | starts the program | 20000 ms |
-| [`schedule remove`](#share-manager-schedule-remove) | Delete a scheduled operation definition without touching any backup files. | `writes-user-data` | starts the program | 15000 ms |
+| [`exchange devices`](#share-manager-exchange-devices) | List the devices of this PC's exchange account from what the running manager already knows, with no extra network call; reports when the control stream is down. | `reads-user-data` | exit 11, not running | 5000 ms |
+| [`exchange sign-in`](#share-manager-exchange-sign-in) | Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange sign-out`](#share-manager-exchange-sign-out) | Sign this device out of its exchange account: the server forgets the device, this PC forgets the account. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange device-remove`](#share-manager-exchange-device-remove) | Remove another device from this PC's exchange account. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange password-change`](#share-manager-exchange-password-change) | Change the exchange account password over this device's live control stream. Password rules are checked before anything is sent; this PC stays signed in and the account's other devices must sign in again. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange account-delete`](#share-manager-exchange-account-delete) | Permanently delete the exchange account this PC is signed in to and disconnect all its devices. Nothing is cleared locally unless the server confirmed the deletion; local files stay. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange pairing-code`](#share-manager-exchange-pairing-code) | Request a one-time pairing code for another device and write it to the file named by --out only; the code never appears in returned data, logs or screen text. Pass that file to exchange sign-in --code --secret-file on the other device. | `leaves-machine` | starts the program | 60000 ms |
+| [`file send`](#share-manager-file-send) | Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard. | `leaves-machine` | exit 11, not running | 60000 ms |
+| [`file queue`](#share-manager-file-queue) | List outgoing targeted file transfers sent by this device (stored by default, or all stages with --all). | `reads-user-data` | exit 11, not running | 15000 ms |
+| [`file cancel`](#share-manager-file-cancel) | Cancel a queued outgoing file transfer and erase its sealed payload from the exchange server. | `leaves-machine` | exit 11, not running | 15000 ms |
+| [`setup allow-commands`](#share-manager-setup-allow-commands) | Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed. | `safe` | starts the program | 30000 ms |
+| [`setup listen`](#share-manager-setup-listen) | Turn on or off whether this program accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant. | `safe` | starts the program | 30000 ms |
+| [`setup grant`](#share-manager-setup-grant) | Let one controller device of the exchange account or Google Drive ask this program for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted. | `safe` | starts the program | 30000 ms |
+| [`setup revoke`](#share-manager-setup-revoke) | Take every grant of one device back at once. | `safe` | starts the program | 30000 ms |
+| [`setup ticket-receive`](#share-manager-setup-ticket-receive) | Turn receiving sealed tickets from the person's phone on with an inbox folder, or off again. The person sees on the screen that it was changed; the device declares or withdraws the ticket-inbox role when connected. | `safe` | starts the program | 30000 ms |
+| [`setup status`](#share-manager-setup-status) | Say how the switches and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants. | `reads-user-data` | exit 11, not running | 5000 ms |
+| [`schedule add`](#share-manager-schedule-add) | Create or update a scheduled backup operation without opening a window. | `writes-user-data` | starts the program | 30000 ms |
+| [`schedule remove`](#share-manager-schedule-remove) | Delete a scheduled operation definition without touching any backup files. | `writes-user-data` | starts the program | 30000 ms |
 | [`schedule run`](#share-manager-schedule-run) | Queue one scheduled operation or all enabled operations for immediate execution on the single lane; with --wait, wait for completion and exit with its outcome. | `writes-user-data` | starts the program | 600000 ms |
 | [`schedule history`](#share-manager-schedule-history) | Print the scheduled operations journal; with no manager running the program reads the journal, answers and exits. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
 | [`device status`](#share-manager-device-status) | Report the state of this device: power, screen, volume and lock. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-get`](#share-manager-device-volume-get) | Say the device's master volume. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-set`](#share-manager-device-volume-set) | Set the device's master volume, change it by a delta, or mute it. | `safe` | exit 11, not running | 5000 ms |
 | [`device media-control`](#share-manager-device-media-control) | Control media playback: play or pause, next, previous, stop. | `safe` | exit 11, not running | 5000 ms |
-| [`device lock`](#share-manager-device-lock) | Lock this device. | `device-power` | exit 11, not running | 5000 ms |
-| [`device screen-off`](#share-manager-device-screen-off) | Turn the device's screens off. | `device-power` | exit 11, not running | 5000 ms |
+| [`device lock`](#share-manager-device-lock) | Lock this device after a countdown of 15 seconds. | `device-power` | exit 11, not running | 30000 ms |
+| [`device screen-off`](#share-manager-device-screen-off) | Turn the device's screens off after a countdown of 15 seconds. | `device-power` | exit 11, not running | 30000 ms |
 | [`device keep-awake`](#share-manager-device-keep-awake) | Keep the device awake while this program runs, or let it sleep again. | `safe` | exit 11, not running | 5000 ms |
 | [`device brightness-set`](#share-manager-device-brightness-set) | Set the screens' brightness over DDC-CI, where a screen answers it. | `safe` | exit 11, not running | 10000 ms |
 | [`device notify`](#share-manager-device-notify) | Show a notification on this device, in this program's own news surface. | `safe` | exit 11, not running | 10000 ms |
@@ -1193,7 +1693,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 
 ### Risk classes and the setting
 
-A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (the viewer's Settings window, Files, Keys and associations; the Share Manager reads the same value) is off. It is off until the person turns it on, and no command changes it.
+A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (the viewer's Settings window, Files, Keys and associations; the Share Manager reads the same value) is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it.
 
 ### Remote commands
 
@@ -1206,7 +1706,7 @@ A command marked **Remote** may also be asked from another device of the same ex
 List the commands this program accepts.
 
 ```
-commands [--json]
+commands [--json] [--lang <tag>]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
@@ -1215,6 +1715,7 @@ commands [--json]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--json` | bool | no | print the manifest (docs/cli-commands.share-manager.json) instead of the readable list |
+| `--lang` | string | no | language tag (such as en, ru, uk) for localized remote command and argument titles; falls back to English |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1304,15 +1805,15 @@ Expect: 0 while the manager runs and is ready, 11 otherwise.
 
 ### show
 
-Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running.
+Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward.
 
 ```
 show [--page <page>]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
-- Also reached by: `--show`, `/show`, `::fms-show-window::`.
+- Also reached by: (no arguments), `--show`, `/show`, `::fms-show-window::`.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1321,7 +1822,8 @@ show [--page <page>]
 | Exit | Meaning |
 | --- | --- |
 | 0 | the window is forward, on the page asked for |
-| 2 | the running copy is older and must be restarted |
+| 1 | the program could not be started |
+| 2 | not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted |
 | 10 | --page names no page of this program |
 | 11 | busy: a question or a dialog is open in the running program, or the page asked for is not available here (reason target-missing) |
 
@@ -1341,14 +1843,23 @@ Expect: exit 0 and the scheduled operations window in front.
 
 ### quit
 
-Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs.
+Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open.
 
 ```
-quit
+quit [--stop-sharing]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--stop-sharing` | bool | no | stop sharing folders before exiting so both the local share and the exchange account list show them closed |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `foldersOpen` | bool | true when shared folders remain open on the local network after the Share Manager exits |
+| `sharingStopped` | bool | true when --stop-sharing stopped an active share before exiting |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1361,6 +1872,12 @@ start /wait FastMediaSorterCompanion.exe quit
 
 Expect: exit 0 and no Share Manager process is left.
 
+```bat
+start /wait FastMediaSorterCompanion.exe quit --stop-sharing
+```
+
+Expect: exit 0, sharing stopped and no Share Manager process is left.
+
 <a id="share-manager-start"></a>
 
 ### start
@@ -1371,8 +1888,8 @@ Make sure the Share Manager is running and apply its startup option as a plain l
 start [--silent]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 20000 ms; idempotent: yes; since 1.0.
-- Also reached by: (no arguments), `--tray`, `/tray`, `::fms-plain-start::`.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.0.
+- Also reached by: `--tray`, `/tray`, `::fms-plain-start::`.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1381,7 +1898,8 @@ start [--silent]
 | Exit | Meaning |
 | --- | --- |
 | 0 | running |
-| 2 | the running copy is older and must be restarted |
+| 1 | the program could not be started |
+| 2 | not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted |
 | 11 | busy: a question or a dialog is open in the running program |
 
 ```bat
@@ -1400,7 +1918,8 @@ Propose a folder to share; the person answers the proposal in the manager before
 share add <folder>
 ```
 
-- Risk: `leaves-machine`; with nothing running: starts the program; answer: `accepted` within 5000 ms; idempotent: yes; since 1.0.
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `accepted` within 30000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `device`; since 1.11.
 - Also reached by: `<folder>`.
 
 | Option | Kind | Required | Meaning |
@@ -1410,11 +1929,18 @@ share add <folder>
 | Returned | Kind | Meaning |
 | --- | --- | --- |
 | `proposal` | string | queued, duplicate, already-shared or full: what became of the proposal |
+| `folder` | string | canonical path of the shared folder when shared directly from a remote request |
+| `shared` | bool | true when the folder is shared after a remote request |
+| `writable` | bool | true when remote devices may modify files in the shared folder |
+| `published` | bool | true when the folder is published to the exchange account |
+| `visibility` | string | resulting visibility: published, local-only or publish-pending |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | proposed (queued, duplicate or already shared) |
-| 10 | not an acceptable folder spelling |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | not an acceptable folder spelling or a protected system/profile root folder |
 | 11 | thirty-two proposals are already waiting, or a question is open |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
 
@@ -1423,6 +1949,45 @@ Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'share add D:\Photos 
 ```
 
 Expect: exit 0 and C:\temp\p.json holds the proposal verdict.
+
+<a id="share-manager-share-remove"></a>
+
+### share remove
+
+Stop sharing a folder and remove it from the Share Manager's list; files on disk are not touched.
+
+```
+share remove <target> [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.11.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `device`; since 1.11.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<target>` | string | yes | shared folder name or full path |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `folder` | string | the shared folder path that was removed |
+| `removed` | bool | true when removed from the shared list |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | removed from the shared list |
+| 1 | removal failed or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | missing target or ambiguous folder name |
+| 11 | no shared folder matches, or busy with an open window |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```bat
+start /wait FastMediaSorterCompanion.exe share remove Photos
+```
+
+Expect: exit 0 and the folder is no longer shared.
 
 <a id="share-manager-resource-add"></a>
 
@@ -1434,7 +1999,7 @@ Open the guided flow that adds a resource, with the camera QR scan when --camera
 resource add [--camera]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.0.
 - Also reached by: `--add-resource`, `/add-resource`, `::fms-add-resource::`, `--add-resource-camera`, `/add-resource-camera`, `::fms-add-resource-camera::`.
 
 | Option | Kind | Required | Meaning |
@@ -1444,6 +2009,8 @@ resource add [--camera]
 | Exit | Meaning |
 | --- | --- |
 | 0 | the flow window is shown |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
 | 11 | busy: a question or a dialog is open in the running program |
 
 ```bat
@@ -1462,7 +2029,7 @@ Open the Scheduled file operations window; a folder pre-fills the source of a ne
 schedule open [--folder <path>]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.7.
 - Also reached by: `::fms-schedule::`, `::fms-schedule::<folder>`.
 
@@ -1473,6 +2040,8 @@ schedule open [--folder <path>]
 | Exit | Meaning |
 | --- | --- |
 | 0 | the window is shown |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
 | 10 | not an acceptable folder spelling |
 | 11 | busy: a question or a dialog is open in the running program |
 
@@ -1492,7 +2061,7 @@ Open the broadcasts page of the Share Manager; with --path the create dialog ope
 broadcast open [--path <path>]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 - Also reached by: `::fms-broadcast::<path>`.
 
@@ -1503,6 +2072,8 @@ broadcast open [--path <path>]
 | Exit | Meaning |
 | --- | --- |
 | 0 | the window is shown |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
 | 10 | not an acceptable path spelling |
 | 11 | busy: a question or a dialog is open in the running program |
 
@@ -1511,6 +2082,80 @@ start /wait FastMediaSorterCompanion.exe broadcast open --path D:\Music
 ```
 
 Expect: exit 0 and the broadcast window open.
+
+<a id="share-manager-broadcast-list"></a>
+
+### broadcast list
+
+List active HTTP broadcasts and any running live broadcast without secrets.
+
+```
+broadcast list [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.11.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `broadcasts` | array | one object per active broadcast: id, source (http or live), kind, title and (for HTTP) mediaKind, itemCount, expiresAt and expired; no token or host path |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 1 | the sharing worker did not answer |
+| 2 | not proven: the program may still be working |
+| 10 | unknown option |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'broadcast list --result C:\temp\bc.json' -Wait; (Get-Content C:\temp\bc.json -Raw | ConvertFrom-Json).broadcasts.Count
+```
+
+Expect: the number of active broadcasts.
+
+<a id="share-manager-broadcast-stop"></a>
+
+### broadcast stop
+
+Stop an active HTTP broadcast or live broadcast by id.
+
+```
+broadcast stop <id> [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.11.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<id>` | string | yes | broadcast id as broadcast list returns it |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `id` | string | id of the stopped broadcast |
+| `source` | string | http or live |
+| `stopped` | bool | true when the broadcast was stopped |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | stopped |
+| 1 | stopping failed or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | missing id or unknown option |
+| 11 | no active broadcast has this id, or busy with an open window |
+
+```bat
+start /wait FastMediaSorterCompanion.exe broadcast stop bc-123
+```
+
+Expect: exit 0 and the broadcast is stopped.
 
 <a id="share-manager-clipboard-send"></a>
 
@@ -1600,6 +2245,7 @@ share list [--json] [--result <path>]
 ```
 
 - Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1634,6 +2280,7 @@ schedule list [--json] [--result <path>]
 ```
 
 - Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1642,7 +2289,7 @@ schedule list [--json] [--result <path>]
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
-| `operations` | array | one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), enabled (bool), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool) and skipLinks (bool); no folder, no file name, no error text |
+| `operations` | array | one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), source (source folder or resource label), destination (destination folder or resource label, empty string when the action has none), enabled (bool), startTime (daily anchor time in 24-hour HH:mm local wall clock), intervalMinutes (int, repeat interval in minutes), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool) and skipLinks (bool); no file name, credential or error text |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1666,6 +2313,7 @@ exchange status [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1675,8 +2323,12 @@ exchange status [--json] [--result <path>]
 | Returned | Kind | Meaning |
 | --- | --- | --- |
 | `accountConfigured` | bool | whether an exchange account is set up on this PC |
-| `state` | string | the last known state of the connection: not-configured, connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped; no server address, user name or key |
+| `state` | string | the last known state of the connection: not-configured, connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped; no account name, device id, key, token or certificate fingerprint |
 | `pendingRequests` | int | how many requests of other programs to share a folder wait for the person's answer in the manager |
+| `connected` | bool | true while a live exchange server control stream is open (welcome received), else false (REMOTE-CONTROL 0.23 rule 29) |
+| `server` | string | server endpoint as <host>:<port> (IPv6 in square brackets); when disconnected, the configured server it would connect to; empty when none |
+| `since` | string | UTC ISO 8601 session start ending in Z; empty while disconnected or unknown |
+| `functions` | string | comma-separated active function tokens without spaces (commands, share, broadcast, cast, clipboard, schedules); empty when none |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1686,7 +2338,670 @@ exchange status [--json] [--result <path>]
 Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange status --result C:\temp\ex.json' -Wait; Get-Content C:\temp\ex.json -Raw | ConvertFrom-Json
 ```
 
-Expect: an object with accountConfigured, state and pendingRequests.
+Expect: an object with accountConfigured, state, pendingRequests, connected, server, since and functions.
+
+<a id="share-manager-exchange-devices"></a>
+
+### exchange devices
+
+List the devices of this PC's exchange account from what the running manager already knows, with no extra network call; reports when the control stream is down.
+
+```
+exchange devices [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.13.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | the last known state of the connection: connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped |
+| `streamOnline` | bool | true when the control stream is online and the directory is current |
+| `devices` | array | one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null) and thisDevice (bool); no key, server or login |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 10 | unknown option |
+| 11 | not running, no exchange account is set up, or the exchange is not part of this installation |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange devices --json' -Wait
+```
+
+Expect: the device list of this account as JSON.
+
+<a id="share-manager-exchange-sign-in"></a>
+
+### exchange sign-in
+
+Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published.
+
+```
+exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.9.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--server` | string | no | address of the exchange server, host:port; needs --login |
+| `--connection-file` | path | no | a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account |
+| `--login` | string | no | account name; may be left out when the connection string carries it |
+| `--secret-file` | path | yes | a UTF-8 file with the password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned |
+| `--code` | bool | no | the secret file holds a one-time code shown on another device of the account, not the password |
+| `--invitation-word-file` | path | no | a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned |
+| `--fingerprint` | string | no | the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it |
+| `--device-name` | string | no | name of this device in the account; the computer's name when left out |
+| `--autostart` | bool | no | start the Share Manager when the user signs in to Windows, so the device stays connected |
+| `--replace` | bool | no | leave the account this device is signed in to now; without it a different server or login is refused |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+Exactly one of `--server`, `--connection-file` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | signed-in, registered, already (this device is already in that account, nothing was sent) or untrusted (refused: the certificate is not the one named, or none was named) |
+| `fingerprint` | string | only with untrusted: the certificate the server presented, for the caller to compare and pass in --fingerprint |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | signed in, registered, or already in that account |
+| 1 | the server refused the sign-in, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option; also the answer when the certificate needs --fingerprint or another account needs --replace |
+| 11 | a named file cannot be read, a question or a dialog is open in the running program, or the exchange is not part of this installation |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the server could not be reached |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange sign-in --server media.example.org:443 --login anna --secret-file C:\temp\pass.txt --autostart' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when this device is in the account.
+
+<a id="share-manager-exchange-sign-out"></a>
+
+### exchange sign-out
+
+Sign this device out of its exchange account: the server forgets the device, this PC forgets the account.
+
+```
+exchange sign-out --yes [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.9.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--yes` | bool | yes | consent: signing in again needs the password |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | signed-out or none (no account was set up) |
+| `serverTold` | bool | false when the server could not be told: the device stays in the account's list until another device removes it |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | no account is set up on this PC any more |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given |
+| 11 | a question or a dialog is open in the running program, or the exchange is not part of this installation |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange sign-out --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when this PC holds no account.
+
+<a id="share-manager-exchange-device-remove"></a>
+
+### exchange device-remove
+
+Remove another device from this PC's exchange account. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.
+
+```
+exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.13.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | name or device id of another device in this account, as exchange devices lists it |
+| `--yes` | bool | yes | consent: the removed device loses access to the account until it signs in again |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | device-removed |
+| `deviceId` | string | id of the removed device |
+| `name` | string | name of the removed device |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the device was removed from the account |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option, no --yes given, this device was named, or the name matches more than one device |
+| 11 | no exchange account is set up, the device was not found, a question or a dialog is open in the running program, or the exchange is not part of this installation |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down or the server did not accept the removal |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange device-remove --device Phone-1 --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when Phone-1 is removed from the account.
+
+<a id="share-manager-exchange-password-change"></a>
+
+### exchange password-change
+
+Change the exchange account password over this device's live control stream. Password rules are checked before anything is sent; this PC stays signed in and the account's other devices must sign in again.
+
+```
+exchange password-change --secret-file <path> --new-secret-file <path> --yes [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: no; since 1.13.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--secret-file` | path | yes | a UTF-8 file with the current password; read once, never logged and never returned |
+| `--new-secret-file` | path | yes | a UTF-8 file with the new password; read once, never logged and never returned |
+| `--yes` | bool | yes | consent: the account's other devices will be signed out and must sign in again |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | password-changed |
+| `otherDevicesSignInAgain` | bool | true: this PC stays signed in and the account's other devices must sign in again |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | password changed; other devices must sign in again |
+| 1 | the server refused the password change, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option, no --yes given, or the new password fails the password policy |
+| 11 | a named secret file cannot be read, no exchange account is set up, a question or a dialog is open in the running program, or the exchange is not part of this installation |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange password-change --secret-file C:\temp\old.txt --new-secret-file C:\temp\new.txt --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when the password changed.
+
+<a id="share-manager-exchange-account-delete"></a>
+
+### exchange account-delete
+
+Permanently delete the exchange account this PC is signed in to and disconnect all its devices. Nothing is cleared locally unless the server confirmed the deletion; local files stay.
+
+```
+exchange account-delete --secret-file <path> --yes [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: no; since 1.13.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--secret-file` | path | yes | a UTF-8 file with the account password; read once, never logged and never returned |
+| `--yes` | bool | yes | consent: permanently delete the exchange account and disconnect all its devices |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | account-deleted or cleanup-incomplete (deleted on the server, local cleanup unfinished) |
+| `localCleared` | bool | true when all local account data was cleared after server confirmation |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the server confirmed account deletion and local account state is cleared |
+| 1 | the server refused the deletion, local cleanup did not finish after server confirmation, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option, or no --yes given |
+| 11 | the secret file cannot be read, no exchange account is set up, a question or a dialog is open in the running program, or the exchange is not part of this installation |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down or the server did not confirm deletion; nothing was cleared locally |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange account-delete --secret-file C:\temp\pass.txt --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when the account is deleted.
+
+<a id="share-manager-exchange-pairing-code"></a>
+
+### exchange pairing-code
+
+Request a one-time pairing code for another device and write it to the file named by --out only; the code never appears in returned data, logs or screen text. Pass that file to exchange sign-in --code --secret-file on the other device.
+
+```
+exchange pairing-code --out <path> [--overwrite] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: no; since 1.13.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--out` | path | yes | file to write the one-time code to (UTF-8); its parent folder must already exist and an existing file is kept unless --overwrite is given |
+| `--overwrite` | bool | no | replace the file named by --out when it already exists |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | pairing-code-written |
+| `expiresAt` | string | UTC expiry time as the server reported it; never carries the code |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | one-time code written to --out |
+| 1 | the server refused the request, writing --out failed, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing --out |
+| 11 | no exchange account is set up, the folder of --out does not exist, the file exists without --overwrite (reason exists), a question or a dialog is open in the running program, or the exchange is not part of this installation |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 13 | no space on the target disk |
+| 15 | the control stream is down or the server did not answer |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange pairing-code --out C:\temp\code.txt' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and C:\temp\code.txt holds the one-time code.
+
+<a id="share-manager-file-send"></a>
+
+### file send
+
+Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard.
+
+```
+file send --device <name-or-id> --file <path> [--file <path>..] [--wait] [--timeout <seconds>] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 60000 ms; idempotent: no; since 1.22.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | target device ID or display name (case-insensitive exact match or unambiguous substring) |
+| `--file` | path | yes | local file to send (repeat --file for up to 100 files in one transfer; folders are refused) |
+| `--wait` | bool | no | wait until the receiving device downloads and acknowledges the transfer, or it is cancelled |
+| `--timeout` | int | no | maximum wait time in seconds when --wait is given (1..86400; default 300) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | stored, delivered, cancelled or timed-out |
+| `transferId` | string | unique 22-character transfer identifier |
+| `targetDeviceId` | string | resolved recipient device identifier |
+| `targetDeviceName` | string | resolved recipient device display name |
+| `fileCount` | int | number of files sealed into the transfer |
+| `clearBytes` | int | total plaintext bytes across the sent files |
+| `sealedBytes` | int | total sealed wire bytes stored on the server |
+| `storedAt` | string | UTC RFC 3339 timestamp when the server accepted the transfer |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | stored on the server (or delivered when --wait is given) |
+| 1 | the server refused the transfer, the receiver is missing the file-inbox role or key, or the transfer was cancelled |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing --device, --file or --timeout, or more than 100 files |
+| 11 | not running, no exchange account, target device not found/ambiguous, or source file missing |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 13 | transfer exceeds server size or account quota limits |
+| 15 | the control stream is down, the server does not support file transfers, or the server did not answer |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'file send --device Phone --file C:\temp\photo.jpg --wait --json' -Wait
+```
+
+Expect: seals and sends photo.jpg to Phone and waits for delivery.
+
+<a id="share-manager-file-queue"></a>
+
+### file queue
+
+List outgoing targeted file transfers sent by this device (stored by default, or all stages with --all).
+
+```
+file queue [--all] [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 15000 ms; idempotent: yes; since 1.22.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--all` | bool | no | include delivered and cancelled transfers alongside stored ones |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `transfers` | array | outgoing transfer entries: transferId, targetDeviceId, targetDeviceName, stage, sealedBytes, clearBytes, fileNames, storedAt, updatedAt, expiresAt |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 1 | the server refused the request |
+| 10 | unknown option |
+| 11 | not running or no exchange account is set up |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down or the server does not support file transfers |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'file queue --json' -Wait
+```
+
+Expect: lists pending outgoing transfers from this device.
+
+<a id="share-manager-file-cancel"></a>
+
+### file cancel
+
+Cancel a queued outgoing file transfer and erase its sealed payload from the exchange server.
+
+```
+file cancel <transfer-id> [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 15000 ms; idempotent: yes; since 1.22.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<transfer-id>` | string | yes | 22-character transfer identifier reported by file send or file queue |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | cancelled |
+| `transferId` | string | cancelled transfer identifier |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | cancelled on the server |
+| 1 | not permitted or protocol failure |
+| 10 | missing or invalid <transfer-id> |
+| 11 | not running, no exchange account is set up, or transfer was not found |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down or the server does not support file transfers |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'file cancel AbCdEfGhIjKlMnOpQrStUv --json' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when the queued transfer was cancelled and erased.
+
+<a id="share-manager-setup-allow-commands"></a>
+
+### setup allow-commands
+
+Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed.
+
+```
+setup allow-commands on --yes | off [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.10.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--yes` | bool | no | consent: from now on other programs may ask this program to work with files, the clipboard and the network; needed with on |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `allowCommands` | bool | the setting now |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup allow-commands on --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and commands of every class are admitted.
+
+<a id="share-manager-setup-listen"></a>
+
+### setup listen
+
+Turn on or off whether this program accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant.
+
+```
+setup listen on --yes | off [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.10.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--yes` | bool | no | consent: devices of the exchange account that hold a grant may ask this program for commands; needed with on |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `listening` | bool | the switch now |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup listen on --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and this device accepts commands from the devices it granted.
+
+<a id="share-manager-setup-grant"></a>
+
+### setup grant
+
+Let one controller device of the exchange account or Google Drive ask this program for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted.
+
+```
+setup grant <device-id> [--transport server|drive] (--class <class> | --verb <name>) --consent ask|always --yes [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.10.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<device-id>` | string | yes | the device's id in the exchange account or on Google Drive, as setup status names it |
+| `--transport` | enum | no | which carrier to target when the same device id exists on both (server or drive); omitted applies to the matching carrier(s) |
+| `--class` | enum | no | the one class of commands to grant; mutually exclusive with --verb, there is no value for all of them |
+| `--verb` | enum | no | the one remote verb to grant; mutually exclusive with --class |
+| `--consent` | enum | yes | ask: the person at this device answers every request; always: a request runs without a question (refused for confirm: device verbs) |
+| `--yes` | bool | yes | consent to the grant |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+Exactly one of `--class`, `--verb` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `deviceId` | string | the device |
+| `class` | string | the class granted (present when --class was given) |
+| `verb` | string | the verb granted (present when --verb was given) |
+| `consent` | string | ask or always |
+| `transport` | string | server or drive (comma-separated when both carriers matched) |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option, both or neither of --class and --verb, --consent always for a confirm: device verb, or no --yes given; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | neither an exchange account nor Google Drive is connected for the requested carrier, no matching device with a trusted key was found, or a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup grant dev_example --class safe --consent always --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and the device may ask for safe commands; setup status names the device ids.
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup grant dev_example --verb "share list" --consent always --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and the device may ask for the single verb without affecting other commands.
+
+<a id="share-manager-setup-revoke"></a>
+
+### setup revoke
+
+Take every grant of one device back at once.
+
+```
+setup revoke <device-id> [--transport server|drive] [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.10.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<device-id>` | string | yes | the device's id in the exchange account or on Google Drive, as setup status names it |
+| `--transport` | enum | no | which carrier to target when the same device id exists on both (server or drive); omitted applies to the matching carrier(s) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `deviceId` | string | the device |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup revoke dev_example' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and the device holds no grant.
+
+<a id="share-manager-setup-ticket-receive"></a>
+
+### setup ticket-receive
+
+Turn receiving sealed tickets from the person's phone on with an inbox folder, or off again. The person sees on the screen that it was changed; the device declares or withdraws the ticket-inbox role when connected.
+
+```
+setup ticket-receive on [--folder <path>] --yes | off [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--folder` | path | no | existing inbox folder for incoming tickets; required with on when no folder is configured yet, not allowed with off |
+| `--yes` | bool | no | consent: this computer will receive sealed tickets from the person's phone into the inbox folder; needed with on |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `enabled` | bool | whether receiving tickets from the phone is switched on now |
+| `folderExists` | bool | whether the configured ticket inbox folder exists now |
+| `roleDeclared` | bool | whether the last successful enrollment declared the ticket-inbox role to the server |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given with on, missing or invalid --folder, or --folder given with off; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | the inbox folder does not exist, or a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup ticket-receive on --folder D:\Tickets\Inbox --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and ticket receiving is on for D:\Tickets\Inbox.
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup ticket-receive off' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and ticket receiving is off.
+
+<a id="share-manager-setup-status"></a>
+
+### setup status
+
+Say how the switches and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.
+
+```
+setup status [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.10.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `allowCommands` | bool | whether commands of a class other than safe are admitted |
+| `listening` | bool | whether this program accepts commands from the person's other devices |
+| `ticketReceive` | object | ticket receiver state: enabled (bool), folderExists (bool, whether the configured inbox folder exists now) and roleDeclared (bool, whether the ticket-inbox role is declared to the server); no folder path |
+| `devices` | array | one object per device that can be granted or holds a grant: deviceId, name, online (bool), transport (server or drive), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 11 | not running |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup status --result C:\temp\setup.json' -Wait; Get-Content C:\temp\setup.json -Raw | ConvertFrom-Json
+```
+
+Expect: an object with allowCommands, listening, ticketReceive and devices.
 
 <a id="share-manager-schedule-add"></a>
 
@@ -1698,7 +3013,8 @@ Create or update a scheduled backup operation without opening a window.
 schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--name <text>] [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: starts the program; answer: `done` within 20000 ms; idempotent: yes; since 1.2.
+- Risk: `writes-user-data`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.2.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `device`; since 1.11.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1723,6 +3039,8 @@ schedule add --action backup --source <folder> --destination <folder> --daily <H
 | Exit | Meaning |
 | --- | --- |
 | 0 | saved |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
 | 10 | invalid option, refused definition or FileDO without the needed backup support |
 | 11 | busy: a question or a dialog is open in the running program |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
@@ -1743,7 +3061,8 @@ Delete a scheduled operation definition without touching any backup files.
 schedule remove <id|name> [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: starts the program; answer: `done` within 15000 ms; idempotent: no; since 1.2.
+- Risk: `writes-user-data`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: no; since 1.2.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `device`; since 1.11.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1759,6 +3078,8 @@ schedule remove <id|name> [--json] [--result <path>]
 | Exit | Meaning |
 | --- | --- |
 | 0 | removed |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
 | 10 | unknown option or ambiguous operation name |
 | 11 | operation not found, or busy with an open window |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
@@ -1780,6 +3101,7 @@ schedule run (<id|name> | --all) [--wait] [--json] [--result <path>]
 ```
 
 - Risk: `writes-user-data`; with nothing running: starts the program; answer: `accepted` within 600000 ms; idempotent: no; since 1.2.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1802,8 +3124,8 @@ Exactly one of `<target>`, `--all` is given.
 | Exit | Meaning |
 | --- | --- |
 | 0 | queued, or every waited run finished ok |
-| 1 | the waited run failed |
-| 2 | not proven: the wait bound passed while the run may still be working |
+| 1 | the waited run failed, or the program could not be started |
+| 2 | not proven: the wait bound passed while the program or the run may still be working |
 | 10 | missing target/--all, unknown option or ambiguous operation name |
 | 11 | operation not found, paused, nothing to run, already running, busy or target unreachable |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
@@ -1828,6 +3150,7 @@ schedule history [--operation <id|name>] [--last <n>] [--json] [--result <path>]
 ```
 
 - Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.2.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1919,6 +3242,12 @@ device volume-get [--stream <master>]
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorterCompanion.exe device volume-get
+```
+
+Expect: exit 0 and the master volume level and mute state.
+
 <a id="share-manager-device-volume-set"></a>
 
 ### device volume-set
@@ -1951,6 +3280,12 @@ Exactly one of `--level`, `--delta`, `--mute` is given.
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device volume-set --level 50
+```
+
+Expect: exit 0 and the master volume set to 50.
 
 <a id="share-manager-device-media-control"></a>
 
@@ -1985,13 +3320,13 @@ Expect: exit 0 and the next track of what plays.
 
 ### device lock
 
-Lock this device.
+Lock this device after a countdown of 15 seconds.
 
 ```
 device lock
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Exit | Meaning |
@@ -1999,6 +3334,7 @@ device lock
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
 
 ```bat
 start /wait FastMediaSorterCompanion.exe device lock
@@ -2010,13 +3346,13 @@ Expect: exit 0 and the desktop locked.
 
 ### device screen-off
 
-Turn the device's screens off.
+Turn the device's screens off after a countdown of 15 seconds.
 
 ```
 device screen-off
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Exit | Meaning |
@@ -2024,6 +3360,13 @@ device screen-off
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device screen-off
+```
+
+Expect: exit 0 and the screens turned off.
 
 <a id="share-manager-device-keep-awake"></a>
 
@@ -2053,6 +3396,12 @@ device keep-awake [--enabled] [--minutes <n>]
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorterCompanion.exe device keep-awake --enabled --minutes 30
+```
+
+Expect: exit 0 and the device kept awake for 30 minutes.
+
 <a id="share-manager-device-brightness-set"></a>
 
 ### device brightness-set
@@ -2075,6 +3424,12 @@ device brightness-set --level <0..100>
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device brightness-set --level 70
+```
+
+Expect: exit 0 and supported screens set to 70 percent brightness.
 
 <a id="share-manager-device-notify"></a>
 
@@ -2101,6 +3456,12 @@ device notify --title <text> [--text <text>] [--sound]
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorterCompanion.exe device notify --title "Backup done"
+```
+
+Expect: exit 0 and the notice shown on this device.
+
 <a id="share-manager-device-ring"></a>
 
 ### device ring
@@ -2124,6 +3485,12 @@ device ring [--seconds <5..60>] [--stop]
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device ring --seconds 10
+```
+
+Expect: exit 0 and the chime playing for 10 seconds.
 
 <a id="share-manager-device-screenshot"></a>
 
@@ -2164,18 +3531,25 @@ Put this device to sleep.
 device sleep [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device sleep --delay-seconds 30
+```
+
+Expect: exit 0 and the device entering sleep after the delay and countdown.
 
 <a id="share-manager-device-hibernate"></a>
 
@@ -2187,18 +3561,25 @@ Hibernate this device.
 device hibernate [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device hibernate --delay-seconds 30
+```
+
+Expect: exit 0 and the device hibernating after the delay and countdown.
 
 <a id="share-manager-device-power-cancel"></a>
 
@@ -2223,6 +3604,12 @@ device power-cancel
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
 
+```bat
+start /wait FastMediaSorterCompanion.exe device power-cancel
+```
+
+Expect: exit 0 and any pending power countdown cancelled.
+
 <a id="share-manager-device-restart"></a>
 
 ### device restart
@@ -2233,18 +3620,29 @@ Restart this device, closing nothing by force.
 device restart [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `returns` | string | by-itself when Windows will sign the user in again without a person and bring this program back; after-sign-in when someone must sign in on the device first |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device restart --delay-seconds 30
+```
+
+Expect: exit 0 and the system restarting after the delay and countdown; a program with unsaved work still stops it.
 
 <a id="share-manager-device-shutdown"></a>
 
@@ -2256,18 +3654,19 @@ Shut this device down, closing nothing by force.
 device shutdown [--delay-seconds <0..600>]
 ```
 
-- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
 | 1 | the OS refused the action |
 | 10 | a value is missing or outside its range |
+| 16 | a person at the device or device power-cancel stopped it during its countdown; nothing ran |
 
 ```bat
 start /wait FastMediaSorterCompanion.exe device shutdown
@@ -2290,7 +3689,7 @@ device exec --command <text> [--timeout <10..600>]
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. |
+| `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused. |
 | `--timeout` | int | no | How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout). |
 
 | Returned | Kind | Meaning |

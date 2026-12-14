@@ -118,21 +118,21 @@ When installing Fast Media Sorter &amp; Sharing for Windows, check the optional 
 <p>
 Launch Fast Media Sorter &amp; Sharing and open <b>Share Manager - Fast Media Sorter &amp; Sharing</b> from the viewer or tray icon. Fast Media Sorter acts as the host and holder for shared disks, so its worker must be running and ready to answer local named pipe requests before FileDO can register containers. The first time, press <b>Enable server features..</b> there (it asks for administrator approval once - <a href="../publish-folders-android.html">see the Android guide</a>).
 </p>
-<figure class="shot"><img src="help/en/share-main-light.png" alt="Start Share Manager" width="968" height="1024" loading="lazy"></figure></article>
+<figure class="shot"><img src="help/en/share-main-light.png" alt="Start Share Manager" width="993" height="1080" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Register a disk from FileDO or Share Manager</h2>
 <p>
 In FileDO&#39;s Disk Manager, select a registered <code>.fdd</code> container and choose <b>Share with Fast Media Sorter &amp; Sharing..</b> (<code>Ctrl+Shift+S</code>). Alternatively, open Share Manager &rarr; <b><svg class="glyph" data-glyph="content.disk-container" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13zM7.5 13h9v6h-9zM13.5 16a1 1 0 1 0 2 0a1 1 0 1 0-2 0z" fill="currentColor" fill-rule="evenodd"/></svg>.fdd disks.. &rarr; Connect .fdd..</b> to choose a container directly. Specify the root name seen by phones. Access is read and write unless you tick <b>Read-only</b>; sealed containers are always enforced as read-only.
 </p>
-<figure class="shot"><img src="help/en/share-disks-light.png" alt="Register a disk from FileDO or Share Manager" width="943" height="647" loading="lazy"></figure></article>
+<figure class="shot"><img src="help/en/share-disks-light.png" alt="Register a disk from FileDO or Share Manager" width="966" height="653" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Observe the single holder rule</h2>
 <p>
 Only one holder can control a container at any moment: <code>none</code>, <code>FileDO</code>, <code>FMS Service</code> (Server edition service), or <code>FMS Session</code> (User edition session worker). If the disk is already mounted locally in FileDO, FileDO cleanly disconnects it upon confirmation before handing it to FMS. If a disk is held by FMS, FileDO will refuse local mount attempts and show who holds it.
 </p>
-<figure class="shot"><img src="help/en/share-disks-light.png" alt="Observe the single holder rule" width="943" height="647" loading="lazy"></figure></article>
+<figure class="shot"><img src="help/en/share-disks-light.png" alt="Observe the single holder rule" width="966" height="653" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Autostart and protected encryption keys</h2>
@@ -142,14 +142,14 @@ The <b>Autostart</b> column in <b>.fdd disks..</b> shows <b>Yes</b> or <b>No</b>
 <p>
 Autostart is an explicit opt-in for each disk. For encrypted disks, entering the password enables automatic reopening after reboots without transmitting credentials to phones. The key is encrypted via Windows DPAPI: machine-protected under Server edition (<code>FastMediaSorterCompanionSFTP</code>) or user-protected under User edition. It is never stored in the container, never written to log files, and is destroyed immediately if autostart is toggled off, sharing is stopped, or the container password changes.
 </p>
-<figure class="shot"><img src="help/en/share-disks-light.png" alt="Autostart and protected encryption keys" width="943" height="647" loading="lazy"></figure></article>
+<figure class="shot"><img src="help/en/share-disks-light.png" alt="Autostart and protected encryption keys" width="966" height="653" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Pair your phone over SFTP</h2>
 <p>
 Open the Android FastMediaSorter app, select <b>Add resource &rarr; SFTP/FTP &rarr; Import from companion</b>, and scan the QR code from Share Manager. The open FileDO disk appears alongside standard shared folders, allowing smooth browsing and media playback. Closing the disk keeps its registration for easy one-click reopening later; stopping sharing removes it completely.
 </p>
-<figure class="shot"><img src="help/en/share-main-light.png" alt="Pair your phone over SFTP" width="968" height="1024" loading="lazy"></figure></article>
+<figure class="shot"><img src="help/en/share-main-light.png" alt="Pair your phone over SFTP" width="993" height="1080" loading="lazy"></figure></article>
 </div>
 </section>
 <section class="section guide-outcome"><div class="callout">

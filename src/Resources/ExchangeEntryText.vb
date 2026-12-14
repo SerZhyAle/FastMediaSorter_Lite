@@ -1,6 +1,8 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Globalization
+
 ' Ticket 187 T-4: the words of the viewer's own exchange entries - the "Add from an exchange server.." dialog, the per-entry groups of the
 ' directory view, signing out. One sentence per state and per refusal. The product name appears only where it is the NAME of another program
 ' (Share Manager), a proper name that is not translated. A server, a login and a fingerprint are shown to the person who typed them and are
@@ -34,7 +36,7 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function ConnectIntro() As String
-        Return Localization.T("Вставьте строку подключения, которую передал оператор сервера, или введите адрес сервера (хост:порт). Затем логин и пароль учётной записи: в списке появятся все её папки - на других компьютерах и на этом.")
+        Return Localization.T("Вставьте строку подключения от владельца сервера или введите адрес сервера. Затем укажите логин и пароль учётной записи: в списке появятся все её папки - на других компьютерах и на этом.")
     End Function
 
     Friend Shared Function InputLabel() As String
@@ -79,6 +81,26 @@ Friend NotInheritable Class ExchangeEntryText
 
     Friend Shared Function RegisterIntro() As String
         Return Localization.T("Строка - приглашение: в ней уже назван сервер. Придумайте логин и пароль учётной записи - программа создаст её на сервере и запомнит вход на этом компьютере.")
+    End Function
+
+    Friend Shared Function RegisterWithWordIntro() As String
+        Return Localization.T("Введите слово-приглашение, которое вам дали, и придумайте логин и пароль - программа создаст учётную запись и запомнит вход на этом компьютере.")
+    End Function
+
+    Friend Shared Function UseInvitationWordLabel() As String
+        Return Localization.T("Мне дали слово-приглашение")
+    End Function
+
+    Friend Shared Function InvitationWordLabel() As String
+        Return Localization.T("Слово-приглашение")
+    End Function
+
+    Friend Shared Function InvitationWordNote() As String
+        Return Localization.T("Введите слово-приглашение, которое вам дали. Оно не показывается на экране и нигде не сохраняется.")
+    End Function
+
+    Friend Shared Function InvitationWordNeeded() As String
+        Return Localization.T("Введите слово-приглашение.")
     End Function
 
     Friend Shared Function RegisterButton() As String
@@ -157,7 +179,7 @@ Friend NotInheritable Class ExchangeEntryText
             Case ExchangeConnectionStringReason.BadX
                 Return Localization.T("В строке неверный адрес сервера.")
             Case ExchangeConnectionStringReason.BadFingerprint
-                Return Localization.T("В строке неверный отпечаток сертификата.")
+                Return Localization.T("В строке повреждён проверочный код сервера. Попросите прислать строку ещё раз.")
             Case ExchangeConnectionStringReason.FileTooLong, ExchangeConnectionStringReason.FileLines
                 Return Localization.T("Файл не похож на строку подключения: в нём должна быть одна короткая строка.")
             Case Else
@@ -167,16 +189,27 @@ Friend NotInheritable Class ExchangeEntryText
 
     ' ---- the trust rule --------------------------------------------------------------------------------------
 
-    ''' <summary>A leaf that is not the one the string pinned: both fingerprints, nothing pinned, no password sent.</summary>
-    Friend Shared Function PinMismatch(hostPort As String, expected As String, seen As String) As String
-        Return Localization.TF("Сертификат сервера {0} не тот, что назван в строке подключения.{1}Ожидался: {2}{1}Предъявлен: {3}{1}{1}Пароль не отправлялся и ничего не запомнено. Возможно, строку дал не тот человек или на этом адресе отвечает чужой сервер.",
-                               hostPort, vbLf, expected, seen)
+    ''' <summary>A leaf that is not the one the string pinned: plain sentence in front; both verification codes go behind Details in the dialog.</summary>
+    Friend Shared Function PinMismatch(hostPort As String, expected As String, seen As String, Optional isNotNamed As Boolean = False) As String
+        Return TableText(If(isNotNamed, ConnectionDiagnosisMessages.CertificateNotNamed, ConnectionDiagnosisMessages.CertificateChanged))
     End Function
 
-    ''' <summary>A leaf the platform does not accept and no string pinned: the fingerprint is shown and the answer starts at No.</summary>
+    ''' <summary>A leaf the platform does not accept and no string pinned: plain sentence in front; verification code goes behind Details in the dialog.</summary>
     Friend Shared Function TrustQuestion(hostPort As String, fingerprint As String) As String
-        Return Localization.TF("Сертификат сервера обмена {0} программе незнаком.{1}Его отпечаток:{1}{2}{1}{1}Сверьте его с тем, что назвал оператор сервера. Доверять этому серверу и запомнить его?",
-                               hostPort, vbLf, fingerprint)
+        Return Localization.TF("Программа ещё не знает сервер обмена {0}. Продолжайте, только если доверяете ему. Доверять этому серверу и запомнить его?",
+                               hostPort)
+    End Function
+
+    Friend Shared Function VerificationCodeLabel() As String
+        Return Localization.T("Код проверки сервера")
+    End Function
+
+    Friend Shared Function ExpectedCodeLabel() As String
+        Return Localization.T("Ожидался код проверки")
+    End Function
+
+    Friend Shared Function ReceivedCodeLabel() As String
+        Return Localization.T("Получен код проверки")
     End Function
 
     Friend Shared Function TrustTitle() As String
@@ -190,7 +223,7 @@ Friend NotInheritable Class ExchangeEntryText
             Case ExchangeConsumerEnrollOutcome.BadInput
                 Return Localization.T("Укажите адрес сервера, логин и пароль.")
             Case ExchangeConsumerEnrollOutcome.Untrusted
-                Return Localization.T("Сертификат сервера не подтверждён, поэтому ничего не отправлено.")
+                Return Localization.T("Сервер не подтверждён, поэтому ничего не отправлено. Подтвердите сервер и повторите вход.")
             Case ExchangeConsumerEnrollOutcome.Refused
                 ' each refusal in the words of its own row of the common message table (items CZ, DA: never reworded), as the
                 ' Share Manager's EnrollRow does; an unknown reason is the generic refusal row
@@ -201,6 +234,8 @@ Friend NotInheritable Class ExchangeEntryText
                 Return Localization.T("Сервер не отвечает. Проверьте адрес и сеть.")
             Case ExchangeConsumerEnrollOutcome.TimedOut
                 Return Localization.T("Сервер не ответил вовремя.")
+            Case ExchangeConsumerEnrollOutcome.Unanswered
+                Return TableText(ConnectionDiagnosisMessages.Unanswered)
             Case ExchangeConsumerEnrollOutcome.StoreFailed
                 Return Localization.T("Вход выполнен, но ключ входа не удалось сохранить на этом компьютере. Повторите попытку.")
             Case ExchangeConsumerEnrollOutcome.TooMany
@@ -225,7 +260,7 @@ Friend NotInheritable Class ExchangeEntryText
             Case ExchangeAgentState.Online : Return Localization.T("на связи")
             Case ExchangeAgentState.Connecting, ExchangeAgentState.Reconnecting : Return Localization.T("соединяюсь..")
             Case ExchangeAgentState.SignInAgain : Return Localization.T("нужно войти заново")
-            Case ExchangeAgentState.PinMismatch : Return Localization.T("сертификат сервера изменился")
+            Case ExchangeAgentState.PinMismatch : Return Localization.T("сервер изменился, нужно подтвердить")
             Case ExchangeAgentState.UpdateNeeded : Return TableText(ConnectionDiagnosisMessages.VersionUnsupported)   ' item CZ: different versions, no "update" demand
             Case Else : Return Localization.T("нет связи")
         End Select
@@ -252,7 +287,7 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function SignOutQuestion(displayName As String, login As String) As String
-        Return Localization.TF("Выйти из сервера обмена «{0}» ({1})?{2}{2}Подключённые ресурсы останутся в списке, но не откроются, пока вы не войдёте снова. Ключ входа и запомненный отпечаток на этом компьютере будут удалены.",
+        Return Localization.TF("Выйти из сервера обмена «{0}» ({1})?{2}{2}Подключённые ресурсы останутся в списке, но не откроются, пока вы не войдёте снова. Сохранённый вход на этом компьютере будет удалён.",
                                displayName, login, vbLf)
     End Function
 
@@ -262,6 +297,19 @@ Friend NotInheritable Class ExchangeEntryText
 
     Friend Shared Function AttachedCount(count As Integer) As String
         Return Localization.TF("Подключено папок: {0}.", count)
+    End Function
+
+    ''' <summary>The one line "attach everything listed" ends with: the number when something was attached, otherwise why there was nothing
+    ''' to do. With skipped folders it is the head of a report that names each of them.</summary>
+    Friend Shared Function AttachAllLine(result As ExchangeAttachAllResult) As String
+        If Not result.ListKnown Then Return Localization.T("Список папок ещё не получен. Подождите немного и нажмите ещё раз.")
+        If result.Skipped.Count > 0 Then
+            If result.Attached = 0 Then Return Localization.T("Ничего нового не подключено. Ниже - папки и причины.")
+            Return Localization.TF("Подключено папок: {0}. Не подключено: {1}. Ниже - почему.", result.Attached, result.Skipped.Count)
+        End If
+        If result.Attached > 0 Then Return AttachedCount(result.Attached)
+        If result.AlreadyAttached > 0 Then Return Localization.T("Все папки из списка уже подключены.")
+        Return Localization.T("В списке пока нет папок других устройств.")
     End Function
 
     ''' <summary>The state text of an attached resource whose entry is gone or has no token (the registry keeps it).</summary>
@@ -282,7 +330,7 @@ Friend NotInheritable Class ExchangeEntryText
 
     ''' <summary>The edit keeps the device, the sign-in key, the remembered certificate and every attached folder.</summary>
     Friend Shared Function UpdateAddressQuestion(oldAddress As String, newAddress As String) As String
-        Return Localization.TF("Сервер обмена сменил адрес.{0}Был: {1}{0}Стал: {2}{0}{0}Обновить адрес записи? Устройство, ключ входа, отпечаток и подключённые папки сохраняются.",
+        Return Localization.TF("Сервер обмена сменил адрес.{0}Был: {1}{0}Стал: {2}{0}{0}Обновить адрес записи? Устройство, сохранённый вход и подключённые папки сохраняются.",
                                vbLf, oldAddress, newAddress)
     End Function
 
@@ -358,30 +406,30 @@ Friend NotInheritable Class ExchangeEntryText
         Return Localization.T("Нет связи с сервером. Подключитесь и повторите.")
     End Function
 
-    ' ---- the settings standard (ticket L0296, DEVICE-EXCHANGE 1.12 items EN-ER) ---------------------------------
+    ' ---- saved settings for other devices (ticket L0296, FMSWIN-0810, DEVICE-EXCHANGE 1.12 items EN-ER) --------
 
     Friend Shared Function SaveStandardButton() As String
-        Return Localization.T("Сохранить как СТАНДАРТ..")
+        Return Localization.T("Сохранить настройки для моих других устройств..")
     End Function
 
     Friend Shared Function ReadStandardButton() As String
-        Return Localization.T("Прочитать СТАНДАРТ..")
+        Return Localization.T("Прочитать настройки для моих других устройств..")
     End Function
 
     Friend Shared Function SaveStandardTitle(server As String) As String
-        Return Localization.TF("Сохранить настройки как СТАНДАРТ на «{0}»", server)
+        Return Localization.TF("Сохранить настройки для моих других устройств на «{0}»", server)
     End Function
 
     Friend Shared Function ReadStandardTitle(server As String) As String
-        Return Localization.TF("Прочитать СТАНДАРТ настроек с «{0}»", server)
+        Return Localization.TF("Прочитать настройки для моих других устройств с «{0}»", server)
     End Function
 
     Friend Shared Function SaveStandardExplanation() As String
-        Return Localization.T("Отмеченные группы настроек сохраняются на сервере как СТАНДАРТ учётной записи и целиком заменяют прежний. Пути, пароли, ключи и размеры окон остаются только на этом компьютере.")
+        Return Localization.T("Отмеченные группы сохраняются на сервере как настройки для моих других устройств и целиком заменяют прежние. Язык интерфейса, цветовая тема, пути, пароли, ключи и размеры окон остаются только на этом компьютере.")
     End Function
 
     Friend Shared Function ReadStandardExplanation() As String
-        Return Localization.T("Значения отмеченных групп из СТАНДАРТА заменят настройки на этом компьютере. Пути, пароли, ключи и размеры окон не меняются. Дальнейшие изменения здесь остаются местными, пока вы снова не прочитаете СТАНДАРТ.")
+        Return Localization.T("Значения отмеченных групп из настроек для моих других устройств заменят настройки на этом компьютере. Язык интерфейса, цветовая тема, пути, пароли, ключи и размеры окон не меняются. Дальнейшие изменения здесь остаются местными, пока вы снова не прочитаете эти настройки.")
     End Function
 
     Friend Shared Function OperatorCanReadNote() As String
@@ -394,11 +442,11 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function SaveStandardConfirm() As String
-        Return Localization.T("Сохранить как СТАНДАРТ")
+        Return Localization.T("Сохранить настройки")
     End Function
 
     Friend Shared Function ReadStandardConfirm() As String
-        Return Localization.T("Прочитать СТАНДАРТ")
+        Return Localization.T("Прочитать настройки")
     End Function
 
     Friend Shared Function NoGroupChosen() As String
@@ -416,20 +464,43 @@ Friend NotInheritable Class ExchangeEntryText
         End Select
     End Function
 
-    Friend Shared Function StandardSaved(version As Long, updatedAt As String) As String
-        Return Localization.TF("Настройки сохранены как СТАНДАРТ (версия {0}, {1}).", version, updatedAt)
+    ''' <summary>Formats a wire ISO-8601 UTC timestamp into local time using the person's culture format (no raw Z time).</summary>
+    Friend Shared Function FormatLocalTimestamp(updatedAt As String,
+                                                Optional culture As CultureInfo = Nothing,
+                                                Optional timeZone As TimeZoneInfo = Nothing) As String
+        If String.IsNullOrWhiteSpace(updatedAt) Then Return String.Empty
+        Dim trimmed As String = updatedAt.Trim()
+        Dim parsed As DateTimeOffset
+        If DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture,
+                                   DateTimeStyles.AssumeUniversal Or DateTimeStyles.AdjustToUniversal, parsed) Then
+            Dim tz As TimeZoneInfo = If(timeZone, TimeZoneInfo.Local)
+            Dim localTime As DateTimeOffset = TimeZoneInfo.ConvertTime(parsed, tz)
+            Dim fmtCulture As CultureInfo = If(culture, CultureInfo.CurrentCulture)
+            Return localTime.ToString("g", fmtCulture)
+        End If
+        Return trimmed
     End Function
 
-    Friend Shared Function StandardRead(updatedAt As String, count As Integer) As String
-        Return Localization.TF("СТАНДАРТ от {0} прочитан: применено значений - {1}.", updatedAt, count)
+    Friend Shared Function StandardSaved(version As Long, updatedAt As String,
+                                         Optional culture As CultureInfo = Nothing,
+                                         Optional timeZone As TimeZoneInfo = Nothing) As String
+        Return Localization.TF("Настройки для моих других устройств сохранены (версия {0}, {1}).",
+                               version, FormatLocalTimestamp(updatedAt, culture, timeZone))
+    End Function
+
+    Friend Shared Function StandardRead(updatedAt As String, count As Integer,
+                                        Optional culture As CultureInfo = Nothing,
+                                        Optional timeZone As TimeZoneInfo = Nothing) As String
+        Return Localization.TF("Настройки для моих других устройств от {0} прочитаны: применено значений - {1}.",
+                               FormatLocalTimestamp(updatedAt, culture, timeZone), count)
     End Function
 
     Friend Shared Function StandardReadNotStored() As String
-        Return Localization.T("СТАНДАРТ применён, но записать настройки на этом компьютере не удалось. Запись будет повторена.")
+        Return Localization.T("Настройки для моих других устройств применены, но записать их на этом компьютере не удалось. Запись будет повторена.")
     End Function
 
     Friend Shared Function SaveStandardNoAnswer() As String
-        Return Localization.T("Сервер не ответил. Неизвестно, сохранён ли СТАНДАРТ; повторное сохранение безопасно.")
+        Return Localization.T("Сервер не ответил. Неизвестно, сохранились ли настройки для моих других устройств; повторное сохранение безопасно.")
     End Function
 
     Friend Shared Function ReadStandardNoAnswer() As String
@@ -437,7 +508,7 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function StandardNotOffered() As String
-        Return Localization.T("Этот сервер не хранит СТАНДАРТ настроек.")
+        Return Localization.T("Этот сервер не хранит настройки для моих других устройств.")
     End Function
 
     Friend Shared Function StandardProtocol() As String
@@ -445,7 +516,7 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function StandardDamaged() As String
-        Return Localization.T("СТАНДАРТ на сервере повреждён. Настройки на этом компьютере не изменились.")
+        Return Localization.T("Настройки для моих других устройств на сервере повреждены. Настройки на этом компьютере не изменились.")
     End Function
 
     ''' <summary>A refusal of a settings request, in the words of its item EP row (one table for every exchange client).</summary>

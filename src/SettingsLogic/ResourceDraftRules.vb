@@ -120,7 +120,9 @@ Friend NotInheritable Class ResourceDraftRules
             Return Refused("res_Password", Localization.T("Введите пароль"))
         End If
         Dim typedName As String = If(name, "").Trim()
-        built.DisplayName = If(typedName.Length > 0, typedName, If(isSmb, built.RootPath, built.Host))
+        ' a resource without a direct address has no address to be called by: an emptied name leaves the one it had
+        Dim fallbackName As String = If(isSmb, built.RootPath, If(source IsNot Nothing AndAlso source.NoDirectAddress, source.DisplayName, built.Host))
+        built.DisplayName = If(typedName.Length > 0, typedName, fallbackName)
 
         ' Ticket 171: an attached resource stays attached and a link keeps its tunnel, unless the edit moved it elsewhere - then it is the
         ' user's own and the exchange lets go of it (a producer's access never overwrites a typed address).

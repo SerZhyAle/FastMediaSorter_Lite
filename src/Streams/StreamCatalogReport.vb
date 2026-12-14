@@ -19,6 +19,7 @@ Namespace Streams
         Public Property ArchivePath As String = String.Empty
         Public Property GeneratedAtUtc As DateTime = DateTime.UtcNow
         Public Property TotalEntriesFound As Integer = 0
+        Public Property IgnoredHeaderValueCount As Integer = 0
         Public Property ShippedRowCount As Integer = 0
         Public Property Refusals As New List(Of StreamRefusal)()
         Public Property Skipped As New List(Of StreamRefusal)()
@@ -52,6 +53,7 @@ Namespace Streams
             ' Summary counts
             sb.AppendLine("--- SUMMARY ---")
             sb.AppendLine("Total entries found:     " & TotalEntriesFound)
+            sb.AppendLine("Ignored playlist headers: " & IgnoredHeaderValueCount)
             sb.AppendLine("Skipped duplicates:      " & Skipped.Count)
             sb.AppendLine("Folded duplicates:       " & Folds.Count)
             sb.AppendLine("Refused entries:         " & Refusals.Count)

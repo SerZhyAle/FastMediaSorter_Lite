@@ -2,6 +2,7 @@ package rendezvous
 
 import (
 	"errors"
+	"time"
 
 	"fms/exchange-server/internal/accounts"
 	"fms/exchange-server/internal/directory"
@@ -20,39 +21,66 @@ import (
 // stream: online while it runs, offline after it.
 func (e *Engine) Control(cs *ControlStream, first wire.Envelope) {
 	sess := cs.Session()
+	unlock := e.ops.LockAccountUse()
+	if cs.st.aborted.Load() || !e.cfg.Accounts.Exists(sess.Account) {
+		unlock()
+		return // the device was revoked between its hello and now
+	}
+	e.ctlMu.Lock()
+	// An older silent stream promoted after FirstFrameTimeout must never replace a newer
+	// control stream (or resurrect presence after a newer stream already ran).
+	if first == nil && e.hasNewerCtl(sess.DeviceID, sess.AuthSeq) {
+		e.ctlMu.Unlock()
+		unlock()
+		return
+	}
+	if !e.cfg.Dir.Online(sess.Account, sess.DeviceID, cs) {
+		e.ctlMu.Unlock()
+		unlock()
+		return // the device was revoked between its hello and now
+	}
+	since := e.now()
+	if first == nil && !sess.AuthedAt.IsZero() {
+		since = sess.AuthedAt
+	}
+	cs.heard.Store(since.UnixNano())
+	e.registerCtl(cs, sess.Keepalive, since)
+	e.ctlMu.Unlock()
+	unlock()
 	ev := logx.AuditEvent{Op: "device.connect", Remote: cs.st.raw.RemoteAddr().String(), Transport: cs.st.Transport()}
 	auditSession(&ev, sess)
 	e.audit(ev)
 	defer func() { ev.Op = "device.disconnect"; e.audit(ev) }()
-	unlock := e.ops.LockAccountUse()
-	if cs.st.aborted.Load() || !e.cfg.Accounts.Exists(sess.Account) || !e.cfg.Dir.Online(sess.Account, sess.DeviceID, cs) {
-		unlock()
-		return // the device was revoked between its hello and now
-	}
-	e.registerCtl(cs, sess.Keepalive)
-	unlock()
 	e.cfg.Accounts.Touch(sess.DeviceID)
 	e.cfg.Log.State("online", logx.Device(sess.DeviceID), logx.Addr(cs.Addr()))
 	defer func() {
 		e.dropCtl(cs)
-		e.cfg.Dir.Offline(sess.Account, sess.DeviceID, cs)
+		var heard time.Time
+		if n := cs.heard.Load(); n != 0 {
+			heard = time.Unix(0, n)
+		}
+		e.cfg.Dir.OfflineAt(sess.Account, sess.DeviceID, cs, heard) // lastSeen = when the device was last heard
 		if !e.cfg.Dir.DeviceOnline(sess.Account, sess.DeviceID) {
 			e.castDeviceGone(sess.DeviceID) // a replaced stream leaves the device online: its offers stand
 			e.cfg.Log.State("offline", logx.Device(sess.DeviceID))
 		}
 		e.cfg.Accounts.Touch(sess.DeviceID)
 	}()
-	env := first
-	for {
+	if first != nil {
 		e.touchCtl(cs)
-		if !e.handle(cs, sess, env) {
+		if !e.handle(cs, sess, first) {
 			return
 		}
+	}
+	for {
 		next, err := cs.Next()
 		if err != nil {
 			return
 		}
-		env = next
+		e.touchCtl(cs)
+		if !e.handle(cs, sess, next) {
+			return
+		}
 	}
 }
 
@@ -142,7 +170,7 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			status = logx.AuditRefusal("rate-limited")
 			return cs.Send(wire.Refuse(wire.ReasonRateLimited)) == nil
 		}
-		id, err := e.cfg.Dir.BroadcastStartWith(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers)
+		id, err := e.cfg.Dir.BroadcastStartWithHint(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint)
 		if err != nil {
 			e.cfg.Log.Info("broadcast-refused", logx.Device(dev), logx.Text("why", publishWhy(err)))
 			status = logx.AuditRefusal(publishWhy(err))
@@ -157,7 +185,7 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			target, _ = rec.Str("broadcastId")
 		}
 		_, owner, exists := e.cfg.Dir.LiveBroadcast(acct, target)
-		if err := e.cfg.Dir.BroadcastUpdateWith(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers); err != nil {
+		if err := e.cfg.Dir.BroadcastUpdateWithHint(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint); err != nil {
 			status = logx.AuditRefusal(publishWhy(err))
 			return e.refuseOrClose(cs, err)
 		}
@@ -283,6 +311,31 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			return true
 		}
 		return e.handleTicketProjectsGet(cs, sess, m)
+	case *wire.FileList:
+		if !e.filesListed() {
+			return true // `files` is not in features: ignored like an unknown type (item HT, 7.1)
+		}
+		return e.handleFileList(cs, sess, m)
+	case *wire.FileOutgoing:
+		if !e.filesListed() {
+			return true
+		}
+		return e.handleFileOutgoing(cs, sess, m)
+	case *wire.FileAck:
+		if !e.filesListed() {
+			return true
+		}
+		return e.handleFileAck(cs, sess, m)
+	case *wire.FileCancel:
+		if !e.filesListed() {
+			return true
+		}
+		return e.handleFileCancel(cs, sess, m)
+	case *wire.FileState:
+		if !e.filesListed() {
+			return true
+		}
+		return e.handleFileState(cs, sess, m)
 	case *wire.ScheduleRequest:
 		if !e.scheduleListed() {
 			return true // `schedule` is not in features: ignored like an unknown type (item FQ, 7.1)

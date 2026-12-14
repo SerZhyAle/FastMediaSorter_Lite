@@ -5,9 +5,10 @@ Imports System.Threading.Tasks
 Imports Sza.UiKit.Model
 
 ''' <summary>Page `files` of the window `settings` (structure/v-settings-a.md section 7, slice 20-D2). Every row AtOnce.
-''' Rows of the preferences object go through <see cref="PageRows"/>; the opt-out <c>no_confirmation</c> is a flag of
-''' Common_Module, written directly and followed by <c>ctx.Host.SaveSettingsNow()</c>. It stays a plain row, always visible and
-''' enabled (owner rule: the opt-out of a confirmation is never removed or hidden).</summary>
+''' Rows of the preferences object go through <see cref="PageRows"/>; the two opt-outs <c>no_confirmation</c> and
+''' <c>no_jpeg_confirmation</c> are flags of Common_Module, written directly and followed by
+''' <c>ctx.Host.SaveSettingsNow()</c>. They stay plain rows, always visible and enabled (owner rule: the opt-out of a
+''' confirmation is never removed or hidden).</summary>
 Friend NotInheritable Class FilesPage
     Private Sub New()
     End Sub
@@ -89,8 +90,9 @@ Friend NotInheritable Class FilesPage
             Function() PageRows.Items("always", Localization.T("Всегда"), "permanentOnly", Localization.T("Только если файл не попадёт в Корзину"), "never", Localization.T("Никогда")),
             Function(p) p.ConfirmDelete, Sub(p, v) p.ConfirmDelete = v), "ConfirmDelete", "always")
 
-        Dim noConfirmation As New BoolSetting("no_confirmation", Localization.T("Не запрашивать подтверждение")) With {
-            .Description = Localization.T("Отключает вопросы при перекодировании JPEG и операциях панели миниатюр. Удаление настраивается отдельно."),
+        ' One switch silences one kind of question (APP-BEHAVIOUR rule 5), and its caption names that question.
+        Dim noConfirmation As New BoolSetting("no_confirmation", Localization.T("Не спрашивать перед переносом и копированием из панели миниатюр")) With {
+            .Description = Localization.T("Панель миниатюр переносит и копирует выбранные файлы без вопроса и без сообщения об успехе. Удаление настраивается отдельно."),
             .Key = "NoRequestBeforeFileOperation",
             .DefaultValue = Function() False,
             .Read = Function() Is_no_request_before_file_operation,
@@ -99,9 +101,19 @@ Friend NotInheritable Class FilesPage
                          ctx.Host.SaveSettingsNow()
                      End Sub}
 
+        Dim noJpegQuestion As New BoolSetting("no_jpeg_confirmation", Localization.T("Не спрашивать перед пересжатием JPEG")) With {
+            .Description = Localization.T("Редактор сохраняет правки поверх файла JPEG без вопроса. Повторное сжатие необратимо."),
+            .Key = "NoRequestBeforeJpegRecompress",
+            .DefaultValue = Function() False,
+            .Read = Function() Is_no_request_before_jpeg_recompress,
+            .Write = Sub(v)
+                         Is_no_request_before_jpeg_recompress = v
+                         ctx.Host.SaveSettingsNow()
+                     End Sub}
+
         Return New SettingGroup("confirm", Localization.T("Удаление и подтверждения")) With {
             .InitiallyOpen = True,
-            .Rows = New SettingBase() {recycle, confirm, noConfirmation}}
+            .Rows = New SettingBase() {recycle, confirm, noConfirmation, noJpegQuestion}}
     End Function
 
     ' ---- 7.4 secure «Архивы и защищённые файлы» (collapsed) --------------------------------------------------------

@@ -601,6 +601,9 @@ Partial Public NotInheritable Class Localization
         Add("ошибок: {0}", "errors: {0}", "помилок: {0}", "Fehler: {0}",
             "errori: {0}", "errores: {0}", "erreurs : {0}", "erros: {0}",
             "أخطاء: {0}", "त्रुटियाँ: {0}", "ত্রুটি: {0}", "خرابیاں: {0}", "错误：{0}")
+        Add("ошибок: {0} ({1})", "errors: {0} ({1})", "помилок: {0} ({1})", "Fehler: {0} ({1})",
+            "errori: {0} ({1})", "errores: {0} ({1})", "erreurs : {0} ({1})", "erros: {0} ({1})",
+            "أخطاء: {0} ({1})", "त्रुटियाँ: {0} ({1})", "ত্রুটি: {0} ({1})", "خرابیاں: {0} ({1})", "错误：{0} ({1})")
         Add("удалено безвозвратно, вернуть нельзя: {0}", "permanently deleted, cannot be restored: {0}",
             "видалено назавжди, повернути не можна: {0}", "dauerhaft gelöscht, kann nicht wiederhergestellt werden: {0}",
             "eliminati definitivamente, impossibile ripristinare: {0}", "eliminados permanentemente, no se pueden restaurar: {0}",
