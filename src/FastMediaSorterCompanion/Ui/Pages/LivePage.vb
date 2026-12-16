@@ -61,13 +61,16 @@ Friend NotInheritable Class LivePage
                     .Description = Localization.T("Трансляция начинается только вашей командой на этой странице."),
                     .HelpAnchor = "air",
                     .Text = Function() m.AirStateText(),
-                    .Tone = Function() If(m.OnAir, Tone.Info, Tone.Neutral)},
+                    .Tone = Function() If(m.OnAir OrElse m.Casting, Tone.Info, Tone.Neutral)},
                 New InfoSetting("air_time", Localization.T("Время в эфире")) With {
                     .HelpAnchor = "air",
                     .Value = Function() If(m.OnAir, m.ElapsedNowText(), "0:00:00")},
                 New InfoSetting("air_listeners", Localization.T("Слушателей")) With {
                     .HelpAnchor = "air",
                     .Value = Function() If(m.OnAir, m.ListenersText(), "0")},
+                New InfoSetting("air_upload_rate", Localization.T("Скорость отправки")) With {
+                    .HelpAnchor = "air",
+                    .Value = Function() If(m.OnAir, m.UploadRateText(), LiveBroadcastPageModel.FormatUploadRate(0L))},
                 New LevelMeterSetting("air_level", Localization.T("Уровень звука")) With {
                     .HelpAnchor = "air",
                     .Level = Function() If(m.OnAir, m.LevelPeak, 0.0),

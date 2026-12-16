@@ -2,6 +2,7 @@ package cast
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -129,5 +130,134 @@ func TestAnAnswerGoesToEveryCasterThatOfferedThatBroadcastToThatReceiver(t *test
 	}
 	if tb.Len() != 1 {
 		t.Fatal("the offer to another receiver stays")
+	}
+}
+
+func TestAcceptedOfferIsRetainedForReceiverStopAndFreesPendingSlot(t *testing.T) {
+	c := newClock()
+	tb := New(c.Now, time.Minute, 0)
+	_ = tb.Add("alice", "b1", "r1", "phone")
+	got := tb.AnswerResult("alice", "b1", "r1", true)
+	if len(got) != 1 || got[0].Caster != "phone" {
+		t.Fatalf("%+v", got)
+	}
+	if tb.Len() != 0 || tb.ActiveLen() != 1 {
+		t.Fatalf("pending=%d active=%d", tb.Len(), tb.ActiveLen())
+	}
+	// wrong account sees nothing and cannot clear alice's entry
+	if casters := tb.StopReceiver("bobby", "b1", "r1"); len(casters) != 0 {
+		t.Fatalf("cross-account stop must return nothing: %+v", casters)
+	}
+	if tb.ActiveLen() != 1 {
+		t.Fatalf("cross-account stop must not drop entry: active=%d", tb.ActiveLen())
+	}
+	// receiver stop returns active caster once and removes it
+	casters := tb.StopReceiver("alice", "b1", "r1")
+	if len(casters) != 1 || casters[0] != "phone" {
+		t.Fatalf("%+v", casters)
+	}
+	if tb.ActiveLen() != 0 {
+		t.Fatalf("active=%d", tb.ActiveLen())
+	}
+	if again := tb.StopReceiver("alice", "b1", "r1"); len(again) != 0 {
+		t.Fatalf("second stop must return nothing: %+v", again)
+	}
+}
+
+func TestDeclinedAnswerDoesNotActivateAndClearsOwnPriorActive(t *testing.T) {
+	c := newClock()
+	tb := New(c.Now, time.Minute, 0)
+	_ = tb.Add("alice", "b1", "r1", "c1")
+	_ = tb.Add("alice", "b1", "r1", "c2")
+	_ = tb.AnswerResult("alice", "b1", "r1", true)
+	if tb.ActiveLen() != 2 {
+		t.Fatalf("active=%d", tb.ActiveLen())
+	}
+	// c2 re-offers and is declined: only c2's active entry is cleared; c1 stays active
+	_ = tb.Add("alice", "b1", "r1", "c2")
+	_ = tb.AnswerResult("alice", "b1", "r1", false)
+	casters := tb.StopReceiver("alice", "b1", "r1")
+	if len(casters) != 1 || casters[0] != "c1" {
+		t.Fatalf("want [c1], got %+v", casters)
+	}
+	// a fresh declined offer leaves ActiveLen at 0
+	_ = tb.Add("alice", "b2", "r2", "c3")
+	_ = tb.AnswerResult("alice", "b2", "r2", false)
+	if tb.ActiveLen() != 0 {
+		t.Fatalf("declined offer must not activate: active=%d", tb.ActiveLen())
+	}
+}
+
+func TestStopCasterAndLifecycleCleanupRemoveActiveCasts(t *testing.T) {
+	c := newClock()
+	tb := New(c.Now, time.Minute, 0)
+	_ = tb.Add("alice", "b1", "r1", "c1")
+	_ = tb.Add("alice", "b1", "r1", "c2")
+	_ = tb.AnswerResult("alice", "b1", "r1", true)
+	_ = tb.Add("alice", "b2", "r2", "c3")
+	_ = tb.AnswerResult("alice", "b2", "r2", true)
+	_ = tb.Add("alice", "b3", "r3", "c4")
+	_ = tb.AnswerResult("alice", "b3", "r3", true)
+	_ = tb.Add("alice", "b4", "r4", "c5")
+	_ = tb.AnswerResult("alice", "b4", "r4", true)
+
+	// cross-account StopCaster is ignored
+	tb.StopCaster("bobby", "b1", "r1", "c1")
+	// caster c1 stops: only c2 remains for (b1, r1)
+	tb.StopCaster("alice", "b1", "r1", "c1")
+	if got := tb.StopReceiver("alice", "b1", "r1"); len(got) != 1 || got[0] != "c2" {
+		t.Fatalf("want [c2], got %+v", got)
+	}
+	// caster disconnect drops active cast
+	tb.DropDevice("c3")
+	if got := tb.StopReceiver("alice", "b2", "r2"); len(got) != 0 {
+		t.Fatalf("dropped caster must be removed: %+v", got)
+	}
+	// receiver disconnect drops active cast
+	tb.DropDevice("r3")
+	if got := tb.StopReceiver("alice", "b3", "r3"); len(got) != 0 {
+		t.Fatalf("dropped receiver must be removed: %+v", got)
+	}
+	// broadcast end drops active cast
+	tb.DropBroadcast("b4")
+	if tb.ActiveLen() != 0 {
+		t.Fatalf("active=%d, want 0", tb.ActiveLen())
+	}
+}
+
+func TestActiveCastsAreBoundedPerAccountByOldestEviction(t *testing.T) {
+	c := newClock()
+	tb := New(c.Now, time.Minute, 0)
+	// seed bobby with one active cast that must not be evicted by alice
+	_ = tb.Add("bobby", "bb", "br", "bc")
+	_ = tb.AnswerResult("bobby", "bb", "br", true)
+	c.Advance(time.Second)
+
+	for i := 0; i < DefaultActivePerAccount+5; i++ {
+		bid := fmt.Sprintf("b-%03d", i)
+		if err := tb.Add("alice", bid, "r", "c"); err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+		_ = tb.AnswerResult("alice", bid, "r", true)
+		c.Advance(time.Second)
+	}
+	// alice capped at DefaultActivePerAccount, bobby still has 1
+	if tb.ActiveLen() != DefaultActivePerAccount+1 {
+		t.Fatalf("active=%d, want %d", tb.ActiveLen(), DefaultActivePerAccount+1)
+	}
+	// oldest 5 of alice were evicted
+	for i := 0; i < 5; i++ {
+		bid := fmt.Sprintf("b-%03d", i)
+		if got := tb.StopReceiver("alice", bid, "r"); len(got) != 0 {
+			t.Fatalf("oldest entry %s should have been evicted: %+v", bid, got)
+		}
+	}
+	// newest entry of alice and bobby's entry survived
+	newest := fmt.Sprintf("b-%03d", DefaultActivePerAccount+4)
+	if got := tb.StopReceiver("alice", newest, "r"); len(got) != 1 || got[0] != "c" {
+		t.Fatalf("newest entry missing: %+v", got)
+	}
+	if got := tb.StopReceiver("bobby", "bb", "br"); len(got) != 1 || got[0] != "bc" {
+		t.Fatalf("other account must be untouched: %+v", got)
 	}
 }

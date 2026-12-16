@@ -97,6 +97,14 @@ Friend NotInheritable Class ExchangeWire
     Public Const FeatureSettings As String = "settings"
     ''' <summary>Ticket FMSWIN-0520, DEVICE-EXCHANGE 1.28 item HA: the server keeps formatVersion 2 sealed settings standards (always alongside `settings` and `sealed`).</summary>
     Public Const FeatureSettingsSealed As String = "settings-sealed"
+    ''' <summary>DEVICE-EXCHANGE 1.15 item FQ: the server forwards sealed `schedule-request` and `schedule-result` frames (always alongside `sealed`).</summary>
+    Public Const FeatureSchedule As String = "schedule"
+    ''' <summary>DEVICE-EXCHANGE 1.15 item FQ: device capability for answering remote schedule requests.</summary>
+    Public Const CapabilitySchedule As String = "schedule-v1"
+    ''' <summary>DEVICE-EXCHANGE 1.15 item FR: maximum clear UTF-8 payload size of a remote schedule box.</summary>
+    Public Const MaxSchedulePayloadBytes As Integer = 65536
+    ''' <summary>DEVICE-EXCHANGE 1.15 item FQ: default requester wait timeout in seconds.</summary>
+    Public Const ScheduleRequesterTimeoutSeconds As Integer = 90
 
     ' --- presence (6.1) ---
     Public Const PresenceOnline As String = "online"

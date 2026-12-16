@@ -70,8 +70,10 @@ Public Class ShareManagerCommandsTests
         ' 1.19 added remote `share add` visibility returns (`folder`, `shared`, `writable`, `published`, `visibility`).
         ' 1.20 added `source`, `destination`, `startTime` and `intervalMinutes` to `schedule list` entries (FMSWIN-0829);
         ' 1.21 added REMOTE-CONTROL 0.23 rule 29 fields (`connected`, `server`, `since`, `functions`) to `exchange status` (FMSWIN-0805);
-        ' 1.22 added `file send`, `file queue`, and `file cancel` for targeted sealed file transfers (FMSWIN-0801).
-        Assert.Equal("1.22", ShareManagerCommandTable.CliVersion)
+        ' 1.22 added `file send`, `file queue`, and `file cancel` for targeted sealed file transfers (FMSWIN-0801);
+        ' 1.23 added `listeners` and `uploadBytesPerSecond` to live entries of `broadcast list` (FMSWIN-0883);
+        ' 1.24 added the six local `schedule remote-*` requester verbs (FMSWIN-0887).
+        Assert.Equal("1.24", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
         For Each c As CommandSpec In m.Commands
             names.Add(c.Name)
@@ -83,6 +85,8 @@ Public Class ShareManagerCommandsTests
                                    "file send", "file queue", "file cancel",
                                    "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive", "setup status",
                                    "schedule add", "schedule remove", "schedule run", "schedule history",
+                                   "schedule remote-places", "schedule remote-list", "schedule remote-save",
+                                   "schedule remote-delete", "schedule remote-run", "schedule remote-history",
                                    "device status", "device volume-get", "device volume-set", "device media-control",
                                    "device lock", "device screen-off", "device keep-awake", "device brightness-set",
                                    "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
@@ -128,6 +132,12 @@ Public Class ShareManagerCommandsTests
     <InlineData("schedule remove", "start")>
     <InlineData("schedule run", "start")>
     <InlineData("schedule history", "oneshot")>
+    <InlineData("schedule remote-places", "refuse")>
+    <InlineData("schedule remote-list", "refuse")>
+    <InlineData("schedule remote-save", "refuse")>
+    <InlineData("schedule remote-delete", "refuse")>
+    <InlineData("schedule remote-run", "refuse")>
+    <InlineData("schedule remote-history", "refuse")>
     Public Sub Cold_start_of_each_verb_is_the_route_the_old_launch_took(verb As String, coldStart As String)
         Assert.Equal(coldStart, ShareManagerCommandTable.Build().Find(verb).ColdStart)
     End Sub
@@ -147,6 +157,9 @@ Public Class ShareManagerCommandsTests
                                    "setup status:reads-user-data",
                                    "schedule add:writes-user-data", "schedule remove:writes-user-data",
                                    "schedule run:writes-user-data", "schedule history:reads-user-data",
+                                   "schedule remote-places:reads-user-data", "schedule remote-list:reads-user-data",
+                                   "schedule remote-save:leaves-machine", "schedule remote-delete:leaves-machine",
+                                   "schedule remote-run:leaves-machine", "schedule remote-history:reads-user-data",
                                    "device lock:device-power", "device screen-off:device-power",
                                    "device screenshot:reads-user-data", "device sleep:device-power",
                                    "device hibernate:device-power", "device restart:device-power", "device shutdown:device-power",

@@ -272,7 +272,19 @@ Friend NotInheritable Class ScheduledPage
                 End Function) With {
                 .Glyph = "action.import", .Place = CommandPlace.More,
                 .CanRun = Function(c) Reason(ctx, ScheduledPageCommand.Import, c) Is Nothing,
-                .DisabledReason = Function(c) Reason(ctx, ScheduledPageCommand.Import, c)}}
+                .DisabledReason = Function(c) Reason(ctx, ScheduledPageCommand.Import, c)},
+            New KitCommand("managerSchedRemote", Localization.T("На другом устройстве.."),
+                Function(c) ctx.OpenRemoteScheduleAsync(c.Session)) With {
+                .Glyph = "content.devices", .Place = CommandPlace.Bar,
+                .CanRun = Function(c)
+                              Dim why As String = Nothing
+                              Return ctx.CanOpenRemoteSchedule(why)
+                          End Function,
+                .DisabledReason = Function(c)
+                                      Dim why As String = Nothing
+                                      ctx.CanOpenRemoteSchedule(why)
+                                      Return why
+                                  End Function}}
     End Function
 
     Private Shared Function NewCommand(ctx As ManagerPageContext) As KitCommand

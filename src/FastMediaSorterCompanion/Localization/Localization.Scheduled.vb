@@ -224,6 +224,10 @@ Partial Public NotInheritable Class Localization
             "Condition values cannot be negative.", "Значення умов не можуть бути від'ємними.", "Die Werte der Bedingungen dürfen nicht negativ sein.", "I valori delle condizioni non possono essere negativi.",
             "Los valores de las condiciones no pueden ser negativos.", "Les valeurs des conditions ne peuvent pas être négatives.", "Os valores das condições não podem ser negativos.", "لا يمكن أن تكون قيم الشروط سالبة.",
             "शर्तों के मान ऋणात्मक नहीं हो सकते.", "শর্তের মান ঋণাত্মক হতে পারবে না।", "شرائط کی قدریں منفی نہیں ہو سکتیں۔", "条件的值不能为负数。")
+        Add("изменить задачу расписания",
+            "change scheduled task", "змінити завдання розкладу", "geplante Aufgabe ändern", "modificare attività pianificata",
+            "cambiar tarea programada", "modifier une tâche planifiée", "alterar tarefa agendada", "تعديل مهمة مجدولة",
+            "शेड्यूल कार्य बदलें", "নির্ধারিত কাজ পরিবর্তন করুন", "شیڈول کام تبدیل کریں", "更改计划任务")
         Add("Изменить..",
             "Edit..", "Змінити..", "Bearbeiten..", "Modifica..",
             "Modificar..", "Modifier..", "Editar..", "تعديل..",

@@ -95,6 +95,46 @@ Friend NotInheritable Class KitDialogHost
         Return outcome
     End Function
 
+    ''' <summary>Shows a modal kit dialog bounded by <paramref name="timeoutMs"/> (when positive) and optional
+    ''' cancellation. When the timer expires or <paramref name="ct"/> is cancelled, the matching kit window is
+    ''' closed cleanly on the UI thread; <paramref name="timedOut"/> is True when the timeout closed it.</summary>
+    Friend Shared Function ShowWithTimeout(owner As IWin32Window, spec As DialogSpec, timeoutMs As Integer,
+                                           ByRef timedOut As Boolean, Optional ct As CancellationToken = Nothing) As DialogOutcome
+        If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+        timedOut = False
+        If ct.IsCancellationRequested Then Return Nothing
+        If timeoutMs <= 0 AndAlso Not ct.CanBeCanceled Then Return Show(owner, spec)
+
+        Dim cur = SynchronizationContext.Current
+        If TypeOf cur Is WindowsFormsSynchronizationContext Then
+            If UiContext Is Nothing Then UiContext = cur
+            Return ShowOnUiThreadWithTimeout(owner, spec, timeoutMs, timedOut, ct)
+        End If
+
+        Dim targetContext = UiContext
+        If targetContext Is Nothing Then
+            If Thread.CurrentThread.GetApartmentState() = ApartmentState.STA Then
+                Return ShowOnUiThreadWithTimeout(owner, spec, timeoutMs, timedOut, ct)
+            End If
+            Throw New InvalidOperationException("KitDialogHost.ShowWithTimeout called off the UI thread before UiContext was established for dialog '" & spec.Id & "'.")
+        End If
+
+        Dim outcome As DialogOutcome = Nothing
+        Dim didTimeout As Boolean = False
+        Dim capturedError As Exception = Nothing
+        targetContext.Send(
+            Sub(unused)
+                Try
+                    outcome = ShowOnUiThreadWithTimeout(owner, spec, timeoutMs, didTimeout, ct)
+                Catch ex As Exception
+                    capturedError = ex
+                End Try
+            End Sub, Nothing)
+        If capturedError IsNot Nothing Then Throw capturedError
+        timedOut = didTimeout
+        Return outcome
+    End Function
+
     Private Shared Function ShowOnUiThread(owner As IWin32Window, spec As DialogSpec) As DialogOutcome
         KitWindows.EnsureApp()
         Dim handle As IntPtr = IntPtr.Zero
@@ -103,6 +143,79 @@ Friend NotInheritable Class KitDialogHost
             handle = If(root <> IntPtr.Zero, root, owner.Handle)
         End If
         Return KitDialogs.Show(handle, spec)
+    End Function
+
+    Private Shared Function ShowOnUiThreadWithTimeout(owner As IWin32Window, spec As DialogSpec, timeoutMs As Integer,
+                                                      ByRef timedOut As Boolean, ct As CancellationToken) As DialogOutcome
+        timedOut = False
+        If ct.IsCancellationRequested Then Return Nothing
+        KitWindows.EnsureApp()
+        Dim handle As IntPtr = IntPtr.Zero
+        If owner IsNot Nothing AndAlso owner.Handle <> IntPtr.Zero Then
+            Dim root As IntPtr = GetAncestor(owner.Handle, GaRoot)
+            handle = If(root <> IntPtr.Zero, root, owner.Handle)
+        End If
+
+        Dim existing As New System.Collections.Generic.HashSet(Of System.Windows.Window)()
+        Dim wpfApp As System.Windows.Application = System.Windows.Application.Current
+        If wpfApp IsNot Nothing Then
+            For Each obj As Object In wpfApp.Windows
+                Dim w As System.Windows.Window = TryCast(obj, System.Windows.Window)
+                If w IsNot Nothing Then existing.Add(w)
+            Next
+        End If
+
+        Dim closeDialog As Action =
+            Sub()
+                Dim app As System.Windows.Application = System.Windows.Application.Current
+                If app Is Nothing Then Return
+                For Each obj As Object In app.Windows
+                    Dim w As System.Windows.Window = TryCast(obj, System.Windows.Window)
+                    If w Is Nothing OrElse existing.Contains(w) Then Continue For
+                    Dim autoId As String = System.Windows.Automation.AutomationProperties.GetAutomationId(w)
+                    If String.Equals(autoId, spec.Id, StringComparison.Ordinal) Then
+                        Try
+                            w.Close()
+                        Catch
+                        End Try
+                        Exit For
+                    End If
+                Next
+            End Sub
+
+        Dim didTimeout As Boolean = False
+        Dim timer As System.Windows.Threading.DispatcherTimer = Nothing
+        If timeoutMs > 0 Then
+            timer = New System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Normal) With {
+                .Interval = TimeSpan.FromMilliseconds(timeoutMs)}
+            AddHandler timer.Tick,
+                Sub(s, args)
+                    timer.Stop()
+                    didTimeout = True
+                    closeDialog()
+                End Sub
+            timer.Start()
+        End If
+
+        Dim dispatcher As System.Windows.Threading.Dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher
+        Dim reg As CancellationTokenRegistration = Nothing
+        If ct.CanBeCanceled Then
+            reg = ct.Register(
+                Sub()
+                    Try
+                        dispatcher.BeginInvoke(closeDialog)
+                    Catch
+                    End Try
+                End Sub)
+        End If
+
+        Try
+            Return KitDialogs.Show(handle, spec)
+        Finally
+            If timer IsNot Nothing Then timer.Stop()
+            reg.Dispose()
+            timedOut = didTimeout
+        End Try
     End Function
 
     <DllImport("user32.dll", ExactSpelling:=True)>

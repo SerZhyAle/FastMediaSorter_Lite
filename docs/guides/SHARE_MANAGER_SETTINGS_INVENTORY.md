@@ -126,6 +126,7 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | live | air | air_state | State | State | - | AtOnce | sharing | not stated |
 | live | air | air_time | Info | Time on air | - | AtOnce | sharing | not stated |
 | live | air | air_listeners | Info | Listeners | - | AtOnce | sharing | not stated |
+| live | air | air_upload_rate | Info | Upload rate | - | AtOnce | sharing | not stated |
 | live | air | air_level | LevelMeter | Sound level | - | AtOnce | sharing | not stated |
 | live | air | air_last | Info | Last attempt | - | AtOnce | sharing | not stated |
 | live | source | source_kind | Choice | What to broadcast | - | AtOnce | sharing | not stated |
@@ -136,7 +137,7 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | live | source | source_window | Choice | Window | Live_ScreenWindowTitle | AtOnce | sharing | not stated |
 | live | source | source_camera | Choice | Camera | Live_CameraDeviceIndex | AtOnce | sharing | not stated |
 | live | source | source_mode | Choice | Mode | Live_CameraModeIndex | AtOnce | sharing | not stated |
-| live | source | source_no_sound | Bool | Video only, no sound | - | AtOnce | sharing | not stated |
+| live | source | source_sound | Choice | Sound | - | AtOnce | sharing | not stated |
 | live | source | source_system_note | Info |  | - | AtOnce | sharing | not stated |
 | live | handover | handover_note | Info |  | - | AtOnce | sharing | not stated |
 | live | handover | handover_link | Action | Copy the broadcast link | - | AtOnce | sharing | not stated |

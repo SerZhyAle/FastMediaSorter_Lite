@@ -494,8 +494,8 @@ try {
     Check 'state: a directory owned by the system or an administrator is left in place' (Test-Path -LiteralPath $stateDir -PathType Container)
     $SidSystem = 'S-1-5-18'; $SidAdmins = 'S-1-5-99-1'
     Move-UntrustedWorkerStateAside
-    $aside = @(Get-ChildItem -LiteralPath $sandbox -Directory | Where-Object { $_.Name -like 'filedo-state.untrusted-*' })
-    Check 'state: a directory owned by anyone else is renamed, not deleted' (-not (Test-Path -LiteralPath $stateDir) -and $aside.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $aside[0].FullName 'planted.txt')))
+    $aside = @(Get-FileDoDirectories -Path $sandbox -Depth 1 | Where-Object { $_.name -like 'filedo-state.untrusted-*' })
+    Check 'state: a directory owned by anyone else is renamed, not deleted' (-not (Test-Path -LiteralPath $stateDir) -and $aside.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $aside[0].fullPath 'planted.txt')))
     Check 'state: ...and the move is logged' (@($script:LogLines | Where-Object { $_ -like 'moving*filedo-state*aside*' }).Count -eq 1)
     Move-UntrustedWorkerStateAside
     Check 'state: no directory is nothing to do' ($true)

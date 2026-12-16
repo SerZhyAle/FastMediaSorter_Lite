@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="uk" data-page-lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function(){
+  var t;try{t=localStorage.getItem('sza-theme');}catch(e){}
+  if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  var l;try{l=localStorage.getItem('sza-lang');}catch(e){}
+  var q=new URLSearchParams(location.search),requested=q.get('lang');if(!/^(en|ru|ua|uk)$/i.test(requested||''))requested=q.get('l');
+  if(requested){requested=requested.toLowerCase();if(requested==='uk')requested='ua';if(requested==='en'||requested==='ru'||requested==='ua')l=requested;}
+  if(l==='uk')l='ua';
+  if(l!=='ru'&&l!=='en'&&l!=='ua'){var n=(navigator.language||'en').toLowerCase();l=n.indexOf('ru')==0?'ru':n.indexOf('uk')==0?'ua':'en';}
+  document.documentElement.setAttribute('data-lang',l);
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('hreflang'))return;try{var u=new URL(a.href,location.href);if(u.hostname==='serzhyale.github.io'||u.hostname==='sza.od.ua'){var d=document.documentElement,p=d.getAttribute('data-page-lang')||d.getAttribute('data-lang');u.searchParams.delete('l');u.searchParams.set('lang',p==='ua'?'uk':p);a.href=u.href;}}catch(ignore){}});
+})();
+</script>
+<title>Файловий менеджер для Windows | Fast Media Sorter &amp; Sharing</title>
+<meta name="description" content="Швидко гортайте великі теки з фото та відео і розкладайте файли по каталогах одним натисканням клавіші.">
+<link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/">
+<link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/">
+<link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/">
+<link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/">
+<link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/">
+<link rel="alternate" hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/">
+<link rel="alternate" hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/">
+<link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/">
+<link rel="alternate" hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/">
+<link rel="alternate" hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/">
+<link rel="alternate" hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/">
+<link rel="alternate" hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/">
+<link rel="alternate" hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/">
+<link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/">
+<link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_Lite/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Файловий менеджер для Windows | Fast Media Sorter &amp; Sharing">
+<meta property="og:description" content="Швидко гортайте великі теки з фото та відео і розкладайте файли по каталогах одним натисканням клавіші.">
+<meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/">
+<meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: сортуйте фото та відео одним натисканням клавіші на файл">
+<meta property="og:site_name" content="Fast Media Sorter &amp; Sharing">
+<meta property="og:locale" content="uk_UA">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Файловий менеджер для Windows | Fast Media Sorter &amp; Sharing">
+<meta name="twitter:description" content="Швидко гортайте великі теки з фото та відео і розкладайте файли по каталогах одним натисканням клавіші.">
+<meta name="twitter:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta name="twitter:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: сортуйте фото та відео одним натисканням клавіші на файл">
+<meta name="theme-color" content="#0a0f0a">
+<link rel="icon" href="../../assets/icons/Fast_Media_Sorter.ico" sizes="any">
+<link rel="icon" href="../../assets/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/icons/apple-touch-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/sza-kit.css">
+<link rel="stylesheet" href="../../assets/fms-site.css">
+<link rel="stylesheet" href="../../assets/fms-buttons.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fast Media Sorter & Sharing for Windows","description":"Швидко гортайте великі теки з фото та відео і розкладайте файли по каталогах одним натисканням клавіші.","url":"https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/","inLanguage":"uk","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 7, Windows 8.1, Windows 10, Windows 11","image":"https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png","downloadUrl":"https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest","installUrl":"https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"SerZhyAle"}}</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Перейти до основного вмісту</a>
+<header class="site-header site-header-landing">
+  <nav class="site-nav" aria-label="Основна навігація">
+  <a class="brand" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" aria-label="Fast Media Sorter &amp; Sharing for Windows"><span>Fast Media Sorter &amp; Sharing<span class="brand-os"> for Windows</span></span></a>
+  <a class="nav-doc" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/topics.html"><svg class="glyph" data-glyph="app.help" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg><span>Документація</span></a>
+  <div class="seg" role="group" aria-label="Мова"><a hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" aria-current="true" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div>
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="Увімкнути світлу тему" title="Увімкнути світлу тему"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
+  <a class="btn btn-ghost" href="#get"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Інсталятор (GitHub)</span></a>
+  </nav>
+</header>
+<nav class="container language-row" aria-label="Мова"><a hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/" lang="ru" title="Русский" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a>
+    <a hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/" lang="en" title="English" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a>
+    <a class="on" aria-current="true" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" lang="uk" title="Українська" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a>
+    <a hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/" lang="de" title="Deutsch">DE</a>
+    <a hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/" lang="it" title="Italiano">IT</a>
+    <a hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/" lang="es" title="Español">ES</a>
+    <a hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/" lang="fr" title="Français">FR</a>
+    <a hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/" lang="pt" title="Português">PT</a>
+    <a hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/" lang="ar" title="العربية">AR</a>
+    <a hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/" lang="hi" title="हिन्दी">HI</a>
+    <a hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/" lang="bn" title="বাংলা">BN</a>
+    <a hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/" lang="ur" title="اردو">UR</a>
+    <a hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/" lang="zh" title="中文">ZH</a></nav>
+
+<main class="container" id="main" tabindex="-1">
+  <section class="hero">
+    <div class="identity">
+      <img class="product-icon" src="../../assets/icons/product-icon.svg" alt="" width="104" height="104">
+      <div>
+        <p class="product-name" lang="en" dir="ltr">Fast Media Sorter &amp; Sharing for Windows</p>
+        <p class="kicker" lang="en" dir="ltr">Windows desktop app</p>
+        <p class="kicker" lang="en" dir="ltr">Free &amp; open-source</p>
+      </div>
+    </div>
+    <h1>Сортуйте фото та відео одним натисканням клавіші на файл</h1>
+    <p class="lead lead-narrow">Чотири необов'язкові частини: медіа- та файловий менеджер, який показує й сортує фото та відео однією клавішею і керує файлами в локальних теках, на серверах і підключених пристроях; локальна служба роздачі, яка роздає теки по SFTP і підключає цей ПК до облікового запису обміну; файлові операції за розкладом - копіювання, переміщення, видалення й архівація в заданий час, - які встановлюються разом із Менеджером спільного доступу; і Media Exchange Server, який ви запускаєте самі і через який ваші пристрої зв'язуються між собою, - почніть із менеджера або з сервера роздачі тек, а решту додавайте, лише якщо потрібно.</p>
+    <!-- gen:hero-get -->
+    <div class="hero-get">
+      <div class="hero-get-main">
+        <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Інсталятор (GitHub)</span></a>
+        <a class="btn btn-ghost" href="https://apps.microsoft.com/detail/9N59Z73WZ53C" target="_blank" rel="noopener noreferrer"><span>Microsoft Store</span><span class="sr-only"> (відкриється в новій вкладці)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Portable (.zip)</span></a>
+        <span class="dl-facts" lang="en" dir="ltr"><a class="meta-strong" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332">v26.12.4.1332</a> &middot; <time datetime="2026-12-04">2026-12-04</time> &middot; 471.1 MB</span>
+      </div>
+      <div class="copybox"><span class="tok">winget</span> install --id SerZhyAle.FastMediaSorter
+        <button class="copy" data-copy="winget install --id SerZhyAle.FastMediaSorter">Копіювати</button></div>
+    </div>
+    <figure class="hero-shot"><img src="../../assets/guides/viewer-main.png" width="652" height="372" alt="Вікно перегляду: фото, над ним панель інструментів, під ним назва файлу, дата й розмір" decoding="async"></figure>
+    <!-- /gen:hero-get -->
+  </section>
+
+  <section class="section doors" id="doors" aria-labelledby="doors-title">
+    <div class="sec-head">
+      <h2 class="section-title" id="doors-title"><span class="hash">#</span>Три входи, чотири необов'язкові частини</h2>
+      <p class="section-desc">Почніть звідти, де ви стоїте: з медіа- та файлового менеджера, із сервера роздачі тек або з файлових операцій за розкладом. Кожна частина необов'язкова, а Media Exchange Server ви запускаєте самі.</p>
+    </div>
+    <div class="grid">
+    <article class="card scenario-card" id="door-1">
+      <span class="pill">Спершу менеджер</span>
+      <h3>Мені потрібен медіа- та файловий менеджер</h3>
+      <p>Переглядайте й сортуйте фото та відео однією клавішею на файл і керуйте файлами в локальних теках, на серверах SFTP та SMB і на пристроях облікового запису обміну. Повний пакет ставить менеджер, а локальну роздачу та файлові операції за розкладом - як необов'язкові частини, що вимкнені, доки ви їх не ввімкнете; виберіть в інсталяторі тип «Компактна», щоб їх не було зовсім. Для сортування сервер не потрібен.</p>
+      <div class="scenario-foot"><a class="btn btn-ghost" href="#get">Завантажити повний пакет</a></div>
+    </article>
+    <article class="card scenario-card" id="door-2">
+      <span class="pill">Спершу сервер</span>
+      <h3>Мені потрібен сервер для моїх тек</h3>
+      <p>Відкрийте теки цього ПК на телефоні з Android, в іншій копії програми або в будь-якому SFTP-клієнті. Серверна редакція (setup.exe або winget, потрібні права адміністратора) ставить Folder Share Server - локальну службу роздачі - як службу Windows, що працює, коли ніхто не ввійшов у систему; менеджер - необов'язкове доповнення без позначки. Файлові операції за розкладом у цій службі не працюють: вони виконуються в Менеджері спільного доступу в сеансі входу, а серверна редакція ставить їх разом зі своїм Менеджером спільного доступу.</p>
+      <div class="scenario-foot"><a class="btn btn-ghost" href="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">Серверна редакція: служба роздачі тек</a></div>
+    </article>
+    <article class="card scenario-card" id="door-3">
+      <span class="pill">Спершу розклад</span>
+      <h3>Мені потрібні файлові операції за розкладом</h3>
+      <p>Копіюйте, переміщуйте, видаляйте й архівуйте файли за розкладом - із попереднім переглядом перед запуском завдання та журналом кожного запуску. Файловим операціям за розкладом не потрібні роздача тек, сервер, відкритий порт і права адміністратора: вони встановлюються разом із Менеджером спільного доступу (пункт «Операції за розкладом» інсталятора, позначений у повному пакеті) і працюють, поки він працює у вашому сеансі входу. Відкривайте їх із трея, з меню теки в переглядачі або клавішею, яку ви призначите.</p>
+      <div class="scenario-foot"><a class="btn btn-ghost" href="#get">Завантажити повний пакет</a></div>
+    </article>
+    <article class="card scenario-card" id="door-4">
+      <span class="pill gold">Власний сервер</span>
+      <h3><span class="exchange-picture"><img class="exchange-mark" src="../../assets/exchange-mark/svg/exchange-mark-small.svg" width="32" height="32" alt="Сервер обміну"></span> Media Exchange Server</h3>
+      <p>Сервер, який ви запускаєте самі: ваші пристрої підключаються до створеного на ньому облікового запису обміну й зв'язуються між собою через нього, коли напряму не можуть. Це не роздача тек, і ні менеджеру, ні локальній роздачі він не потрібен.</p>
+    </article>
+    </div>
+  </section>
+
+  <section class="sec-head">
+    <h2 class="section-title"><span class="hash">#</span>Що варто знати</h2>
+    <ul class="know-list">
+      <li>Безкоштовно, код відкритий.</li>
+      <li>У комплекті дві збірки: сучасна 64-бітна для Windows 10/11 і 32-бітна запасна для Windows 7 та 8.1. Інсталятор обере потрібну сам.</li>
+      <li>Інтерфейс доступний 13 мовами - і переглядач, і «Менеджер спільного доступу», які дотримуються одного вибору.</li>
+      <li>Роздачу можна перевести в цілодобовий режим: у Менеджері спільного доступу її бере на себе служба Windows, яка працює із завантаження й без входу в систему. Окрема серверна редакція встановлює ту саму службу одразу - для машин, що працюють без монітора.</li>
+      <li>Інсталятор несе всю офлайн-начинку - кодеки VLC, моделі OCR і Менеджер спільного доступу - і встановлює її як із правами адміністратора, так і без них.</li>
+    </ul>
+  </section>
+
+  <section class="scenarios">
+    <div class="grid">
+    <article class="card scenario-card">
+      <h3>Одна клавіша на файл</h3>
+      <p>Призначте теки клавішам 1-9, 0 і Del - і розберіть каталог, жодного разу не потягнувшись до миші. З Shift той самий файл копіюється, а не переноситься.</p>
+    </article>
+    <article class="card scenario-card">
+      <h3>Слайд-шоу та панель</h3>
+      <p>Звичайне або випадкове слайд-шоу і панель мініатюр, щоб одразу перейти до потрібного знімка.</p>
+    </article>
+    <article class="card scenario-card">
+      <h3>Грає майже все</h3>
+      <p>Відео йде через вбудований рушій VLC - H.264/MP4, MKV, AVI, VP9 та інші.</p>
+    </article>
+    </div>
+  </section>
+
+  <section class="download-section" id="get">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>Завантажити</h2>
+    </div>
+    <div class="get">
+      <div>
+        <div class="copybox"><span class="tok">winget</span> install --id SerZhyAle.FastMediaSorter
+          <button class="copy" data-copy="winget install --id SerZhyAle.FastMediaSorter">Копіювати</button></div>
+      </div>
+      <div class="dl-row">
+        <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Інсталятор (GitHub)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Portable (.zip)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest">All releases</a>
+        <a class="btn btn-ghost" href="https://apps.microsoft.com/detail/9N59Z73WZ53C" target="_blank" rel="noopener noreferrer"><span>Microsoft Store</span><span class="sr-only"> (відкриється в новій вкладці)</span></a>
+        <a class="btn btn-ghost" href="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">Серверна редакція: роздача без входу в систему</a>
+        <span class="dl-meta"><span class="dl-facts" lang="en" dir="ltr"><a class="meta-strong" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332">v26.12.4.1332</a> &middot; <time datetime="2026-12-04">2026-12-04</time> &middot; SHA-256: <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe.sha256">setup.exe</a> 471.1 MB <code class="sha">6a43314e8e8c31ac0477abb71b47f7a085b946c1620d5f0964f2641393dbdb00</code> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip.sha256">.zip</a> 569.5 MB <code class="sha">b8802cc850c9a47b76848a884269bc263e54c42dbf5b4de43c8af432d25acbe4</code></span>Offline-ready bundles - VLC runtimes and OCR packs included. Windows 10 1607+ / 11; a 32-bit build for Windows 7/8.1 is in the same download.</span>
+      </div>
+      <p class="dl-meta">Усередині повного пакета: медіа- та файловий менеджер і - як необов'язкові частини, вимкнені, доки ви їх не ввімкнете, - локальна роздача (Менеджер спільного доступу та SFTP-воркер, підключення до облікового запису обміну; розміщення дисків FileDO .fdd - можливість роздачі) і файлові операції за розкладом (встановлюються разом із Менеджером спільного доступу), відео-кодеки й моделі OCR для роботи без інтернету. Виберіть тип «Компактна», щоб не ставилися ні роздача, ні файлові операції за розкладом. Media Exchange Server у цьому пакеті немає.</p>
+      <p class="dl-meta">
+        <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/trust.html">Чому Windows попереджає про це завантаження</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>Що варто знати</h2>
+      <p class="section-desc">Швидко гортайте великі теки з фото та відео і розкладайте файли по каталогах одним натисканням клавіші.</p>
+      <p class="section-desc">«Sharing» у назві - це передача ваших медіафайлів комусь іншому: телефону з Android, іншій копії програми або будь-якому SFTP-клієнту. Доки ви не ввімкнете, вона вимкнена. <a href="https://serzhyale.github.io/FastMediaSorter_Lite/publish-folders-android.html">Публікація вибраних папок ПК через SFTP</a></p>
+    </div>
+    <div class="grid">
+    <article class="card">
+      <h3>Фон Ambilight</h3>
+      <p>Порожні поля поруч із фотографією беруть колір у самої фотографії, а не лишаються чорними.</p>
+    </article>
+    <article class="card">
+      <h3>OCR-переклад офлайн</h3>
+      <p>Розпізнайте текст на зображенні й покладіть переклад поверх нього, нікуди не надсилаючи картинку.</p>
+    </article>
+    <article class="card">
+      <h3>Роздача папок через SFTP</h3>
+      <p>Опублікуйте вибрані теки через SFTP і відкрийте їх у застосунку для Android - або в будь-якому SFTP-клієнті. Вимкнено, доки не увімкнете.</p>
+    </article>
+    </div>
+    <details class="sec sec-spaced" id="all-features">
+      <summary><span class="secnum">01</span>Fast Media Sorter &amp; Sharing for Windows - Можливості</summary>
+      <div class="grid grid-spaced">
+      <article class="card">
+        <h3>Одна клавіша на файл</h3>
+        <p>Призначте теки клавішам 1-9, 0 і Del - і розберіть каталог, жодного разу не потягнувшись до миші. З Shift той самий файл копіюється, а не переноситься.</p>
+      </article>
+      <article class="card">
+        <h3>Слайд-шоу та панель</h3>
+        <p>Звичайне або випадкове слайд-шоу і панель мініатюр, щоб одразу перейти до потрібного знімка.</p>
+      </article>
+      <article class="card">
+        <h3>Грає майже все</h3>
+        <p>Відео йде через вбудований рушій VLC - H.264/MP4, MKV, AVI, VP9 та інші.</p>
+      </article>
+      <article class="card">
+        <h3>Фон Ambilight</h3>
+        <p>Порожні поля поруч із фотографією беруть колір у самої фотографії, а не лишаються чорними.</p>
+      </article>
+      <article class="card">
+        <h3>OCR-переклад офлайн</h3>
+        <p>Розпізнайте текст на зображенні й покладіть переклад поверх нього, нікуди не надсилаючи картинку.</p>
+      </article>
+      <article class="card">
+        <h3>Роздача папок через SFTP</h3>
+        <p>Опублікуйте вибрані теки через SFTP і відкрийте їх у застосунку для Android - або в будь-якому SFTP-клієнті. Вимкнено, доки не увімкнете.</p>
+      </article>
+      <article class="card">
+        <h3>Трансляції для StreamsPlayer</h3>
+        <p>У 64-бітному переглядачі натисніть правою кнопкою на відео, аудіофайл або його теку й виберіть трансляцію. Менеджер спільного доступу видає файл .spres, QR-код або швидке посилання для імпорту в StreamsPlayer. Тека стає одним каналом із зафіксованим списком: оновлення замінює список, відкликання вимикає посилання. HTTP-шлюз має окремий перемикач і типово вимкнений. Токен надає доступ лише для читання однієї трансляції, зазвичай на 24 години. HTTP не шифрується: передавайте документ особисто й вмикайте інтернет-доступ лише за потреби.</p>
+      </article>
+      <article class="card">
+        <h3>Скасування і справжній Кошик</h3>
+        <p>Del надсилає файл до Кошика, Shift+Del - повз нього, а U відмотує останні 50 операцій, включно з перейменуваннями та видаленнями. Там, де Windows кошика не тримає взагалі, програма чесно про це каже.</p>
+      </article>
+      <article class="card">
+        <h3>Архіви відкриваються як теки</h3>
+        <p>ZIP або CBZ гортається як звичайна тека - зі слайд-шоу, масштабом і перекладом. Нічого не розпаковується заздалегідь і нічого не лишається після.</p>
+      </article>
+      <article class="card">
+        <h3>Малювання та кадрування</h3>
+        <p>Пензель, прямокутник та еліпс, жива рамка кадрування з маркерами, потім збереження поверх оригіналу або поруч із ним. EXIF їде разом із картинкою.</p>
+      </article>
+      <article class="card">
+        <h3>Анімація стає відео</h3>
+        <p>Анімований WEBP, APNG чи GIF перетворюється на звичайний MP4 - з перемоткою, паузою та повним кольором - і замінює оригінал. Кодувальник завантажується, лише якщо ви попросите, а ті самі повільні формати тепер відкриваються повторно миттєво.</p>
+      </article>
+      <article class="card">
+        <h3>У музики з'явився екран</h3>
+        <p>MP3, WAV, M4A, WMA чи OGG показує обкладинку альбому - або анімацію з хвиль і частинок, якщо обкладинки немає - із назвою, виконавцем, альбомом і форматом унизу. Власні налаштування вирішують, що робити наприкінці доріжки, а таймер сну зупиняє відтворення не пізніше ніж за три години.</p>
+      </article>
+      <article class="card">
+        <h3>Сервер як тека</h3>
+        <p>SFTP-сервер або мережева тека з паролем відкривається як звичайна тека: зображення, відео та документи підвантажуються під час гортання, ключ сервера запам'ятовується, а пароль зберігається в зашифрованому вигляді для вашого облікового запису Windows.</p>
+      </article>
+      <article class="card">
+        <h3>Зображення JPEG XL</h3>
+        <p>Відкривайте звичайні й анімовані JXL у 64-бітному переглядачі без додаткового кодека Windows. Результат редагування зберігається в PNG, JPEG або WEBP; збереження в JXL немає.</p>
+      </article>
+      <article class="card">
+        <h3>Прямий ефір</h3>
+        <p>Передавайте екран, одне вікно, камеру, мікрофон або системний звук із Share Manager. Відкривайте прямий ефір у 64-бітному переглядачі за посиланням, кодом або файлом .fmsbcast. Захоплення починається лише після натискання «Почати».</p>
+      </article>
+      <article class="card">
+        <h3>Команди з інших пристроїв</h3>
+        <p>У 64-бітному переглядачі й Менеджері спільного доступу ввімкніть приймання команд у налаштуваннях обміну, виберіть пристрої, яким дозволено керування, і переглядайте останні команди на цьому ПК.</p>
+      </article>
+      </div>
+    </details>
+  </section>
+
+  <section class="section" id="howto">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>HOW TO - як це робиться</h2>
+      <p class="section-desc">Покрокові інструкції. Самі сторінки інструкцій - англійською, російською та українською.</p>
+    </div>
+    <ul>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-viewer.html">Перегляд і сортування медіафайлів</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-keys.html">Клавіші, масштаб і повний екран</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-setup.html">Переглядач за умовчанням, мова, правила для файлів</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-ocr.html">Розпізнати й перекласти текст на картинці</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-editor.html">Помалювати на фото й обрізати його</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-archives.html">Читати ZIP або CBZ як папку</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-resources.html">Відкрити сервер або мережеву теку як теку</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-filedo-disks.html">Спільний доступ до дисків FileDO .fdd</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/publish-folders-android.html">Публікація вибраних папок ПК через SFTP</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/index-uk.html" target="_blank" rel="noopener noreferrer">Обмін медіа між вашими пристроями: домашня мережа, ПК-сервер, прямі ефіри<span class="sr-only"> (відкриється в новій вкладці)</span></a></li>
+    </ul>
+  </section>
+
+  <section class="tech-links">
+    <p><a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/privacy.html">Політика конфіденційності</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/blob/main/LICENSE">Ліцензія MIT</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite">Вихідний код (GitHub)</a></p>
+  </section>
+</main>
+
+<footer class="site-footer"><div class="container">
+  <h2 class="footer-title">Документація та довідка</h2>
+  <div class="link-row">
+    <a href="#howto">Інструкції</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/topics.html">Теми</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/glossary.html">Глосарій</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/help/uk/index.html" hreflang="uk">Довідка до вікон</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/index-uk.html" target="_blank" rel="noopener noreferrer">Портал обміну медіа<span class="sr-only"> (відкриється в новій вкладці)</span></a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/trust.html">Чому Windows попереджає про це завантаження</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/privacy.html">Конфіденційність</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite#readme">README</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/whats-new.html">Що нового</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/support.html">Підтримка</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Повідомити про проблему</a>
+  </div>
+  <h2 class="sec-head sec-head-family">Інші інструменти SZA</h2>
+  <div class="tools-grid">
+    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Сортувальник медіа для Android</span></a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Сортувальник медіа в браузері</span></a>
+    <a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Виправлення розкладки Windows</span></a>
+    <a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Конвертер книг для Windows</span></a>
+    <a href="https://serzhyale.github.io/FileDO/"><b>FileDO</b><span>CLI для перевірки носіїв</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Плеєр стрімів для Windows</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Плеєр стрімів для Android і Wear OS</span></a>
+    <a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Лаунчер Windows у треї</span></a>
+    <a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>Методологія AI-розробки</span></a>
+    <a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Відомості про пристрій для Android і Wear OS</span></a>
+    <a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span>Туристичний набір для Android і Wear OS</span></a>
+    <a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span>Android and Wear OS storage filler</span></a>
+    <a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span>Покрокова головоломка на виживання</span></a>
+    <a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span>Каталог і встановлювач програм для Windows</span></a>
+    <a href="https://sza.od.ua/"><b>SZA</b><span>Портфоліо</span></a>
+  </div>
+  <div class="footer-langs">
+    <span class="footer-langs-label">Мова:</span>
+    <a hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/" lang="ru" title="Русский" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a>
+    <a hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/" lang="en" title="English" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a>
+    <a class="on" aria-current="true" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" lang="uk" title="Українська" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a>
+    <a hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/" lang="de" title="Deutsch">DE</a>
+    <a hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/" lang="it" title="Italiano">IT</a>
+    <a hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/" lang="es" title="Español">ES</a>
+    <a hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/" lang="fr" title="Français">FR</a>
+    <a hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/" lang="pt" title="Português">PT</a>
+    <a hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/" lang="ar" title="العربية">AR</a>
+    <a hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/" lang="hi" title="हिन्दी">HI</a>
+    <a hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/" lang="bn" title="বাংলা">BN</a>
+    <a hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/" lang="ur" title="اردو">UR</a>
+    <a hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/" lang="zh" title="中文">ZH</a>
+  </div>
+  <div class="author-card" lang="en" dir="ltr">
+    <b><a href="https://sza.od.ua">Serhii Zhyhunenko (SerZhyAle)</a></b>
+    <span>&copy; 2026</span>
+    <a href="https://sza.od.ua">sza.od.ua</a>
+    <a href="https://github.com/SerZhyAle">GitHub</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite">FastMediaSorter_Lite</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </div>
+</div></footer>
+
+<script>
+(function(){
+  var doc=document.documentElement;
+  var T_LIGHT="Увімкнути світлу тему",T_DARK="Увімкнути темну тему";
+  function setTheme(t){
+    doc.setAttribute('data-theme',t);
+    try{localStorage.setItem('sza-theme',t);}catch(e){}
+    var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', t==='light'?'#eef3ea':'#0a0f0a');
+    var b=document.getElementById('themeBtn'); if(b){var lbl=t==='light'?T_DARK:T_LIGHT;b.setAttribute('aria-label',lbl);b.setAttribute('title',lbl);}
+  }
+  var tb=document.getElementById('themeBtn');
+  if(tb) tb.addEventListener('click',function(){setTheme(doc.getAttribute('data-theme')==='light'?'dark':'light');});
+  setTheme(doc.getAttribute('data-theme')||'dark');
+
+  document.querySelectorAll('.lang-pop a[hreflang],.footer-langs a[hreflang]').forEach(function(a){
+    var k={ru:'ru',en:'en',uk:'ua'}[a.getAttribute('hreflang')];
+    if(k) a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',k);}catch(e){}});
+  });
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var txt=btn.getAttribute('data-copy')||'';
+      var done=function(){var o=btn.textContent;btn.textContent='Скопійовано';btn.classList.add('done');
+        setTimeout(function(){btn.textContent=o;btn.classList.remove('done');},1600);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(done,function(){fallback(txt);done();});
+      }else{fallback(txt);done();}
+    });
+  });
+  function fallback(txt){try{var ta=document.createElement('textarea');ta.value=txt;
+    ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+    document.execCommand('copy');document.body.removeChild(ta);}catch(e){}}
+})();
+</script>
+</body>
+</html>

@@ -26,9 +26,11 @@ Friend NotInheritable Class LiveSealedRelayUploader
 
     ''' <param name="open">Opens one upload with the content type of item DL; Nothing (or a result that is not connected) is "no
     ''' stream now" and the loop tries again after <paramref name="retryDelayMs"/>.</param>
+    ''' <param name="onBytesSent">FMSWIN-0883: optional callback invoked with each sealed chunk byte count written to the relay.</param>
     Public Shared Async Function RunAsync(session As ExchangeSealedBroadcastSession, hub As LiveBroadcastHub, isVideo As Boolean,
                                           open As Func(Of CancellationToken, Task(Of ExchangeOpenResult)),
-                                          retryDelayMs As Integer, ct As CancellationToken) As Task
+                                          retryDelayMs As Integer, ct As CancellationToken,
+                                          Optional onBytesSent As Action(Of Integer) = Nothing) As Task
         If session Is Nothing OrElse hub Is Nothing OrElse open Is Nothing Then Return
         Dim previous As ExchangeOpenResult = Nothing
         Try
@@ -57,7 +59,7 @@ Friend NotInheritable Class LiveSealedRelayUploader
                         retry = True
                     Else
                         cursor = hub.Attach()
-                        replaced = Await StreamAsync(current.Stream, sender, session, seq, cursor, isVideo, ct).ConfigureAwait(False)
+                        replaced = Await StreamAsync(current.Stream, sender, session, seq, cursor, isVideo, ct, onBytesSent).ConfigureAwait(False)
                     End If
                 Catch ex As OperationCanceledException When ct.IsCancellationRequested
                     Return
@@ -86,11 +88,12 @@ Friend NotInheritable Class LiveSealedRelayUploader
     ''' <summary>Writes one upload until the broadcast ends, the token is cancelled, a replacement is released or the sealed server
     ''' is gone. True when a replacement is wanted (the caller opens the next upload before it lets this one go).</summary>
     Private Shared Async Function StreamAsync(stream As Stream, sender As ExchangeRelaySender, session As ExchangeSealedBroadcastSession,
-                                              seq As Long, cursor As LiveHubCursor, isVideo As Boolean, ct As CancellationToken) As Task(Of Boolean)
+                                              seq As Long, cursor As LiveHubCursor, isVideo As Boolean, ct As CancellationToken,
+                                              onBytesSent As Action(Of Integer)) As Task(Of Boolean)
         Dim chunker As LiveRelayTsChunker = If(isVideo, New LiveRelayTsChunker(), Nothing)
         If Not isVideo Then
             ' ADTS has no format header: the header chunk is the key ring alone.
-            Await WriteAsync(stream, ExchangeChunks.Build(ExchangeChunks.FlagHeader, sender.BuildHeaderChunk(Nothing)), ct).ConfigureAwait(False)
+            Await WriteAsync(stream, ExchangeChunks.Build(ExchangeChunks.FlagHeader, sender.BuildHeaderChunk(Nothing)), ct, onBytesSent).ConfigureAwait(False)
         End If
 
         While Not ct.IsCancellationRequested AndAlso Not cursor.Detached
@@ -106,32 +109,36 @@ Friend NotInheritable Class LiveSealedRelayUploader
                 For Each cut As LiveRelayCut In chunker.Feed(chunk)
                     If cut.Header Then
                         ' PAT and PMT: the first chunk of an MPEG-TS upload, behind the ring.
-                        Await WriteAsync(stream, ExchangeChunks.Build(ExchangeChunks.FlagHeader, sender.BuildHeaderChunk(cut.Payload)), ct).ConfigureAwait(False)
+                        Await WriteAsync(stream, ExchangeChunks.Build(ExchangeChunks.FlagHeader, sender.BuildHeaderChunk(cut.Payload)), ct, onBytesSent).ConfigureAwait(False)
                     Else
                         Dim flag As Byte = If(cut.Joinable, ExchangeChunks.FlagJoinable, CByte(0))
-                        Await WriteAsync(stream, ExchangeChunks.Build(flag, sender.SealMedia(cut.Payload, flag)), ct).ConfigureAwait(False)
+                        Await WriteAsync(stream, ExchangeChunks.Build(flag, sender.SealMedia(cut.Payload, flag)), ct, onBytesSent).ConfigureAwait(False)
                     End If
                 Next
             Else
-                Await WriteAsync(stream, ExchangeChunks.Build(ExchangeChunks.FlagJoinable, sender.SealMedia(chunk, ExchangeChunks.FlagJoinable)), ct).ConfigureAwait(False)
+                Await WriteAsync(stream, ExchangeChunks.Build(ExchangeChunks.FlagJoinable, sender.SealMedia(chunk, ExchangeChunks.FlagJoinable)), ct, onBytesSent).ConfigureAwait(False)
             End If
         End While
 
         ' The hub ended: the zero-length end marker of 7.6 (never on a cancelled token, which only drops the stream).
         If cursor.Detached AndAlso Not ct.IsCancellationRequested Then
             Try
-                Await WriteAsync(stream, ExchangeChunks.EndMarker(), ct).ConfigureAwait(False)
+                Await WriteAsync(stream, ExchangeChunks.EndMarker(), ct, onBytesSent).ConfigureAwait(False)
             Catch
             End Try
         End If
         Return False
     End Function
 
-    Private Shared Async Function WriteAsync(stream As Stream, bytes As Byte(), ct As CancellationToken) As Task
+    Private Shared Async Function WriteAsync(stream As Stream, bytes As Byte(), ct As CancellationToken,
+                                             onBytesSent As Action(Of Integer)) As Task
         Using deadline As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
             deadline.CancelAfter(TimeSpan.FromSeconds(5))
             Await stream.WriteAsync(bytes, 0, bytes.Length, deadline.Token).ConfigureAwait(False)
         End Using
+        If onBytesSent IsNot Nothing AndAlso bytes IsNot Nothing AndAlso bytes.Length > 0 Then
+            onBytesSent.Invoke(bytes.Length)
+        End If
     End Function
 
     ''' <summary>False when the token ended the wait.</summary>

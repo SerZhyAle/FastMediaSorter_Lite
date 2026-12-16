@@ -7,8 +7,11 @@ Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
 Imports System.Windows.Input
 Imports System.Windows.Interop
+Imports System.Windows.Media
+Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Rows
+Imports Sza.UiKit.Theme
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit
@@ -291,6 +294,81 @@ Public NotInheritable Class RowFrameFacts
                 count = 3
                 groupModel.Reevaluate()
                 Assert.Equal("Not allowed: 3", groupModel.Caption)
+            End Sub)
+    End Sub
+
+    <Theory>
+    <InlineData("light")>
+    <InlineData("dark")>
+    <InlineData("contrast")>
+    Public Sub Group_header_draws_top_rule_raises_to_avoid_doubling_and_bolds_caption_across_themes(themeName As String)
+        Sta.Run(
+            Sub()
+                Dim palette As KitPalette = KitThemes.[For](themeName)
+                Dim host As New ShellFixtureHost(dark:=palette.IsDark, factor:=1.0)
+                host.SetPalette(palette)
+
+                Dim g1 As New SettingGroup("g_top", "First section") With {
+                    .InitiallyOpen = False,
+                    .Summary = Function() "1 item",
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b1", "Option 1") With {
+                            .Read = Function() True,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+                Dim g2 As New SettingGroup("g_next", "Second section") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b2", "Option 2") With {
+                            .Read = Function() False,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+                Dim page As New PageNode("p1", "Page", "app.settings",
+                                         Function() New SettingsPage With {.Groups = New SettingGroup() {g1, g2}})
+                Dim tree As New NavTree(New NavSection() {New NavSection("s1", "Section", New PageNode() {page})})
+                Dim win As New WindowSpec("test-headers", Function() "Headers", Function() tree)
+
+                Dim bench As RowBench = RowBench.ShowPage(win, "p1", 744.0, 600.0, host)
+                Dim scroll As ScrollViewer = RowBench.Descendants(Of ScrollViewer)(bench.Root).First()
+                Dim blocks As GroupBlock() = RowBench.Descendants(Of GroupBlock)(bench.Root).ToArray()
+                Assert.Equal(2, blocks.Length)
+
+                For i As Integer = 0 To blocks.Length - 1
+                    Dim header = TryCast(blocks(i).Template.FindName("PART_Header", blocks(i)), GroupHeaderBand)
+                    Assert.NotNull(header)
+                    Assert.Equal(New Thickness(0.0, 1.0, 0.0, 1.0), header.BorderThickness)
+                    Assert.Equal(New Thickness(0.0, -1.0, 0.0, 0.0), header.Margin)
+
+                    Dim brush = Assert.IsType(Of SolidColorBrush)(header.BorderBrush)
+                    Assert.Equal(palette.ColorOf("Hairline"), brush.Color)
+
+                    Dim innerGrid = Assert.IsType(Of Grid)(header.Child)
+                    Dim captionTb = innerGrid.Children.OfType(Of TextBlock)().Single(Function(tb) Grid.GetColumn(tb) = 3)
+                    Assert.Equal(FontWeights.Bold, captionTb.FontWeight)
+
+                    Dim countHost = innerGrid.Children.OfType(Of StackPanel)().Single(Function(sp) Grid.GetColumn(sp) = 4)
+                    Dim countTb = countHost.Children.OfType(Of TextBlock)().Single()
+                    Assert.Equal(FontWeights.Normal, countTb.FontWeight)
+
+                    Dim summaryTb = innerGrid.Children.OfType(Of TextBlock)().Single(Function(tb) Grid.GetColumn(tb) = 5)
+                    Assert.Equal(FontWeights.Normal, summaryTb.FontWeight)
+                Next
+
+                ' The first group sits flush under the page header: its 1-unit top rule is lifted above y = 0 so it
+                ' does not double the page header's bottom rule, while the following group's top rule sits inside the viewport.
+                Dim firstHeader = DirectCast(blocks(0).Template.FindName("PART_Header", blocks(0)), GroupHeaderBand)
+                Dim firstInner = DirectCast(firstHeader.Child, Grid)
+                Assert.Equal(-1.0, firstHeader.TranslatePoint(New Point(0.0, 0.0), scroll).Y, 2)
+                Assert.Equal(0.0, firstInner.TranslatePoint(New Point(0.0, 0.0), scroll).Y, 2)
+
+                Dim secondHeader = DirectCast(blocks(1).Template.FindName("PART_Header", blocks(1)), GroupHeaderBand)
+                Assert.True(secondHeader.TranslatePoint(New Point(0.0, 0.0), scroll).Y > 0.0)
             End Sub)
     End Sub
 

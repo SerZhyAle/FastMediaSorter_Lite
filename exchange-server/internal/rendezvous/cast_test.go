@@ -453,3 +453,271 @@ func TestCastIsListedInWelcomeWhenBuiltAndNothingIsWrittenToDisk(t *testing.T) {
 	needles := []string{bid, "broadcast-access-needle", "cast-offer", "cast-answer"}
 	scanDataDir(t, env, needles)
 }
+
+func TestReceiverCastStopReachesThirdPartyCasterNotUnrelatedSource(t *testing.T) {
+	env := castEnv(t, nil)
+	source, bid, rcv, rc := castPair(t, env, "alice")
+
+	thirdParty := env.NewDevice("alice")
+	mustEnroll(t, thirdParty)
+	tc, err := thirdParty.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer thirdParty.Close()
+
+	bystander := env.NewDevice("alice")
+	mustEnroll(t, bystander)
+	bc, err := bystander.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bystander.Close()
+
+	// F6-06 precondition: third-party caster (caster != source) casts source's broadcast to rcv
+	if err := tc.Send(&wire.Cast{BroadcastID: bid, ReceiverDeviceID: rcv.ID}); err != nil {
+		t.Fatal(err)
+	}
+	offer := awaitOffer(t, rc)
+	if offer.FromDeviceID != thirdParty.ID {
+		t.Fatalf("from %q, want %q", offer.FromDeviceID, thirdParty.ID)
+	}
+	if err := rc.Send(&wire.CastAnswer{BroadcastID: bid, Accepted: true}); err != nil {
+		t.Fatal(err)
+	}
+	if res := awaitResult(t, tc); !res.Accepted || res.ReceiverDeviceID != rcv.ID || res.BroadcastID != bid {
+		t.Fatalf("%+v", res)
+	}
+	if env.Engine.PendingCasts() != 0 || env.Engine.ActiveCasts() != 1 {
+		t.Fatalf("pending=%d active=%d", env.Engine.PendingCasts(), env.Engine.ActiveCasts())
+	}
+
+	// F6-06 step 1-2: caster stops cast; receiver stops, broadcast and other listeners stay untouched
+	if err := tc.Send(&wire.CastStop{BroadcastID: bid, ReceiverDeviceID: rcv.ID}); err != nil {
+		t.Fatal(err)
+	}
+	e, err := rc.Await(3*time.Second, wire.TypeCastStop)
+	if err != nil {
+		t.Fatalf("caster stop did not reach receiver: %v", err)
+	}
+	if s := e.(*wire.CastStop); s.BroadcastID != bid || s.ReceiverDeviceID != rcv.ID {
+		t.Fatalf("%+v", s)
+	}
+	eventually(t, "caster stop to clear active cast", func() bool { return env.Engine.ActiveCasts() == 0 })
+	if env.Dir.Counts().Broadcasts != 1 {
+		t.Fatalf("broadcast must stay live: %d", env.Dir.Counts().Broadcasts)
+	}
+
+	// F6-06 step 3: third-party caster casts again and receiver accepts
+	if err := tc.Send(&wire.Cast{BroadcastID: bid, ReceiverDeviceID: rcv.ID}); err != nil {
+		t.Fatal(err)
+	}
+	awaitOffer(t, rc)
+	if err := rc.Send(&wire.CastAnswer{BroadcastID: bid, Accepted: true}); err != nil {
+		t.Fatal(err)
+	}
+	if res := awaitResult(t, tc); !res.Accepted {
+		t.Fatalf("%+v", res)
+	}
+	if env.Engine.ActiveCasts() != 1 {
+		t.Fatalf("active=%d, want 1", env.Engine.ActiveCasts())
+	}
+
+	// F6-06 step 4: receiver stops playback on its own; third-party caster receives cast-stop
+	if err := rc.Send(&wire.CastStop{BroadcastID: bid, ReceiverDeviceID: rcv.ID}); err != nil {
+		t.Fatal(err)
+	}
+	e, err = tc.Await(2*time.Second, wire.TypeCastStop)
+	if err != nil {
+		t.Fatalf("receiver stop did not reach third-party caster: %v", err)
+	}
+	if s := e.(*wire.CastStop); s.BroadcastID != bid || s.ReceiverDeviceID != rcv.ID {
+		t.Fatalf("%+v", s)
+	}
+	eventually(t, "receiver stop to clear active cast", func() bool { return env.Engine.ActiveCasts() == 0 })
+	// unrelated source, bystander and receiver itself receive no cast-stop; broadcast remains live
+	if _, err := source.Control().Await(300*time.Millisecond, wire.TypeCastStop); err == nil {
+		t.Fatal("unrelated broadcast owner must not receive third-party cast-stop")
+	}
+	if _, err := bc.Await(200*time.Millisecond, wire.TypeCastStop); err == nil {
+		t.Fatal("bystander must not receive cast-stop")
+	}
+	if _, err := rc.Await(200*time.Millisecond, wire.TypeCastStop); err == nil {
+		t.Fatal("receiver stop must not echo to sender")
+	}
+	if env.Dir.Counts().Broadcasts != 1 {
+		t.Fatalf("broadcast must stay live: %d", env.Dir.Counts().Broadcasts)
+	}
+}
+
+func TestReceiverCastStopReachesMultipleActiveCasters(t *testing.T) {
+	env := castEnv(t, nil)
+	source, bid, rcv, rc := castPair(t, env, "alice")
+
+	c1 := env.NewDevice("alice")
+	mustEnroll(t, c1)
+	c1c, err := c1.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c1.Close()
+
+	c2 := env.NewDevice("alice")
+	mustEnroll(t, c2)
+	c2c, err := c2.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+
+	_ = c1c.Send(&wire.Cast{BroadcastID: bid, ReceiverDeviceID: rcv.ID})
+	awaitOffer(t, rc)
+	_ = c2c.Send(&wire.Cast{BroadcastID: bid, ReceiverDeviceID: rcv.ID})
+	awaitOffer(t, rc)
+	_ = rc.Send(&wire.CastAnswer{BroadcastID: bid, Accepted: true})
+	if res := awaitResult(t, c1c); !res.Accepted {
+		t.Fatalf("c1: %+v", res)
+	}
+	if res := awaitResult(t, c2c); !res.Accepted {
+		t.Fatalf("c2: %+v", res)
+	}
+	if env.Engine.ActiveCasts() != 2 {
+		t.Fatalf("active=%d, want 2", env.Engine.ActiveCasts())
+	}
+
+	_ = rc.Send(&wire.CastStop{BroadcastID: bid, ReceiverDeviceID: rcv.ID})
+	if _, err := c1c.Await(2*time.Second, wire.TypeCastStop); err != nil {
+		t.Fatalf("c1 missed receiver cast-stop: %v", err)
+	}
+	if _, err := c2c.Await(2*time.Second, wire.TypeCastStop); err != nil {
+		t.Fatalf("c2 missed receiver cast-stop: %v", err)
+	}
+	if _, err := source.Control().Await(300*time.Millisecond, wire.TypeCastStop); err == nil {
+		t.Fatal("unrelated source must not receive cast-stop")
+	}
+	eventually(t, "active table to empty", func() bool { return env.Engine.ActiveCasts() == 0 })
+}
+
+func TestActiveCastsAreCleanedOnDeclineDisconnectRevokeAndBroadcastEnd(t *testing.T) {
+	env := castEnv(t, nil)
+
+	// declined cast never activates
+	_, bid0, rcv0, rc0 := castPair(t, env, "alice")
+	decliner := env.NewDevice("alice")
+	mustEnroll(t, decliner)
+	dc, err := decliner.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer decliner.Close()
+	_ = dc.Send(&wire.Cast{BroadcastID: bid0, ReceiverDeviceID: rcv0.ID})
+	awaitOffer(t, rc0)
+	_ = rc0.Send(&wire.CastAnswer{BroadcastID: bid0, Accepted: false, Reason: wire.CastDeclined})
+	awaitResult(t, dc)
+	if env.Engine.ActiveCasts() != 0 {
+		t.Fatalf("declined cast must not activate: %d", env.Engine.ActiveCasts())
+	}
+
+	// receiver disconnect clears active cast
+	_, bid1, rcv1, rc1 := castPair(t, env, "alice")
+	caster1 := env.NewDevice("alice")
+	mustEnroll(t, caster1)
+	c1, err := caster1.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer caster1.Close()
+	_ = c1.Send(&wire.Cast{BroadcastID: bid1, ReceiverDeviceID: rcv1.ID})
+	awaitOffer(t, rc1)
+	_ = rc1.Send(&wire.CastAnswer{BroadcastID: bid1, Accepted: true})
+	awaitResult(t, c1)
+	rcv1.Close()
+	eventually(t, "receiver disconnect to clear active cast", func() bool { return env.Engine.ActiveCasts() == 0 })
+
+	// caster disconnect clears active cast
+	_, bid2, rcv2, rc2 := castPair(t, env, "alice")
+	caster2 := env.NewDevice("alice")
+	mustEnroll(t, caster2)
+	c2, err := caster2.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c2.Send(&wire.Cast{BroadcastID: bid2, ReceiverDeviceID: rcv2.ID})
+	awaitOffer(t, rc2)
+	_ = rc2.Send(&wire.CastAnswer{BroadcastID: bid2, Accepted: true})
+	awaitResult(t, c2)
+	caster2.Close()
+	eventually(t, "caster disconnect to clear active cast", func() bool { return env.Engine.ActiveCasts() == 0 })
+
+	// broadcast end clears active cast
+	source3, bid3, rcv3, rc3 := castPair(t, env, "alice")
+	caster3 := env.NewDevice("alice")
+	mustEnroll(t, caster3)
+	c3, err := caster3.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer caster3.Close()
+	_ = c3.Send(&wire.Cast{BroadcastID: bid3, ReceiverDeviceID: rcv3.ID})
+	awaitOffer(t, rc3)
+	_ = rc3.Send(&wire.CastAnswer{BroadcastID: bid3, Accepted: true})
+	awaitResult(t, c3)
+	_ = source3.Control().Send(&wire.BroadcastEnd{BroadcastID: bid3})
+	eventually(t, "broadcast end to clear active cast", func() bool { return env.Engine.ActiveCasts() == 0 })
+
+	// receiver revoke clears active cast
+	_, bid4, rcv4, rc4 := castPair(t, env, "alice")
+	caster4 := env.NewDevice("alice")
+	mustEnroll(t, caster4)
+	c4, err := caster4.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer caster4.Close()
+	_ = c4.Send(&wire.Cast{BroadcastID: bid4, ReceiverDeviceID: rcv4.ID})
+	awaitOffer(t, rc4)
+	_ = rc4.Send(&wire.CastAnswer{BroadcastID: bid4, Accepted: true})
+	awaitResult(t, c4)
+	if _, err := env.Ops.RevokeDevice("alice", rcv4.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "receiver revoke to clear active cast", func() bool { return env.Engine.ActiveCasts() == 0 })
+}
+
+func TestCrossAccountCastStopDoesNotClearAnotherAccountsActiveCast(t *testing.T) {
+	env := castEnv(t, nil, "alice", "bobby")
+	_, bid, rcv, rc := castPair(t, env, "alice")
+	caster := env.NewDevice("alice")
+	mustEnroll(t, caster)
+	cc, err := caster.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer caster.Close()
+
+	_ = cc.Send(&wire.Cast{BroadcastID: bid, ReceiverDeviceID: rcv.ID})
+	awaitOffer(t, rc)
+	_ = rc.Send(&wire.CastAnswer{BroadcastID: bid, Accepted: true})
+	awaitResult(t, cc)
+	if env.Engine.ActiveCasts() != 1 {
+		t.Fatalf("active=%d, want 1", env.Engine.ActiveCasts())
+	}
+
+	// bobby's stop must neither reach alice's receiver nor disturb alice's active cast
+	other := startProducer(t, env, "bobby")
+	defer other.Close()
+	_ = other.Control().Send(&wire.CastStop{BroadcastID: bid, ReceiverDeviceID: rcv.ID})
+	if _, err := rc.Await(300*time.Millisecond, wire.TypeCastStop); err == nil {
+		t.Fatal("another account's stop must not arrive")
+	}
+	if env.Engine.ActiveCasts() != 1 {
+		t.Fatalf("another account's stop cleared active cast: %d", env.Engine.ActiveCasts())
+	}
+
+	// alice's receiver stop still reaches alice's third-party caster
+	_ = rc.Send(&wire.CastStop{BroadcastID: bid, ReceiverDeviceID: rcv.ID})
+	if _, err := cc.Await(2*time.Second, wire.TypeCastStop); err != nil {
+		t.Fatalf("alice's third-party caster missed stop after foreign attempt: %v", err)
+	}
+	eventually(t, "active cast cleared", func() bool { return env.Engine.ActiveCasts() == 0 })
+}

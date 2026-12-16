@@ -638,14 +638,15 @@ End Class
 ''' <summary>The local frames-v2.json: pinned by its SHA-256 (7.2) and read into transcripts, streams and steps.</summary>
 Friend NotInheritable Class ExchangeTranscriptFile
 
-    ''' <summary>The SHA-256 (lower-case hex) of the whole file: the corpus proposed to the catalog on 2026-11-19
-    ''' (PROPOSAL-2026-11-19-fmsw-corpus-ended-broadcast-tunnel, item DY: the `ended-broadcast-tunnel` stream and the
-    ''' `relay` feature the generator now advertises), pending adoption. Its adopted predecessor is `fmsw-245-completion`
-    ''' of catalog 1.11 (SHA-256 5cf90a6f..., 524510 bytes); the admin-native section is the same in both, and
-    ''' <c>ExchangeAdminReplayTests</c> still compares it with the adopted folder. When the catalog adopts the corpus,
-    ''' this pin stays and the wording above moves to the adopted name.</summary>
-    Public Const PinnedSha256 As String = "598621694a5dbd2995cf71b9b92b94295f028584e8ca2688eaaf4d3a54388a51"
-    Public Const PinnedLength As Integer = 526358
+    ''' <summary>The SHA-256 (lower-case hex) of the whole file: regenerated in FMSWIN-0889 to reflect FMSWIN-0750
+    ''' (`hello-wrong-2` in `refusals` after revoked hellos stopped charging the address failure bucket) and
+    ''' FMSWIN-0854 (`version: "vectors"` in `admin-ops` status replies), extending the 2026-11-19 proposal
+    ''' (PROPOSAL-2026-11-19-fmsw-corpus-ended-broadcast-tunnel, item DY, SHA-256 59862169.., 526358 bytes) and its
+    ''' adopted predecessor `fmsw-245-completion` of catalog 1.11 (SHA-256 5cf90a6f..., 524510 bytes);
+    ''' <c>ExchangeAdminReplayTests</c> still compares `admin-native` with the adopted folder. When the catalog
+    ''' adopts the corpus, this pin stays and the wording above moves to the adopted name.</summary>
+    Public Const PinnedSha256 As String = "1513a79565a6a25ddcf308b6d2c209f97da5e99564856c7cc77e8a5c1d1cbf7f"
+    Public Const PinnedLength As Integer = 527782
 
     Private ReadOnly _transcripts As New List(Of ExchangeTranscript)
 

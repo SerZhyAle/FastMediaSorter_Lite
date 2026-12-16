@@ -1,0 +1,284 @@
+{
+  "schema": "fms-exchange-lab-lexicon/1",
+  "note": "Words the novice of FMSWIN-0724 does not know. hard: one on the happy path of a scenario is a finding. soft: counted, judged in context. Patterns are .NET regular expressions, matched ignoring case unless caseSensitive is true; '*' applies to every language. A static scan counts occurrences in string tables; only a live scan of a scenario's screens judges the happy path.",
+  "allowedUnitsNote": "Text units the DEVICE-EXCHANGE contract prescribes verbatim. A unit is matched first, removed from the string and counted once per contract item in allowedUnits; the words around it are still judged. 'patterns' are .NET regular expressions (matched ignoring case, '*' applies to every language); 'texts' are the prescribed sentences, matched whole with any run of white space and either apostrophe accepted. A unit never excuses a word outside its own text.",
+  "allowedUnits": [
+    {
+      "id": "destination-line", "items": ["BN", "ED"],
+      "plain": "the one host:port line on the face of a sign-in surface before the password field takes focus (the whole string, nothing else)",
+      "patterns": { "*": ["^\\s*(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]*[a-z0-9])?:\\d{1,5}\\s*$"] }
+    },
+    {
+      "id": "first-contact-question", "items": ["EW"],
+      "plain": "the sentence a native first contact shows before the person answers, with the fingerprint below it",
+      "texts": {
+        "en": ["This server's certificate is not issued by a trusted authority, so the program cannot check it. Its fingerprint is shown below. Go on only if you trust this server and the fingerprint is the one its operator gave you."],
+        "ru": ["Сертификат этого сервера выдан не доверенным центром, поэтому программа не может его проверить. Ниже его отпечаток. Продолжайте, только если доверяете этому серверу и отпечаток совпадает с тем, который назвал вам тот, кто им управляет."],
+        "uk": ["Сертифікат цього сервера видано не довіреним центром, тому програма не може його перевірити. Нижче його відбиток. Продовжуйте, лише якщо довіряєте цьому серверу і відбиток збігається з тим, який назвав вам той, хто ним керує."]
+      }
+    },
+    {
+      "id": "honest-text", "items": ["DE"],
+      "plain": "what the exchange server sees and does not see, in the contract's own words",
+      "texts": {
+        "en": ["The exchange server connects your devices, so it knows the names of your account, devices, folders and broadcasts, sees which devices are online, and how much is sent and when. It cannot open what goes through it: folders and their files, broadcasts and the clipboard are encrypted on your device and opened only on your other devices or by the people you gave access to. To look inside, whoever runs the server would have to add a device of their own to your account, and it would appear in your list of devices."],
+        "ru": ["Сервер обмена соединяет ваши устройства, поэтому знает имена вашего аккаунта, устройств, папок и трансляций, видит, какие устройства в сети, и сколько и когда передаётся. Открыть то, что идёт через него, он не может: папки и их файлы, трансляции и буфер шифруются на вашем устройстве и открываются только на других ваших устройствах или у тех, кому вы дали доступ. Чтобы заглянуть внутрь, тому, кто управляет сервером, пришлось бы добавить в ваш аккаунт своё устройство, и оно появилось бы в списке ваших устройств."],
+        "uk": ["Сервер обміну з'єднує ваші пристрої, тому знає імена вашого акаунта, пристроїв, папок і трансляцій, бачить, які пристрої в мережі, і скільки й коли передається. Відкрити те, що йде через нього, він не може: папки та їхні файли, трансляції й буфер шифруються на вашому пристрої та відкриваються лише на інших ваших пристроях або в тих, кому ви дали доступ. Щоб зазирнути всередину, тому, хто керує сервером, довелося б додати до вашого акаунта свій пристрій, і він з'явився б у списку ваших пристроїв."]
+      }
+    },
+    {
+      "id": "drive-text", "items": ["DE", "DO"],
+      "plain": "what the Drive channel keeps and that no exchange server takes part, in the contract's own words",
+      "texts": {
+        "en": ["Via Google Drive, files and the clipboard are kept in your own Google account, like your other files on Google Drive; no exchange server takes part."],
+        "ru": ["Через Google Drive файлы и буфер хранятся в вашем собственном аккаунте Google, как и другие ваши файлы на Google Drive; сервер обмена в этом не участвует."],
+        "uk": ["Через Google Drive файли й буфер зберігаються у вашому власному акаунті Google, як і інші ваші файли на Google Drive; сервер обміну в цьому не бере участі."]
+      }
+    },
+    {
+      "id": "cz-port-unavailable", "items": ["CZ"],
+      "plain": "verbatim failure diagnosis when the server has no free port for a folder",
+      "texts": {
+        "en": ["The server has no free port to open for this folder."],
+        "ru": ["У сервера нет свободного порта для этой папки."],
+        "uk": ["У сервера немає вільного порту для цієї папки."]
+      }
+    },
+    {
+      "id": "cy-guest-network", "items": ["CY"],
+      "plain": "verbatim failure diagnosis (step 3) for a router guest Wi-Fi network",
+      "texts": {
+        "en": ["Join the main Wi-Fi network, not the router's guest network: in a guest network devices often cannot see each other."],
+        "ru": ["Подключитесь к основной сети Wi-Fi, а не к гостевой сети роутера: в гостевой сети устройства часто не видят друг друга."],
+        "uk": ["Підключіться до основної мережі Wi-Fi, а не до гостьової мережі роутера: у гостьовій мережі пристрої часто не бачать одне одного."]
+      }
+    },
+    {
+      "id": "cy-vpn", "items": ["CY"],
+      "plain": "verbatim failure diagnosis (step 4) to turn VPN off temporarily",
+      "texts": {
+        "en": ["Turn the VPN off on this device for a moment and try again."],
+        "ru": ["Ненадолго выключите VPN на этом устройстве и попробуйте ещё раз."],
+        "uk": ["На хвилину вимкніть VPN на цьому пристрої й спробуйте ще раз."]
+      }
+    },
+    {
+      "id": "cy-ip-family", "items": ["CY"],
+      "plain": "verbatim failure diagnosis (step 6) for an IPv4/IPv6 network mismatch",
+      "texts": {
+        "en": ["Try another network, for example mobile data: the server may be reachable only by a kind of address (IPv4 or IPv6) that this network does not give you."],
+        "ru": ["Попробуйте другую сеть, например мобильный интернет: возможно, сервер доступен только по такому виду адреса (IPv4 или IPv6), которого эта сеть вам не даёт."],
+        "uk": ["Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, сервер доступний лише за таким видом адреси (IPv4 або IPv6), якого ця мережа вам не дає."]
+      }
+    },
+    {
+      "id": "cy-port-forward", "items": ["CY"],
+      "plain": "verbatim failure diagnosis (step 8) to forward the server port on the router",
+      "texts": {
+        "en": ["In the router's settings, forward the server's port to the computer that runs it."],
+        "ru": ["В настройках роутера пробросьте порт сервера на компьютер, на котором он работает."],
+        "uk": ["У налаштуваннях роутера пробросіть порт сервера на комп'ютер, на якому він працює."]
+      }
+    },
+    {
+      "id": "cy-certificate", "items": ["CY"],
+      "plain": "verbatim failure diagnosis (step 10) for an unexpected server certificate change",
+      "texts": {
+        "en": ["If you did not expect this, do not go on: ask whoever runs the server. If the server was reinstalled, confirm its new fingerprint."],
+        "ru": ["Если вы этого не ждали, не продолжайте: спросите того, кто управляет сервером. Если сервер переустановили, подтвердите его новый отпечаток."],
+        "uk": ["Якщо ви цього не чекали, не продовжуйте: запитайте того, хто керує сервером. Якщо сервер перевстановили, підтвердьте його новий відбиток."]
+      }
+    }
+  ],
+  "terms": [
+    {
+      "id": "port", "tier": "hard", "plain": "the door the program listens at - never shown; the program finds its way by itself",
+      "patterns": {
+        "en": ["\\bports?\\b"],
+        "ru": ["(?<![а-яё])порт(а|у|ом|е|ы|ов|ам|ами|ах)?(?![а-яё])"],
+        "uk": ["(?<![а-яіїєґ])порт(у|ом|і|и|ів|ам|ами|ах)?(?![а-яіїєґ])"],
+        "de": ["\\bports?\\b"],
+        "it": ["\\bport\\b", "\\bport[ae] (TCP|UDP|di rete|\\d+)"],
+        "es": ["\\bpuertos?\\b"],
+        "fr": ["\\bports?\\b"],
+        "pt": ["\\bport\\b", "\\bportas? (TCP|UDP|de rede|\\d+)"],
+        "ar": ["منفذ", "منافذ"],
+        "hi": ["(?<![\\p{L}\\p{M}])पोर्ट(?![ल\\p{L}\\p{M}])", "(?<![\\p{L}\\p{M}])पोर्ट्स?(?![\\p{L}\\p{M}])"],
+        "bn": ["(?<![\\p{L}\\p{M}])পোর্ট(?![\\p{L}\\p{M}])"],
+        "ur": ["(?<![\\p{L}\\p{M}])پورٹ(?![\\p{L}\\p{M}])"],
+        "zh": ["端口"]
+      }
+    },
+    {
+      "id": "firewall", "tier": "hard", "plain": "the program asks Windows itself; the person only answers Allow",
+      "patterns": {
+        "*": ["\\bfirewalls?\\b"],
+        "ru": ["брандмауэр", "файрвол", "фаервол", "межсетев(ой|ого|ым) экран"],
+        "uk": ["брандмауер", "файрвол", "фаєрвол", "мережев(ий|ого|им) екран"],
+        "es": ["cortafuegos"],
+        "fr": ["pare-feu"],
+        "ar": ["جدار (ال)?حماية"],
+        "hi": ["फ़ायरवॉल", "फायरवॉल"],
+        "bn": ["ফায়ারওয়াল"],
+        "ur": ["فائر ?وال"],
+        "zh": ["防火墙"]
+      }
+    },
+    {
+      "id": "ip-address", "tier": "hard", "plain": "a device is named by its name, never by numbers",
+      "caseSensitive": true,
+      "patterns": { "*": ["\\bIP(v[46])?\\b", "\\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b"] }
+    },
+    {
+      "id": "host", "tier": "hard", "plain": "the computer, called by its name",
+      "patterns": {
+        "*": ["\\bhost(s|name|names)?\\b"],
+        "fr": ["\\bhôtes?\\b"],
+        "ru": ["(?<![а-яё])хост(а|у|ом|е|ы|ов)?(?![а-яё])"],
+        "uk": ["(?<![а-яіїєґ])хост(а|у|ом|і|и|ів)?(?![а-яіїєґ])"],
+        "ar": ["مضيف"],
+        "hi": ["होस्ट"],
+        "bn": ["হোস্ট"],
+        "ur": ["ہوسٹ"],
+        "zh": ["主机"]
+      }
+    },
+    {
+      "id": "protocol-names", "tier": "hard", "plain": "the way things travel is the program's business",
+      "caseSensitive": true,
+      "patterns": { "*": ["\\b(S?FTPS?|SSH|SMB|RTSPS?|RTMP|HLS|HTTPS?|TLS|SSL|NAT|UPnP|DNS|TCP|UDP|VPN|DHCP|WebSocket|JSON|URI|OAuth|SCP|WebRTC|STUN|TURN)\\b"] }
+    },
+    {
+      "id": "fingerprint", "tier": "hard", "plain": "the program checks the other side by itself; the person never compares codes on the happy path",
+      "patterns": {
+        "en": ["\\bfingerprints?\\b"],
+        "ru": ["отпечат(ок|ка|ки|ков|ком)"],
+        "uk": ["відбит(ок|ка|ки|ків|ком)", "відбиток"],
+        "de": ["fingerabdr(uck|ücke|ucks)"],
+        "it": ["\\bimpront[ae]\\b"],
+        "es": ["\\bhuellas?( digital(es)?)?\\b"],
+        "fr": ["\\bempreintes?\\b"],
+        "pt": ["\\bimpress(ão|ões) digita(l|is)\\b"],
+        "ar": ["بصمة"],
+        "hi": ["फ़िंगरप्रिंट", "फिंगरप्रिंट"],
+        "bn": ["ফিঙ্গারপ্রিন্ট"],
+        "ur": ["فنگر ?پرنٹ"],
+        "zh": ["指纹"]
+      }
+    },
+    {
+      "id": "token", "tier": "hard", "plain": "the device stays signed in",
+      "patterns": {
+        "*": ["\\btokens?\\b"],
+        "ru": ["токен"], "uk": ["токен"],
+        "ar": ["رمز مميز", "توكن"], "hi": ["टोकन"], "bn": ["টোকেন"], "ur": ["ٹوکن"], "zh": ["令牌"]
+      }
+    },
+    {
+      "id": "relay", "tier": "hard", "plain": "through the server",
+      "patterns": {
+        "en": ["\\brelay(s|ed|ing)?\\b"], "de": ["\\brelay"], "it": ["\\brelay\\b"],
+        "ru": ["ретрансл", "(?<![а-яё])релей"], "uk": ["ретрансл", "(?<![а-яіїєґ])релей"],
+        "es": ["\\brelé\\b", "\\brelay\\b"], "fr": ["\\brelais\\b", "\\brelay\\b"], "pt": ["\\brelay\\b", "\\bretransmiss"],
+        "ar": ["مرحل(?![ةت])", "ترحيل"], "hi": ["रिले"], "bn": ["রিলে"], "ur": ["ریلے"], "zh": ["中继"]
+      }
+    },
+    {
+      "id": "tunnel", "tier": "hard", "plain": "through the server",
+      "patterns": {
+        "*": ["\\btunnel"],
+        "ru": ["туннел"], "uk": ["тунел"], "es": ["\\btúnel(es)?\\b"], "pt": ["\\btúne(l|is)\\b"],
+        "ar": ["نفق", "أنفاق"], "hi": ["टनल", "सुरंग"], "bn": ["টানেল", "সুড়ঙ্গ"], "ur": ["ٹنل", "سرنگ"], "zh": ["隧道"]
+      }
+    },
+    {
+      "id": "enroll", "tier": "hard", "plain": "join, add this device",
+      "patterns": { "*": ["\\benrol(l|ls|led|ling|ment|ments)?\\b"], "ru": ["энролл"], "uk": ["енрол"] }
+    },
+    {
+      "id": "certificate", "tier": "hard", "plain": "the program trusts the server it was invited to by itself",
+      "patterns": {
+        "en": ["\\bcertificates?\\b"], "ru": ["сертификат"], "uk": ["сертифікат"], "de": ["zertifikat"],
+        "it": ["\\bcertificat[oi]\\b"], "es": ["\\bcertificados?\\b"], "fr": ["\\bcertificats?\\b"], "pt": ["\\bcertificados?\\b"],
+        "ar": ["شهادة"], "hi": ["प्रमाणपत्र", "सर्टिफिकेट"], "bn": ["সার্টিফিকেট", "শংসাপত্র"], "ur": ["سرٹیفکیٹ"], "zh": ["证书"]
+      }
+    },
+    {
+      "id": "router-forward", "tier": "hard", "plain": "the home server is reached without touching the router (or the cost is said honestly)",
+      "patterns": {
+        "*": ["\\brouters?\\b", "\\bport[- ]?forward"],
+        "ru": ["проброс", "маршрутизатор", "роутер"], "uk": ["прокидан", "маршрутизатор", "роутер"],
+        "de": ["portweiterleitung"], "it": ["inoltro (della |delle )?port"], "es": ["reenv[ií]o de puertos", "enrutador"],
+        "fr": ["\\brouteurs?\\b", "redirection de ports?"], "pt": ["\\broteador", "redirecionamento de portas?"],
+        "ar": ["موجه", "راوتر", "توجيه المنافذ"], "hi": ["राउटर"], "bn": ["রাউটার"], "ur": ["راؤٹر"], "zh": ["路由器", "端口转发"]
+      }
+    },
+    {
+      "id": "proxy", "tier": "hard", "plain": "never shown",
+      "patterns": { "*": ["\\bprox(y|ies)\\b"], "ru": ["прокси"], "uk": ["проксі"], "zh": ["代理服务器"] }
+    },
+    {
+      "id": "loopback", "tier": "hard", "plain": "never shown",
+      "patterns": { "*": ["\\blocalhost\\b", "\\bloopback\\b", "127\\.0\\.0\\.1"] }
+    },
+    {
+      "id": "hash", "tier": "hard", "plain": "the program checks the file by itself",
+      "patterns": {
+        "*": ["\\bhash(es)?\\b", "\\bchecksums?\\b", "SHA-?256", "\\bMD5\\b"],
+        "ru": ["(?<![а-яё])х[еэ]ш", "контрольн(ая|ой|ую) сумм"], "uk": ["(?<![а-яіїєґ])[гх]еш", "контрольн(а|ої|у) сум"],
+        "zh": ["哈希", "校验和"]
+      }
+    },
+    {
+      "id": "ids", "tier": "hard", "plain": "a device and an account are named by their names",
+      "caseSensitive": true,
+      "patterns": { "*": ["\\b[Dd]evice ?[Ii][Dd]\\b", "\\bdeviceId\\b", "\\bGUID\\b", "\\bUUID\\b", "\\bresourceId\\b", "\\bshareId\\b",
+        "\\bfms-(android|web|win|windows|lite|wear|watch|companion|server)\\b",
+        "(?<![\\w-])(?=[\\w-]{22}(?![\\w-]))(?=[\\w-]*\\d)(?=[\\w-]*[A-Z])(?=[\\w-]*[a-z])[\\w-]{22}"] }
+    },
+    {
+      "id": "address", "tier": "soft", "plain": "a name or an invitation instead of an address",
+      "patterns": {
+        "en": ["\\baddress(es)?\\b"], "ru": ["(?<![а-яё])адрес(а|у|ом|е|ов|ам)?(?![а-яё])"], "uk": ["(?<![а-яіїєґ])адрес(а|и|у|ою|і)?(?![а-яіїєґ])"],
+        "de": ["\\badresse"], "it": ["\\bindirizz[oi]\\b"], "es": ["\\bdirecci(ón|ones)\\b"], "fr": ["\\badresses?\\b"], "pt": ["\\bendereços?\\b"],
+        "ar": ["عنوان"], "bn": ["ঠিকানা"], "ur": ["پتہ"], "zh": ["地址"]
+      }
+    },
+    {
+      "id": "server", "tier": "soft", "plain": "the product names its server; the novice of world a never needs to know there is one",
+      "patterns": {
+        "en": ["\\bservers?\\b"], "de": ["\\bserver"], "it": ["\\bserver\\b"], "ru": ["сервер"], "uk": ["сервер"],
+        "es": ["\\bservidor(es)?\\b"], "fr": ["\\bserveurs?\\b"], "pt": ["\\bservidor(es)?\\b"],
+        "ar": ["خادم", "خوادم"], "hi": ["सर्वर"], "bn": ["সার্ভার"], "ur": ["سرور"], "zh": ["服务器"]
+      }
+    },
+    {
+      "id": "encryption", "tier": "soft", "plain": "protected, only your devices can read it",
+      "patterns": {
+        "en": ["\\bencrypt", "\\bcipher"], "ru": ["шифр"], "uk": ["шифр"], "de": ["verschlüssel"], "it": ["\\bcrittograf", "\\bcifrat"],
+        "es": ["\\bcifr(ad|ar)", "\\bencript"], "fr": ["\\bchiffr"], "pt": ["\\bcriptograf"],
+        "ar": ["تشفير"], "hi": ["एन्क्रिप्ट", "कूटलेखन"], "bn": ["এনক্রিপ্ট"], "ur": ["انکرپٹ", "خفیہ کاری"], "zh": ["加密"]
+      }
+    },
+    {
+      "id": "protocol", "tier": "soft", "plain": "never needed by the person",
+      "patterns": {
+        "en": ["\\bprotocols?\\b"], "ru": ["протокол"], "uk": ["протокол"], "de": ["protokoll"], "it": ["protocoll"],
+        "es": ["protocolo"], "fr": ["protocole"], "pt": ["protocolo"], "ar": ["بروتوكول"], "hi": ["प्रोटोकॉल"], "bn": ["প্রোটোকল"], "ur": ["پروٹوکول"], "zh": ["协议"]
+      }
+    },
+    {
+      "id": "admin-rights", "tier": "soft", "plain": "Windows asks once; the program says why in one sentence",
+      "patterns": {
+        "en": ["\\badministrator (rights|privileges)\\b", "\\belevat(ed|ion)\\b"], "*": ["\\bUAC\\b"],
+        "ru": ["прав(а|ами) администратора", "повышенн(ые|ыми) прав"], "uk": ["прав(а|ами) адміністратора", "підвищен(і|ими) прав"],
+        "de": ["administratorrechte"], "fr": ["droits d.administrateur"], "es": ["privilegios de administrador"], "it": ["privilegi di amministratore"], "pt": ["privilégios de administrador"]
+      }
+    },
+    {
+      "id": "network-words", "tier": "soft", "plain": "at home, on the road",
+      "caseSensitive": true,
+      "patterns": { "*": ["\\b(LAN|WAN|URL|Wi-Fi Direct|SSID|MAC)\\b"] }
+    }
+  ]
+}

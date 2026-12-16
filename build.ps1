@@ -143,14 +143,18 @@ function Deploy-Companion([string]$TargetDir) {
 # A process running from anywhere else - the user's installed copy under Program
 # Files or %LOCALAPPDATA%\Programs - is not ours to close: this build never touches
 # its files, so killing it buys nothing and takes away something the user was using.
+function Test-PathInOwnedDir([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    foreach ($dir in (@($SolutionDir) + @($Destinations))) {
+        if ($dir -and $Path.StartsWith((Join-Path $dir ''), [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
 function Test-RunsFromOwnedDir([System.Diagnostics.Process]$Process) {
     $path = $null
     try { $path = $Process.Path } catch { }   # a process we may not query is not ours
-    if (-not $path) { return $false }
-    foreach ($dir in (@($SolutionDir) + @($Destinations))) {
-        if ($dir -and $path.StartsWith((Join-Path $dir ''), [StringComparison]::OrdinalIgnoreCase)) { return $true }
-    }
-    return $false
+    return (Test-PathInOwnedDir $path)
 }
 
 # A running Android-share worker (fms-share-worker.exe) launched from a deploy
@@ -159,14 +163,13 @@ function Test-RunsFromOwnedDir([System.Diagnostics.Process]$Process) {
 # control pipe (releases the SFTP server + UPnP port map cleanly), then force-kill
 # any survivors and wait for the file handle to be released.
 #
-# Only a worker running from a directory this build writes (Test-RunsFromOwnedDir).
+# Only a worker running from a directory this build writes (Test-PathInOwnedDir).
 # The installed User edition's worker serves the user's phone out of the install
 # directory, which nothing here replaces - killing it only cut a live share on every
 # local build. The pipe is shared by whichever worker is up, so StopServer is sent
 # only when every running worker is one of ours.
 function Stop-ShareWorker {
-    if (-not (Test-FileDoProcessRunning -Name "fms-share-worker")) { return }
-    $workers = @(Get-Process -Name "fms-share-worker" -ErrorAction SilentlyContinue)
+    $workers = @(Get-FileDoProcesses -Name "fms-share-worker")
     if ($workers.Count -eq 0) { return }
 
     # The Server edition runs the SAME exe as a Windows service, out of its own
@@ -182,10 +185,9 @@ function Stop-ShareWorker {
         return
     }
 
-    $ours = @($workers | Where-Object { Test-RunsFromOwnedDir $_ })
-    foreach ($p in ($workers | Where-Object { -not (Test-RunsFromOwnedDir $_) })) {
-        $where = $null; try { $where = $p.Path } catch { }
-        Write-Host "Leaving fms-share-worker alone - it runs from $where, which this build does not write."
+    $ours = @($workers | Where-Object { Test-PathInOwnedDir $_.path })
+    foreach ($p in ($workers | Where-Object { -not (Test-PathInOwnedDir $_.path) })) {
+        Write-Host "Leaving fms-share-worker alone - it runs from $($p.path), which this build does not write."
     }
     if ($ours.Count -eq 0) { return }
 
@@ -201,7 +203,8 @@ function Stop-ShareWorker {
         } catch { }
     }
     foreach ($p in $ours) {
-        try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
+        $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
+        if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
     }
     Start-Sleep -Milliseconds 300
 }
@@ -212,17 +215,16 @@ function Stop-ShareWorker {
 # and the worker: only a copy running from a directory this build writes - the
 # installed tray app is left alone.
 function Stop-Companion {
-    if (-not (Test-FileDoProcessRunning -Name "FastMediaSorterCompanion")) { return }
-    $procs = @(Get-Process -Name "FastMediaSorterCompanion" -ErrorAction SilentlyContinue)
+    $procs = @(Get-FileDoProcesses -Name "FastMediaSorterCompanion")
     if ($procs.Count -eq 0) { return }
     foreach ($p in $procs) {
-        if (-not (Test-RunsFromOwnedDir $p)) {
-            $where = $null; try { $where = $p.Path } catch { }
-            Write-Host "Leaving FastMediaSorterCompanion alone - it runs from $where, which this build does not write."
+        if (-not (Test-PathInOwnedDir $p.path)) {
+            Write-Host "Leaving FastMediaSorterCompanion alone - it runs from $($p.path), which this build does not write."
             continue
         }
         Write-Host "Stopping running FastMediaSorterCompanion so its exe can be replaced.."
-        try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
+        $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
+        if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
     }
     Start-Sleep -Milliseconds 300
 }
@@ -244,17 +246,16 @@ function Deploy-CompanionExe([string]$TargetDir) {
 # writes. An installed copy under Program Files - and the Server edition's Windows service,
 # which runs from its own install directory - is not ours to stop.
 function Stop-Exchange {
-    if (-not (Test-FileDoProcessRunning -Name "fms-exchange-server")) { return }
-    $procs = @(Get-Process -Name "fms-exchange-server" -ErrorAction SilentlyContinue)
+    $procs = @(Get-FileDoProcesses -Name "fms-exchange-server")
     if ($procs.Count -eq 0) { return }
     foreach ($p in $procs) {
-        if (-not (Test-RunsFromOwnedDir $p)) {
-            $where = $null; try { $where = $p.Path } catch { }
-            Write-Host "Leaving fms-exchange-server alone - it runs from $where, which this build does not write."
+        if (-not (Test-PathInOwnedDir $p.path)) {
+            Write-Host "Leaving fms-exchange-server alone - it runs from $($p.path), which this build does not write."
             continue
         }
         Write-Host "Stopping running fms-exchange-server so its exe can be replaced.."
-        try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
+        $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
+        if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
     }
     Start-Sleep -Milliseconds 300
 }
@@ -482,25 +483,17 @@ function Deploy-ModernExe([string]$TargetDir) {
 # that path, so killing it buys nothing and takes away the window they were using -
 # which is exactly what it did until now, by matching on process name alone.
 function Stop-Viewers {
-    $ownedDirs = @($SolutionDir) + @($Destinations)
     foreach ($name in @("FastMediaSorter_LITE", "FastMediaSorter_x86")) {
-        if (-not (Test-FileDoProcessRunning -Name $name)) { continue }
-        foreach ($p in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
-            $path = $null
-            try { $path = $p.Path } catch { }   # a process we may not query is not ours
-            if (-not $path) { continue }
-            $ours = $false
-            foreach ($dir in $ownedDirs) {
-                if ($dir -and $path.StartsWith((Join-Path $dir ''), [StringComparison]::OrdinalIgnoreCase)) {
-                    $ours = $true; break
-                }
-            }
-            if (-not $ours) {
+        foreach ($p in @(Get-FileDoProcesses -Name $name)) {
+            $path = [string]$p.path
+            if (-not $path) { continue }   # a process we may not query is not ours
+            if (-not (Test-PathInOwnedDir $path)) {
                 Write-Host "Leaving $name alone - it runs from $path, which this build does not write."
                 continue
             }
             Write-Host "Stopping running $name so its exe can be replaced.."
-            try { $p.Kill(); [void]$p.WaitForExit(3000) } catch { }
+            $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
+            if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
         }
     }
 }

@@ -902,11 +902,20 @@
     <Compile Include="..\..\src\AppCommands\RemoteCommandAnswers.vb">
       <Link>Linked\AppCommands\RemoteCommandAnswers.vb</Link>
     </Compile>
+    <Compile Include="..\..\src\AppCommands\AppCommandsSetting.vb">
+      <Link>Linked\AppCommands\AppCommandsSetting.vb</Link>
+    </Compile>
     <Compile Include="..\..\src\AppCommands\ViewerExchangeObserve.vb">
       <Link>Linked\AppCommands\ViewerExchangeObserve.vb</Link>
     </Compile>
     <Compile Include="..\..\src\AppCommands\ViewerPageCommands.vb">
       <Link>Linked\AppCommands\ViewerPageCommands.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\ViewerExchangeAccountCli.vb">
+      <Link>Linked\ViewerExchangeAccountCli.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\ViewerSetupCli.vb">
+      <Link>Linked\ViewerSetupCli.vb</Link>
     </Compile>
     <!-- FMSWIN-0802: headless one-shot picture commands (`picture info`, `crop`, `resize`, `sheet`, `compare`). -->
     <Compile Include="..\..\src\AppCommands\AppCommandsText.vb">

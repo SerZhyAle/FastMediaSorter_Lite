@@ -202,7 +202,7 @@ Friend Module ShareManagerObserve
         End If
         Dim liveState As LiveProducerState = If(LiveBroadcastHost.Offered(), LiveBroadcastHost.CurrentState(), Nothing)
         Dim broadcasting As Boolean = liveState IsNot Nothing AndAlso liveState.Running
-        Dim casting As Boolean = broadcasting AndAlso Not String.IsNullOrEmpty(LiveSessionState.Current.CastReceiverId)
+        Dim casting As Boolean = Not String.IsNullOrEmpty(LiveSessionState.Current.CastReceiverId)
         Dim clipboardRunning As Boolean = ClipboardCoordinator.IsActiveNow()
         Dim schedulesEnabled As Boolean = ScheduledHost.HasEnabledOperations()
         Return ActiveExchangeFunctions(commandsOn, sharePublishing, broadcasting, casting, clipboardRunning, schedulesEnabled)
@@ -391,6 +391,8 @@ Friend Module ShareManagerObserve
             liveRow.Add("kind", ShareManagerCommandTable.BroadcastSourceLive)
             liveRow.Add("title", liveState.DisplayTitle())
             liveRow.Add("running", True)
+            liveRow.Add("listeners", CLng(Math.Max(0, liveState.Listeners)))
+            liveRow.Add("uploadBytesPerSecond", Math.Max(0L, liveState.UploadBytesPerSecond))
             items.Add(liveRow)
         End If
         Dim data As New JsonObject()

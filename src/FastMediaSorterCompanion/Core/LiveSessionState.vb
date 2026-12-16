@@ -11,6 +11,13 @@ Friend Enum LiveSessionKind
     Camera = 3
 End Enum
 
+''' <summary>The audio source accompanying a video broadcast (FMSWIN-0882).</summary>
+Friend Enum LiveVideoAudioSource
+    None = 0
+    Microphone = 1
+    SystemAudio = 2
+End Enum
+
 ''' <summary>Why the session is idle.</summary>
 Friend Enum LiveIdleCause
     NeverStarted = 0
@@ -41,14 +48,53 @@ Friend NotInheritable Class LiveSessionState
     ' --- session members ---
     Friend Property Kind As LiveSessionKind = LiveSessionKind.Microphone
     Friend Property SourceTitle As String = ""
-    Friend Property NoSound As Boolean
+    Friend Property ScreenAudio As LiveVideoAudioSource = LiveVideoAudioSource.SystemAudio
+    Friend Property CameraAudio As LiveVideoAudioSource = LiveVideoAudioSource.Microphone
     Friend Property LinkPassword As String = ""
+
+    Friend Shared Function DefaultVideoAudioFor(kind As LiveSessionKind) As LiveVideoAudioSource
+        Select Case kind
+            Case LiveSessionKind.Screen : Return LiveVideoAudioSource.SystemAudio
+            Case LiveSessionKind.Camera : Return LiveVideoAudioSource.Microphone
+            Case Else : Return LiveVideoAudioSource.None
+        End Select
+    End Function
+
+    Friend Property VideoAudio As LiveVideoAudioSource
+        Get
+            Select Case Kind
+                Case LiveSessionKind.Screen : Return ScreenAudio
+                Case LiveSessionKind.Camera : Return CameraAudio
+                Case Else : Return LiveVideoAudioSource.None
+            End Select
+        End Get
+        Set(value As LiveVideoAudioSource)
+            Select Case Kind
+                Case LiveSessionKind.Screen : ScreenAudio = value
+                Case LiveSessionKind.Camera : CameraAudio = value
+            End Select
+        End Set
+    End Property
+
+    Friend Property NoSound As Boolean
+        Get
+            Return VideoAudio = LiveVideoAudioSource.None
+        End Get
+        Set(value As Boolean)
+            If value Then
+                VideoAudio = LiveVideoAudioSource.None
+            ElseIf VideoAudio = LiveVideoAudioSource.None Then
+                VideoAudio = DefaultVideoAudioFor(Kind)
+            End If
+        End Set
+    End Property
     Friend Property MonitorIndex As Integer
     Friend Property WindowTitle As String = ""
     Friend Property WindowProcess As String = ""
     Friend Property CameraIndex As Integer
     Friend Property CameraModeIndex As Integer = -1
     Friend Property OnAirBroadcastId As String = ""
+    Friend Property CastBroadcastId As String = ""
     Friend Property CastReceiverId As String = ""
     Friend Property CastReceiverName As String = ""
     Friend Property ExchangeNote As String = ""

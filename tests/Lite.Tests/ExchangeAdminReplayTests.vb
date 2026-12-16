@@ -543,10 +543,14 @@ Public Class ExchangeAdminReplayTests
     ''' catalog 1.17: `notes` default 5000, `notesBytes` default 256 MiB). The adopted corpus was generated before it did.</summary>
     Private Const NotesLimitsMembers As String = ",""notes"":5000,""notesBytes"":268435456"
 
-    ''' <summary>The dated exception of 2026-11-19 (registry, DEVICE-EXCHANGE; proposal PROPOSAL-2026-11-19-fmsw-corpus-ended-broadcast-tunnel):
-    ''' the local admin-native section equals the adopted one except in exactly three server frames (the replies of ids 2, 3 and 4),
-    ''' and in those only by the two notes-limit members. Any other difference still fails; when the owner adopts the proposal this
-    ''' fact goes back to plain equality in the same edit that moves the pin.</summary>
+    ''' <summary>The optional `version` member of the `status` reply (REMOTE-ADMIN.md, wired in FMSWIN-0854, regenerated in
+    ''' FMSWIN-0889). The adopted `fmsw-245-completion` corpus was generated before the server populated it.</summary>
+    Private Const StatusVersionMember As String = ",""version"":""vectors"""
+
+    ''' <summary>The dated exception of 2026-11-19 (registry, DEVICE-EXCHANGE; proposal PROPOSAL-2026-11-19-fmsw-corpus-ended-broadcast-tunnel),
+    ''' extended in FMSWIN-0889 for FMSWIN-0854: the local admin-native section equals the adopted one except in exactly four server frames
+    ''' (the three replies of ids 2, 3 and 4 by the two notes-limit members, plus the `status` reply of id 1 by `"version":"vectors"`).
+    ''' Any other difference still fails; when the owner adopts the proposal this fact goes back to plain equality in the same edit that moves the pin.</summary>
     <AdoptedCorpusFact>
     Public Sub The_admin_native_section_equals_the_same_section_of_the_adopted_folder_when_it_is_present_except_the_notes_limits()
         Dim adopted As String = AdoptedCorpusFactAttribute.AdoptedPath()
@@ -571,10 +575,11 @@ Public Class ExchangeAdminReplayTests
                     differing += 1
                     Assert.Equal(Text(stepsB(i), "stream"), Text(stepsA(i), "stream"))
                     Assert.Equal(Text(stepsB(i), "direction"), Text(stepsA(i), "direction"))
-                    Assert.True(String.Equals(Text(stepsB(i), "json"), Text(stepsA(i), "json").Replace(NotesLimitsMembers, ""), StringComparison.Ordinal),
-                                "step " & i.ToString(Globalization.CultureInfo.InvariantCulture) & " of the admin-native section differs from the adopted fmsw-245-completion by more than the notes limits; take the change to the catalog first (L0278 7.2)")
+                    Dim normalized As String = Text(stepsA(i), "json").Replace(NotesLimitsMembers, "").Replace(StatusVersionMember, "")
+                    Assert.True(String.Equals(Text(stepsB(i), "json"), normalized, StringComparison.Ordinal),
+                                "step " & i.ToString(Globalization.CultureInfo.InvariantCulture) & " of the admin-native section differs from the adopted fmsw-245-completion by more than the notes limits or status version; take the change to the catalog first (L0278 7.2)")
                 Next
-                Assert.Equal(3, differing)
+                Assert.Equal(4, differing)
             End Using
         End Using
     End Sub

@@ -47,7 +47,7 @@ Namespace AppCommands
             sb.Append("`start /wait` (cmd) and `Start-Process -Wait` (PowerShell) wait and give the exit code: 0 is done, 10 is a mistake in the command line, ")
             sb.Append("11 is nothing running, a busy window or a missing target, 12 is the setting below being off, 2 is a result that could not be proven (no answer in time, or an older copy that does not know commands).").Append(Lf).Append(Lf)
             sb.Append("A command that works with files, the screen, the clipboard or the network is held by one setting, **")
-            sb.Append(ViewerCommandTable.SettingLabelEnglish).Append("**, which is off until the person turns it on in the settings of the program or with the Share Manager's command `setup allow-commands on --yes` on that computer. ")
+            sb.Append(ViewerCommandTable.SettingLabelEnglish).Append("**, which is off until the person turns it on in the settings of the program or with `setup allow-commands on --yes` on that computer. ")
             sb.Append("While it is off, such a command ends with exit 12 and does nothing; the commands of the risk class `safe` work either way.").Append(Lf).Append(Lf)
 
             sb.Append("## Find out what a program accepts").Append(Lf).Append(Lf)

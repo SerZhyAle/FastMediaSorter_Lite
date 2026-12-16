@@ -13,7 +13,7 @@ import (
 // This file is ticket 166: cast routing (DEVICE-EXCHANGE 7.8 and item R). A device of an account
 // asks one named receiver of the SAME account to play a broadcast of that account; the server routes
 // the offer, the answer and the stop and decides nothing about what the receiver can play. State is
-// the table of internal/cast: pending offers, in memory, three ids and a deadline each.
+// the table of internal/cast: pending offers and accepted active casts, in memory only.
 
 // reasonForm is what a reason a receiver sends must look like to be passed on as it is; anything else
 // (an empty one, a long one, one with odd characters) is a plain "declined". The contract says the
@@ -84,32 +84,49 @@ func withoutAccess(raw json.RawMessage) json.RawMessage {
 }
 
 // handleCastAnswer is the receiver's `cast-answer`: forwarded to every caster that has an offer
-// pending for this (broadcast, receiver) as a `cast-result`. An answer with no pending offer - a late
-// one, or one nobody asked for - is dropped.
+// pending for this (broadcast, receiver) as a `cast-result`. An accepted answer retains the active
+// caster(s) in memory so a later receiver-initiated `cast-stop` reaches third-party casters as well
+// as broadcast owners. An answer with no pending offer - a late one, or one nobody asked for - is
+// dropped.
 func (e *Engine) handleCastAnswer(sess *Session, m *wire.CastAnswer) {
 	e.expireCasts() // an offer past its time is a timeout, whatever the answer says now
-	for _, p := range e.cast.Answer(m.BroadcastID, sess.DeviceID) {
+	for _, p := range e.cast.AnswerResult(sess.Account, m.BroadcastID, sess.DeviceID, m.Accepted) {
 		e.sendCastResult(p, m.Accepted, castReason(m.Accepted, m.Reason))
 	}
 	e.cfg.Log.Info("cast-answered", logx.Device(sess.DeviceID), logx.Broadcast(m.BroadcastID))
 }
 
 // handleCastStop forwards `cast-stop` to the other end of the pair, inside the account. A caster's
-// stop goes to the receiver it names; a receiver stopping by itself (its own id in the envelope) goes
-// to the broadcaster of that broadcast, if it is still live.
+// stop clears its active cast entry and goes to the receiver it names; a receiver stopping by itself
+// (its own id in the envelope) goes to every active caster recorded for that (broadcast, receiver),
+// falling back to the live broadcast owner only when no active caster is recorded.
 func (e *Engine) handleCastStop(sess *Session, m *wire.CastStop) {
 	acct, dev := sess.Account, sess.DeviceID
-	var target string
 	if m.ReceiverDeviceID != dev {
-		target = m.ReceiverDeviceID
-	} else if _, owner, ok := e.cfg.Dir.LiveBroadcast(acct, m.BroadcastID); ok {
-		target = owner
-	}
-	if target == "" {
+		e.cast.StopCaster(acct, m.BroadcastID, m.ReceiverDeviceID, dev)
+		if sink, ok := e.cfg.Dir.Peer(acct, m.ReceiverDeviceID); ok {
+			_ = sink.Send(&wire.CastStop{BroadcastID: m.BroadcastID, ReceiverDeviceID: m.ReceiverDeviceID})
+			e.cfg.Log.Info("cast-stopped", logx.Device(dev), logx.Broadcast(m.BroadcastID))
+		}
 		return
 	}
-	if sink, ok := e.cfg.Dir.Peer(acct, target); ok {
-		_ = sink.Send(&wire.CastStop{BroadcastID: m.BroadcastID, ReceiverDeviceID: m.ReceiverDeviceID})
+	targets := e.cast.StopReceiver(acct, m.BroadcastID, dev)
+	if len(targets) == 0 {
+		if _, owner, ok := e.cfg.Dir.LiveBroadcast(acct, m.BroadcastID); ok && owner != "" {
+			targets = []string{owner}
+		}
+	}
+	forwarded := false
+	for _, target := range targets {
+		if target == "" || target == dev {
+			continue
+		}
+		if sink, ok := e.cfg.Dir.Peer(acct, target); ok {
+			_ = sink.Send(&wire.CastStop{BroadcastID: m.BroadcastID, ReceiverDeviceID: m.ReceiverDeviceID})
+			forwarded = true
+		}
+	}
+	if forwarded {
 		e.cfg.Log.Info("cast-stopped", logx.Device(dev), logx.Broadcast(m.BroadcastID))
 	}
 }
@@ -139,3 +156,6 @@ func (e *Engine) castDeviceGone(deviceID string) {
 
 // PendingCasts is how many cast offers wait for an answer (a count, never a list).
 func (e *Engine) PendingCasts() int { return e.cast.Len() }
+
+// ActiveCasts is how many accepted casts are currently tracked in memory (a count, never a list).
+func (e *Engine) ActiveCasts() int { return e.cast.ActiveLen() }

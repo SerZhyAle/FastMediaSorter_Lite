@@ -73,6 +73,8 @@ Friend NotInheritable Class LiveFfmpegArgs
         args.Append("),2)""")
         args.Append(" -b:v ").Append(options.VideoBitrateKbps.ToString(Globalization.CultureInfo.InvariantCulture)).Append("k")
         If options.WithAudio Then
+            args.Append(" -ar ").Append(options.SampleRate.ToString(Globalization.CultureInfo.InvariantCulture))
+            args.Append(" -ac ").Append(options.Channels.ToString(Globalization.CultureInfo.InvariantCulture))
             args.Append(" -c:a aac -b:a ").Append(options.AudioBitrateKbps.ToString(Globalization.CultureInfo.InvariantCulture)).Append("k")
         End If
 

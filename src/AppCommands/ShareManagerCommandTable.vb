@@ -36,8 +36,12 @@ Namespace AppCommands
         ''' 1.19 adds remote <c>share add</c> visibility returns (<c>folder</c>, <c>shared</c>, <c>writable</c>, <c>published</c>, <c>visibility</c>);
         ''' 1.20 (FMSWIN-0829) adds <c>source</c>, <c>destination</c>, <c>startTime</c> and <c>intervalMinutes</c> to <c>schedule list</c> entries;
         ''' 1.21 (FMSWIN-0805, REMOTE-CONTROL 0.23 rule 29) adds <c>connected</c>, <c>server</c>, <c>since</c> and <c>functions</c> to <c>exchange status</c>;
-        ''' 1.22 (FMSWIN-0801) adds <c>file send</c>, <c>file queue</c> and <c>file cancel</c> for targeted sealed file transfers.</summary>
-        Friend Const CliVersion As String = "1.22"
+        ''' 1.22 (FMSWIN-0801) adds <c>file send</c>, <c>file queue</c> and <c>file cancel</c> for targeted sealed file transfers;
+        ''' 1.23 (FMSWIN-0883) adds <c>listeners</c> and <c>uploadBytesPerSecond</c> to live entries of <c>broadcast list</c>;
+        ''' 1.24 (FMSWIN-0887) adds <c>schedule remote-places</c>, <c>schedule remote-list</c>, <c>schedule remote-save</c>, <c>schedule remote-delete</c>, <c>schedule remote-run</c> and <c>schedule remote-history</c>.</summary>
+        Friend Const CliVersion As String = "1.24"
+        ''' <summary>The <c>cliVersion</c> that added the six <c>schedule remote-*</c> verbs (FMSWIN-0887).</summary>
+        Friend Const RemoteScheduleSince As String = "1.24"
         ''' <summary>The <c>cliVersion</c> that added <c>file send</c>, <c>file queue</c> and <c>file cancel</c> (FMSWIN-0801).</summary>
         Friend Const FileTransferSince As String = "1.22"
         ''' <summary>The <c>cliVersion</c> that added <c>setup ticket-receive</c> and <c>setup status</c>'s <c>ticketReceive</c> (FMSWIN-0754).</summary>
@@ -439,7 +443,7 @@ Namespace AppCommands
             broadcastList.Args.Add(JsonArg())
             broadcastList.Args.Add(ResultArg("write the returned data to this file, whole"))
             broadcastList.Returns.Add(Ret("broadcasts", "array", "one object per active broadcast: id, source (" & BroadcastSourceHttp & " or " & BroadcastSourceLive &
-                                                                 "), kind, title and (for HTTP) mediaKind, itemCount, expiresAt and expired; no token or host path"))
+                                                                 "), kind, title, (for HTTP) mediaKind, itemCount, expiresAt and expired, and (for live) running, listeners and uploadBytesPerSecond; no token or host path"))
             broadcastList.ExitCodes.Add(Ex(0, "answered"))
             broadcastList.ExitCodes.Add(Ex(1, "the sharing worker did not answer"))
             broadcastList.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
@@ -1093,6 +1097,217 @@ Namespace AppCommands
                 "Start-Process .\" & ExeName & " -ArgumentList 'schedule history --last 20 --result C:\temp\hist.json' -Wait; Get-Content C:\temp\hist.json -Raw | ConvertFrom-Json",
                 "an object with an entries array"))
             m.Commands.Add(scheduleHistory)
+
+            ' --- remote schedule requester (ticket FMSWIN-0887, DEVICE-EXCHANGE 1.15 items FQ-FV, since 1.24): local only ---
+            Dim remoteDeviceArg As Func(Of CommandArg) =
+                Function() New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+                                                .Description = "target device id or display name in this exchange account"}
+            Dim remoteReqIdArg As Func(Of CommandArg) =
+                Function() New CommandArg With {.Name = "request-id", .Kind = "string", .Required = False,
+                                                .Description = "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"}
+            Dim remoteTimeoutArg As Func(Of CommandArg) =
+                Function() New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 90,
+                                                .Description = "wait timeout in seconds (1..90; default 90)"}
+
+            Dim remotePlaces As New CommandSpec With {
+                .Name = "schedule remote-places", .Summary = "Ask another device of the exchange account which directory places it offers for scheduled operations.",
+                .Synopsis = "schedule remote-places --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
+            remotePlaces.Args.Add(remoteDeviceArg())
+            remotePlaces.Args.Add(remoteReqIdArg())
+            remotePlaces.Args.Add(remoteTimeoutArg())
+            remotePlaces.Args.Add(JsonArg())
+            remotePlaces.Args.Add(ResultArg("write the returned data to this file, whole"))
+            remotePlaces.Returns.Add(Ret("outcome", "string", "ok or refused"))
+            remotePlaces.Returns.Add(Ret("places", "array", "offered places: deviceId, resourceId, name, readOnly"))
+            remotePlaces.Returns.Add(Ret("truncated", "bool", "true when the target shortened the list for the 64 KiB payload limit"))
+            remotePlaces.ExitCodes.Add(Ex(0, "answered ok"))
+            remotePlaces.ExitCodes.Add(Ex(1, "the target or server refused the request"))
+            remotePlaces.ExitCodes.Add(Ex(2, "not proven: the target did not answer in time"))
+            remotePlaces.ExitCodes.Add(Ex(10, "invalid or missing option"))
+            remotePlaces.ExitCodes.Add(Ex(11, "not running, no exchange account, or target name ambiguous"))
+            remotePlaces.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            remotePlaces.ExitCodes.Add(Ex(15, "the control stream is down, the server does not support remote schedules, or the device is unavailable"))
+            remotePlaces.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'schedule remote-places --device Phone --json' -Wait",
+                "lists the places Phone allows for schedules"))
+            m.Commands.Add(remotePlaces)
+
+            Dim remoteList As New CommandSpec With {
+                .Name = "schedule remote-list", .Summary = "List scheduled operations configured on another device of this exchange account.",
+                .Synopsis = "schedule remote-list --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
+            remoteList.Args.Add(remoteDeviceArg())
+            remoteList.Args.Add(remoteReqIdArg())
+            remoteList.Args.Add(remoteTimeoutArg())
+            remoteList.Args.Add(JsonArg())
+            remoteList.Args.Add(ResultArg("write the returned data to this file, whole"))
+            remoteList.Returns.Add(Ret("outcome", "string", "ok or refused"))
+            remoteList.Returns.Add(Ret("operations", "array", "remote operations with operationId, definition and state"))
+            remoteList.Returns.Add(Ret("truncated", "bool", "true when the target shortened the list"))
+            remoteList.ExitCodes.Add(Ex(0, "answered ok"))
+            remoteList.ExitCodes.Add(Ex(1, "the target or server refused the request"))
+            remoteList.ExitCodes.Add(Ex(2, "not proven: the target did not answer in time"))
+            remoteList.ExitCodes.Add(Ex(10, "invalid or missing option"))
+            remoteList.ExitCodes.Add(Ex(11, "not running, no exchange account, or target name ambiguous"))
+            remoteList.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            remoteList.ExitCodes.Add(Ex(15, "the control stream is down, the server does not support remote schedules, or the device is unavailable"))
+            remoteList.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'schedule remote-list --device Phone --json' -Wait",
+                "lists scheduled operations on Phone"))
+            m.Commands.Add(remoteList)
+
+            Dim remoteSave As New CommandSpec With {
+                .Name = "schedule remote-save", .Summary = "Create or update a scheduled operation on another device of this exchange account.",
+                .Synopsis = "schedule remote-save --device <name-or-id> [--operation-id <id>] (--definition-file <path> | --action <copy|move|delete|archive|backup> --source-resource <id> [--source-device <id>] [--source-path <rel>] [--dest-resource <id>] [--dest-device <id>] [--dest-path <rel>] --at <HH:mm> --interval <min>) [--name <text>] [--enabled true|false] [--conflict skip|overwrite|keep-both] [--verify-before-delete] [--file-types <list>] [--time-filter all|since-last-run|last-hour|last-day] [--name-mask <mask>] [--exclude-mask <mask>] [--include-hidden] [--keep <1-999>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 100000, .Idempotent = False, .Since = RemoteScheduleSince}
+            remoteSave.Args.Add(remoteDeviceArg())
+            remoteSave.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = False,
+                                                     .Description = "existing operation id to update; omit to create"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "definition-file", .Kind = "path", .Required = False,
+                                                     .Description = "UTF-8 JSON file holding a raw item FS definition object; cannot be combined with --action"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "action", .Kind = "enum", .Required = False,
+                                                     .Values = {"copy", "move", "delete", "archive", "backup"},
+                                                     .Description = "operation action (required when creating without --definition-file)"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "source-device", .Kind = "string", .Required = False,
+                                                     .Description = "source place deviceId (defaults to target device id)"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "source-resource", .Kind = "string", .Required = False,
+                                                     .Description = "source place resourceId from schedule remote-places"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "source-path", .Kind = "string", .Required = False,
+                                                     .Description = "relative folder inside the source place"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "dest-device", .Kind = "string", .Required = False,
+                                                     .Description = "destination place deviceId (defaults to target device id)"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "dest-resource", .Kind = "string", .Required = False,
+                                                     .Description = "destination place resourceId from schedule remote-places"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "dest-path", .Kind = "string", .Required = False,
+                                                     .Description = "relative folder inside the destination place"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "at", .Kind = "string", .Required = False,
+                                                     .Description = "daily time in 24-hour HH:mm on the target device's wall clock"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "interval", .Kind = "int", .Required = False,
+                                                     .Description = "repeat interval in minutes (15 or more)"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "name", .Kind = "string", .Required = False,
+                                                     .Description = "optional operation name (at most 80 characters)"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "enabled", .Kind = "enum", .Required = False, .Values = {"true", "false"},
+                                                     .Description = "whether the schedule is enabled (true or false)"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "conflict", .Kind = "enum", .Required = False, .Values = {"skip", "overwrite", "keep-both"},
+                                                     .Description = "conflict rule: skip, overwrite or keep-both"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "verify-before-delete", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                     .Description = "verify archive before deleting originals"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "file-types", .Kind = "string", .Required = False,
+                                                     .Description = "all, or comma-separated subset of images,audio,video,documents"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "time-filter", .Kind = "enum", .Required = False,
+                                                     .Values = {"all", "since-last-run", "last-hour", "last-day"},
+                                                     .Description = "time filter: all, since-last-run, last-hour or last-day"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "name-mask", .Kind = "string", .Required = False,
+                                                     .Description = "semicolon-separated file name globs"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "exclude-mask", .Kind = "string", .Required = False,
+                                                     .Description = "semicolon-separated exclude file name globs"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "include-hidden", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                     .Description = "include hidden files"})
+            remoteSave.Args.Add(New CommandArg With {.Name = "keep", .Kind = "int", .Required = False,
+                                                     .Description = "numbered backup copies to keep (1..999, for backup)"})
+            remoteSave.Args.Add(remoteReqIdArg())
+            remoteSave.Args.Add(remoteTimeoutArg())
+            remoteSave.Args.Add(JsonArg())
+            remoteSave.Args.Add(ResultArg("write the returned data to this file, whole"))
+            remoteSave.Returns.Add(Ret("outcome", "string", "ok or refused"))
+            remoteSave.Returns.Add(Ret("operationId", "string", "saved remote operation id"))
+            remoteSave.Returns.Add(Ret("reason", "string", "canonical refusal reason when outcome is refused"))
+            remoteSave.Returns.Add(Ret("member", "string", "offending definition member path when provided by the target"))
+            remoteSave.ExitCodes.Add(Ex(0, "saved on the target device"))
+            remoteSave.ExitCodes.Add(Ex(1, "the target or server refused the schedule"))
+            remoteSave.ExitCodes.Add(Ex(2, "not proven: the target did not answer in time"))
+            remoteSave.ExitCodes.Add(Ex(10, "invalid or missing option"))
+            remoteSave.ExitCodes.Add(Ex(11, "not running, no exchange account, or target name ambiguous"))
+            remoteSave.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            remoteSave.ExitCodes.Add(Ex(15, "the control stream is down, the server does not support remote schedules, or the device is unavailable"))
+            remoteSave.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'schedule remote-save --device Phone --action copy --source-resource res1 --dest-resource res2 --at 02:00 --interval 1440 --json' -Wait",
+                "saves a plain daily copy on Phone after one prompt"))
+            m.Commands.Add(remoteSave)
+
+            Dim remoteDelete As New CommandSpec With {
+                .Name = "schedule remote-delete", .Summary = "Delete a scheduled operation on another device of this exchange account.",
+                .Synopsis = "schedule remote-delete --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
+            remoteDelete.Args.Add(remoteDeviceArg())
+            remoteDelete.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = True,
+                                                       .Description = "remote operation id to delete"})
+            remoteDelete.Args.Add(remoteReqIdArg())
+            remoteDelete.Args.Add(remoteTimeoutArg())
+            remoteDelete.Args.Add(JsonArg())
+            remoteDelete.Args.Add(ResultArg("write the returned data to this file, whole"))
+            remoteDelete.Returns.Add(Ret("outcome", "string", "ok or refused"))
+            remoteDelete.Returns.Add(Ret("operationId", "string", "deleted operation id"))
+            remoteDelete.ExitCodes.Add(Ex(0, "deleted on the target device"))
+            remoteDelete.ExitCodes.Add(Ex(1, "the target or server refused the deletion"))
+            remoteDelete.ExitCodes.Add(Ex(2, "not proven: the target did not answer in time"))
+            remoteDelete.ExitCodes.Add(Ex(10, "invalid or missing option"))
+            remoteDelete.ExitCodes.Add(Ex(11, "not running, no exchange account, or target name ambiguous"))
+            remoteDelete.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            remoteDelete.ExitCodes.Add(Ex(15, "the control stream is down, the server does not support remote schedules, or the device is unavailable"))
+            remoteDelete.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'schedule remote-delete --device Phone --operation-id 42 --json' -Wait",
+                "deletes operation 42 on Phone"))
+            m.Commands.Add(remoteDelete)
+
+            Dim remoteRun As New CommandSpec With {
+                .Name = "schedule remote-run", .Summary = "Ask another device of this exchange account to run one of its scheduled operations now.",
+                .Synopsis = "schedule remote-run --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 100000, .Idempotent = False, .Since = RemoteScheduleSince}
+            remoteRun.Args.Add(remoteDeviceArg())
+            remoteRun.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = True,
+                                                    .Description = "remote operation id to start"})
+            remoteRun.Args.Add(remoteReqIdArg())
+            remoteRun.Args.Add(remoteTimeoutArg())
+            remoteRun.Args.Add(JsonArg())
+            remoteRun.Args.Add(ResultArg("write the returned data to this file, whole"))
+            remoteRun.Returns.Add(Ret("outcome", "string", "ok or refused"))
+            remoteRun.Returns.Add(Ret("started", "bool", "true when started, false when already running"))
+            remoteRun.ExitCodes.Add(Ex(0, "run accepted by the target device"))
+            remoteRun.ExitCodes.Add(Ex(1, "the target or server refused the run"))
+            remoteRun.ExitCodes.Add(Ex(2, "not proven: the target did not answer in time"))
+            remoteRun.ExitCodes.Add(Ex(10, "invalid or missing option"))
+            remoteRun.ExitCodes.Add(Ex(11, "not running, no exchange account, or target name ambiguous"))
+            remoteRun.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            remoteRun.ExitCodes.Add(Ex(15, "the control stream is down, the server does not support remote schedules, or the device is unavailable"))
+            remoteRun.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'schedule remote-run --device Phone --operation-id 42 --json' -Wait",
+                "starts operation 42 on Phone"))
+            m.Commands.Add(remoteRun)
+
+            Dim remoteHistory As New CommandSpec With {
+                .Name = "schedule remote-history", .Summary = "Read the run history of a scheduled operation on another device of this exchange account.",
+                .Synopsis = "schedule remote-history --device <name-or-id> --operation-id <id> [--last <1-50>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
+            remoteHistory.Args.Add(remoteDeviceArg())
+            remoteHistory.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = True,
+                                                        .Description = "remote operation id whose history is requested"})
+            remoteHistory.Args.Add(New CommandArg With {.Name = "last", .Kind = "int", .Required = False, .DefaultValue = 20,
+                                                        .Description = "maximum number of newest runs (1..50; default 20)"})
+            remoteHistory.Args.Add(remoteReqIdArg())
+            remoteHistory.Args.Add(remoteTimeoutArg())
+            remoteHistory.Args.Add(JsonArg())
+            remoteHistory.Args.Add(ResultArg("write the returned data to this file, whole"))
+            remoteHistory.Returns.Add(Ret("outcome", "string", "ok or refused"))
+            remoteHistory.Returns.Add(Ret("runs", "array", "newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed"))
+            remoteHistory.ExitCodes.Add(Ex(0, "answered ok"))
+            remoteHistory.ExitCodes.Add(Ex(1, "the target or server refused the request"))
+            remoteHistory.ExitCodes.Add(Ex(2, "not proven: the target did not answer in time"))
+            remoteHistory.ExitCodes.Add(Ex(10, "invalid or missing option"))
+            remoteHistory.ExitCodes.Add(Ex(11, "not running, no exchange account, or target name ambiguous"))
+            remoteHistory.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            remoteHistory.ExitCodes.Add(Ex(15, "the control stream is down, the server does not support remote schedules, or the device is unavailable"))
+            remoteHistory.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'schedule remote-history --device Phone --operation-id 42 --json' -Wait",
+                "lists recent runs of operation 42 on Phone"))
+            m.Commands.Add(remoteHistory)
 
             ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19) and FMSWIN-0630 (0.12 rules 26 and 27): the 17 Windows `device *`
             ' verbs, the same rows in both tables.

@@ -101,8 +101,9 @@ Partial Public Class Main_Form
         Dim closeAfter As Boolean = False
         Try
             Dim manifest As CommandManifest = ViewerCommandTable.Build()
+            Dim busy As Boolean = AppCommandBusy() AndAlso Not ViewerCommandTable.IgnoresBusy(request.Command)
             Dim decision As DispatchDecision = CommandDispatch.Decide(request, manifest, AppCommandsSetting.IsAllowed(),
-                                                                      AppCommandBusy(), SingleInstanceProtocol.IsProcessElevated())
+                                                                      busy, SingleInstanceProtocol.IsProcessElevated())
             If decision.RefusalReason IsNot Nothing Then
                 Dim message As String = If(decision.Refusal IsNot Nothing, AppCommandsText.ForRefusal(decision.Refusal),
                                            AppCommandsText.ForReason(decision.RefusalReason))
@@ -205,6 +206,11 @@ Partial Public Class Main_Form
                 Return ExecuteSettingsOpen(request.RequestId, parsed.Positionals(0), parsed.Value("row"))
             Case "exchange status"
                 Return ViewerExchangeObserve.ExchangeStatusResponse(request.RequestId, running:=True, receivingBroadcast:=IsLiveBroadcastRunning())
+            Case ViewerExchangeAccountCli.SignInVerb, ViewerExchangeAccountCli.SignOutVerb,
+                 ViewerSetupCli.AllowVerb, ViewerSetupCli.ListenVerb, ViewerSetupCli.GrantVerb,
+                 ViewerSetupCli.RevokeVerb, ViewerSetupCli.StatusVerb
+                RunViewerExchangeCommandAsync(request, parsed, finish)
+                Return Nothing
             Case "resource list"
                 Return ViewerExchangeObserve.ResourceListResponse(request.RequestId)
             Case "page status"
@@ -217,6 +223,70 @@ Partial Public Class Main_Form
                 Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
         End Select
     End Function
+
+    ''' <summary>Runs the viewer's local-only exchange account and setup verbs asynchronously so network/directory
+    ''' waits do not stall the UI thread, replying once through <paramref name="finish"/>.</summary>
+    Private Async Sub RunViewerExchangeCommandAsync(request As CommandRequest, parsed As ParsedCommand, finish As Action(Of CommandResponse))
+        Dim response As CommandResponse = Nothing
+        Try
+            Select Case parsed.Spec.Name
+                Case ViewerExchangeAccountCli.SignInVerb
+                    response = Await ViewerExchangeAccountCli.SignInAsync(parsed, request.WorkingDir, request.RequestId).ConfigureAwait(True)
+                    If Not IsDisposed AndAlso Not Disposing AndAlso ViewerExchangeAccountCli.Changed(response) Then
+                        ExchangeViewerCommands.Current()?.Reconcile()
+                        ApplyResourceChanges(Array.Empty(Of String)())
+                        ShowAppCommandNotice(response.Message)
+                    End If
+                Case ViewerExchangeAccountCli.SignOutVerb
+                    Dim store As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
+                    response = Await ViewerExchangeAccountCli.SignOutAsync(
+                        parsed, request.RequestId, store,
+                        AddressOf ViewerExchangeAccountCli.RevokeLiveSessionAsync,
+                        Sub(entry As ExchangeEntry)
+                            ExchangeViewerHub.Current()?.Forget(entry.Id)
+                            ResourcePinMemory.ForgetEntry(entry.Id)
+                        End Sub).ConfigureAwait(True)
+                    If Not IsDisposed AndAlso Not Disposing AndAlso ViewerExchangeAccountCli.Changed(response) Then
+                        ExchangeViewerCommands.Current()?.Reconcile()
+                        ApplyResourceChanges(Array.Empty(Of String)())
+                        ShowAppCommandNotice(response.Message)
+                    End If
+                Case Else
+                    response = Await ViewerSetupCli.RunAsync(
+                        parsed, request.RequestId, ExchangeViewerCommands.Current(), ExchangeCommandSwitches.Viewer).ConfigureAwait(True)
+                    If Not IsDisposed AndAlso Not Disposing AndAlso ViewerSetupCli.Changed(response) Then
+                        ViewerSetupCli.AppendPersonLog(parsed, request.CallerPid, ExchangeEntryStore.CreateDefault())
+                        ShowAppCommandNotice(response.Message)
+                    End If
+            End Select
+        Catch ex As Exception
+            AppFileLogger.LogException("App command: exchange/setup", ex)
+            response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
+                                                 AppCommandsText.ForReason(CommandReasons.OperationFailed))
+        End Try
+        If response Is Nothing Then
+            response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
+                                                 AppCommandsText.ForReason(CommandReasons.OperationFailed))
+        End If
+        finish?.Invoke(response)
+    End Sub
+
+    Private Sub ShowAppCommandNotice(message As String)
+        If String.IsNullOrEmpty(message) OrElse IsDisposed OrElse Disposing Then Return
+        Try
+            Notify(message, NotifyLevel.Info)
+            If IsHandleCreated AndAlso Visible Then
+                KitWindows.EnsureApp()
+                Dim captured As String = message
+                Sza.UiKit.Dialogs.KitNotices.Show(
+                    New Sza.UiKit.Model.NoticeSpec("app-command-setup", Sza.UiKit.Model.NoticeKind.Toast, Function() captured) With {
+                        .OwnerHandle = Handle,
+                        .Timeout = TimeSpan.FromSeconds(10)})
+            End If
+        Catch ex As Exception
+            AppFileLogger.LogException("App command: screen notice", ex)
+        End Try
+    End Sub
 
     ''' <summary>The `device *` verbs on the local command line: the shared runner (src\AppCommands\DeviceVerbs.vb) on a
     ''' worker thread, the reply written once through <paramref name="finish"/> (the same callback the late verbs use;

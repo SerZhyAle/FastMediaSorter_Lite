@@ -135,8 +135,8 @@ function Count-Processes([string]$Name) { return @(Get-FileDoProcesses -Name $Na
 # child keeps its parent's id after the parent has ended. Each one found is stopped again by Stop-Started.
 function Get-Left([int]$LauncherId, [string]$Exe) {
     $leaf = Split-Path -Leaf $Exe
-    $left = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$LauncherId AND Name='$leaf'" |
-        ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue })
+    $left = @(Get-FileDoProcesses -Name $leaf | Where-Object { [int]$_.parentPid -eq $LauncherId } |
+        ForEach-Object { Get-Process -Id ([int]$_.pid) -ErrorAction SilentlyContinue })
     foreach ($p in $left) { $null = $p.Handle; $started.Add($p) }
     return $left
 }

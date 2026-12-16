@@ -1266,6 +1266,106 @@ Partial Public NotInheritable Class Localization
             "تصاویر مختلف ہیں (differ): {0}%، علاقہ {1}۔",
             "两张图片存在差异 (differ)：{0}%，区域 {1}。")
 
+        ' --- FMSWIN-0876: local exchange account and setup commands in the viewer ---
+
+        Add("Вход выполнен",
+            "Signed in",
+            "Вхід виконано",
+            "Angemeldet",
+            "Accesso effettuato",
+            "Sesión iniciada",
+            "Connecté",
+            "Conectado",
+            "تم تسجيل الدخول",
+            "साइन इन हो गया",
+            "সাইন ইন হয়েছে",
+            "سائن اِن ہو گیا",
+            "已登录")
+
+        Add("Не подключено к серверу обмена.",
+            "Not connected to an exchange server.",
+            "Не підключено до сервера обміну.",
+            "Nicht mit einem Austauschserver verbunden.",
+            "Non connesso a un server di scambio.",
+            "No conectado a un servidor de intercambio.",
+            "Non connecté à un serveur d'échange.",
+            "Não conectado a um servidor de troca.",
+            "غير متصل بخادم تبادل.",
+            "किसी एक्सचेंज सर्वर से कनेक्ट नहीं है।",
+            "কোনো এক্সচেঞ্জ সার্ভারের সাথে সংযুক্ত নয়।",
+            "کسی ایکسچینج سرور سے منسلک نہیں۔",
+            "未连接到交换服务器。")
+
+        Add("Включено командой: «{0}». Выключить можно в настройках, страница «{1}».",
+            "Turned on by a command: «{0}». You can turn it off in the settings, page «{1}».",
+            "Увімкнено командою: «{0}». Вимкнути можна в налаштуваннях, сторінка «{1}».",
+            "Durch einen Befehl eingeschaltet: «{0}». Ausschalten können Sie es in den Einstellungen, Seite «{1}».",
+            "Attivato da un comando: «{0}». Puoi disattivarlo nelle impostazioni, pagina «{1}».",
+            "Activado por un comando: «{0}». Puede desactivarlo en la configuración, página «{1}».",
+            "Activé par une commande : «{0}». Vous pouvez le désactiver dans les réglages, page «{1}».",
+            "Ativado por um comando: «{0}». Você pode desativar nas configurações, página «{1}».",
+            "تم التشغيل بأمر: «{0}». يمكنك إيقافه في الإعدادات، صفحة «{1}».",
+            "कमांड से चालू किया गया: «{0}»। इसे सेटिंग्स के पृष्ठ «{1}» पर बंद किया जा सकता है।",
+            "কমান্ড দিয়ে চালু করা হয়েছে: «{0}»। সেটিংসের «{1}» পৃষ্ঠায় এটি বন্ধ করা যায়।",
+            "کمانڈ کے ذریعے آن کیا گیا: «{0}»۔ اسے ترتیبات کے صفحہ «{1}» پر بند کیا جا سکتا ہے۔",
+            "已由命令开启：「{0}」。可在设置的「{1}」页面关闭。")
+
+        Add("Выключено командой: «{0}».",
+            "Turned off by a command: «{0}».",
+            "Вимкнено командою: «{0}».",
+            "Durch einen Befehl ausgeschaltet: «{0}».",
+            "Disattivato da un comando: «{0}».",
+            "Desactivado por un comando: «{0}».",
+            "Désactivé par une commande : «{0}».",
+            "Desativado por um comando: «{0}».",
+            "تم الإيقاف بأمر: «{0}».",
+            "कमांड से बंद किया गया: «{0}»।",
+            "কমান্ড দিয়ে বন্ধ করা হয়েছে: «{0}»।",
+            "کمانڈ کے ذریعے بند کیا گیا: «{0}»۔",
+            "已由命令关闭：「{0}」。")
+
+        Add("Командой разрешено устройству «{0}»: {1} - {2}. Изменить можно в настройках, страница «{3}».",
+            "A command allowed device «{0}»: {1} - {2}. You can change it in the settings, page «{3}».",
+            "Командою дозволено пристрою «{0}»: {1} - {2}. Змінити можна в налаштуваннях, сторінка «{3}».",
+            "Ein Befehl hat dem Gerät «{0}» erlaubt: {1} - {2}. Ändern können Sie es in den Einstellungen, Seite «{3}».",
+            "Un comando ha autorizzato il dispositivo «{0}»: {1} - {2}. Puoi modificarlo nelle impostazioni, pagina «{3}».",
+            "Un comando autorizó al dispositivo «{0}»: {1} - {2}. Puede cambiarlo en la configuración, página «{3}».",
+            "Une commande a autorisé l'appareil «{0}» : {1} - {2}. Vous pouvez le modifier dans les réglages, page «{3}».",
+            "Um comando autorizou o dispositivo «{0}»: {1} - {2}. Você pode alterar nas configurações, página «{3}».",
+            "سمح أمر للجهاز «{0}»: {1} - {2}. يمكنك تغيير ذلك في الإعدادات، صفحة «{3}».",
+            "कमांड ने डिवाइस «{0}» को अनुमति दी: {1} - {2}। इसे सेटिंग्स के पृष्ठ «{3}» पर बदला जा सकता है।",
+            "একটি কমান্ড ডিভাইস «{0}»-কে অনুমতি দিয়েছে: {1} - {2}। সেটিংসের «{3}» পৃষ্ঠায় এটি বদলানো যায়।",
+            "ایک کمانڈ نے آلہ «{0}» کو اجازت دی: {1} - {2}۔ اسے ترتیبات کے صفحہ «{3}» پر تبدیل کیا جا سکتا ہے۔",
+            "命令已允许设备「{0}」：{1} - {2}。可在设置的「{3}」页面更改。")
+
+        Add("Командой отозваны все разрешения устройства «{0}».",
+            "A command took back every permission of device «{0}».",
+            "Командою відкликано всі дозволи пристрою «{0}».",
+            "Ein Befehl hat alle Berechtigungen des Geräts «{0}» widerrufen.",
+            "Un comando ha revocato tutte le autorizzazioni del dispositivo «{0}».",
+            "Un comando revocó todos los permisos del dispositivo «{0}».",
+            "Une commande a révoqué toutes les autorisations de l'appareil «{0}».",
+            "Um comando revogou todas as permissões do dispositivo «{0}».",
+            "ألغى أمر جميع أذونات الجهاز «{0}».",
+            "कमांड ने डिवाइस «{0}» की सभी अनुमतियाँ वापस ले लीं।",
+            "একটি কমান্ড ডিভাইস «{0}»-এর সব অনুমতি প্রত্যাহার করেছে।",
+            "ایک کمانڈ نے آلہ «{0}» کی تمام اجازتیں واپس لے لیں۔",
+            "命令已撤销设备「{0}」的所有权限。")
+
+        Add("Устройство «{0}» не найдено в учётной записи обмена.",
+            "Device «{0}» was not found in the exchange account.",
+            "Пристрій «{0}» не знайдено в обліковому записі обміну.",
+            "Das Gerät «{0}» wurde im Austauschkonto nicht gefunden.",
+            "Il dispositivo «{0}» non è stato trovato nell'account di scambio.",
+            "No se encontró el dispositivo «{0}» en la cuenta de intercambio.",
+            "L'appareil «{0}» est introuvable dans le compte d'échange.",
+            "O dispositivo «{0}» não foi encontrado na conta de troca.",
+            "لم يتم العثور على الجهاز «{0}» في حساب التبادل.",
+            "डिवाइस «{0}» एक्सचेंज खाते में नहीं मिला।",
+            "এক্সচেঞ্জ অ্যাকাউন্টে ডিভাইস «{0}» পাওয়া যায়নি।",
+            "آلہ «{0}» ایکسچینج اکاؤنٹ میں نہیں ملا۔",
+            "在交换账户中未找到设备「{0}」。")
+
     End Sub
 
 End Class

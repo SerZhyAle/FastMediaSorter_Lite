@@ -59,7 +59,9 @@ Public Class ShareManagerExchangeRemoteTests
         Dim live As New LiveProducerState With {
             .BroadcastId = "bc-live-1",
             .Running = True,
-            .SourceName = "Studio Mic"
+            .SourceName = "Studio Mic",
+            .Listeners = 2,
+            .UploadBytesPerSecond = 131072L
         }
 
         Dim data As JsonObject = ShareManagerObserve.BroadcastListData({http}, live)
@@ -67,6 +69,8 @@ Public Class ShareManagerExchangeRemoteTests
         Assert.Contains("bc-http-1", json)
         Assert.Contains("bc-live-1", json)
         Assert.Contains("Studio Mic", json)
+        Assert.Contains("""listeners"":2", json)
+        Assert.Contains("""uploadBytesPerSecond"":131072", json)
         Assert.DoesNotContain("secret-tok", json, StringComparison.OrdinalIgnoreCase)
         Assert.DoesNotContain("D:\Secret", json, StringComparison.OrdinalIgnoreCase)
         Assert.DoesNotContain("token", json, StringComparison.OrdinalIgnoreCase)

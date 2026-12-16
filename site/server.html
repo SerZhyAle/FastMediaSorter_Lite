@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en" data-page-lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function(){
+  var t;try{t=localStorage.getItem('sza-theme');}catch(e){}
+  if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  var l;try{l=localStorage.getItem('sza-lang');}catch(e){}
+  var q=new URLSearchParams(location.search),requested=q.get('lang');if(!/^(en|ru|ua|uk)$/i.test(requested||''))requested=q.get('l');
+  if(requested){requested=requested.toLowerCase();if(requested==='uk')requested='ua';if(requested==='en'||requested==='ru'||requested==='ua')l=requested;}
+  if(l==='uk')l='ua';
+  if(l!=='ru'&&l!=='en'&&l!=='ua'){var n=(navigator.language||'en').toLowerCase();l=n.indexOf('ru')==0?'ru':n.indexOf('uk')==0?'ua':'en';}
+  document.documentElement.setAttribute('data-lang',l);
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('hreflang'))return;try{var u=new URL(a.href,location.href);if(u.hostname==='serzhyale.github.io'||u.hostname==='sza.od.ua'){var d=document.documentElement,p=d.getAttribute('data-page-lang')||d.getAttribute('data-lang');u.searchParams.delete('l');u.searchParams.set('lang',p==='ua'?'uk':p);a.href=u.href;}}catch(ignore){}});
+})();
+</script>
+<title>Always-on Folder Share Server | Fast Media Sorter &amp; Sharing</title>
+<meta name="description" content="Share this PC's folders to Android over SFTP: signed in with the full package, or always on with the Server edition - a Windows service that serves from boot.">
+<link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">
+<link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">
+<link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/server.html">
+<link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/server.html">
+<link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fast Media Sorter &amp; Sharing">
+<meta property="og:title" content="Always-on Folder Share Server | Fast Media Sorter &amp; Sharing">
+<meta property="og:description" content="Share this PC's folders to Android over SFTP: signed in with the full package, or always on with the Server edition - a Windows service that serves from boot.">
+<meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">
+<meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: sort photos and videos with one key per file">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="uk_UA">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Always-on Folder Share Server | Fast Media Sorter &amp; Sharing">
+<meta name="twitter:description" content="Share this PC's folders to Android over SFTP: signed in with the full package, or always on with the Server edition - a Windows service that serves from boot.">
+<meta name="twitter:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta name="twitter:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: sort photos and videos with one key per file">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","headline":"Always-on Folder Share Server | Fast Media Sorter & Sharing","description":"Share this PC's folders to Android over SFTP: signed in with the full package, or always on with the Server edition - a Windows service that serves from boot.","url":"https://serzhyale.github.io/FastMediaSorter_Lite/server.html","inLanguage":"en","image":"https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png","isPartOf":{"@type":"WebSite","name":"Fast Media Sorter & Sharing for Windows","url":"https://serzhyale.github.io/FastMediaSorter_Lite/"},"author":{"@type":"Person","name":"SerZhyAle"}}</script>
+<link rel="icon" href="assets/icons/Fast_Media_Sorter.ico" sizes="any">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/sza-kit.css"><link rel="stylesheet" href="assets/fms-site.css">
+<link rel="stylesheet" href="assets/fms-buttons.css">
+<style>
+.site-header>.brand{margin-right:auto}.hero{text-align:left;padding:1.5rem 0 .8rem}.hero .lead{margin:0}.steps{counter-reset:step;display:grid;gap:1rem}.step{position:relative;padding:1.2rem 1.3rem 1.2rem 4rem;background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}.step:before{counter-increment:step;content:counter(step);position:absolute;left:1.15rem;top:1.15rem;width:2rem;height:2rem;display:grid;place-items:center;border-radius:50%;background:var(--acc);color:var(--acc-ink);font-family:var(--font-heading);font-weight:800}.step h2{font-size:1.15rem;margin:0 0 .35rem}.step p,.step li{color:var(--text-2)}.step ul{margin:.55rem 0 0;padding-left:1.2rem}.warn{border-left:3px solid var(--gold);padding:.9rem 1rem;background:var(--card);border-radius:0 var(--radius-sm) var(--radius-sm) 0;color:var(--text-2)}.two{display:grid;gap:1rem}@media(min-width:860px){.two{grid-template-columns:1fr 1fr}}table.cmp{width:100%;border-collapse:collapse;font-size:.95rem}table.cmp th,table.cmp td{border:1px solid var(--border);padding:.55rem .7rem;text-align:left;vertical-align:top;color:var(--text-2)}table.cmp th{color:var(--text);font-family:var(--font-heading)}.tbl-wrap{overflow-x:auto}table.mx .lbl{display:none}table.mx td[data-state=absent],table.mx td[data-state=in-development]{font-style:italic}@media(max-width:700px){table.mx thead{display:none}table.mx tr{display:block;margin:0 0 .8rem;border:1px solid var(--border);border-radius:var(--radius-sm)}table.mx th,table.mx td{display:block;border:0;border-bottom:1px solid var(--border)}table.mx td .lbl{display:block;font-family:var(--font-heading);font-size:.78rem;color:var(--text)}}pre.cmd{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.8rem 1rem;overflow-x:auto;margin:.6rem 0}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a><div class="bg-blobs" aria-hidden="true"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+<header class="site-header"><span id="site-nav-label" class="sr-only">Main navigation</span><nav class="site-nav" aria-labelledby="site-nav-label"><a class="brand" href="./" aria-label="Fast Media Sorter &amp; Sharing for Windows">Fast Media Sorter &amp; Sharing for Windows<span class="dot">.</span></a><div class="seg" role="group" aria-label="Language"><a hreflang="ru" href="lang/ru/server.html" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="server.html" aria-current="true" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="lang/uk/server.html" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div><button class="theme-btn" id="themeBtn" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button><a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Download</span></a></nav></header>
+
+<main class="container" id="main" tabindex="-1">
+
+<section class="hero"><span class="kicker">ALWAYS-ON · FOLDER SHARE SERVER</span>
+<h1>Keep your folders reachable from your phone, even when nobody is signed in</h1>
+<p class="lead">The Server edition installs a Windows service that publishes the folders you choose over SFTP. It starts with Windows, survives logoff, and restarts itself if it ever fails. Same SFTP, same QR pairing, same Android app - only the host is different.</p></section>
+
+<section class="section" id="which">
+<p>Four optional parts: a media and file manager that views and sorts photos and videos with one key and manages files in local folders, on servers and on connected devices; a local sharing service that shares folders over SFTP and connects this PC to an exchange account; scheduled file operations that run copy, move, delete and archive on a timetable, installed together with the Share Manager; and a Media Exchange Server that you run yourself, through which your devices reach each other - start with the manager or with the folder-sharing server, and add the rest only if you want it. This page is the server-first way in: the folder-sharing service for a machine that has to stay reachable, with the manager as an optional extra. Scheduled file operations come with this edition's Share Manager and run in the signed-in session, not in the Windows service. If you came to sort photos and videos, <a href="./">start with the manager instead</a>.</p>
+<h2>Which download do you need?</h2>
+<div class="two">
+<div class="warn"><b>Share while you are signed in - the full package</b><p><span>The regular installer carries the Share Manager and the SFTP worker as an optional component (ticked in the Full type, left out by Compact). Install it, open the Share Manager from the viewer or the Start menu, pick the folders and scan the QR code on the phone. No administrator rights; it serves while you are signed in. The manager is simply the rest of the same package.</span> <a href="./#get">Download the full package</a> · <a href="publish-folders-android.html">Network and router, step by step</a></p></div>
+<div class="warn"><b>Always on - the Server edition (the rest of this page)</b><p>A focused package for a machine whose job is to stay reachable: the same server as a Windows service that starts with Windows and serves with nobody signed in. The media and file manager is also inside, as an optional component that stays off unless you tick it on the components page. FileDO disk hosting, a capability of sharing, is the other optional extra and is ticked by default.</p></div>
+</div>
+</section>
+
+<!-- gen:matrix -->
+<section class="section" id="matrix">
+<h2>What each package installs</h2>
+<p>Four optional parts, four packages. Ticked means the wizard ticks it for you; off until you switch it on means the files are there but nothing listens until you turn sharing on. The Media Exchange Server row says Not in this package in every column: it is a server you run yourself.</p>
+<div class="tbl-wrap"><table class="cmp mx">
+<thead><tr><th scope="col">Part</th><th scope="col">Installer or winget (full package)</th><th scope="col">Portable ZIP</th><th scope="col">Microsoft Store</th><th scope="col">Server edition (setup or winget)</th></tr></thead>
+<tbody>
+<tr><th scope="row">Media and file manager</th><td data-state="core"><span class="lbl">Installer or winget (full package)</span><span>Always installed</span></td><td data-state="core"><span class="lbl">Portable ZIP</span><span>Always installed</span></td><td data-state="core"><span class="lbl">Microsoft Store</span><span>Always installed</span></td><td data-state="optional-off"><span class="lbl">Server edition (setup or winget)</span><span>Offered at install, unticked</span></td></tr>
+<tr><th scope="row">Local sharing</th><td data-state="optional-on"><span class="lbl">Installer or winget (full package)</span><span>Offered at install, ticked</span></td><td data-state="bundled"><span class="lbl">Portable ZIP</span><span>In the package, off until you switch it on</span></td><td data-state="bundled"><span class="lbl">Microsoft Store</span><span>In the package, off until you switch it on</span></td><td data-state="required"><span class="lbl">Server edition (setup or winget)</span><span>The package itself</span></td></tr>
+<tr><th scope="row">Scheduled file operations (installed with the Share Manager)</th><td data-state="optional-on"><span class="lbl">Installer or winget (full package)</span><span>Offered at install, ticked</span></td><td data-state="bundled"><span class="lbl">Portable ZIP</span><span>In the package, off until you switch it on</span></td><td data-state="bundled"><span class="lbl">Microsoft Store</span><span>In the package, off until you switch it on</span></td><td data-state="required"><span class="lbl">Server edition (setup or winget)</span><span>The package itself</span></td></tr>
+<tr><th scope="row">FileDO disk hosting (a capability of sharing)</th><td data-state="optional-off"><span class="lbl">Installer or winget (full package)</span><span>Offered at install, unticked</span></td><td data-state="bundled"><span class="lbl">Portable ZIP</span><span>In the package, off until you switch it on</span></td><td data-state="absent"><span class="lbl">Microsoft Store</span><span>Not in this package</span></td><td data-state="optional-on"><span class="lbl">Server edition (setup or winget)</span><span>Offered at install, ticked</span></td></tr>
+<tr><th scope="row">Media Exchange Server</th><td data-state="absent"><span class="lbl">Installer or winget (full package)</span><span>Not in this package</span></td><td data-state="absent"><span class="lbl">Portable ZIP</span><span>Not in this package</span></td><td data-state="absent"><span class="lbl">Microsoft Store</span><span>Not in this package</span></td><td data-state="absent"><span class="lbl">Server edition (setup or winget)</span><span>Not in this package</span></td></tr>
+</tbody>
+</table></div>
+<h3>Rights, hosting and limits</h3>
+<div class="tbl-wrap"><table class="cmp mx">
+<thead><tr><th scope="col">Part</th><th scope="col">Installer, ZIP, winget (full package)</th><th scope="col">Microsoft Store</th><th scope="col">Server edition</th></tr></thead>
+<tbody>
+<tr><th scope="row">Where sharing runs</th><td><span class="lbl">Installer, ZIP, winget (full package)</span><span>The Share Manager, in your session (it can hand sharing to a Windows service later)</span></td><td><span class="lbl">Microsoft Store</span><span>The Share Manager, in your session; no Windows service, because a Store package cannot register one</span></td><td><span class="lbl">Server edition</span><span>A Windows service that starts with Windows, with nobody signed in</span></td></tr>
+<tr><th scope="row">Where scheduled operations run</th><td><span class="lbl">Installer, ZIP, winget (full package)</span><span>The Share Manager, in your signed-in session</span></td><td><span class="lbl">Microsoft Store</span><span>The Share Manager, in your signed-in session</span></td><td><span class="lbl">Server edition</span><span>The Share Manager, in the signed-in session - never in the Windows service</span></td></tr>
+<tr><th scope="row">To install</th><td><span class="lbl">Installer, ZIP, winget (full package)</span><span>No administrator rights (per user)</span></td><td><span class="lbl">Microsoft Store</span><span>From the Store</span></td><td><span class="lbl">Server edition</span><span>Administrator rights</span></td></tr>
+<tr><th scope="row">To switch sharing on</th><td><span class="lbl">Installer, ZIP, winget (full package)</span><span>Choose folders; one administrator approval for the firewall rule</span></td><td><span class="lbl">Microsoft Store</span><span>Choose folders; the package declares the firewall rule of its worker</span></td><td><span class="lbl">Server edition</span><span>Choose folders; the installer already set up the service and the firewall rule</span></td></tr>
+<tr><th scope="row">Windows floor</th><td><span class="lbl">Installer, ZIP, winget (full package)</span><span>Windows 10 1607 for sharing; Windows 7/8.1 and 32-bit Windows get the viewer only</span></td><td><span class="lbl">Microsoft Store</span><span>Windows 10 1809</span></td><td><span class="lbl">Server edition</span><span>Windows 10 1607, 64-bit</span></td></tr>
+</tbody>
+</table></div>
+<p class="note">Every optional part is off at run time by default: nothing listens, no firewall rule exists and no service is registered until you ask. Choosing the manager needs no server, and choosing the server needs no manager. The table describes the packages as built from the current sources; the Releases page offers the latest published release, and What's new says which version brought each part.</p>
+</section>
+<!-- /gen:matrix -->
+
+<section class="section"><div class="warn"><b>Do you actually need this?</b>
+<p>Install the Server edition only when the machine's job is to stay available: a dedicated server, a VPS, a NAS-like Windows box, an always-on home server. On an ordinary PC the regular installer already shares folders while you are signed in, needs no administrator rights, and is the better choice.</p></div></section>
+
+<section class="section">
+<h2>The two editions</h2>
+<div class="tbl-wrap"><table class="cmp">
+<tr><th></th><th>User edition (default)</th><th>Server edition (this page)</th></tr>
+<tr><td>Who runs the worker</td><td>The Share Manager, in your session</td><td>The Windows Service Control Manager</td></tr>
+<tr><td>Available</td><td>While you are signed in and the tray app runs</td><td>From boot, before logon, through logoff</td></tr>
+<tr><td>Account</td><td>You</td><td><code>NT AUTHORITY\LocalService</code></td></tr>
+<tr><td>Administrator rights</td><td>Once, for the firewall rule</td><td>Required, for the service and its ACLs</td></tr>
+<tr><td>Microsoft Store</td><td>Yes</td><td>No - GitHub, this page or winget only</td></tr>
+<tr><td>SFTP, QR, .fmscfg, Android app</td><td colspan="2">Identical. Switching editions preserves the host key, so paired phones keep working.</td></tr>
+</table></div>
+<p>The two editions never run at the same time. Whichever host is active, both work on the <b>same</b> folder list, the same settings and the same identity - so nothing is lost when you switch.</p>
+</section>
+
+<section class="section">
+<h2>Install</h2>
+<!-- gen:server-download -->
+<p>Download <code>FastMediaSorter-26.12.4.1332-windows-x64-server-setup.exe</code> from the latest release and run it as administrator. Each release ships a <code>.sha256</code> sidecar next to the installer - verify it before running:</p>
+<div class="dl-row">
+<a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-server-setup.exe"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Server setup (.exe)</span></a>
+<a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest">All releases</a>
+<span class="dl-meta"><span class="dl-facts" lang="en" dir="ltr"><a class="meta-strong" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332">v26.12.4.1332</a> &middot; <time datetime="2026-12-04">2026-12-04</time> &middot; SHA-256: <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-server-setup.exe.sha256">server-setup.exe</a> 471.3 MB <code class="sha">3c19abcd67ada90fb0e2c86934e19425a04bb12503587ed62239d4345f688ad9</code></span></span>
+</div>
+<pre class="cmd">Get-FileHash .\FastMediaSorter-26.12.4.1332-windows-x64-server-setup.exe -Algorithm SHA256</pre>
+<!-- /gen:server-download -->
+<p>Windows will warn about the download - it is not code-signed - and the installer asks for administrator rights once. <a href="trust.html">What the warning is, exactly what to click, everything the administrator rights are used for and how to take each back</a>.</p>
+<p>Or install it with winget:</p>
+<pre class="cmd">winget install --id SerZhyAle.FastMediaSorter.Server
+winget upgrade --id SerZhyAle.FastMediaSorter.Server
+winget uninstall --id SerZhyAle.FastMediaSorter.Server</pre>
+<p><b>Requirements:</b> Windows 10 version 1607 or newer, Windows 11, or Windows Server 2016 or newer, 64-bit, and administrator rights. The default Server package installs the Share Manager and the SFTP worker only. The media and file manager is an optional component, off unless you tick it on the components page; the offline video codecs, PDF preview and OCR models of the User package are items under it, so both packages carry the same set (silent install: <code>/COMPONENTS="server,filedo,viewer,viewer\codecs,viewer\pdf,viewer\ocr"</code>); it is not offered while the User edition is installed, which already has its own viewer.</p>
+<div class="warn"><b>You may not need this package at all</b><p>If the ordinary version is already installed, open the Share Manager → <b>Manager settings</b> → <b>SFTP sharing</b> → <b>Hosting</b> → <b>Switch sharing to a Windows service..</b>. One administrator prompt performs the whole move: the settings and the host key go into the machine store, the worker is staged under <code>%ProgramData%\FastMediaSorterCompanion\bin</code> (a service account cannot run an executable out of a user profile), the service is registered and started, and the folders you already share are granted to it. This Server package is the same service installed straight away, for a machine that is set up without ever opening the app. The Microsoft Store build cannot register a Windows service - there, use the installer from this site.</p></div>
+<div class="warn">A silent Server install refuses to run when the User edition is present, because it would migrate your state unattended. Pass <code>/MIGRATEFROMUSER=yes</code> to allow it explicitly - the winget package already does.</div>
+</section>
+
+<section class="section">
+<h2>First-time setup</h2>
+<p>The service never guesses which folders to publish. After installation it is running and sharing nothing until you choose.</p>
+<div class="steps">
+<article class="step"><h2>Approve the installation</h2><p>Setup asks for administrator rights once. It registers the <code>FastMediaSorterCompanionSFTP</code> service (delayed automatic start, running as LOCAL SERVICE), creates a machine state directory with a restricted ACL, and adds one program-scoped inbound firewall rule for the worker executable.</p></article>
+<article class="step"><h2>Pick the folders</h2><p>The Share Manager opens at the end of setup. Add the folders to publish and tick the ones that should be visible on the phone. Use <b>Edit</b> for read-only access, a PIN, allowed media types and a destination folder for copies.</p></article>
+<article class="step"><h2>Grant the service access to those folders</h2><p>The service runs as LOCAL SERVICE, which is not you - a folder inside your user profile is invisible to it until it is granted read access. In the Share Manager open <b>Manager settings</b> → <b>SFTP sharing</b> → <b>Hosting</b> and use <b>Grant the service access to the shared folders</b>. It adds a single read-and-execute entry per folder and records exactly what it added, so removing the server role can take back only that.</p></article>
+<article class="step"><h2>Pair the phone</h2><p>Start sharing, then press <b>Share</b> to get the QR code or the <code>.fmscfg</code> file. On the phone: FastMediaSorter → <b>Add resource</b> → <b>SFTP/FTP</b> → <b>Import from companion</b>.</p></article>
+<article class="step"><h2>Verify it really survives a reboot</h2><p>This is the test that matters, and it is the one most easily skipped. Reboot the machine and <b>do not sign in</b>. From the phone, open the paired resource. If it lists files, the whole chain works. From another PC you can also check the service state:</p>
+<pre class="cmd">sc query FastMediaSorterCompanionSFTP</pre></article>
+</div>
+</section>
+
+<section class="section">
+<h2>What the four states mean</h2>
+<p>The Hosting console keeps these apart on purpose, because they fail differently and a phone that cannot connect looks the same in all four:</p>
+<ul>
+<li><b>Service installed</b> - <span>the registration exists. It may still be stopped.</span></li>
+<li><b>Service running</b> - <span>the process is alive and answering the control channel.</span></li>
+<li><b>SFTP serving</b> - <span>the SFTP listener is up. A running service is not automatically serving.</span></li>
+<li><b>No folders configured</b> - <span>everything is healthy and there is simply nothing to serve.</span></li>
+</ul>
+<p>The console also shows which host is answering right now - the Windows service or this program's own background process - and the shared state directory both of them use.</p>
+</section>
+
+<section class="section">
+<h2>Switching between editions</h2>
+<p>Both directions preserve the host key, so <b>a successful migration keeps the same host-key fingerprint and paired phones do not need re-pairing</b>. If the identity cannot be validated, the migration stops before the service is registered rather than minting a replacement key.</p>
+<div class="two">
+<div class="warn"><b>User → Server</b><p>Run the Server installer. It stops the user-session worker, copies and validates the state into the machine store, sets the ACLs and the firewall rule, then registers and starts the service. The viewer stays installed and keeps working.</p></div>
+<div class="warn"><b>Server → User</b><p>Share Manager → <b>Manager settings</b> → <b>SFTP sharing</b> → <b>Hosting</b> → <b>Return to the User edition..</b>, or uninstall the Server package. The service is stopped and deleted, the folder permissions this product added are taken back, and the state stays where the user-session worker can pick it up.</p></div>
+</div>
+</section>
+
+<section class="section">
+<h2>Permissions, network and limits</h2>
+<ul>
+<li><b>Network paths do not work.</b> <span>LOCAL SERVICE presents anonymous credentials on the network, so a <code>\\server\share</code> root cannot be served under it - no permission change on your side can fix that. Use a local path.</span></li>
+<li><b>The firewall rule is program-scoped,</b> <span>not port-scoped - it keeps working when the listen port changes - and it covers the domain, private and public profiles, because a server's network is usually classified Public.</span></li>
+<li><b>Root confinement still applies.</b> <span>The service account decides what the worker can open; it never lets a phone browse outside the folders you configured.</span></li>
+<li><b>Access from the internet</b> <span>still needs a port forward or a working UPnP, exactly as in the User edition. The Share Manager can test it from outside; if it reports CGNAT, port forwarding cannot help.</span></li>
+</ul>
+</section>
+
+<section class="section">
+<h2>Backup and restore</h2>
+<p>Everything worth keeping lives in one directory:</p>
+<pre class="cmd">%ProgramData%\FastMediaSorterCompanion\</pre>
+<p>It holds the host key, the SFTP credential, the folder list, the port and the usage counters. Copy it, as administrator, to restore the same identity onto a rebuilt machine - the phones reconnect without re-pairing. Two rules: keep the backup at least as protected as the original (it contains the private host key and the SFTP password, which is why the directory's permissions are restricted in the first place), and never publish it or paste its contents into a bug report.</p>
+</section>
+
+<section class="section">
+<h2>Uninstall</h2>
+<p>Uninstalling stops and deletes the service before any file is removed, takes back the folder permissions it recorded, and removes the firewall rule - leaving no listening port and no orphaned service registration. The state directory is deliberately kept, because it holds the identity your phones trust. Delete it by hand only if you want every paired phone to pair again.</p>
+</section>
+
+<section class="section">
+<h2>If something goes wrong</h2>
+<ul>
+<li>Share Manager → <b>Manager settings</b> → <b>SFTP sharing</b> → <b>Hosting</b> has <b>Start</b>, <b>Stop</b>, <b>Restart</b> and <b>Repair the service registration</b>. Repair re-registers the service with the correct command line, account, start type and recovery actions, whatever an older version or a hand edit left behind.</li>
+<li>Every elevated action appends to <code>%ProgramData%\FastMediaSorterCompanion\install-share-service.log</code>; the service host writes failures to <code>service.log</code> in the same folder.</li>
+<li>After a reboot the service may come up before the network is ready. It retries discovery and reachability on its own with a widening delay - no restart needed - so give it a minute before assuming it is broken.</li>
+</ul>
+</section>
+
+<section class="section"><div class="warn"><b>Microsoft Store</b><p>Store installs provide User mode only. The Server edition is obtained from GitHub, from this page, or through winget - it needs a machine service, machine data permissions, folder permission grants and an administrator-led deployment, which are outside what the Store product does.</p></div></section>
+
+<section class="section" id="architecture">
+<h2>See also</h2>
+<p>The Server edition is the Windows half of one way to connect your devices: your own PC, reached directly, at home or through your router. The portal <i>Media exchange between your devices</i> explains that way next to the others.</p>
+<ul>
+<li><a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/windows-servers.html" target="_blank" rel="noopener noreferrer">Windows servers<span class="sr-only"> (opens in a new tab)</span></a> - which Windows program serves your folders, and when the always-on edition is the right one.</li>
+<li><a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/home-network.html" target="_blank" rel="noopener noreferrer">Your home network<span class="sr-only"> (opens in a new tab)</span></a> - the way without a server in between, step by step.</li>
+</ul>
+</section>
+
+<section class="section"><a class="btn btn-ghost" href="publish-folders-android.html">Network and router guide</a> <a class="btn btn-ghost" href="publish-folders-android.html">Regular (User edition) sharing</a></section>
+
+<section class="section"><div class="tools-grid">
+<a href="publish-folders-android.html"><b>HOW TO · SFTP</b><span>Publish selected PC folders over SFTP</span></a>
+<a href="docs/how-to-filedo-disks.html"><b>HOW TO · FileDO</b><span>Share FileDO .fdd virtual disks</span></a>
+<a href="publish-folders-android.html"><b>HOW TO · Android</b><span>Network and router, step by step</span></a>
+<a href="docs/how-to-viewer.html"><b>HOW TO · Viewer</b><span>Review and sort a media folder</span></a>
+<a href="docs/how-to-keys.html"><b>HOW TO · Keys</b><span>Keys, zoom and full screen</span></a>
+<a href="docs/how-to-setup.html"><b>HOW TO · Setup</b><span>Default viewer, language, file rules</span></a>
+<a href="docs/how-to-archives.html"><b>HOW TO · Archives</b><span>Read a ZIP or CBZ like a folder</span></a>
+</div></section>
+<section id="sharing-settings-windows">
+<h2>Where sharing settings live</h2>
+<p>Settings are in two windows. Manager settings holds the SFTP sharing group - the SFTP port, LAN-only policy and Hosting page, shown while that component is installed - beside general preferences, remote-account access, publishing and schedules. The installed local exchange server has its own settings window. The link at the lower left opens the other window without closing the current one. Opening settings starts no server. Earlier builds showed SFTP sharing in a window of its own.</p>
+<p><a href="docs/help/en/sftp-settings.html">SFTP</a> · <a href="docs/help/en/share-settings.html">Manager settings help</a></p>
+</section>
+</main>
+<footer class="site-footer"><div class="container"><div class="footer-bottom"><span><a href="./">Fast Media Sorter &amp; Sharing for Windows</a> · <a href="publish-folders-android.html">Detailed Android guide</a></span><span>© 2026 Serhii Zhyhunenko</span></div></div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/support.html">Support</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Issue tracker</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
+<script>(function(){var d=document.documentElement;var tl="Switch to light theme",td="Switch to dark theme";var themeEl=document.getElementById('themeBtn');function syncTheme(){var t=d.getAttribute('data-theme')==='light'?'light':'dark';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#eef3ea':'#0a0f0a');if(themeEl){var lbl=t==='light'?td:tl;themeEl.setAttribute('aria-label',lbl);themeEl.setAttribute('title',lbl)}}syncTheme();if(themeEl)themeEl.onclick=function(){var v=d.getAttribute('data-theme')==='light'?'dark':'light';d.setAttribute('data-theme',v);try{localStorage.setItem('sza-theme',v)}catch(e){}syncTheme()}})();</script>
+</body></html>

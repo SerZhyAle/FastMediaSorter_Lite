@@ -77,6 +77,7 @@ Public Class LiveBroadcastPageModelTests
         Assert.False(model.NoSound)
         Assert.True(model.HasAudio)
         Assert.True(model.HasMicrophoneSound)
+        Assert.False(model.UsesSystemAudio)
 
         session.Kind = LiveSessionKind.SystemAudio
         session.NoSound = False
@@ -84,25 +85,48 @@ Public Class LiveBroadcastPageModelTests
         Assert.False(model.NoSound)
         Assert.True(model.HasAudio)
         Assert.False(model.HasMicrophoneSound)
+        Assert.True(model.UsesSystemAudio)
 
         session.Kind = LiveSessionKind.Screen
-        session.NoSound = False
         Assert.True(model.IsVideo)
+        Assert.Equal(LiveVideoAudioSource.SystemAudio, session.VideoAudio)
+        Assert.False(model.NoSound)
+        Assert.True(model.HasAudio)
+        Assert.False(model.HasMicrophoneSound)
+        Assert.True(model.UsesSystemAudio)
+
+        session.ScreenAudio = LiveVideoAudioSource.Microphone
         Assert.False(model.NoSound)
         Assert.True(model.HasAudio)
         Assert.True(model.HasMicrophoneSound)
+        Assert.False(model.UsesSystemAudio)
 
         session.NoSound = True
         Assert.True(model.IsVideo)
         Assert.True(model.NoSound)
         Assert.False(model.HasAudio)
         Assert.False(model.HasMicrophoneSound)
+        Assert.False(model.UsesSystemAudio)
+
+        session.NoSound = False
+        Assert.Equal(LiveVideoAudioSource.SystemAudio, session.VideoAudio)
+        Assert.True(model.UsesSystemAudio)
 
         session.Kind = LiveSessionKind.Camera
-        session.NoSound = False
         Assert.True(model.IsVideo)
+        Assert.Equal(LiveVideoAudioSource.Microphone, session.VideoAudio)
         Assert.True(model.HasAudio)
         Assert.True(model.HasMicrophoneSound)
+        Assert.False(model.UsesSystemAudio)
+
+        session.CameraAudio = LiveVideoAudioSource.SystemAudio
+        Assert.True(model.HasAudio)
+        Assert.False(model.HasMicrophoneSound)
+        Assert.True(model.UsesSystemAudio)
+
+        session.CameraAudio = LiveVideoAudioSource.None
+        Assert.True(model.NoSound)
+        Assert.False(model.HasAudio)
     End Sub
 
     <Fact>
@@ -137,6 +161,35 @@ Public Class LiveBroadcastPageModelTests
         session.CastReceiverId = "dev-1"
         session.CastReceiverName = "TV"
         Assert.Equal("Воспроизводится на: TV", InRussian(Function() model.AirStateText()))
+    End Sub
+
+    <Fact>
+    Public Sub Idle_account_broadcasts_and_third_party_casting_update_state_and_handover_text()
+        Dim session As LiveSessionState = LiveSessionState.ForTest()
+        Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+        Dim cat As New LiveSourceCatalog()
+        Dim accountList As New List(Of ExchangeBroadcastRecord) From {
+            New ExchangeBroadcastRecord("{}", "bc-mark", "dev-mark", "AUDIO_ONLY", "MARK")
+        }
+        Dim model As New LiveBroadcastPageModel(session, air, cat,
+                                                readState:=Function() Nothing,
+                                                readCanRotate:=Function() False,
+                                                readHasAgent:=Function() True,
+                                                readAccountBroadcasts:=Function() accountList) With {.AttachLiveEvents = False}
+
+        Assert.False(model.OnAir)
+        Assert.True(model.HasAccountBroadcasts)
+        Assert.Equal("В учётной записи есть активные трансляции. Вы можете воспроизвести их на другом устройстве.", InRussian(Function() model.HandoverNote()))
+        Assert.Equal("Воспроизвести на другом устройстве..", InRussian(Function() model.HandoverSummary()))
+
+        session.CastBroadcastId = "bc-mark"
+        session.CastReceiverId = "dev-phone"
+        session.CastReceiverName = "Pixel 8"
+        Assert.True(model.Casting)
+        Assert.Equal("Воспроизводится на: Pixel 8", InRussian(Function() model.AirStateText()))
+        Assert.Equal("Воспроизводится на: Pixel 8", InRussian(Function() model.AirSummary()))
+        Assert.Equal("Воспроизводится на: Pixel 8", InRussian(Function() model.HandoverNote()))
+        Assert.Equal("Воспроизводится на: Pixel 8", InRussian(Function() model.HandoverSummary()))
     End Sub
 
     <Fact>
@@ -175,8 +228,9 @@ Public Class LiveBroadcastPageModelTests
                                                 readHasAgent:=Function() False) With {.AttachLiveEvents = False}
 
         Dim unused As Object() = {
-            model.OnAir, model.Kind, model.IsVideo, model.NoSound, model.HasAudio, model.HasMicrophoneSound,
+            model.OnAir, model.Kind, model.IsVideo, model.NoSound, model.HasAudio, model.HasMicrophoneSound, model.UsesSystemAudio,
             model.HandOffReady, model.CanRotate, model.ExchangeAgent, model.Casting, model.LastRefusal,
+            model.UploadBytesPerSecond(), model.UploadRateText(),
             model.AirStateText(), model.AirSummary(), model.SourceSummary(), model.HandoverSummary(), model.OptionsSummary(),
             cat.Monitors(), cat.Windows("", ""), cat.Cameras(), cat.Modes(0), cat.WindowAt("")
         }
@@ -256,6 +310,45 @@ Public Class LiveBroadcastPageModelTests
         Dim expected As String = InRussian(Function() LiveStartRefusals.HandOffRefusal(stateWithoutHandOff))
         Assert.Equal(expected, InRussian(Function() model.HandoverNote()))
         Assert.True(model.HandoverNoteIsWarning())
+    End Sub
+
+    <Fact>
+    Public Sub UploadRate_formats_plain_localized_units_and_reads_live_state()
+        Dim savedLang As String = Localization.CurrentCode
+        Dim savedCulture As System.Globalization.CultureInfo = System.Globalization.CultureInfo.CurrentCulture
+        Try
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture
+            Localization.CurrentCode = "en"
+            Assert.Equal("0 B/s", LiveBroadcastPageModel.FormatUploadRate(-5L))
+            Assert.Equal("0 B/s", LiveBroadcastPageModel.FormatUploadRate(0L))
+            Assert.Equal("512 B/s", LiveBroadcastPageModel.FormatUploadRate(512L))
+            Assert.Equal("1.5 KB/s", LiveBroadcastPageModel.FormatUploadRate(1536L))
+            Assert.Equal("2.5 MB/s", LiveBroadcastPageModel.FormatUploadRate(CLng(2.5 * 1024.0 * 1024.0)))
+
+            Localization.CurrentCode = "ru"
+            Assert.Equal("0 Б/с", LiveBroadcastPageModel.FormatUploadRate(0L))
+            Assert.Equal("256.0 КБ/с", LiveBroadcastPageModel.FormatUploadRate(262144L))
+            Assert.Equal("1.0 МБ/с", LiveBroadcastPageModel.FormatUploadRate(1024L * 1024L))
+
+            Dim session As LiveSessionState = LiveSessionState.ForTest()
+            Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+            Dim cat As New LiveSourceCatalog()
+            Dim state As New LiveProducerState With {.Running = True, .UploadBytesPerSecond = 262144L}
+            Dim model As New LiveBroadcastPageModel(session, air, cat,
+                                                    readState:=Function() state,
+                                                    readCanRotate:=Function() False,
+                                                    readHasAgent:=Function() False) With {.AttachLiveEvents = False}
+            Localization.CurrentCode = "en"
+            Assert.Equal(262144L, model.UploadBytesPerSecond())
+            Assert.Equal("256.0 KB/s", model.UploadRateText())
+
+            state.Running = False
+            Assert.Equal(0L, model.UploadBytesPerSecond())
+            Assert.Equal("0 B/s", model.UploadRateText())
+        Finally
+            System.Globalization.CultureInfo.CurrentCulture = savedCulture
+            Localization.CurrentCode = savedLang
+        End Try
     End Sub
 
     <Fact>

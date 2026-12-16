@@ -48,6 +48,10 @@ End Enum
 
 Friend Class LiveStartRequest
     Public Property Kind As LiveProducerSourceKind = LiveProducerSourceKind.Microphone
+    ''' <summary>Which audio source accompanies a VIDEO_AUDIO broadcast (Microphone or SystemAudio).
+    ''' Ignored for AUDIO_ONLY (Kind decides) and VIDEO_ONLY (no audio source opens).
+    ''' Defaults to Microphone so callers that do not set it preserve existing behavior.</summary>
+    Public Property AudioKind As LiveProducerSourceKind = LiveProducerSourceKind.Microphone
     ''' <summary>The mode string of the descriptor: AUDIO_ONLY, VIDEO_AUDIO, VIDEO_ONLY.</summary>
     Public Property Mode As String = "AUDIO_ONLY"
     Public Property Title As String = ""
@@ -122,6 +126,33 @@ Friend Class LiveProducerState
     ''' later start is what orders two records of one sourceId (LIVE-BROADCAST item G as DEVICE-EXCHANGE
     ''' item BP resolves it; <c>updatedAt</c> stays informational).</summary>
     Public Property StartedAtUtc As Date = Date.UtcNow
+
+    Private _uploadMeter As LiveUploadRateMeter
+    Private _uploadBytesPerSecond As Long
+
+    ''' <summary>FMSWIN-0883: measured outbound upload rate in bytes per second across LAN/tunnel listeners and
+    ''' the sealed exchange relay upload. Backed by a live rolling meter while running; directly settable in tests.</summary>
+    Public Property UploadBytesPerSecond As Long
+        Get
+            Dim meter As LiveUploadRateMeter = _uploadMeter
+            If meter IsNot Nothing Then Return meter.BytesPerSecond()
+            Return _uploadBytesPerSecond
+        End Get
+        Set(value As Long)
+            _uploadMeter = Nothing
+            _uploadBytesPerSecond = Math.Max(0L, value)
+        End Set
+    End Property
+
+    Friend Sub AttachUploadMeter(meter As LiveUploadRateMeter)
+        _uploadMeter = meter
+        _uploadBytesPerSecond = 0L
+    End Sub
+
+    Friend Sub RecordUploadBytes(byteCount As Integer)
+        Dim meter As LiveUploadRateMeter = _uploadMeter
+        If meter IsNot Nothing Then meter.Record(byteCount)
+    End Sub
 End Class
 
 ''' <summary>Every external fact the controller needs, injected.</summary>
@@ -309,6 +340,8 @@ Friend Class LiveBroadcastController
                 ' once, on a pool thread, and the set caches them.
                 Dim credentials As LiveCredentialPairs = LiveCredentialPairs.ForLink(request.Password)
 
+                Dim uploadMeter As New LiveUploadRateMeter(_ports.ClockMs)
+
                 Dim serverConfig As New LiveServerConfig With {
                     .IcyName = If(request.Title.Length = 0, Environment.MachineName, request.Title),
                     .IcyGenre = "live",
@@ -317,7 +350,8 @@ Friend Class LiveBroadcastController
                     .VideoAllowed = isVideo,
                     .VideoHub = _videoHub,
                     .VideoToken = token,
-                    .Credentials = credentials
+                    .Credentials = credentials,
+                    .OnBytesSent = AddressOf uploadMeter.Record
                 }
 
                 ' A private loopback listener remains reachable by the tunnel, never by LAN clients.
@@ -356,9 +390,12 @@ Friend Class LiveBroadcastController
                     End If
                     ListenForSourceEnd(_videoSource)
                 End If
+                Dim audioKind As LiveProducerSourceKind = ResolveAudioKind(request)
                 If Not String.Equals(request.Mode, "VIDEO_ONLY", StringComparison.OrdinalIgnoreCase) Then
-                    _audioSource = _ports.CreateAudioSource?.Invoke(kind)
-                    If _audioSource IsNot Nothing Then _audioSource.Gain = _settings.MicrophoneGain
+                    _audioSource = _ports.CreateAudioSource?.Invoke(audioKind)
+                    If _audioSource IsNot Nothing Then
+                        _audioSource.Gain = If(audioKind = LiveProducerSourceKind.Microphone, _settings.MicrophoneGain, 1.0)
+                    End If
                     If _audioSource Is Nothing OrElse Not _audioSource.Start(AddressOf AudioSink, sourceReason) Then
                         StopOpened()
                         Return LiveStartResult.Failed(LiveStartRefusal.SourceUnavailable, sourceReason)
@@ -367,7 +404,7 @@ Friend Class LiveBroadcastController
 
                 Dim options As New LiveEncoderOptions With {
                     .SampleRate = _settings.SampleRate,
-                    .Channels = If(kind = LiveProducerSourceKind.SystemAudio, _settings.SystemAudioChannels, _settings.MicrophoneChannels),
+                    .Channels = If(audioKind = LiveProducerSourceKind.SystemAudio, _settings.SystemAudioChannels, _settings.MicrophoneChannels),
                     .AudioBitrateKbps = _settings.AudioBitrateKbps,
                     .WithVideo = isVideo,
                     .WithAudio = Not String.Equals(request.Mode, "VIDEO_ONLY", StringComparison.OrdinalIgnoreCase)
@@ -472,6 +509,7 @@ Friend Class LiveBroadcastController
                     .Credentials = credentials
                 }
                 _state.ListenerAddress = bindAddress.ToString()
+                _state.AttachUploadMeter(uploadMeter)
                 _descriptorInput = input
                 _ports.BroadcastStarted?.Invoke(_state, _audioHub, _videoHub)
                 Return New LiveStartResult With {.Ok = True}
@@ -771,6 +809,13 @@ Friend Class LiveBroadcastController
         Catch
         End Try
     End Sub
+
+    Private Shared Function ResolveAudioKind(request As LiveStartRequest) As LiveProducerSourceKind
+        If request.Kind = LiveProducerSourceKind.SystemAudio Then Return LiveProducerSourceKind.SystemAudio
+        If request.Kind = LiveProducerSourceKind.Microphone Then Return LiveProducerSourceKind.Microphone
+        If request.AudioKind = LiveProducerSourceKind.SystemAudio Then Return LiveProducerSourceKind.SystemAudio
+        Return LiveProducerSourceKind.Microphone
+    End Function
 
     Private Function IsVideoMode() As Boolean
         Return String.Equals(_state.Mode, "VIDEO_AUDIO", StringComparison.OrdinalIgnoreCase) OrElse

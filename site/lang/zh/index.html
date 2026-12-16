@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh" data-page-lang="zh" class="script-zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function(){
+  var t;try{t=localStorage.getItem('sza-theme');}catch(e){}
+  if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  var l;try{l=localStorage.getItem('sza-lang');}catch(e){}
+  var q=new URLSearchParams(location.search),requested=q.get('lang');if(!/^(en|ru|ua|uk)$/i.test(requested||''))requested=q.get('l');
+  if(requested){requested=requested.toLowerCase();if(requested==='uk')requested='ua';if(requested==='en'||requested==='ru'||requested==='ua')l=requested;}
+  if(l==='uk')l='ua';
+  if(l!=='ru'&&l!=='en'&&l!=='ua'){var n=(navigator.language||'en').toLowerCase();l=n.indexOf('ru')==0?'ru':n.indexOf('uk')==0?'ua':'en';}
+  document.documentElement.setAttribute('data-lang',l);
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('hreflang'))return;try{var u=new URL(a.href,location.href);if(u.hostname==='serzhyale.github.io'||u.hostname==='sza.od.ua'){var d=document.documentElement,p=d.getAttribute('data-page-lang')||d.getAttribute('data-lang');u.searchParams.delete('l');u.searchParams.set('lang',p==='ua'?'uk':p);a.href=u.href;}}catch(ignore){}});
+})();
+</script>
+<title>Windows 文件管理器 | Fast Media Sorter &amp; Sharing</title>
+<meta name="description" content="飞快地翻阅海量照片和视频文件夹，一个按键就能移动、复制、重命名或删除每个文件。">
+<link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/">
+<link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/">
+<link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/">
+<link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/">
+<link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/">
+<link rel="alternate" hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/">
+<link rel="alternate" hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/">
+<link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/">
+<link rel="alternate" hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/">
+<link rel="alternate" hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/">
+<link rel="alternate" hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/">
+<link rel="alternate" hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/">
+<link rel="alternate" hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/">
+<link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/">
+<link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_Lite/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Windows 文件管理器 | Fast Media Sorter &amp; Sharing">
+<meta property="og:description" content="飞快地翻阅海量照片和视频文件夹，一个按键就能移动、复制、重命名或删除每个文件。">
+<meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/">
+<meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fast Media Sorter &amp; Sharing for Windows：用一个按键整理每个照片和视频文件">
+<meta property="og:site_name" content="Fast Media Sorter &amp; Sharing">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Windows 文件管理器 | Fast Media Sorter &amp; Sharing">
+<meta name="twitter:description" content="飞快地翻阅海量照片和视频文件夹，一个按键就能移动、复制、重命名或删除每个文件。">
+<meta name="twitter:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta name="twitter:image:alt" content="Fast Media Sorter &amp; Sharing for Windows：用一个按键整理每个照片和视频文件">
+<meta name="theme-color" content="#0a0f0a">
+<link rel="icon" href="../../assets/icons/Fast_Media_Sorter.ico" sizes="any">
+<link rel="icon" href="../../assets/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/icons/apple-touch-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/sza-kit.css">
+<link rel="stylesheet" href="../../assets/fms-site.css">
+<link rel="stylesheet" href="../../assets/fms-buttons.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fast Media Sorter & Sharing for Windows","description":"飞快地翻阅海量照片和视频文件夹，一个按键就能移动、复制、重命名或删除每个文件。","url":"https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/","inLanguage":"zh","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 7, Windows 8.1, Windows 10, Windows 11","image":"https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png","downloadUrl":"https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest","installUrl":"https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"SerZhyAle"}}</script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header site-header-landing">
+  <nav class="site-nav" aria-label="主导航">
+  <a class="brand" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/" aria-label="Fast Media Sorter &amp; Sharing for Windows"><span>Fast Media Sorter &amp; Sharing<span class="brand-os"> for Windows</span></span></a>
+  <a class="nav-doc" href="https://serzhyale.github.io/FastMediaSorter_Lite/topics.html"><svg class="glyph" data-glyph="app.help" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg><span>文档（英文）</span></a>
+  <div class="seg" role="group" aria-label="语言"><a hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div>
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="切换到浅色主题" title="切换到浅色主题"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
+  <a class="btn btn-ghost" href="#get"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>安装程序（GitHub）</span></a>
+  </nav>
+</header>
+<nav class="container language-row" aria-label="语言"><a hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/" lang="ru" title="Русский" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a>
+    <a hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/" lang="en" title="English" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a>
+    <a hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" lang="uk" title="Українська" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a>
+    <a hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/" lang="de" title="Deutsch">DE</a>
+    <a hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/" lang="it" title="Italiano">IT</a>
+    <a hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/" lang="es" title="Español">ES</a>
+    <a hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/" lang="fr" title="Français">FR</a>
+    <a hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/" lang="pt" title="Português">PT</a>
+    <a hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/" lang="ar" title="العربية">AR</a>
+    <a hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/" lang="hi" title="हिन्दी">HI</a>
+    <a hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/" lang="bn" title="বাংলা">BN</a>
+    <a hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/" lang="ur" title="اردو">UR</a>
+    <a class="on" aria-current="true" hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/" lang="zh" title="中文">ZH</a></nav>
+
+<main class="container" id="main" tabindex="-1">
+  <section class="hero">
+    <div class="identity">
+      <img class="product-icon" src="../../assets/icons/product-icon.svg" alt="" width="104" height="104">
+      <div>
+        <p class="product-name" lang="en" dir="ltr">Fast Media Sorter &amp; Sharing for Windows</p>
+        <p class="kicker" lang="en" dir="ltr">Windows desktop app</p>
+        <p class="kicker" lang="en" dir="ltr">Free &amp; open-source</p>
+      </div>
+    </div>
+    <h1>用一个按键整理每个照片和视频文件</h1>
+    <p class="lead lead-narrow">四个可选部分：媒体与文件管理器，用一个按键查看并整理照片和视频，并管理本地文件夹、服务器和已连接设备上的文件；本地共享服务，通过 SFTP 共享文件夹，并把这台电脑连接到交换账户；计划文件操作，按计划运行复制、移动、删除和归档，与 Share Manager 一起安装；以及由您自己运行的 Media Exchange Server，您的设备通过它彼此互通 - 可以从管理器开始，也可以从文件夹共享服务器开始，其余的只在您需要时再添加。</p>
+    <!-- gen:hero-get -->
+    <div class="hero-get">
+      <div class="hero-get-main">
+        <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>安装程序（GitHub）</span></a>
+        <a class="btn btn-ghost" href="https://apps.microsoft.com/detail/9N59Z73WZ53C" target="_blank" rel="noopener noreferrer"><span>Microsoft Store</span><span class="sr-only"> (在新标签页中打开)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Portable (.zip)</span></a>
+        <span class="dl-facts" lang="en" dir="ltr"><a class="meta-strong" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332">v26.12.4.1332</a> &middot; <time datetime="2026-12-04">2026-12-04</time> &middot; 471.1 MB</span>
+      </div>
+      <div class="copybox"><span class="tok">winget</span> install --id SerZhyAle.FastMediaSorter
+        <button class="copy" data-copy="winget install --id SerZhyAle.FastMediaSorter">复制</button></div>
+    </div>
+    <figure class="hero-shot"><img src="../../assets/guides/viewer-main.png" width="652" height="372" alt="查看器窗口：一张照片，上方是工具栏，下方是文件名、日期和大小" decoding="async"></figure>
+    <!-- /gen:hero-get -->
+  </section>
+
+  <section class="section doors" id="doors" aria-labelledby="doors-title">
+    <div class="sec-head">
+      <h2 class="section-title" id="doors-title"><span class="hash">#</span>三种入口，四个可选部分</h2>
+      <p class="section-desc">从您所在之处开始：用媒体与文件管理器、文件夹共享服务器，或计划文件操作。每个部分都是可选的，Media Exchange Server 由您自己运行。</p>
+    </div>
+    <div class="grid">
+    <article class="card scenario-card" id="door-1">
+      <span class="pill">先用管理器</span>
+      <h3>我需要媒体与文件管理器</h3>
+      <p>每个文件一个按键，查看并整理照片和视频，并管理本地文件夹、SFTP 与 SMB 服务器以及交换账户设备上的文件。完整安装包会安装管理器，并把本地共享和计划文件操作作为可选部分一并提供，启用之前保持关闭；在安装程序中选择「精简」类型即可两者都不装。整理媒体不需要任何服务器。</p>
+      <div class="scenario-foot"><a class="btn btn-ghost" href="#get">下载完整安装包</a></div>
+    </article>
+    <article class="card scenario-card" id="door-2">
+      <span class="pill">先用服务器</span>
+      <h3>我想为我的文件夹配一台服务器</h3>
+      <p>在 Android 手机、本程序的另一份副本或任何 SFTP 客户端中打开这台电脑的文件夹。服务器版（setup.exe 或 winget，需要管理员权限）把本地共享服务 Folder Share Server 安装为 Windows 服务，无人登录时也能运行；管理器是可选的附加项，默认不勾选。计划文件操作不在该服务中运行：它们在已登录的会话里由 Share Manager 运行，服务器版随其 Share Manager 一并提供。</p>
+      <div class="scenario-foot"><a class="btn btn-ghost" href="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">服务器版：无需登录的共享（英文）</a></div>
+    </article>
+    <article class="card scenario-card" id="door-3">
+      <span class="pill">先用计划</span>
+      <h3>我想按计划运行文件操作</h3>
+      <p>按计划复制、移动、删除和归档文件，任务运行前可预览，每次运行都有日志。计划文件操作不需要文件夹共享、服务器、开放端口或管理员权限：它们与 Share Manager 一起安装（安装程序中的「计划操作」项，完整安装包中默认勾选），并在 Share Manager 于您已登录的会话中运行期间运行。可从托盘、查看器的文件夹菜单打开，或用您指定的按键打开。</p>
+      <div class="scenario-foot"><a class="btn btn-ghost" href="#get">下载完整安装包</a></div>
+    </article>
+    <article class="card scenario-card" id="door-4">
+      <span class="pill gold">您自己的服务器</span>
+      <h3><span class="exchange-picture"><img class="exchange-mark" src="../../assets/exchange-mark/svg/exchange-mark-small.svg" width="32" height="32" alt="交换服务器"></span> Media Exchange Server</h3>
+      <p>一台由您自己运行的服务器：您的设备加入在它上面创建的账户，在无法直接互相访问时通过它互通。它不是文件夹共享，管理器和本地共享都不需要它。</p>
+    </article>
+    </div>
+  </section>
+
+  <section class="sec-head">
+    <h2 class="section-title"><span class="hash">#</span>值得一提</h2>
+    <ul class="know-list">
+      <li>免费，开源。</li>
+      <li>两个版本一起发布：面向 Windows 10/11 的现代 64 位版，以及面向 Windows 7 和 8.1 的 32 位备用版。安装程序会自动选对。</li>
+      <li>界面提供 13 种语言 - 查看器与共享管理器均支持，且共用同一设置。</li>
+      <li>共享可以全天候运行：在 Share Manager 中可以交给 Windows 服务，它从开机起提供服务，无人登录也照常。单独的服务器版会立刻安装同一个服务，适合无屏幕运行的机器。</li>
+      <li>安装程序自带离线内容 - VLC 编解码器、OCR 模型和 Share Manager - 无论有没有管理员权限都会全部安装。</li>
+    </ul>
+  </section>
+
+  <section class="scenarios">
+    <div class="grid">
+    <article class="card scenario-card">
+      <h3>一个文件一个键</h3>
+      <p>把文件夹绑定到 1-9、0 和 Del 键，然后全程不碰鼠标就整理完一个文件夹。按住 Shift 则是复制而不是移动。</p>
+    </article>
+    <article class="card scenario-card">
+      <h3>幻灯片与面板</h3>
+      <p>自动或随机幻灯片，还有缩略图面板，直接跳到想看的那张。</p>
+    </article>
+    <article class="card scenario-card">
+      <h3>几乎什么都能播</h3>
+      <p>视频走内置的 VLC 引擎 - H.264/MP4、MKV、AVI、VP9 等等。</p>
+    </article>
+    </div>
+  </section>
+
+  <section class="download-section" id="get">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>下载</h2>
+    </div>
+    <div class="get">
+      <div>
+        <div class="copybox"><span class="tok">winget</span> install --id SerZhyAle.FastMediaSorter
+          <button class="copy" data-copy="winget install --id SerZhyAle.FastMediaSorter">复制</button></div>
+      </div>
+      <div class="dl-row">
+        <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>安装程序（GitHub）</span></a>
+        <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Portable (.zip)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest">All releases</a>
+        <a class="btn btn-ghost" href="https://apps.microsoft.com/detail/9N59Z73WZ53C" target="_blank" rel="noopener noreferrer"><span>Microsoft Store</span><span class="sr-only"> (在新标签页中打开)</span></a>
+        <a class="btn btn-ghost" href="https://serzhyale.github.io/FastMediaSorter_Lite/server.html">服务器版：无需登录的共享（英文）</a>
+        <span class="dl-meta"><span class="dl-facts" lang="en" dir="ltr"><a class="meta-strong" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332">v26.12.4.1332</a> &middot; <time datetime="2026-12-04">2026-12-04</time> &middot; SHA-256: <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe.sha256">setup.exe</a> 471.1 MB <code class="sha">6a43314e8e8c31ac0477abb71b47f7a085b946c1620d5f0964f2641393dbdb00</code> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip.sha256">.zip</a> 569.5 MB <code class="sha">b8802cc850c9a47b76848a884269bc263e54c42dbf5b4de43c8af432d25acbe4</code></span>Offline-ready bundles - VLC runtimes and OCR packs included. Windows 10 1607+ / 11; a 32-bit build for Windows 7/8.1 is in the same download.</span>
+      </div>
+      <p class="dl-meta">完整安装包内含：媒体与文件管理器，以及启用前保持关闭的可选部分 - 本地共享（Share Manager 与 SFTP 工作进程，含到交换账户的连接；托管 FileDO .fdd 磁盘是共享的一项能力）和计划文件操作（与 Share Manager 一起安装）、离线视频编解码器和 OCR 模型。选择「精简」类型即可两者都不装。Media Exchange Server 不在此安装包中。</p>
+      <p class="dl-meta">
+        <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/trust.html">为什么 Windows 会对这个下载发出警告</a>
+      </p>
+      <p class="note">本页面与中文界面为机器翻译，未经校对。欢迎指正。</p>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>值得一提</h2>
+      <p class="section-desc">飞快地翻阅海量照片和视频文件夹，一个按键就能移动、复制、重命名或删除每个文件。</p>
+      <p class="section-desc">名称中的「Sharing」指把你的媒体交给别人：你的 Android 手机、本程序的另一份副本，或任何 SFTP 客户端。你不开启它，它就保持关闭。 <a href="https://serzhyale.github.io/FastMediaSorter_Lite/publish-folders-android.html" lang="en" dir="ltr">Share folders to Android over SFTP</a></p>
+    </div>
+    <div class="grid">
+    <article class="card">
+      <h3>Ambilight 背景</h3>
+      <p>照片旁边的空白色块不再是黑的，而是取自照片本身的颜色。</p>
+    </article>
+    <article class="card">
+      <h3>离线 OCR 翻译</h3>
+      <p>识别图片上的文字并把译文叠在原处 - 图片不会被发到任何地方。</p>
+    </article>
+    <article class="card">
+      <h3>用 SFTP 分享文件夹</h3>
+      <p>把你挑选的文件夹通过 SFTP 发布，在 Android 应用里打开 - 也可以用任何 SFTP 客户端连接。默认关闭，你不开它就不动。</p>
+    </article>
+    </div>
+    <details class="sec sec-spaced" id="all-features">
+      <summary><span class="secnum">01</span>Fast Media Sorter &amp; Sharing for Windows - 功能</summary>
+      <div class="grid grid-spaced">
+      <article class="card">
+        <h3>一个文件一个键</h3>
+        <p>把文件夹绑定到 1-9、0 和 Del 键，然后全程不碰鼠标就整理完一个文件夹。按住 Shift 则是复制而不是移动。</p>
+      </article>
+      <article class="card">
+        <h3>幻灯片与面板</h3>
+        <p>自动或随机幻灯片，还有缩略图面板，直接跳到想看的那张。</p>
+      </article>
+      <article class="card">
+        <h3>几乎什么都能播</h3>
+        <p>视频走内置的 VLC 引擎 - H.264/MP4、MKV、AVI、VP9 等等。</p>
+      </article>
+      <article class="card">
+        <h3>Ambilight 背景</h3>
+        <p>照片旁边的空白色块不再是黑的，而是取自照片本身的颜色。</p>
+      </article>
+      <article class="card">
+        <h3>离线 OCR 翻译</h3>
+        <p>识别图片上的文字并把译文叠在原处 - 图片不会被发到任何地方。</p>
+      </article>
+      <article class="card">
+        <h3>用 SFTP 分享文件夹</h3>
+        <p>把你挑选的文件夹通过 SFTP 发布，在 Android 应用里打开 - 也可以用任何 SFTP 客户端连接。默认关闭，你不开它就不动。</p>
+      </article>
+      <article class="card">
+        <h3>StreamsPlayer 广播</h3>
+        <p>在 64 位查看器中，右键点击视频、音频文件或其文件夹并选择广播。Share Manager 导出 .spres 文件、二维码或快速链接，供 StreamsPlayer 导入。文件夹成为一个包含固定播放列表的频道；刷新会替换列表，撤销会停用链接。HTTP 网关有独立开关，默认关闭。每个令牌只允许读取一个广播，通常在 24 小时后过期。HTTP 未加密：请私下分享文档，仅在需要时启用互联网访问。</p>
+      </article>
+      <article class="card">
+        <h3>撤销，以及真正的回收站</h3>
+        <p>Del 把文件送进回收站，Shift+Del 绕过它，U 则回退最近 50 步操作 - 包括重命名和删除。在 Windows 根本没有回收站的地方，程序会直说，而不是假装。</p>
+      </article>
+      <article class="card">
+        <h3>压缩包像文件夹一样打开</h3>
+        <p>ZIP 或 CBZ 可以像普通文件夹一样浏览 - 幻灯片、缩放和翻译都在。事先不解包，事后不留痕。</p>
+      </article>
+      <article class="card">
+        <h3>在图片上绘制、裁剪、保存</h3>
+        <p>画笔、矩形和椭圆，带控制点的实时裁剪框，然后覆盖原图保存或另存到旁边。EXIF 数据随图片一起走。</p>
+      </article>
+      <article class="card">
+        <h3>把动画变成真正的视频</h3>
+        <p>动画 WEBP、APNG 或 GIF 会变成普通的 MP4 - 有进度条、可暂停、色彩完整 - 并取代原文件。编码器只在你要求时才下载，而这些原本很慢的格式现在第二次打开是瞬间的。</p>
+      </article>
+      <article class="card">
+        <h3>音乐也有了自己的画面</h3>
+        <p>MP3、WAV、M4A、WMA 或 OGG 会显示专辑封面 - 没有封面时则显示波纹与粒子动画 - 底部列出标题、艺术家、专辑和格式。专属设置决定曲目结束时的行为，睡眠定时器最多三小时后停止播放。</p>
+      </article>
+      <article class="card">
+        <h3>把服务器当作文件夹</h3>
+        <p>需要登录的 SFTP 服务器或网络共享可像普通文件夹一样打开：翻页时按需取回图片、视频和文档，服务器密钥会被记住，密码则以加密形式仅供您的 Windows 账户使用。</p>
+      </article>
+      <article class="card">
+        <h3>JPEG XL 图像</h3>
+        <p>在 64 位查看器中打开静态和动态 JXL 图像，无需额外的 Windows 编解码器。编辑结果可保存为 PNG、JPEG 或 WEBP；不提供 JXL 输出。</p>
+      </article>
+      <article class="card">
+        <h3>直播</h3>
+        <p>通过 Share Manager 分享屏幕、单个窗口、摄像头、麦克风或系统音频。在 64 位查看器中通过链接、代码或 .fmsbcast 文件打开直播。只有点击开始才会开始采集。</p>
+      </article>
+      <article class="card">
+        <h3>来自我其他设备的命令</h3>
+        <p>在 64 位查看器和 Share Manager 的交换设置中启用命令接收，选择可以控制程序的设备，并在这台电脑上查看最近的命令。</p>
+      </article>
+      </div>
+    </details>
+  </section>
+
+  <section class="section" id="howto">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>HOW TO</h2>
+      <p class="section-desc" lang="en" dir="ltr">Step-by-step guides. The guide pages themselves are in English, Russian and Ukrainian.</p>
+    </div>
+    <ul lang="en" dir="ltr">
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-viewer.html">Review and sort a media folder</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-keys.html">Keys, zoom and full screen</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-setup.html">Default viewer, language, file rules</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-ocr.html">Read and translate text on a picture</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-editor.html">Draw on a photo and crop it</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-archives.html">Read a ZIP or CBZ like a folder</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-resources.html">Open a server or a network share like a folder</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-filedo-disks.html">Share FileDO .fdd virtual disks</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/publish-folders-android.html">Share folders to Android over SFTP</a></li>
+      <li><a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/" target="_blank" rel="noopener noreferrer">Media exchange between your devices (portal)<span class="sr-only"> (在新标签页中打开)</span></a></li>
+    </ul>
+  </section>
+
+  <section class="tech-links">
+    <p><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/privacy.html">Privacy</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/blob/main/LICENSE">LICENSE</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite">GitHub</a></p>
+  </section>
+</main>
+
+<footer class="site-footer"><div class="container">
+  <h2 class="footer-title" lang="en" dir="ltr">Documentation</h2>
+  <div class="link-row" lang="en" dir="ltr">
+    <a href="#howto">HOW TO</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/topics.html">Topics</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/glossary.html">Glossary</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/help/zh/index.html" hreflang="zh">Window help</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/" target="_blank" rel="noopener noreferrer">Media exchange portal<span class="sr-only"> (在新标签页中打开)</span></a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/trust.html">为什么 Windows 会对这个下载发出警告</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/privacy.html">Privacy</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite#readme">README</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/whats-new.html">What's new</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_Lite/support.html">Support</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Issues</a>
+  </div>
+  <h2 class="sec-head sec-head-family">More tools by SZA</h2>
+  <div class="tools-grid">
+    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Browser media sorter</span></a>
+    <a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Windows layout fixer</span></a>
+    <a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Windows ebook converter</span></a>
+    <a href="https://serzhyale.github.io/FileDO/"><b>FileDO</b><span>Windows storage CLI</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Windows stream player</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Android and Wear OS stream player</span></a>
+    <a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Windows tray launcher</span></a>
+    <a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>AI-dev methodology</span></a>
+    <a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a>
+    <a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span>Android and Wear OS hiking kit</span></a>
+    <a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span>Android and Wear OS storage filler</span></a>
+    <a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span>Turn-based survival puzzle</span></a>
+    <a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span>Windows application catalog and installer</span></a>
+    <a href="https://sza.od.ua/"><b>SZA</b><span>Portfolio hub</span></a>
+  </div>
+  <div class="footer-langs">
+    <span class="footer-langs-label">语言:</span>
+    <a hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/" lang="ru" title="Русский" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a>
+    <a hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/" lang="en" title="English" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a>
+    <a hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" lang="uk" title="Українська" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a>
+    <a hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/" lang="de" title="Deutsch">DE</a>
+    <a hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/" lang="it" title="Italiano">IT</a>
+    <a hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/" lang="es" title="Español">ES</a>
+    <a hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/" lang="fr" title="Français">FR</a>
+    <a hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/" lang="pt" title="Português">PT</a>
+    <a hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/" lang="ar" title="العربية">AR</a>
+    <a hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/" lang="hi" title="हिन्दी">HI</a>
+    <a hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/" lang="bn" title="বাংলা">BN</a>
+    <a hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/" lang="ur" title="اردو">UR</a>
+    <a class="on" aria-current="true" hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/" lang="zh" title="中文">ZH</a>
+  </div>
+  <div class="author-card" lang="en" dir="ltr">
+    <b><a href="https://sza.od.ua">Serhii Zhyhunenko (SerZhyAle)</a></b>
+    <span>&copy; 2026</span>
+    <a href="https://sza.od.ua">sza.od.ua</a>
+    <a href="https://github.com/SerZhyAle">GitHub</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite">FastMediaSorter_Lite</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </div>
+</div></footer>
+
+<script>
+(function(){
+  var doc=document.documentElement;
+  var T_LIGHT="切换到浅色主题",T_DARK="切换到深色主题";
+  function setTheme(t){
+    doc.setAttribute('data-theme',t);
+    try{localStorage.setItem('sza-theme',t);}catch(e){}
+    var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', t==='light'?'#eef3ea':'#0a0f0a');
+    var b=document.getElementById('themeBtn'); if(b){var lbl=t==='light'?T_DARK:T_LIGHT;b.setAttribute('aria-label',lbl);b.setAttribute('title',lbl);}
+  }
+  var tb=document.getElementById('themeBtn');
+  if(tb) tb.addEventListener('click',function(){setTheme(doc.getAttribute('data-theme')==='light'?'dark':'light');});
+  setTheme(doc.getAttribute('data-theme')||'dark');
+
+  document.querySelectorAll('.lang-pop a[hreflang],.footer-langs a[hreflang]').forEach(function(a){
+    var k={ru:'ru',en:'en',uk:'ua'}[a.getAttribute('hreflang')];
+    if(k) a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',k);}catch(e){}});
+  });
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var txt=btn.getAttribute('data-copy')||'';
+      var done=function(){var o=btn.textContent;btn.textContent='已复制';btn.classList.add('done');
+        setTimeout(function(){btn.textContent=o;btn.classList.remove('done');},1600);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(done,function(){fallback(txt);done();});
+      }else{fallback(txt);done();}
+    });
+  });
+  function fallback(txt){try{var ta=document.createElement('textarea');ta.value=txt;
+    ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+    document.execCommand('copy');document.body.removeChild(ta);}catch(e){}}
+})();
+</script>
+</body>
+</html>

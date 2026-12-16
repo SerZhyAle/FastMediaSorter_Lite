@@ -197,7 +197,7 @@
     },
     {
       "name": "refusals",
-      "description": "The refusal reasons of DEVICE-EXCHANGE 7.10 that are not about registration or passwords, produced by the real server: tls-required and version-unsupported on a plain stream, id-collision, limit-reached, capacity, port-unavailable, unavailable, protection-unsupported, device-revoked, bad-credentials and rate-limited. The failed-authentication bucket of this server holds 2 and does not refill during the run, so the last three steps are the ones that spend it. (The refusals of registration, passwords and guests are in the `registration`, `password` and `pace` transcripts.)",
+      "description": "The refusal reasons of DEVICE-EXCHANGE 7.10 that are not about registration or passwords, produced by the real server: tls-required and version-unsupported on a plain stream, id-collision, limit-reached, capacity, port-unavailable, unavailable, protection-unsupported, device-revoked, bad-credentials and rate-limited. A revoked token is not charged to the failed-authentication bucket; the bucket of this server holds 2 and does not refill during the run, so the last three steps (two wrong tokens, then a third) are the ones that spend it. (The refusals of registration, passwords and guests are in the `registration`, `password` and `pace` transcripts.)",
       "streams": [
         {
           "id": "plain-enroll",
@@ -240,9 +240,14 @@
           "purpose": "hello with a token that matches nothing: the answer cannot tell a stranger that a deviceId exists"
         },
         {
+          "id": "hello-wrong-2",
+          "transport": "tls",
+          "purpose": "a second wrong token from the same address: spends the second token of the burst"
+        },
+        {
           "id": "hello-limited",
           "transport": "tls",
-          "purpose": "a third failure from the same address: the bucket is empty"
+          "purpose": "a third wrong token from the same address: the bucket is empty"
         }
       ],
       "steps": [
@@ -484,10 +489,27 @@
           "closed": true
         },
         {
-          "stream": "hello-limited",
+          "stream": "hello-wrong-2",
           "direction": "client->server",
           "json": "{\"schemaVersion\":2,\"type\":\"hello\",\"deviceId\":\"FNZ7uagE81kmINyyWStLag\",\"deviceToken\":\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"}",
           "hex": "000000827b22736368656d6156657273696f6e223a322c2274797065223a2268656c6c6f222c226465766963654964223a22464e5a377561674538316b6d494e79795753744c6167222c22646576696365546f6b656e223a2242424242424242424242424242424242424242424242424242424242424242424242424242424242424242227d"
+        },
+        {
+          "stream": "hello-wrong-2",
+          "direction": "server->client",
+          "json": "{\"schemaVersion\":2,\"type\":\"refused\",\"reason\":\"bad-credentials\"}",
+          "hex": "0000003f7b22736368656d6156657273696f6e223a322c2274797065223a2272656675736564222c22726561736f6e223a226261642d63726564656e7469616c73227d"
+        },
+        {
+          "stream": "hello-wrong-2",
+          "direction": "server->client",
+          "closed": true
+        },
+        {
+          "stream": "hello-limited",
+          "direction": "client->server",
+          "json": "{\"schemaVersion\":2,\"type\":\"hello\",\"deviceId\":\"FNZ7uagE81kmINyyWStLag\",\"deviceToken\":\"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\"}",
+          "hex": "000000827b22736368656d6156657273696f6e223a322c2274797065223a2268656c6c6f222c226465766963654964223a22464e5a377561674538316b6d494e79795753744c6167222c22646576696365546f6b656e223a2243434343434343434343434343434343434343434343434343434343434343434343434343434343434343227d"
         },
         {
           "stream": "hello-limited",
@@ -3673,8 +3695,8 @@
         {
           "stream": "admin-ops",
           "direction": "server->client",
-          "json": "{\"schemaVersion\":2,\"type\":\"admin-reply\",\"id\":1,\"ok\":true,\"data\":{\"accounts\":1,\"maxAccounts\":10,\"devices\":0,\"online\":0,\"resources\":0,\"broadcasts\":0,\"tombstones\":0,\"clipboards\":0,\"clipboardBytes\":0,\"keepAwakeActive\":false,\"keepAwake\":false,\"logRetentionDays\":0,\"sealed\":false}}",
-          "hex": "000001137b22736368656d6156657273696f6e223a322c2274797065223a2261646d696e2d7265706c79222c226964223a312c226f6b223a747275652c2264617461223a7b226163636f756e7473223a312c226d61784163636f756e7473223a31302c2264657669636573223a302c226f6e6c696e65223a302c227265736f7572636573223a302c2262726f61646361737473223a302c22746f6d6273746f6e6573223a302c22636c6970626f61726473223a302c22636c6970626f6172644279746573223a302c226b6565704177616b65416374697665223a66616c73652c226b6565704177616b65223a66616c73652c226c6f67526574656e74696f6e44617973223a302c227365616c6564223a66616c73657d7d",
+          "json": "{\"schemaVersion\":2,\"type\":\"admin-reply\",\"id\":1,\"ok\":true,\"data\":{\"accounts\":1,\"maxAccounts\":10,\"devices\":0,\"online\":0,\"resources\":0,\"broadcasts\":0,\"tombstones\":0,\"clipboards\":0,\"clipboardBytes\":0,\"version\":\"vectors\",\"keepAwakeActive\":false,\"keepAwake\":false,\"logRetentionDays\":0,\"sealed\":false}}",
+          "hex": "000001277b22736368656d6156657273696f6e223a322c2274797065223a2261646d696e2d7265706c79222c226964223a312c226f6b223a747275652c2264617461223a7b226163636f756e7473223a312c226d61784163636f756e7473223a31302c2264657669636573223a302c226f6e6c696e65223a302c227265736f7572636573223a302c2262726f61646361737473223a302c22746f6d6273746f6e6573223a302c22636c6970626f61726473223a302c22636c6970626f6172644279746573223a302c2276657273696f6e223a22766563746f7273222c226b6565704177616b65416374697665223a66616c73652c226b6565704177616b65223a66616c73652c226c6f67526574656e74696f6e44617973223a302c227365616c6564223a66616c73657d7d",
           "note": "status: server counts and host policy flags"
         },
         {
@@ -4200,8 +4222,8 @@
         {
           "stream": "admin-ops",
           "direction": "server->client",
-          "json": "{\"schemaVersion\":2,\"type\":\"admin-reply\",\"id\":1,\"ok\":true,\"data\":{\"accounts\":1,\"maxAccounts\":10,\"devices\":0,\"online\":0,\"resources\":0,\"broadcasts\":0,\"tombstones\":0,\"clipboards\":0,\"clipboardBytes\":0,\"keepAwakeActive\":false,\"keepAwake\":false,\"logRetentionDays\":0,\"sealed\":false}}",
-          "hex": "000001137b22736368656d6156657273696f6e223a322c2274797065223a2261646d696e2d7265706c79222c226964223a312c226f6b223a747275652c2264617461223a7b226163636f756e7473223a312c226d61784163636f756e7473223a31302c2264657669636573223a302c226f6e6c696e65223a302c227265736f7572636573223a302c2262726f61646361737473223a302c22746f6d6273746f6e6573223a302c22636c6970626f61726473223a302c22636c6970626f6172644279746573223a302c226b6565704177616b65416374697665223a66616c73652c226b6565704177616b65223a66616c73652c226c6f67526574656e74696f6e44617973223a302c227365616c6564223a66616c73657d7d",
+          "json": "{\"schemaVersion\":2,\"type\":\"admin-reply\",\"id\":1,\"ok\":true,\"data\":{\"accounts\":1,\"maxAccounts\":10,\"devices\":0,\"online\":0,\"resources\":0,\"broadcasts\":0,\"tombstones\":0,\"clipboards\":0,\"clipboardBytes\":0,\"version\":\"vectors\",\"keepAwakeActive\":false,\"keepAwake\":false,\"logRetentionDays\":0,\"sealed\":false}}",
+          "hex": "000001277b22736368656d6156657273696f6e223a322c2274797065223a2261646d696e2d7265706c79222c226964223a312c226f6b223a747275652c2264617461223a7b226163636f756e7473223a312c226d61784163636f756e7473223a31302c2264657669636573223a302c226f6e6c696e65223a302c227265736f7572636573223a302c2262726f61646361737473223a302c22746f6d6273746f6e6573223a302c22636c6970626f61726473223a302c22636c6970626f6172644279746573223a302c2276657273696f6e223a22766563746f7273222c226b6565704177616b65416374697665223a66616c73652c226b6565704177616b65223a66616c73652c226c6f67526574656e74696f6e44617973223a302c227365616c6564223a66616c73657d7d",
           "note": "status: server counts and host policy flags"
         },
         {

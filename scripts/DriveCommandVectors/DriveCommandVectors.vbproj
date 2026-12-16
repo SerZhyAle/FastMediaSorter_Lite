@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-0625 (DEVICE-EXCHANGE 1.30 item HK, DRIVE-COMMAND-2026-12-04): the Drive-command vector generator, the
+       console half of scripts\Build-DriveCommandVectors.ps1. Hand-run only, never part of a default or -Integration run:
+       the release files the corpus it writes beside the contract as a proposal. The samples come from the real codecs -
+       the sealed boxes of item DH and the packet manifests of item CN/HH - through linked source files, never typed by
+       hand; the two pinned private scalars let any implementation replay the round trip. No HTTP, no storage, no UI. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>DriveCommandVectors</RootNamespace>
+    <AssemblyName>DriveCommandVectors</AssemblyName>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <OptionCompare>Binary</OptionCompare>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Exchange\ExchangeHpke.vb"><Link>Linked\ExchangeHpke.vb</Link></Compile>
+    <Compile Include="..\..\src\Exchange\ExchangeDeviceKey.vb"><Link>Linked\ExchangeDeviceKey.vb</Link></Compile>
+    <Compile Include="..\..\src\Exchange\ExchangeSealedBox.vb"><Link>Linked\ExchangeSealedBox.vb</Link></Compile>
+    <Compile Include="..\..\src\Exchange\ExchangeJson.vb"><Link>Linked\ExchangeJson.vb</Link></Compile>
+    <Compile Include="..\..\src\Exchange\ExchangeWire.vb"><Link>Linked\ExchangeWire.vb</Link></Compile>
+    <Compile Include="..\..\src\Exchange\ExchangeDriveRecords.vb"><Link>Linked\ExchangeDriveRecords.vb</Link></Compile>
+    <Compile Include="..\..\src\Exchange\ExchangeDrivePackets.vb"><Link>Linked\ExchangeDrivePackets.vb</Link></Compile>
+  </ItemGroup>
+</Project>

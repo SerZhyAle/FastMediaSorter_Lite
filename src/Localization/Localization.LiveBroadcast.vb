@@ -340,6 +340,42 @@ Partial Public NotInheritable Class Localization
             "Eingehende Übertragung annehmen?", "Accettare la trasmissione in arrivo?", "¿Aceptar la transmisión entrante?",
             "Accepter la diffusion entrante ?", "Aceitar a transmissão recebida?", "قبول البث الوارد؟", "आने वाला प्रसारण स्वीकार करें?",
             "আগত সম্প্রচার গ্রহণ করবেন?", "آنے والی نشریات قبول کریں؟", "接受传入的直播？")
+        ' FMSWIN-0884: incoming cast prompt naming the asking device and offered broadcast, with inline always-accept option.
+        Add("Входящая трансляция",
+            "Incoming broadcast", "Вхідна трансляція",
+            "Eingehende Übertragung", "Trasmissione in arrivo",
+            "Transmisión entrante", "Diffusion entrante",
+            "Transmissão recebida", "بث وارد",
+            "आने वाला प्रसारण", "আগত সম্প্রচার",
+            "آنے والی نشریات", "传入的直播")
+        Add("{0} предлагает воспроизвести трансляцию «{1}» на этом экране.",
+            "{0} wants to play the broadcast «{1}» on this screen.", "{0} пропонує відтворити трансляцію «{1}» на цьому екрані.",
+            "{0} möchte die Übertragung «{1}» auf diesem Bildschirm wiedergeben.", "{0} vuole riprodurre la trasmissione «{1}» su questo schermo.",
+            "{0} quiere reproducir la transmisión «{1}» en esta pantalla.", "{0} souhaite lire la diffusion « {1} » sur cet écran.",
+            "{0} quer reproduzir a transmissão «{1}» nesta tela.", "يريد {0} تشغيل البث «{1}» على هذه الشاشة.",
+            "{0} इस स्क्रीन पर प्रसारण «{1}» चलाना चाहता है।", "{0} এই স্ক্রিনে «{1}» সম্প্রচারটি চালাতে চায়।",
+            "{0} اس اسکرین پر نشریات «{1}» چلانا چاہتا ہے۔", "{0} 想在此屏幕上播放直播「{1}」。")
+        Add("{0} предлагает воспроизвести трансляцию на этом экране.",
+            "{0} wants to play a broadcast on this screen.", "{0} пропонує відтворити трансляцію на цьому екрані.",
+            "{0} möchte eine Übertragung auf diesem Bildschirm wiedergeben.", "{0} vuole riprodurre una trasmissione su questo schermo.",
+            "{0} quiere reproducir una transmisión en esta pantalla.", "{0} souhaite lire une diffusion sur cet écran.",
+            "{0} quer reproduzir uma transmissão nesta tela.", "يريد {0} تشغيل بث على هذه الشاشة.",
+            "{0} इस स्क्रीन पर एक प्रसारण चलाना चाहता है।", "{0} এই স্ক্রিনে একটি সম্প্রচার চালাতে চায়।",
+            "{0} اس اسکرین پر ایک نشریات چلانا چاہتا ہے۔", "{0} 想在此屏幕上播放直播。")
+        Add("Другое ваше устройство предлагает воспроизвести трансляцию «{0}» на этом экране.",
+            "Another of your devices wants to play the broadcast «{0}» on this screen.", "Інший ваш пристрій пропонує відтворити трансляцію «{0}» на цьому екрані.",
+            "Ein anderes Ihrer Geräte möchte die Übertragung «{0}» auf diesem Bildschirm wiedergeben.", "Un altro tuo dispositivo vuole riprodurre la trasmissione «{0}» su questo schermo.",
+            "Otro de tus dispositivos quiere reproducir la transmisión «{0}» en esta pantalla.", "Un autre de vos appareils souhaite lire la diffusion « {0} » sur cet écran.",
+            "Outro dispositivo seu quer reproduzir a transmissão «{0}» nesta tela.", "يريد جهاز آخر لديك تشغيل البث «{0}» على هذه الشاشة.",
+            "आपका कोई अन्य उपकरण इस स्क्रीन पर प्रसारण «{0}» चलाना चाहता है।", "আপনার আরেকটি ডিভাইস এই স্ক্রিনে «{0}» সম্প্রচারটি চালাতে চায়।",
+            "آپ کا ایک اور آلہ اس اسکرین پر نشریات «{0}» چلانا چاہتا ہے۔", "您的另一台设备想在此屏幕上播放直播「{0}」。")
+        Add("Всегда принимать входящие трансляции",
+            "Always accept incoming broadcasts", "Завжди приймати вхідні трансляції",
+            "Eingehende Übertragungen immer annehmen", "Accetta sempre le trasmissioni in arrivo",
+            "Aceptar siempre las transmisiones entrantes", "Toujours accepter les diffusions entrantes",
+            "Sempre aceitar transmissões recebidas", "قبول البث الوارد دائمًا",
+            "आने वाले प्रसारण हमेशा स्वीकार करें", "আগত সম্প্রচার সবসময় গ্রহণ করুন",
+            "آنے والی نشریات ہمیشہ قبول کریں", "始终接受传入的直播")
         Add("Принимать трансляции автоматически", "Accept broadcasts automatically", "Приймати трансляції автоматично",
             "Übertragungen automatisch annehmen", "Accetta automaticamente le trasmissioni", "Aceptar transmisiones automáticamente",
             "Accepter les diffusions automatiquement", "Aceitar transmissões automaticamente", "قبول البث تلقائيًا", "प्रसारण स्वचालित रूप से स्वीकार करें",

@@ -32,6 +32,7 @@ Public Class LiveProducerControllerTests
         Public ReadOnly Encoder As New FakeEncoder()
         Public ReadOnly Source As New FakeAudioSource()
         Public ReadOnly VideoSource As New FakeVideoSource()
+        Public Property AudioKindSeen As LiveProducerSourceKind? = Nothing
         Public Property VideoKindSeen As LiveProducerSourceKind? = Nothing
         Public ReadOnly Store As New Dictionary(Of String, String)(StringComparer.Ordinal)
         Public Property Port As Integer = LiveTestPorts.FreePort()
@@ -40,6 +41,7 @@ Public Class LiveProducerControllerTests
         ''' <summary>Section 3.4's tick: video starts only with it while the exchange half does not
         ''' exist, so the video tests turn it on the way the window's checkbox would.</summary>
         Public Property AllowVideo As Boolean = False
+        Public Property MicrophoneGain As Double = 1.0
         ''' <summary>The address the controller binds and publishes. A fictional one for the refusal
         ''' tests; LiveTestMachine.LanAddress() for the ones that really bind.</summary>
         Public Property Address As String = "192.168.1.50"
@@ -52,7 +54,8 @@ Public Class LiveProducerControllerTests
                 .PickAddress = Function() harness.Address,
                 .LoadSettings = Function() New LiveProducerSettings With {
                     .AudioPort = harness.Port,
-                    .AllowLanVideoViewers = harness.AllowVideo
+                    .AllowLanVideoViewers = harness.AllowVideo,
+                    .MicrophoneGain = harness.MicrophoneGain
                 },
                 .EnrolledDeviceId = Function() harness.EnrolledId,
                 .ReadStored = Function(key)
@@ -65,7 +68,10 @@ Public Class LiveProducerControllerTests
                                      harness.Encoder.FailAtStart = If(harness.FailEncoder, "no runtime", "")
                                      Return harness.Encoder
                                  End Function,
-                .CreateAudioSource = Function(kind) harness.Source,
+                .CreateAudioSource = Function(kind)
+                                         harness.AudioKindSeen = kind
+                                         Return harness.Source
+                                     End Function,
                 .CreateVideoSource = Function(kind)
                                          harness.VideoKindSeen = kind
                                          Return harness.VideoSource
@@ -896,6 +902,171 @@ Public Class LiveProducerControllerTests
 
         Dim empty As New LiveProducerState()
         Assert.Equal("", empty.DisplayTitle())
+    End Sub
+
+    <Fact>
+    Public Sub Screen_with_system_audio_opens_loopback_stereo_without_microphone_gain()
+        Dim harness As New FakeHarness() With {.Address = "", .MicrophoneGain = 2.5}
+        Dim ports As LiveProducerPorts = harness.Ports()
+        ports.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
+        Dim controller As New LiveBroadcastController(ports)
+        Try
+            Dim result As LiveStartResult = controller.Start(New LiveStartRequest With {
+                .Kind = LiveProducerSourceKind.Screen,
+                .AudioKind = LiveProducerSourceKind.SystemAudio,
+                .Mode = "VIDEO_AUDIO"
+            })
+            Assert.True(result.Ok, result.SeamReason)
+            Assert.Equal(LiveProducerSourceKind.SystemAudio, harness.AudioKindSeen)
+            Assert.Equal(LiveProducerSourceKind.Screen, harness.VideoKindSeen)
+            Assert.Equal(1.0, harness.Source.Gain, 5)
+            Assert.True(harness.Encoder.LastOptions.WithVideo)
+            Assert.True(harness.Encoder.LastOptions.WithAudio)
+            Assert.Equal(LiveProducerContract.StereoChannels, harness.Encoder.LastOptions.Channels)
+
+            Dim descriptor As LiveBroadcastReadResult = LiveBroadcastReader.ReadText(controller.State.RecordDescriptorJson)
+            Assert.Equal(LiveReadStatus.Ok, descriptor.Status)
+            Assert.Equal("VIDEO_AUDIO", descriptor.Descriptor.Mode)
+            Using doc As System.Text.Json.JsonDocument = System.Text.Json.JsonDocument.Parse(controller.State.RecordDescriptorJson)
+                Dim endpoints As System.Text.Json.JsonElement = doc.RootElement.GetProperty("endpoints")
+                Assert.True(endpoints.GetArrayLength() > 0)
+                For Each ep As System.Text.Json.JsonElement In endpoints.EnumerateArray()
+                    Assert.Equal(2, ep.GetProperty("channels").GetInt32())
+                Next
+            End Using
+        Finally
+            controller.Stop()
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Screen_with_microphone_opens_microphone_mono_with_microphone_gain()
+        Dim harness As New FakeHarness() With {.Address = "", .MicrophoneGain = 2.5}
+        Dim ports As LiveProducerPorts = harness.Ports()
+        ports.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
+        Dim controller As New LiveBroadcastController(ports)
+        Try
+            Dim result As LiveStartResult = controller.Start(New LiveStartRequest With {
+                .Kind = LiveProducerSourceKind.Screen,
+                .AudioKind = LiveProducerSourceKind.Microphone,
+                .Mode = "VIDEO_AUDIO"
+            })
+            Assert.True(result.Ok, result.SeamReason)
+            Assert.Equal(LiveProducerSourceKind.Microphone, harness.AudioKindSeen)
+            Assert.Equal(2.5, harness.Source.Gain, 5)
+            Assert.Equal(LiveProducerContract.MonoChannels, harness.Encoder.LastOptions.Channels)
+        Finally
+            controller.Stop()
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Upload_rate_meter_tracks_sliding_window_and_decays_to_zero()
+        Dim nowMs As Long = 0L
+        Dim meter As New LiveUploadRateMeter(Function() nowMs)
+        Assert.Equal(0L, meter.BytesPerSecond())
+        Assert.Equal(0L, meter.TotalBytes)
+
+        ' Non-positive writes are ignored.
+        meter.Record(0)
+        meter.Record(-42)
+        Assert.Equal(0L, meter.BytesPerSecond())
+        Assert.Equal(0L, meter.TotalBytes)
+
+        ' Initial ramp-up clamps denominator to 1000 ms to avoid spikes.
+        meter.Record(50000)
+        Assert.Equal(50000L, meter.BytesPerSecond())
+        nowMs = 500L
+        meter.Record(50000)
+        Assert.Equal(100000L, meter.BytesPerSecond())
+        nowMs = 1000L
+        Assert.Equal(100000L, meter.BytesPerSecond())
+
+        ' Steady state: 10,000 bytes every 100 ms -> 100,000 B/s.
+        meter.Reset()
+        Assert.Equal(0L, meter.BytesPerSecond())
+        For stepIdx As Integer = 1 To 50
+            nowMs = CLng(stepIdx) * 100L
+            meter.Record(10000)
+        Next
+        Assert.Equal(100000L, meter.BytesPerSecond())
+        Assert.Equal(500000L, meter.TotalBytes)
+
+        ' Silence longer than the 2 s window decays the measured rate back to 0.
+        nowMs = 7100L
+        Assert.Equal(0L, meter.BytesPerSecond())
+    End Sub
+
+    <Fact>
+    Public Sub Controller_measures_upload_rate_from_relay_and_resets_on_stop()
+        Dim harness As New FakeHarness() With {.Address = ""}
+        Dim ports As LiveProducerPorts = harness.Ports()
+        ports.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
+        Dim controller As New LiveBroadcastController(ports)
+        Try
+            Dim result As LiveStartResult = controller.Start(MicrophoneRequest("Rate check"))
+            Assert.True(result.Ok, result.SeamReason)
+            Assert.Equal(0L, controller.State.UploadBytesPerSecond)
+
+            harness.NowMs = 0L
+            controller.State.RecordUploadBytes(65536)
+            harness.NowMs = 1000L
+            Assert.Equal(65536L, controller.State.UploadBytesPerSecond)
+
+            harness.NowMs = 3100L
+            Assert.Equal(0L, controller.State.UploadBytesPerSecond)
+        Finally
+            controller.Stop()
+        End Try
+        Assert.Equal(0L, controller.State.UploadBytesPerSecond)
+    End Sub
+
+    <Fact>
+    Public Sub Server_reports_streaming_bytes_and_excludes_404_responses()
+        Dim hub As New LiveBroadcastHub(New LiveAudioJoinPolicy(), Function() 0L)
+        Dim reported As Long = 0L
+        Dim config As New LiveServerConfig With {
+            .IcyName = "RateTest",
+            .AudioHub = hub,
+            .OnBytesSent = Sub(n) System.Threading.Interlocked.Add(reported, n)
+        }
+        Dim port As Integer = LiveTestPorts.FreePort()
+        Dim server As New LiveBroadcastServer(IPAddress.Loopback, port, config)
+        _servers.Add(server)
+        Assert.Equal(LiveServerStartResult.Ok, server.Start())
+
+        ' 404 request must not increment streaming upload bytes.
+        Using missClient As New TcpClient()
+            missClient.Connect(IPAddress.Loopback, port)
+            Dim reqBytes As Byte() = Encoding.ASCII.GetBytes("GET /does-not-exist HTTP/1.1" & ControlChars.CrLf & "Host: localhost" & ControlChars.CrLf & ControlChars.CrLf)
+            missClient.GetStream().Write(reqBytes, 0, reqBytes.Length)
+            Dim respBuf(255) As Byte
+            Dim nRead As Integer = missClient.GetStream().Read(respBuf, 0, respBuf.Length)
+            Assert.True(nRead > 0)
+        End Using
+        Assert.Equal(0L, System.Threading.Interlocked.Read(reported))
+
+        ' Streaming audio listener receives head + chunk and reports positive wire bytes.
+        Using okClient As New TcpClient()
+            okClient.ReceiveTimeout = 2000
+            okClient.Connect(IPAddress.Loopback, port)
+            Dim reqBytes As Byte() = Encoding.ASCII.GetBytes("GET /live-audio.aac HTTP/1.1" & ControlChars.CrLf & "Host: localhost" & ControlChars.CrLf & ControlChars.CrLf)
+            okClient.GetStream().Write(reqBytes, 0, reqBytes.Length)
+            Dim adts As Byte() = LiveAdtsBuilder.AdtsStream(44100, 1, 2, 30)
+            Dim sw As System.Diagnostics.Stopwatch = System.Diagnostics.Stopwatch.StartNew()
+            While server.ListenerCount = 0 AndAlso sw.ElapsedMilliseconds < 1500
+                System.Threading.Thread.Sleep(10)
+            End While
+            hub.Append(adts)
+            Dim buf(1023) As Byte
+            Dim totalRead As Integer = 0
+            While totalRead < adts.Length AndAlso sw.ElapsedMilliseconds < 1500
+                Dim r As Integer = okClient.GetStream().Read(buf, 0, buf.Length)
+                If r <= 0 Then Exit While
+                totalRead += r
+            End While
+            Assert.True(System.Threading.Interlocked.Read(reported) >= adts.Length)
+        End Using
     End Sub
 
 End Class

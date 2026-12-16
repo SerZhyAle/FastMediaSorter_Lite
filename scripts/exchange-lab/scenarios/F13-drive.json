@@ -1,0 +1,378 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F13",
+  "title": "Drive channel",
+  "note": "World c: no exchange server takes part. The records, the packets and the commands of this area travel through the hidden app folder (appDataFolder) of the owner's Google account, signed in on the phone, the lab PCs and the lab browser profile (items CL, CM). The watch needs care: items CU and CE say the watch has no Google sign-in and no Drive channel of its own and never polls Drive, so a file that reached the phone through Drive goes on to the watch the way the phone hands anything to it; no scenario here asks the watch to sign in, and a watch that does talk to Drive is a finding. The hidden folder is one shared queue: scenarios of this area run one at a time, each starts and ends when the lab's Drive probe reports no lab packets and lists preserved folders. Use verified lab sender and recipient IDs and remove only each scenario's own artifacts. Live runs require FMSWIN-0827 and the owner's go-ahead. The path via Google Drive is not sealed in this version (item DO) except the command packets of items HH to HK, so no scenario claims a protected folder, clipboard or file on this channel; the honest sentence of item DE is the one a person may read. Release builds only: a Drive sign-in needs the OAuth client of the build (item W), which is never written in the catalog and never in this file.",
+  "scenarios": [
+    {
+      "id": "F13-01",
+      "title": "Send photos and a paper to my other device through my own Google account",
+      "kind": "happy",
+      "wish": "I have no box at home and no account anywhere except Google. I want to send my photos and one paper from my phone to my computer, and back, through the Google I already have.",
+      "worlds": ["c"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["MARK"], "note": "released build, running, signed in to the owner's Google account" },
+        "watch": { "program": "fms-a-watch", "nodes": ["watch", "avd-watch"], "note": "no Drive channel of its own; it only receives what the phone hands it" }
+      },
+      "preconditions": [
+        "the phone and the PC are signed in to the owner's Google account and the Drive channel is on for both",
+        "the Drive probe reports no lab packets and lists preserved folders (read by the lab's Drive probe) and the PC's folder for received files is empty",
+        "no exchange server is configured on either device"
+      ],
+      "content": ["photos", "docs-13", "large-file"],
+      "steps": [
+        { "by": "phone", "via": "novice", "do": "pick three photos and one paper, choose send to my other device, and pick the PC, which the list marks as reached via GD", "observe": "count screens and taps; the PC is named with the words via Google Drive and never relay or server; where the screen describes this path it follows the honest sentence of item DE (kept in your own Google account, no exchange server takes part); no technical word on the path" },
+        { "by": "phone", "via": "outer", "do": "read the queue folder cross_device_transfer through the lab's Drive probe while the upload runs and after it", "observe": "one packet folder named by its packet id; every payload file is there before manifest.json; the manifest's own creation time is not earlier than the last payload file; before the manifest exists the PC lists nothing (item CN, commit marker)" },
+        { "by": "pc", "via": "novice", "do": "leave the program running and wait; do not press anything", "observe": "within the running-program polling delay the files arrive, the program says where they were put and shows them in a list; the window stays responsive while they download" },
+        { "by": "pc", "via": "outer", "do": "watch how the PC signs in to Google and what access it asks for, then list the queue as the PC sees it", "observe": "the PC signs in through the system browser and returns to the program; the access asked is the hidden app space only; the PC lists the lab packet the phone wrote, although the two programs sign in with different kinds of client of the family's one Google project (items B, EJ, W, CM)" },
+        { "by": "pc", "via": "outer", "do": "hash every received file and compare with the content manifest; put one file of the same name in the received folder before the run", "observe": "the SHA-256 and the size equal the manifest entries; the same-named file is untouched and the arrival has a suffix; a name with a character the file system refuses is saved with that character replaced (items CN and CB)" },
+        { "by": "pc", "via": "outer", "do": "read the queue folder and the account's free space after the whole packet arrived", "observe": "the packet folder is gone (deleted by its target, no trash on the hidden folder) and the free space of the account is back to its value before the send (item CR)" },
+        { "by": "phone", "via": "novice", "do": "send a large file (above 5 MiB) to the PC and cut the phone's network in the middle, then restore it", "observe": "the phone retries while its screen is open or says by name that the send failed; the PC never shows a half packet; after the retry the file arrives whole and the hash matches" },
+        { "by": "pc", "via": "novice", "do": "send one picture from the PC to the phone, aimed at the phone, while the phone's queue screen is open", "observe": "the PC says the picture is waiting, not delivered, until the phone has taken it; the phone shows it within about ten seconds and keeps it under its base name" },
+        { "by": "phone", "via": "novice", "do": "hand the received picture on to the watch in the usual way the phone hands anything to the watch", "observe": "the watch gets the picture from the phone; the lab's network probe sees no traffic from the watch to Google Drive (item CU)" }
+      ],
+      "decide": [
+        "every file that arrives equals its manifest SHA-256 and size; nothing half-written is ever in the received folder",
+        "the packet is invisible to the PC until manifest.json exists",
+        "no file is overwritten; a received name that already exists gets a suffix",
+        "the sender is told waiting until the target has deleted the packet, and delivered only after that",
+        "the account's free space after the run equals the space before it",
+        "the watch makes no Drive call and holds no Google sign-in"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "latency", "bytes", "storage", "failure-words"],
+      "failures": [
+        { "case": "one byte of a payload file is changed in the queue by the lab's Drive probe before the PC downloads it", "expect": "the PC discards what it received, says in plain words that the transfer failed and places nothing; the packet stays in the queue for another try until it expires", "proves": ["DEVICE-EXCHANGE:CN", "DEVICE-EXCHANGE:CT"] },
+        { "case": "the PC is switched off when the phone sends", "expect": "the phone says the packet is waiting for the PC, not that it was delivered; the packet is taken after the PC is back and polling", "proves": ["DEVICE-EXCHANGE:CT", "DEVICE-EXCHANGE:CR"] },
+        { "case": "the phone is killed after the payload files were uploaded and before the manifest was written", "expect": "the PC never lists the packet; the unfinished folder is removed by its sender when the send is retried or given up, and by any device once it is older than seven days (the lab reads only the first part live)", "proves": ["DEVICE-EXCHANGE:CN", "DEVICE-EXCHANGE:CR"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:B", "DEVICE-EXCHANGE:W", "DEVICE-EXCHANGE:EJ", "DEVICE-EXCHANGE:CL", "DEVICE-EXCHANGE:CM", "DEVICE-EXCHANGE:CN", "DEVICE-EXCHANGE:CB", "DEVICE-EXCHANGE:CQ", "DEVICE-EXCHANGE:CR", "DEVICE-EXCHANGE:CT", "DEVICE-EXCHANGE:CU", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:DO"],
+      "gaps": [
+        "fms-lite: Drive records, file packets and queue (ExchangeDriveDirectory.vb, ExchangeDrivePackets.vb, ExchangeDriveQueue.vb) are built in the Windows tree; what is owed is the joint run proving the PC half of file packets through Drive",
+        "fms-lite: the Share Manager verbs that publish and list resources are local only (none is remote), so the PC half is pressed in the window or run as a local command"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F13-02",
+      "title": "Look into a folder of my other computer and take three files, with no server",
+      "kind": "happy",
+      "wish": "My computer at home has a folder with all my family photos. Without any setup, I want to open it from my phone and take just three of them.",
+      "worlds": ["c"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["MARK"], "note": "publishes two lab-owned folders; none of SZAMEDIA's folders is touched" },
+        "probe": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the lab's Drive probe and its crafted packets, not a verb of the program" }
+      },
+      "preconditions": [
+        "both devices are signed in to the owner's Google account, the Drive channel is on for both and no server is configured",
+        "the PC publishes one lab folder with no PIN (tree-deep) and one lab folder locked with a PIN (docs-13), both owned by the lab",
+        "the person has not opted in to putting a folder's connection details on Drive (items S and X)"
+      ],
+      "content": ["tree-deep", "tree-wide", "docs-13", "large-file"],
+      "steps": [
+        { "by": "pc", "via": "novice", "do": "add the lab folder to the account's list of folders, as the person would on the Share Manager", "observe": "count screens; the folder is offered to the account's other devices at once on every path the PC has, Drive included (item BC); nothing asks about ports or addresses" },
+        { "by": "probe", "via": "outer", "do": "read the device record and the folder's record from the queue area of the account", "observe": "the records carry an id, a name, a time to live and no access member for the folder (items S and X, item DO); the writer rewrites them while it runs; after the PC is closed they stop being offered once the time to live has passed on Drive's clock" },
+        { "by": "phone", "via": "outer", "do": "set the phone's clock a day wrong (avd-phone only) and open the list of devices", "observe": "the PC is shown as present while its record is fresh and as gone once it is expired, by Drive's clock and not the phone's (item C)" },
+        { "by": "phone", "via": "novice", "do": "open the PC's folder from the list of folders", "observe": "the screen says the folder is opened via GD and what the delay will be; the first listing arrives within the polling delay of the PC plus the transfer; the list has names, sizes and dates and no thumbnails (item CO)" },
+        { "by": "phone", "via": "novice", "do": "open a deeper folder, pick three files and press take", "observe": "the files arrive with their relative folder structure under the destination; the SHA-256 of each equals the manifest; a name that exists gets a suffix (items CO, ES, CB)" },
+        { "by": "probe", "via": "outer", "do": "read the queue after the files arrived", "observe": "the request is deleted by the PC after its last reply, the reply by the phone on receipt; nothing is left of the exchange except the records (item CR)" },
+        { "by": "probe", "via": "outer", "do": "send crafted requests: a path with a dot-dot segment, a path of a folder that does not exist, a resource id that is not published, and a request for the changes under a folder after the as-of time of the previous answer", "observe": "the path that leaves the root is answered not-permitted; the missing path and the unpublished folder are answered unavailable; changes lists only files modified after the as-of of the previous reply, never after the phone's own clock" },
+        { "by": "phone", "via": "novice", "do": "open the folder that is locked with a PIN", "observe": "the folder is listed locked on this channel, with the plain words that it is locked with a PIN; no file of it is received through Drive and no PIN is typed into this path (item CO, item AG)" },
+        { "by": "pc", "via": "outer", "do": "set the PC's packet size to a few MiB and ask from the phone for files whose sum is larger", "observe": "the answer is split into several replies naming the same request, the last one marked final; the phone records the run whole only after the last (item CO)" },
+        { "by": "phone", "via": "novice", "do": "put the PC to sleep and open the folder again", "observe": "the phone says it is waiting for the PC via GD and when the PC last wrote its record; after 120 seconds it says the PC has not answered via GD and deletes its own request" },
+        { "by": "phone", "via": "novice", "do": "bring the phone and the PC onto the same network with the PC awake, and open the folder again", "observe": "the phone opens it by the direct path and does not use Drive; the Drive path is the last channel and is used only when every live one failed (items BB and CO)" }
+      ],
+      "decide": [
+        "the three files equal their manifest hashes and arrive under their relative paths, nothing outside the destination",
+        "a request that leaves the root is not-permitted and nothing outside the root is read",
+        "the folder locked with a PIN is never opened and no PIN travels through Drive",
+        "after the run the queue holds no request or reply from this scenario",
+        "the phone gives up after 120 seconds of waiting and names the device it waited for",
+        "a record expires on Drive's clock whatever the phone's clock says"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "latency", "bytes", "failure-words"],
+      "failures": [
+        { "case": "the lab removes the folder from the PC's list while the phone has it open, then the phone presses take", "expect": "the phone says the folder is no longer offered and it is not shown as an error", "proves": ["DEVICE-EXCHANGE:CO", "DEVICE-EXCHANGE:BR"] },
+        { "case": "owner test or COULD NOT VERIFY: an answer would not fit the account's free space", "expect": "the PC's reply is refused as drive-full, and the phone says in plain words that the other device could not send it for lack of space", "proves": ["DEVICE-EXCHANGE:CO", "DEVICE-EXCHANGE:CS"] },
+        { "case": "a reply names a file whose path is not one of the requested paths", "expect": "the phone refuses the file, discards what it received, keeps the packet and does not record the run as successful", "proves": ["DEVICE-EXCHANGE:ES", "DEVICE-EXCHANGE:CN"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:C", "DEVICE-EXCHANGE:S", "DEVICE-EXCHANGE:X", "DEVICE-EXCHANGE:BB", "DEVICE-EXCHANGE:BC", "DEVICE-EXCHANGE:CO", "DEVICE-EXCHANGE:CQ", "DEVICE-EXCHANGE:CR", "DEVICE-EXCHANGE:ES", "DEVICE-EXCHANGE:AG", "DEVICE-EXCHANGE:DO"],
+      "gaps": [
+        "fms-lite: Drive records, file packets and queue (ExchangeDriveDirectory.vb, ExchangeDrivePackets.vb, ExchangeDriveQueue.vb) are built in the Windows tree; what is owed is the joint run proving folder serving through Drive from the PC",
+        "fms-lite: the Share Manager verbs share add and share list are local only (none is remote), so the folder is published in the window or by a local command"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F13-03",
+      "title": "Lower the PC's volume from my phone when no server exists at all",
+      "kind": "happy",
+      "wish": "I only have Google. I still want my phone to tell my computer to do a small thing, and I do not want anyone to be able to read what I told it.",
+      "worlds": ["c"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["MARK"] },
+        "probe": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the lab's Drive probe that reads and crafts packets, not a verb of the program" }
+      },
+      "preconditions": [
+        "both devices are signed in to the owner's Google account, the Drive channel is on and no server is configured",
+        "external control is on at the PC and the phone is ticked with the default safe class only",
+        "both device records on Drive carry the capability command-v1 and a key for sealed boxes"
+      ],
+      "steps": [
+        { "by": "pc", "via": "novice", "do": "turn on external control and tick the phone", "observe": "count screens and technical words; the window is the one of REMOTE-CONTROL and nothing mentions a key or a packet" },
+        { "by": "phone", "via": "novice", "do": "open the list of devices, pick the PC and run a harmless status command", "observe": "the PC is shown with the words via GD beside it and a waiting line with its expected delay, never as instant (rule W9); the answer comes back within the PC's polling interval plus the transfer" },
+        { "by": "probe", "via": "outer", "do": "read the queue while the command runs and after the answer", "observe": "the request is a packet of the command kind whose command member is one sealed box, bound to its request id; no verb name, argument or answer is in clear in any file; the request is deleted by the PC after it answered and the result by the phone on receipt (items HH and HJ)" },
+        { "by": "probe", "via": "outer", "do": "read the device records of the phone and the PC", "observe": "each carries its public key and the capability command-v1; a record without the capability is not offered as a target to the controller (item HI)" },
+        { "by": "probe", "via": "outer", "do": "write a request packet whose command member is clear text, not a sealed box", "observe": "the PC logs sealed-failed and runs nothing; where the reason is shown, the plain-words row says this could not be opened on this device (rule R16, row of item CZ)" },
+        { "by": "probe", "via": "outer", "do": "write a request sealed to a key that is not the PC's current key (a replaced key on the record)", "observe": "the phone says in plain words that the protection key of the device has changed and nothing is sent to it, and to remove the device and add it again; nothing runs on the PC (items HI and CZ)" },
+        { "by": "pc", "via": "novice", "do": "untick the phone and run the same command from the phone", "observe": "the phone is told in plain words it is not permitted; the PC does nothing; a ticked phone with a command of a class the PC refuses is judged by the same rules as over a server (rules 8 to 12)" },
+        { "by": "pc", "via": "novice", "do": "tick the phone again and, from the PC as the controller, run the status command on the phone", "observe": "the reverse direction works the same way and is judged on the phone by the same rules as over a server" },
+        { "by": "probe", "via": "outer", "do": "leave a request in the queue for longer than its lifetime while the PC is asleep, then wake the PC", "observe": "the expired request is refused and deleted by whoever sees it first; nothing runs (rule R16, item HJ); an answer older than a day is deleted by any device that sees it" }
+      ],
+      "decide": [
+        "no verb, argument or answer is readable in the queue at any moment",
+        "a request that is not a sealed box, or sealed to a stale key, runs nothing and is refused with the plain words of the table",
+        "a request past its lifetime on Drive's clock never runs",
+        "the controller shows via GD and a delay, never instant",
+        "the same permission switch and the same classes decide over Drive and over a server"
+      ],
+      "measures": ["actions", "screens", "tech-words", "wait", "latency", "bytes", "failure-words"],
+      "failures": [
+        { "case": "the lab's Drive probe writes the same sealed request packet twice", "expect": "the PC runs it once and answers twice with the same answer", "proves": ["REMOTE-CONTROL:R6", "DEVICE-EXCHANGE:HH"] },
+        { "case": "the sealed box of one request is copied into a request with another id", "expect": "the PC cannot open it (it is bound to its own request id), logs sealed-failed and runs nothing", "proves": ["REMOTE-CONTROL:R8", "DEVICE-EXCHANGE:HH"] },
+        { "case": "the PC is off for an hour", "expect": "the phone says the request is waiting for the PC, then that it expired, in plain words; no hidden outbox keeps it and nothing tries to wake the PC, which item HK leaves unasked", "proves": ["DEVICE-EXCHANGE:CT", "DEVICE-EXCHANGE:HJ", "DEVICE-EXCHANGE:HK"] }
+      ],
+      "proves": ["REMOTE-CONTROL:R16", "REMOTE-CONTROL:W9", "REMOTE-CONTROL:R2", "DEVICE-EXCHANGE:HH", "DEVICE-EXCHANGE:HI", "DEVICE-EXCHANGE:HJ", "DEVICE-EXCHANGE:HK", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DO"],
+      "gaps": [
+        "fms-lite: the registry row for DEVICE-EXCHANGE records the Drive command carrier built in the tree, with its tests compiled and not run (FMSWIN-0625); the first run between two devices waits on the phone's side (fms-a, S5240); the vectors of item HK are generated by a local script and are filed at release",
+        "fms-a: the registry row records the drive-command-v1 and end-to-end command vectors as open release gates (S5240), so the phone's half of this scenario is COULD NOT VERIFY until they pass",
+        "fms-lite: item HK owes vectors under vectors/drive-command-v1/ and records that none exist yet, so a crafted request here is judged by the contract text and not by a shared vector"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F13-04",
+      "title": "My Google is full, or the internet is bad, or I signed out",
+      "kind": "failure",
+      "wish": "When Google is full or the internet drops in the middle, I want to be told plainly what happened and what to do, and I do not want anything to be lost or sent twice.",
+      "worlds": ["c"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["MARK"] },
+        "probe": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the lab's link shaper, the Drive probe and quota reading, not a verb of the program" }
+      },
+      "preconditions": [
+        "both devices are signed in to the owner's Google account and the Drive channel is on",
+        "the lab can sit a shaper between a device and Google; the owner handles full-storage testing"
+      ],
+      "content": ["large-file", "photos"],
+      "steps": [
+        { "by": "probe", "via": "outer", "do": "record an owner test or COULD NOT VERIFY for the full-storage leg; read the quota without changing it", "observe": "in the owner test the send is refused before upload, names free space and creates no packet" },
+        { "by": "phone", "via": "novice", "do": "send the large file to the PC", "observe": "the phone refuses before any byte is uploaded and says there is not enough space on the person's Google Drive and how much is free; no packet folder was created (read by the probe)" },
+        { "by": "probe", "via": "outer", "do": "free the space, then make the shaper answer the phone's upload with Google's daily-limit reason", "observe": "the phone says the Google Drive daily upload limit is reached and to try again later; the count of its requests shows no retry loop" },
+        { "by": "probe", "via": "outer", "do": "make the shaper answer every call with a rate-limit status for 20 seconds, then let calls through", "observe": "the device backs off from one second, doubling, with some jitter, never beyond five minutes, and resumes its normal interval after the first success; the request times are read from the shaper" },
+        { "by": "phone", "via": "novice", "do": "cut the phone's network entirely, press send and keep the screen open for a minute, then leave the screen", "observe": "the phone retries while the screen is open, then says by the file's name that the send failed; nothing waits in a hidden outbox; when the network returns nothing is sent by itself (read by the probe)" },
+        { "by": "probe", "via": "outer", "do": "with the owner present and consenting, remove the app's access in Google account security; this can sign out the owner's other devices", "observe": "the next call on the phone and on the PC is answered with a refusal; each asks the person to sign in again; nothing in the queue or on the device was deleted" },
+        { "by": "phone", "via": "novice", "do": "sign in again with the same account and press send once more", "observe": "the send goes through and one copy arrives; the earlier packet that failed its check or its upload is not re-sent as a second copy" },
+        { "by": "phone", "via": "novice", "do": "turn the Drive channel off in the app, then look for the PC in the list", "observe": "the way via Google Drive is not offered and the app says in plain words what turns it on; the other paths stay as they were" },
+        { "by": "phone", "via": "novice", "do": "open the list of waiting packets and delete only the identified packet created for this step", "observe": "the list shows the packets with their size; the deleted packet is gone from the account and its space is free again (item CS)" }
+      ],
+      "decide": [
+        "the not-enough-space message names the free space and appears before any byte is uploaded",
+        "the daily-limit message appears once and the program does not retry it in a loop",
+        "the back-off doubles from one second, is jittered, is capped at five minutes and resets after a success",
+        "an expired or revoked sign-in deletes nothing and asks for a new sign-in",
+        "no packet survives that the person did not either deliver or delete"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words", "storage"],
+      "failures": [
+        { "case": "the PC finds a packet whose payload does not match its manifest", "expect": "it says the transfer failed in plain words, places nothing and leaves the packet in the queue until its expiry for another attempt", "proves": ["DEVICE-EXCHANGE:CN", "DEVICE-EXCHANGE:CT"] },
+        { "case": "the phone has no Google sign-in at all (a flavour without it)", "expect": "there is no way via Google Drive in the list and no error; the app says what turns it on", "proves": ["DEVICE-EXCHANGE:CT", "DEVICE-EXCHANGE:CU"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CQ", "DEVICE-EXCHANGE:CR", "DEVICE-EXCHANGE:CS", "DEVICE-EXCHANGE:CT", "DEVICE-EXCHANGE:CU", "DEVICE-EXCHANGE:CZ"],
+      "gaps": [
+        "fms-lite: Drive records, file packets and queue (ExchangeDriveDirectory.vb, ExchangeDrivePackets.vb, ExchangeDriveQueue.vb) are built in the Windows tree; what is owed is the joint run proving the PC half of these Drive failure messages",
+        "fms-lite: the daily upload limit of item CS is Google's 750 GB and cannot be reached in a lab run, so that one message is judged on a shaper's answer and not on a real full day"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F13-05",
+      "title": "My apps update while something is on its way",
+      "kind": "edge",
+      "wish": "I do not decide when my phone or my computer updates. Something I sent must still arrive once, whole, whichever of the two was updated first.",
+      "worlds": ["c"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "the previous released build is installed first, then updated in place" },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["MARK"], "note": "the previous released build is installed first, then updated in place" },
+        "probe": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the lab's Drive probe, not a verb of the program" }
+      },
+      "preconditions": [
+        "the lab holds the previous released build of both programs and the current one",
+        "both devices are signed in to the owner's Google account with the Drive channel on",
+        "the Drive probe reports no lab packets and lists preserved folders"
+      ],
+      "content": ["photos", "large-file", "docs-13"],
+      "steps": [
+        { "by": "phone", "via": "novice", "do": "with the previous build on the phone, send three photos to the PC that already runs the current build", "observe": "the manifest the old phone wrote is of version 1 and carries no checksum; the new PC reads it, checks what the manifest carries, and places the files; nothing in the person's path says the versions differ" },
+        { "by": "pc", "via": "novice", "do": "with the current build on the PC, send a file to the phone that still runs the previous build", "observe": "the old phone either takes the packet as a kind it knows or skips it without applying it anywhere and without failing; the PC says the packet is waiting, not delivered, until it is taken; no screen asks the person anything technical" },
+        { "by": "phone", "via": "novice", "do": "update the phone in place while that packet waits, and open the app", "observe": "the sign-in is kept and no new consent is asked; the access is still limited to the app's own hidden space; the waiting packet is taken once and equals its manifest hash (items CM, CN)" },
+        { "by": "pc", "via": "novice", "do": "start sending a large file (above 200 MiB) from the phone to the PC and, while it arrives, install the update of the PC over the running program", "observe": "after the restart no half file is in the received folder; the packet is still in the queue; the arrival starts again or resumes and ends with exactly one file and one matching hash, no suffix duplicate" },
+        { "by": "probe", "via": "outer", "do": "add a member the program does not know to a manifest written by the other build and to a device record", "observe": "the unknown member is ignored; the packet is placed; a kind the reader does not know is skipped, never applied to another subsystem (item CN)" },
+        { "by": "pc", "via": "outer", "do": "after both are updated, repeat the first send and the first receive of this scenario", "observe": "the files carry their checksums in the manifest and are checked against them; the lab packets from the earlier steps are gone" }
+      ],
+      "decide": [
+        "every packet written by either build is read by the other, or skipped without harm",
+        "an update never signs the person out of Google and never asks for a new consent",
+        "an update that interrupts a download places no partial file and ends with one copy",
+        "an unknown member or kind is ignored and breaks nothing"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the update of the PC is installed while a download is half done", "expect": "no half file is placed in the received folder, the packet stays in the queue and the person never sees a partial file in the received list", "proves": ["DEVICE-EXCHANGE:CN", "DEVICE-EXCHANGE:CT"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CM", "DEVICE-EXCHANGE:CN", "DEVICE-EXCHANGE:CR", "DEVICE-EXCHANGE:CT"],
+      "gaps": [
+        "fms-lite: Drive records, file packets and queue (ExchangeDriveDirectory.vb, ExchangeDrivePackets.vb, ExchangeDriveQueue.vb) are built in the Windows tree; what is owed is the joint run proving upgrade compatibility across Windows builds",
+        "fms-a: the registry row records the drive-command-v1 and end-to-end command vectors as open release gates (S5240), so an update across the build that adds the command packets is judged only by this run"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F13-06",
+      "title": "On a borrowed laptop, in the browser, with only my Google",
+      "kind": "edge",
+      "wish": "I am at a friend's computer and I have no programs of mine on it. I open the page, sign in with Google, and I want to send a file to my phone and take one from it.",
+      "worlds": ["c"],
+      "roles": {
+        "page": { "program": "fms-web", "nodes": ["MARK"], "note": "the lab browser profile signed in to the owner's Google account" },
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "probe": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the lab's frame and network probe, not a verb of the program" }
+      },
+      "preconditions": [
+        "the experiment of item HD (what the browser client of the family project sees of what the phone wrote) has passed on the lab's own clients; if it has not, the scenario stops after its first step and records COULD NOT VERIFY",
+        "the owner's Google account is signed in on the phone and in the lab browser profile",
+        "the Drive switch of the page is off until the person turns it on"
+      ],
+      "content": ["photos", "docs-13", "clipboard-bounds"],
+      "steps": [
+        { "by": "page", "via": "novice", "do": "open the page, find the Google Drive switch and turn it on", "observe": "count screens; the page first says in plain words that what goes through Google Drive stays in the person's own Google account and is not protected by the program, and asks for the person's agreement; with no agreement the switch stays off and nothing is written (items HE, DE)" },
+        { "by": "page", "via": "outer", "do": "read the access the sign-in screen asks for", "observe": "the access is limited to the app's own hidden space and nothing else (item CM)" },
+        { "by": "page", "via": "novice", "do": "with the tab in front, pick a photo and send it to the phone", "observe": "the phone takes it within its polling delay, the hash matches, and no file of the phone is overwritten" },
+        { "by": "phone", "via": "novice", "do": "send a paper to the browser", "observe": "the page shows it only while the tab is in front and offers it as a download; a second send of the same name does not overwrite the first" },
+        { "by": "probe", "via": "outer", "do": "put the tab in the background for five minutes and count the page's calls to Google", "observe": "the page does not poll while the tab is in the background (item HG)" },
+        { "by": "page", "via": "novice", "do": "record COULD NOT VERIFY for sending clipboard text on the owner's account", "observe": "the Drive clipboard is shared across the account; item HF still requires an explicit user press" },
+        { "by": "phone", "via": "outer", "do": "ask the page for a folder, for its settings and for a ticket", "observe": "the page answers none: it does not serve folders, send settings or send tickets on this path (item HF)" },
+        { "by": "page", "via": "novice", "do": "turn the switch off and close the tab", "observe": "the page stops polling and writes nothing more; nothing already in the queue is deleted" }
+      ],
+      "decide": [
+        "the page asks for agreement before the first Google call and says the path is not protected",
+        "the page polls only while its tab is in front and says so",
+        "the page sends the clipboard only on the person's own press and serves no folder, setting or ticket",
+        "the access asked of Google is the hidden app space only"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the person declines the agreement", "expect": "the switch stays off, nothing is written to Google and the page says nothing is sent", "proves": ["DEVICE-EXCHANGE:HE"] },
+        { "case": "the access of the page expires while the tab is open", "expect": "the page asks the person to sign in again and deletes nothing from the queue", "proves": ["DEVICE-EXCHANGE:CT", "DEVICE-EXCHANGE:HG"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:HD", "DEVICE-EXCHANGE:HE", "DEVICE-EXCHANGE:HF", "DEVICE-EXCHANGE:HG", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:DO", "DEVICE-EXCHANGE:CM"],
+      "gaps": [
+        "fms-web: the registry row for DEVICE-EXCHANGE records no Drive command packet built and says it applies only after the Android-to-Web visibility experiment of item HD passes, in the foreground role of item HF (FMSWEB-0120; FMSWEB-0104 carries the experiment), so every step after the first is COULD NOT VERIFY today",
+        "fms-web: the registry row for REMOTE-CONTROL records the Drive carrier of the controller as waiting on the same gate (FMSWEB-0104)"
+      ],
+      "owners": ["fms-web", "fms-a"]
+    },
+    {
+      "id": "F13-07",
+      "title": "A friend's broadcast with only Google between us, and who has no Drive at all",
+      "kind": "edge",
+      "wish": "My friend starts a broadcast on her computer. I only want it to show up in my list on my phone and play, though we have no common account anywhere except the Google we both have. And I do not want to have to sign in on my watch.",
+      "worlds": ["c"],
+      "roles": {
+        "producer": { "program": "streams-win", "nodes": ["MARK"] },
+        "consumer": { "program": "streams-mob-phone", "nodes": ["phone", "avd-phone"] },
+        "watch": { "program": "streams-mob-watch", "nodes": ["watch", "avd-watch"], "note": "has no Google sign-in and no Drive channel of its own" },
+        "flipper": { "program": "cyrflip", "nodes": ["MARK"], "note": "has no Drive channel at all" },
+        "probe": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the lab's Drive probe and network probe, not a verb of the program" }
+      },
+      "preconditions": [
+        "the owner's Google account is signed in on the phone and on the producer's PC; both are on one lab network for the first part and on separate networks for the second",
+        "no exchange server is configured",
+        "the producer starts the lab's own broadcast of a tone and a time-coded picture; nothing of the person's own is broadcast"
+      ],
+      "content": ["audio-tone", "video-timecode"],
+      "steps": [
+        { "by": "producer", "via": "novice", "do": "start the broadcast and leave the program running", "observe": "count screens; the producer shows that the broadcast is on, in plain words and without a technical word" },
+        { "by": "probe", "via": "outer", "do": "read the queue area of the account", "observe": "one announcement record of the broadcast with its short time to live is there and is rewritten while the broadcast is live; there is no packet folder from StreamsPlayer (item CU: records only, no packets)" },
+        { "by": "consumer", "via": "novice", "do": "open the list of broadcasts on the phone and pick the friend's", "observe": "the broadcast is listed within the polling delay; on one network it plays; the phone never promises that the picture itself travels through Google Drive" },
+        { "by": "consumer", "via": "novice", "do": "move the phone to a separate network and pick the broadcast again", "observe": "if the producer's device is not reachable from there the phone says Cannot reach the device. (the plain row of item CZ), not that Google failed; a Drive reader reaches only direct endpoints (section 8.3)" },
+        { "by": "producer", "via": "novice", "do": "end the broadcast", "observe": "the announcement leaves the phone's list within its time to live on Drive's clock; the phone's list does not keep a dead broadcast (item C)" },
+        { "by": "watch", "via": "observer", "do": "open the watch's StreamsPlayer and the list of broadcasts the phone handed to it, and watch the network probe", "observe": "the watch offers no Google sign-in and makes no call to Google Drive; what it shows comes from the phone (item CU)" },
+        { "by": "flipper", "via": "novice", "do": "open CyrFlip and look for a way to use Google Drive", "observe": "there is none: no Google sign-in and no Drive switch anywhere; its clipboard goes only through a server (item CU, item BV)" },
+        { "by": "consumer", "via": "novice", "do": "open the phone's list of devices and look for the friend's PC and for the watch", "observe": "the PC is listed with the words via Google Drive; the watch is not listed as a Google device (item CU)" }
+      ],
+      "decide": [
+        "the producer writes an announcement record and no packet",
+        "a broadcast that cannot be reached directly is reported as unreachable in plain words, not as a Google fault",
+        "an ended broadcast disappears from the list within its time to live",
+        "the watch and CyrFlip make no call to Google Drive and show no sign-in for it"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "latency", "failure-words", "battery"],
+      "failures": [
+        { "case": "the broadcaster's PC is switched off without ending the broadcast", "expect": "the announcement expires on Drive's clock and the phone's list drops it; the phone never shows a live broadcast that has no one behind it for longer than the time to live", "proves": ["DEVICE-EXCHANGE:C", "DEVICE-EXCHANGE:CT"] },
+        { "case": "the phone has no network when the person picks the broadcast", "expect": "the phone says in plain words it cannot reach the device and offers the next check of the ladder; the list entry stays", "proves": ["DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:C", "DEVICE-EXCHANGE:CU", "DEVICE-EXCHANGE:CE", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CL"],
+      "gaps": [
+        "streams-win: the registry row for DEVICE-EXCHANGE stays at partial 1.25 with gaps tracked in STRWIN-0328 and STRWIN-0329 and records no Drive command packet and the server transport only, so whether the Windows program writes its announcement to Drive is judged only by this run",
+        "cyrflip: the registry records the clipboard through the server as partial 1.30, with the live check owed at release; the absence of any Drive channel is judged by the program's own screens and not by a registry row"
+      ],
+      "owners": ["streams-win", "streams-mob", "cyrflip"]
+    },
+    {
+      "id": "F13-08",
+      "title": "How long a hand-off through Google really takes, and what it costs the phone",
+      "kind": "measure",
+      "wish": "I do not mind waiting a little, but I want to know how long, and I do not want my phone's battery or my Google space to melt away.",
+      "worlds": ["c"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["phone"], "note": "a real phone, not the emulator, for battery" },
+        "pc": { "program": "fms-win-share-manager", "nodes": ["MARK"] },
+        "probe": { "program": "fms-web-agent", "nodes": ["MARK"], "note": "stands for the lab's Drive probe and the phone's battery and network counters, not a verb of the program" }
+      },
+      "preconditions": [
+        "both devices are signed in to the owner's Google account with the Drive channel on",
+        "the Drive probe reports no lab packets and lists preserved folders and the phone is charged to the same level at the start of each run"
+      ],
+      "content": ["photos", "large-file"],
+      "steps": [
+        { "by": "phone", "via": "novice", "do": "with the send screen open and the PC's queue screen open, send a photo to the PC and note the time until it is on the PC", "observe": "time from press to arrival is the polling delay while a screen waits plus the transfer; the person is told the delay up front" },
+        { "by": "phone", "via": "novice", "do": "with the PC program running but showing no queue, send a photo and note the time", "observe": "the delay is the running interval plus the transfer; the phone says waiting and then delivered, not instant" },
+        { "by": "phone", "via": "outer", "do": "put the phone in the background with the channel on and send from the PC to the phone; note when the phone has it", "observe": "the phone takes it at the platform's periodic-work minimum at the earliest; the PC says waiting during that time and the person is not told it is delivered" },
+        { "by": "probe", "via": "outer", "do": "count the calls to Google and the bytes of one hour of idle polling on each device, with the channel on and then off", "observe": "idle polling is one listing call per interval and nothing else; with the channel off there are no calls; the bytes of one hour are small and recorded" },
+        { "by": "probe", "via": "outer", "do": "read the phone's battery drop over an hour in the background, channel on against off, from the same level", "observe": "the difference is recorded and the channel on is not the cause of an unexplained drain" },
+        { "by": "pc", "via": "outer", "do": "send a 200 MiB file and read the account's free space before, during and after the arrival", "observe": "the space drops by the file's size while the packet is in the queue and returns at once after the target has deleted it, with no trash to empty (item CR)" },
+        { "by": "probe", "via": "outer", "do": "stop the PC and read how long its record stays visible to the phone", "observe": "the record disappears after its time to live on Drive's clock; the time is recorded against the candidate values of item EK (device record 300 seconds)" }
+      ],
+      "decide": [
+        "the arrival time of each mode is within its polling interval plus the transfer time, with the numbers recorded",
+        "idle polling with the channel on is one listing call per interval; with it off there is none",
+        "the phone's battery drop and the bytes per hour are recorded for the channel on and off",
+        "a packet's space returns at once when it is deleted"
+      ],
+      "measures": ["wait", "latency", "bytes", "battery", "storage", "actions"],
+      "failures": [
+        { "case": "the lab's shaper makes one in three calls fail with a server error during a send", "expect": "the send ends whole, the back-off is within the limits of item CQ, and no second copy arrives", "proves": ["DEVICE-EXCHANGE:CQ", "DEVICE-EXCHANGE:CN"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:C", "DEVICE-EXCHANGE:CQ", "DEVICE-EXCHANGE:CR", "DEVICE-EXCHANGE:EK"],
+      "gaps": [
+        "fms-lite: Drive records, file packets and queue (ExchangeDriveDirectory.vb, ExchangeDrivePackets.vb, ExchangeDriveQueue.vb) are built in the Windows tree; what is owed is the joint run measuring the PC's polling intervals",
+        "canon: item EK records the poll intervals, the record lifetimes and the quota reserve as candidates that nothing freezes before a run between two products; the numbers this scenario records are what rung 3 needs to freeze or amend them"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    }
+  ]
+}

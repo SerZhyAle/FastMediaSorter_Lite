@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="uk" data-page-lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function(){
+  var t;try{t=localStorage.getItem('sza-theme');}catch(e){}
+  if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  var l;try{l=localStorage.getItem('sza-lang');}catch(e){}
+  var q=new URLSearchParams(location.search),requested=q.get('lang');if(!/^(en|ru|ua|uk)$/i.test(requested||''))requested=q.get('l');
+  if(requested){requested=requested.toLowerCase();if(requested==='uk')requested='ua';if(requested==='en'||requested==='ru'||requested==='ua')l=requested;}
+  if(l==='uk')l='ua';
+  if(l!=='ru'&&l!=='en'&&l!=='ua'){var n=(navigator.language||'en').toLowerCase();l=n.indexOf('ru')==0?'ru':n.indexOf('uk')==0?'ua':'en';}
+  document.documentElement.setAttribute('data-lang',l);
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('hreflang'))return;try{var u=new URL(a.href,location.href);if(u.hostname==='serzhyale.github.io'||u.hostname==='sza.od.ua'){var d=document.documentElement,p=d.getAttribute('data-page-lang')||d.getAttribute('data-lang');u.searchParams.delete('l');u.searchParams.set('lang',p==='ua'?'uk':p);a.href=u.href;}}catch(ignore){}});
+})();
+</script>
+<title>Чому Windows попереджає про це завантаження</title>
+<meta name="description" content="Що означає попередження SmartScreen під час встановлення Fast Media Sorter &amp; Sharing, чому воно з'являється, на що натиснути і чого програма не робить ніколи.">
+<link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/trust.html">
+<link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/trust.html">
+<link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/trust.html">
+<link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/trust.html">
+<link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/trust.html">
+<link rel="alternate" hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/trust.html">
+<link rel="alternate" hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/trust.html">
+<link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/trust.html">
+<link rel="alternate" hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/trust.html">
+<link rel="alternate" hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/trust.html">
+<link rel="alternate" hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/trust.html">
+<link rel="alternate" hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/trust.html">
+<link rel="alternate" hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/trust.html">
+<link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/trust.html">
+<link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_Lite/trust.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Чому Windows попереджає про це завантаження">
+<meta property="og:description" content="Що означає попередження SmartScreen під час встановлення Fast Media Sorter &amp; Sharing, чому воно з'являється, на що натиснути і чого програма не робить ніколи.">
+<meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/trust.html">
+<meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: сортуйте фото та відео одним натисканням клавіші на файл">
+<meta property="og:site_name" content="Fast Media Sorter &amp; Sharing">
+<meta property="og:locale" content="uk_UA">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Чому Windows попереджає про це завантаження">
+<meta name="twitter:description" content="Що означає попередження SmartScreen під час встановлення Fast Media Sorter &amp; Sharing, чому воно з'являється, на що натиснути і чого програма не робить ніколи.">
+<meta name="twitter:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta name="twitter:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: сортуйте фото та відео одним натисканням клавіші на файл">
+<meta name="theme-color" content="#0a0f0a">
+<link rel="icon" href="../../assets/icons/Fast_Media_Sorter.ico" sizes="any">
+<link rel="icon" href="../../assets/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/icons/apple-touch-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/sza-kit.css">
+<link rel="stylesheet" href="../../assets/fms-site.css">
+<link rel="stylesheet" href="../../assets/fms-buttons.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","headline":"Чому Windows попереджає про це завантаження","description":"Що означає попередження SmartScreen під час встановлення Fast Media Sorter & Sharing, чому воно з'являється, на що натиснути і чого програма не робить ніколи.","url":"https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/trust.html","inLanguage":"uk","image":"https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png","isPartOf":{"@type":"WebSite","name":"Fast Media Sorter & Sharing for Windows","url":"https://serzhyale.github.io/FastMediaSorter_Lite/"},"author":{"@type":"Person","name":"SerZhyAle"}}</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Перейти до основного вмісту</a>
+<header class="site-header">
+  <nav class="site-nav" aria-label="Основна навігація">
+  <a class="brand" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/" aria-label="Fast Media Sorter &amp; Sharing for Windows">Fast Media Sorter &amp; Sharing for Windows</a>
+  <div class="seg" role="group" aria-label="Мова"><a hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/trust.html" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/trust.html" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/trust.html" aria-current="true" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div>
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="Увімкнути світлу тему" title="Увімкнути світлу тему"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
+  <a class="btn btn-ghost" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/"><svg class="glyph" data-glyph="nav.back" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z" fill="currentColor"/></svg><span>На головну сторінку</span></a>
+  </nav>
+</header>
+<nav class="container language-row" aria-label="Мова"><a hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/trust.html" lang="de" title="Deutsch">DE</a>
+    <a hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/trust.html" lang="it" title="Italiano">IT</a>
+    <a hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/trust.html" lang="es" title="Español">ES</a>
+    <a hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/trust.html" lang="fr" title="Français">FR</a>
+    <a hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/trust.html" lang="pt" title="Português">PT</a>
+    <a hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/trust.html" lang="ar" title="العربية">AR</a>
+    <a hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/trust.html" lang="hi" title="हिन्दी">HI</a>
+    <a hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/trust.html" lang="bn" title="বাংলা">BN</a>
+    <a hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/trust.html" lang="ur" title="اردو">UR</a>
+    <a hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/trust.html" lang="zh" title="中文">ZH</a></nav>
+
+<main class="container" id="main" tabindex="-1">
+  <section class="hero">
+    <h1>Чому Windows попереджає про це завантаження</h1>
+    <p class="lead">Fast Media Sorter &amp; Sharing for Windows - безкоштовна програма одного незалежного розробника. Збірки, опубліковані на GitHub (їх же встановлює і winget), не підписані сертифікатом, тому Windows ставиться до них обережно, і ви можете побачити одне-два попередження. Нижче - що це за попередження, чому вони з'являються, на що саме натиснути і чого програма не робить ніколи.</p>
+  </section>
+
+  <section class="section">
+    <h2>Що це за попередження</h2>
+    <p class="lead">Одне з трьох - залежно від того, що саме ви завантажили.</p>
+    <ul>
+      <li>«Система Windows захистила ваш комп'ютер» - це SmartScreen. З'являється під час першого запуску інсталятора або програми з портативного ZIP.</li>
+      <li>«Дозволити цій програмі вносити зміни на вашому пристрої?» - це запит прав адміністратора. Він з'являється, лише якщо ви обрали встановлення для всіх користувачів або вмикаєте спільний доступ до папок, і четвертий розділ точно описує, що кожне з них робить із цими правами.</li>
+      <li>Попередження антивіруса про завантаження одним файлом - його пропонували лише випуски до 12 червня 2026 року. Microsoft Defender оцінює його саморозпаковувану оболонку як Program:Script/Wacapew.A!ml. Це відоме хибне спрацьовування для файлів такої форми; інсталяторів і портативного ZIP воно не стосується.</li>
+    </ul>
+  </section>
+  <section class="section">
+    <h2>Чому воно з'являється</h2>
+    <p class="lead">Нічого не зламано, і попередження - не помилка. SmartScreen перевіряє у файла дві речі: чи підписаний він сертифікатом, який Windows знає, і чи достатньо людей уже його запускали.</p>
+    <ul>
+      <li>Не підписаний. Сертифікат для підпису коду коштує кілька сотень доларів на рік. Програма безкоштовна і нічого не заробляє, тож такий сертифікат не куплений - це рішення, а не недогляд.</li>
+      <li>SmartScreen не знає цього файла. Репутація рахується для кожного файла окремо, тому кожна нова версія починає з нуля. Вона накопичується сама, коли цей випуск завантажують, - тому попередження стихає між версіями і ненадовго повертається після кожної нової.</li>
+      <li>Збірка з Microsoft Store - виняток: її підписує сама Microsoft під час сертифікації, тому нічого з цього там не з'являється. Програма та сама.</li>
+    </ul>
+  </section>
+  <section class="section">
+    <h2>На що саме натиснути</h2>
+    <p class="lead">Два кліки, і ніщо з переліченого не послаблює ваш захист.</p>
+    <ul>
+      <li>SmartScreen: натисніть «Докладніше» у вікні, потім «Виконати в будь-якому разі». Це все.</li>
+      <li>Запит адміністратора: спершу прочитайте наступний розділ, потім дайте відповідь «Так». Відповісте «Ні» на запит спільного доступу до папок - програма все одно встановиться і працюватиме повністю, вимкненим залишиться тільки спільний доступ. Самому інсталятору цей запит потрібен, лише якщо ви обрали встановлення для всіх користувачів.</li>
+      <li>Антивірус: якщо файл потрапив у карантин, відновіть його і додайте виняток для однієї цієї папки встановлення. Ніколи не вимикайте SmartScreen і не відключайте антивірус - тут це не потрібно, а вони й далі захищають усе інше, що ви завантажуєте.</li>
+      <li>Якщо хочеться перевірити, а не повірити: поруч із кожним випуском лежить файл .sha256, і команда Get-FileHash &lt;файл&gt; -Algorithm SHA256 у PowerShell має вивести те саме значення. Вихідний код відкритий.</li>
+    </ul>
+  </section>
+  <section class="section">
+    <h2>Навіщо потрібні права адміністратора і як забрати їх назад</h2>
+    <p class="lead">Сам переглядач прав адміністратора не запитує ніколи. Інсталятор запитує їх, лише якщо ви обрали встановлення для всіх користувачів, а спільний доступ до папок - лише коли ви його вмикаєте. Нижче - кожне таке використання і спосіб усе повернути.</p>
+    <ul>
+      <li>Встановлення для всіх користувачів - ваш вибір в інсталяторі. Спершу інсталятор питає, чи ставити лише для вас - без прав адміністратора - чи для всіх облікових записів цього ПК. Windows питає підтвердження лише в другому випадку: щоб покласти програму в Program Files, а ярлики - туди, де їх бачать усі облікові записи.</li>
+      <li>Спільний доступ до папок - одне правило брандмауера. Коли ви вмикаєте спільний доступ - в інсталяторі або пізніше в Share Manager, - Windows питає один раз, і додається одне вхідне правило брандмауера для companion\fms-share-worker.exe. Воно дозволяє приймати з'єднання одній цій програмі і більше не робить нічого. Поки спільний доступ не ввімкнено, ніхто нічого не слухає і нічого не додається.</li>
+      <li>Постійна роздача - служба Windows. Лише якщо ви самі її попросили, одним із двох способів: у Share Manager - «Налаштування менеджера», «Хостинг», «Перевести роздачу в режим служби Windows..» - або окремим серверним інсталятором, який ви самі завантажуєте і запускаєте. Windows питає один раз, і робиться чотири речі: реєструється служба FastMediaSorterCompanionSFTP, що працює від імені LOCAL SERVICE; правило брандмауера переводиться на ту копію програми роздачі, яку запускає служба; LOCAL SERVICE отримує право читати кожну папку, що роздається, а записувати - лише туди, де ви дозволили запис; налаштування роздачі, пароль і ключ вузла переїжджають до %ProgramData%\FastMediaSorterCompanion - папки, яку можуть відкрити лише адміністратори, служба і ваш обліковий запис.</li>
+      <li>Щоб усе повернути без видалення програми, відкрийте в Share Manager «Налаштування менеджера»: «Мережа», «Вимкнути функції сервера..» видаляє правило брандмауера; «Хостинг», «Видалити роль сервера» зупиняє і видаляє службу, забирає видані їй права на папки і видаляє правило брандмауера; «Хостинг», «Повернутися до користувацької редакції..» теж видаляє службу і права на папки, але повертає роздачу вашому сеансу разом із її правилом брандмауера. Кожна дія один раз питає Windows.</li>
+      <li>Або видаліть програму: кожен запис у «Параметри Windows», «Програми» прибирає те, що додав. У цьому списку програма названа FastMediaSorter LITE (так вона називалася під час першої публікації), а серверна редакція - Fast Media Sorter Folder Share Server. FastMediaSorter LITE видаляє своє правило брандмауера - якщо програму встановлено лише для вас, Windows один раз попросить підтвердження - і пропонує видалити службу, яку зареєстрував його Share Manager. Fast Media Sorter Folder Share Server видаляє свою службу, права на папки і правило брандмауера. Тихе видалення, наприклад winget uninstall, запитати не може, тому залишає на місці службу Share Manager, а за встановлення лише для вас - і правило брандмауера; вимкніть їх у Share Manager заздалегідь.</li>
+      <li>Навмисно зберігається: ключ вузла, пароль і список папок залишаються в %LOCALAPPDATA%\FastMediaSorterCompanion - або в %ProgramData%\FastMediaSorterCompanion, якщо роздача вже працювала як служба, - щоб прив'язані телефони під'єдналися після перевстановлення. Видаліть цю папку - і кожен телефон доведеться прив'язувати заново.</li>
+    </ul>
+  </section>
+  <section class="section">
+    <h2>Чого програма не робить ніколи</h2>
+    <p class="lead">Той самий перелік, що на сторінці конфіденційності та у відповідях про дані в Microsoft Store, - правда лише одна.</p>
+    <ul>
+      <li>Жодної телеметрії, аналітики, облікових записів і реклами. Розробник не отримує нічого ні про вас, ні про те, як ви користуєтеся програмою, - хіба що ви самі натиснете «Надіслати журнали автору»: тоді у вашій поштовій програмі відкриється лист, який ви перевіряєте і надсилаєте самі.</li>
+      <li>Вона ніколи не надсилає ваші файли кудись сама. За спільного доступу телефон з'єднується напряму з вашим комп'ютером зашифрованим SFTP.</li>
+      <li>Вона ніколи не відкриває порт і не запитує права адміністратора з власної ініціативи. Спільний доступ вимкнено, доки ви його не ввімкнете, і вікно завжди показує, що і звідки доступне.</li>
+      <li>Вона завантажує щось лише на ваше прохання або після запитання, у якому названо, що саме завантажується: мовний пакет OCR, середовище виконання OCR або відтворення відео, відеокодувальник FFmpeg, інсталятор Ollama або модель перекладу для нього, або doc-html-translate через winget. Нічого про ваші файли разом із запитом не надсилається.</li>
+      <li>Текст, який ви перекладаєте, іде тільки на ту адресу перекладу, яку ви налаштували самі, - модель на вашій же машині або названий вами сервер.</li>
+    </ul>
+  </section>
+
+  <p class="note">Один сторонній сервіс усе ж може бути викликаний, і лише якщо ви ввімкнете доступ з інтернету для спільного доступу до папок: у check-host.net запитують, чи відповідає переспрямований порт ззовні, і цей сервіс бачить вашу публічну адресу та порт. Більше йому нічого не надсилається. Ще дві речі не виходять за межі вашої мережі: коли доступ з інтернету ввімкнено, програма просить ваш роутер переспрямувати порт роздачі (UPnP або NAT-PMP), а поки роздача працює, комп'ютер оголошує про себе в локальній мережі (mDNS), щоб прив'язаний телефон знову його знайшов.</p>
+  <p class="note" id="site-origins">Відкриття сторінок цього сайту (а не робота програми) звертається до двох зовнішніх адрес: fonts.googleapis.com і fonts.gstatic.com (Google Fonts, накреслення сторінок). Кожна з них отримує вашу IP-адресу та user agent вашого браузера і більше нічого. Адреси аналітики, менеджера тегів чи реклами не використовуються. Те саме сказано на сторінці конфіденційності.</p>
+
+  <div class="button-group button-group-spaced">
+    <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest">Завантаження</a>
+    <a class="btn btn-ghost" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/privacy.html">Конфіденційність</a>
+    <a class="btn btn-ghost" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/">На головну сторінку</a>
+  </div>
+</main>
+
+<footer class="site-footer"><div class="container">
+  <h2 class="sec-head sec-head-family">Інші інструменти SZA</h2>
+  <div class="tools-grid">
+    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Сортувальник медіа для Android</span></a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Сортувальник медіа в браузері</span></a>
+    <a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Виправлення розкладки Windows</span></a>
+    <a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Конвертер книг для Windows</span></a>
+    <a href="https://serzhyale.github.io/FileDO/"><b>FileDO</b><span>CLI для перевірки носіїв</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Плеєр стрімів для Windows</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Плеєр стрімів для Android і Wear OS</span></a>
+    <a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Лаунчер Windows у треї</span></a>
+    <a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>Методологія AI-розробки</span></a>
+    <a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Відомості про пристрій для Android і Wear OS</span></a>
+    <a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span>Туристичний набір для Android і Wear OS</span></a>
+    <a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span>Android and Wear OS storage filler</span></a>
+    <a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span>Покрокова головоломка на виживання</span></a>
+    <a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span>Каталог і встановлювач програм для Windows</span></a>
+    <a href="https://sza.od.ua/"><b>SZA</b><span>Портфоліо</span></a>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 <a href="https://sza.od.ua">SerZhyAle</a></span>
+    <span><a href="https://sza.od.ua">sza.od.ua</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite">GitHub</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span>
+  </div>
+</div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/support.html">Підтримка</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Трекер задач</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
+
+<script>
+(function(){
+  var doc=document.documentElement;
+  var T_LIGHT="Увімкнути світлу тему",T_DARK="Увімкнути темну тему";
+  function setTheme(t){
+    doc.setAttribute('data-theme',t);
+    try{localStorage.setItem('sza-theme',t);}catch(e){}
+    var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', t==='light'?'#eef3ea':'#0a0f0a');
+    var b=document.getElementById('themeBtn'); if(b){var lbl=t==='light'?T_DARK:T_LIGHT;b.setAttribute('aria-label',lbl);b.setAttribute('title',lbl);}
+  }
+  var tb=document.getElementById('themeBtn');
+  if(tb) tb.addEventListener('click',function(){setTheme(doc.getAttribute('data-theme')==='light'?'dark':'light');});
+  setTheme(doc.getAttribute('data-theme')||'dark');
+
+  document.querySelectorAll('.lang-pop a[hreflang],.footer-langs a[hreflang]').forEach(function(a){
+    var k={ru:'ru',en:'en',uk:'ua'}[a.getAttribute('hreflang')];
+    if(k) a.addEventListener('click',function(){try{localStorage.setItem('sza-lang',k);}catch(e){}});
+  });
+})();
+</script>
+</body>
+</html>

@@ -362,8 +362,22 @@ Friend NotInheritable Class ManagerPageContext
         If changed Is Nothing Then Return Nothing
         Dim dispatcher As System.Windows.Threading.Dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher
         Dim post As Action = Sub() dispatcher.BeginInvoke(changed)
-        Return Live.Subscribe(post)
+        Dim liveSub As IDisposable = Live.Subscribe(post)
+        If IsFixture Then Return liveSub
+        Dim accSub As IDisposable = SubscribeAccount(Sub()
+                                                         ReconcileLiveCast()
+                                                         changed()
+                                                     End Sub)
+        Return New CombinedSubscription(liveSub, accSub)
     End Function
+
+    Private Sub ReconcileLiveCast()
+        Try
+            LiveCastFlow.ReconcileWithDirectory(AccountDirectory(), LiveSessionState.Current.OnAirBroadcastId)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            AppFileLogger.LogException("Live cast directory reconcile", ex)
+        End Try
+    End Sub
 
     Friend Property PhoneCode As PhoneCodeBuilder
         Get

@@ -52,6 +52,15 @@ Friend NotInheritable Class ScheduledDialogScenes
                 .States = New String() {"default", "failed"}},
             New DialogScene("scheduled-backup-restore-result", "scheduled-manager",
                             Function(state) RestoreResultScene(ctx)) With {
+                .States = New String() {"default"}},
+            New DialogScene("scheduled-remote-picker", "scheduled-manager",
+                            Function(state) RemotePickerScene()) With {
+                .States = New String() {"default"}},
+            New DialogScene("scheduled-remote-editor", "scheduled-manager",
+                            Function(state) RemoteEditorScene()) With {
+                .States = New String() {"default"}},
+            New DialogScene("scheduled-remote-result", "scheduled-manager",
+                            Function(state) RemoteResultScene()) With {
                 .States = New String() {"default"}}}
     End Function
 
@@ -241,6 +250,34 @@ Friend NotInheritable Class ScheduledDialogScenes
             .FilesRestored = 142L,
             .BytesRestored = 19293798L}
         Return ScheduledBackupRestoreDialog.BuildSuccessReport(ctx, op, copy, result)
+    End Function
+
+    Private Shared Function RemotePickerScene() As EditorDialog
+        Dim devices As IReadOnlyList(Of ExchangeDeviceRecord) = New ExchangeDeviceRecord() {
+            New ExchangeDeviceRecord("{}", "dev-phone", "Phone", "fms-android", "1.0", "Android",
+                                     Array.Empty(Of String)(), "online", "",
+                                     capabilities:=New String() {"e2e-v1", "schedule-v1"}),
+            New ExchangeDeviceRecord("{}", "dev-watch", "Watch", "fms-wear", "1.0", "WearOS",
+                                     Array.Empty(Of String)(), "online", "",
+                                     capabilities:=New String() {"e2e-v1"})}
+        Return ScheduledRemoteDialog.BuildDevicePicker(devices, Nothing)
+    End Function
+
+    Private Shared Function RemoteEditorScene() As EditorDialog
+        Dim device As New ExchangeDeviceRecord("{}", "dev-phone", "Phone", "fms-android", "1.0", "Android",
+                                             Array.Empty(Of String)(), "online", "",
+                                             capabilities:=New String() {"e2e-v1", "schedule-v1"})
+        Dim places As IReadOnlyList(Of RemoteSchedulePlace) = New RemoteSchedulePlace() {
+            New RemoteSchedulePlace("dev-phone", "res-camera", "Camera", False),
+            New RemoteSchedulePlace("dev-phone", "res-archive", "Archive", False)}
+        Return ScheduledRemoteDialog.BuildOperationEditor(device, places, Nothing, Nothing)
+    End Function
+
+    Private Shared Function RemoteResultScene() As ReportDialog
+        Return ScheduledRemoteDialog.BuildResultDialog(
+            Localization.T("Расписание на другом устройстве"),
+            ScheduledRemoteText.ItemFuText("unsupported"),
+            Tone.Warning)
     End Function
 
     Private Shared Function SampleRestoreScan(op As ScheduledOperation, state As String) As ScheduledBackupScanResult

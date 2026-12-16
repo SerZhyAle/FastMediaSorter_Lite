@@ -124,6 +124,7 @@ Friend NotInheritable Class ManagerBroadcasts
                         .SourceName = Localization.T("Экран"),
                         .StartedAtUtc = FixedStartedUtc,
                         .Listeners = 2,
+                        .UploadBytesPerSecond = 262144L,
                         .Port = LiveProducerContract.DefaultAudioPort,
                         .DescriptorJson = "{""fixture"":true}",
                         .BarcodeText = "fmsbcast:fixture",
@@ -161,7 +162,8 @@ Friend NotInheritable Class ManagerBroadcasts
                 readState:=Function() producerState,
                 readCanRotate:=Function() canRotate,
                 readHasAgent:=Function() hasAgent,
-                clockUtc:=Function() FixedNowUtc) With {
+                clockUtc:=Function() FixedNowUtc,
+                readAccountBroadcasts:=Function() Array.Empty(Of ExchangeBroadcastRecord)()) With {
                     .AttachLiveEvents = False,
                     .LevelPeak = If(String.Equals(normalized, "expanded", StringComparison.Ordinal), 0.42, 0.0)
                 }

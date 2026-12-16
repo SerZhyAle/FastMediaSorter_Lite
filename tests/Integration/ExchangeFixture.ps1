@@ -333,16 +333,9 @@ function Get-FileNames([string]$Root) {
 }
 
 function Get-Descendants([int]$RootPid) {
-    $found = @()
-    $pending = @($RootPid)
-    while ($pending.Count -gt 0) {
-        $parent = $pending[0]
-        $pending = @($pending | Select-Object -Skip 1)
-        foreach ($c in @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $parent" -ErrorAction SilentlyContinue)) {
-            $found += [pscustomobject]@{ Pid = [int]$c.ProcessId; Name = [string]$c.Name }
-            $pending += [int]$c.ProcessId
-        }
-    }
+    $found = @(Get-FileDoProcessDescendants -RootPid $RootPid | ForEach-Object {
+        [pscustomobject]@{ Pid = [int]$_.pid; Name = [string]$_.name }
+    })
     return ,$found
 }
 

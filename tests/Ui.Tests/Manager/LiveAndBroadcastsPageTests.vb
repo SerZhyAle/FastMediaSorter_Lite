@@ -107,6 +107,112 @@ Namespace Manager
             Assert.Same(sample, created)
         End Function
 
+        <Fact> <Trait("Kind", "UiModel")>
+        Public Sub Live_source_sound_defaults_to_system_for_screen_and_controls_gain_visibility()
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim page As SettingsPage = DirectCast(LivePage.Node(ctx).Content.Invoke(), SettingsPage)
+            Dim sourceGroup As SettingGroup = page.Groups.First(Function(g) g.Id = "source")
+
+            Dim sourceKind As ChoiceSetting = DirectCast(sourceGroup.Rows.First(Function(r) r.Id = "source_kind"), ChoiceSetting)
+            Dim sourceSound As ChoiceSetting = DirectCast(sourceGroup.Rows.First(Function(r) r.Id = "source_sound"), ChoiceSetting)
+            Dim sourceGain As SliderSetting = DirectCast(sourceGroup.Rows.First(Function(r) r.Id = "source_gain"), SliderSetting)
+            Dim sourceBitrate As NumberSetting = DirectCast(sourceGroup.Rows.First(Function(r) r.Id = "source_bitrate"), NumberSetting)
+
+            Assert.Equal(ChoiceStyle.Radio, sourceSound.Style)
+            Dim choices As ChoiceItem() = sourceSound.Choices.Invoke()
+            Assert.Equal(New String() {"system", "microphone", "none"}, choices.Select(Function(c) c.Id).ToArray())
+            Assert.Equal(New String() {"source_sound_system", "source_sound_microphone", "source_sound_none"},
+                         choices.Select(Function(c) c.AutomationId).ToArray())
+
+            ' Screen defaults to System audio: bitrate visible, microphone gain hidden.
+            sourceKind.Write.Invoke("screen")
+            Assert.True(sourceSound.VisibleWhen.Invoke())
+            Assert.Equal("system", sourceSound.Read.Invoke())
+            Assert.True(sourceBitrate.VisibleWhen.Invoke())
+            Assert.False(sourceGain.VisibleWhen.Invoke())
+
+            ' Switching screen sound to Microphone shows microphone gain.
+            sourceSound.Write.Invoke("microphone")
+            Assert.True(sourceGain.VisibleWhen.Invoke())
+            Assert.True(sourceBitrate.VisibleWhen.Invoke())
+
+            ' Switching screen sound to No sound hides both gain and bitrate.
+            sourceSound.Write.Invoke("none")
+            Assert.False(sourceGain.VisibleWhen.Invoke())
+            Assert.False(sourceBitrate.VisibleWhen.Invoke())
+
+            ' Camera defaults to Microphone with gain visible.
+            sourceKind.Write.Invoke("camera")
+            Assert.True(sourceSound.VisibleWhen.Invoke())
+            Assert.Equal("microphone", sourceSound.Read.Invoke())
+            Assert.True(sourceGain.VisibleWhen.Invoke())
+        End Sub
+
+        <Fact> <Trait("Kind", "UiModel")>
+        Public Sub Live_air_group_shows_upload_rate_after_listeners_in_plain_units()
+            Dim savedLang As String = Localization.CurrentCode
+            Dim savedCulture As System.Globalization.CultureInfo = System.Globalization.CultureInfo.CurrentCulture
+            Try
+                System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture
+                Localization.CurrentCode = "en"
+
+                Dim idleCtx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+                Dim idlePage As SettingsPage = DirectCast(LivePage.Node(idleCtx).Content.Invoke(), SettingsPage)
+                Dim idleAir As SettingGroup = idlePage.Groups.First(Function(g) g.Id = "air")
+                Dim rowIds As String() = idleAir.Rows.Select(Function(r) r.Id).ToArray()
+                Assert.Equal(New String() {"air_state", "air_time", "air_listeners", "air_upload_rate", "air_level", "air_last"}, rowIds)
+                Dim idleRate As InfoSetting = DirectCast(idleAir.Rows.First(Function(r) r.Id = "air_upload_rate"), InfoSetting)
+                Assert.Equal("Upload rate", idleRate.Caption)
+                Assert.Equal("0 B/s", idleRate.Value.Invoke())
+
+                Dim onAirCtx As ManagerPageContext = ManagerFixture.Context("expanded", "sharing")
+                Dim onAirPage As SettingsPage = DirectCast(LivePage.Node(onAirCtx).Content.Invoke(), SettingsPage)
+                Dim onAirGroup As SettingGroup = onAirPage.Groups.First(Function(g) g.Id = "air")
+                Dim onAirRate As InfoSetting = DirectCast(onAirGroup.Rows.First(Function(r) r.Id = "air_upload_rate"), InfoSetting)
+                Assert.Equal("256.0 KB/s", onAirRate.Value.Invoke())
+            Finally
+                System.Globalization.CultureInfo.CurrentCulture = savedCulture
+                Localization.CurrentCode = savedLang
+            End Try
+        End Sub
+
+        <Fact> <Trait("Kind", "UiModel")>
+        Public Sub Live_cast_is_enabled_for_third_party_account_broadcasts_and_broadcast_picker_declares_columns()
+            Dim idleCtx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim idlePage As SettingsPage = DirectCast(LivePage.Node(idleCtx).Content.Invoke(), SettingsPage)
+            Dim idleHandover As SettingGroup = idlePage.Groups.First(Function(g) g.Id = "handover")
+            Assert.False(idleHandover.OpenWhen.Invoke().HasValue)
+            Dim idleCastRow As ActionSetting = DirectCast(idleHandover.Rows.First(Function(r) r.Id = "handover_cast"), ActionSetting)
+            Dim cmdCtx As New CommandContext(Nothing, Nothing, Nothing)
+            Assert.False(idleCastRow.Commands(0).CanRun.Invoke(cmdCtx))
+            Assert.False(String.IsNullOrWhiteSpace(idleCastRow.Commands(0).DisabledReason.Invoke(cmdCtx)))
+
+            Dim acctBroadcasts As New System.Collections.Generic.List(Of ExchangeBroadcastRecord) From {
+                New ExchangeBroadcastRecord("{""broadcastId"":""bc-mark"",""deviceId"":""dev-mark"",""mode"":""AUDIO_ONLY"",""title"":""Radio""}",
+                                            "bc-mark", "dev-mark", "AUDIO_ONLY", "Radio")
+            }
+            Dim session As LiveSessionState = LiveSessionState.ForTest()
+            Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+            idleCtx.Live = New LiveBroadcastPageModel(
+                session, air, idleCtx.LiveSources,
+                readState:=Function() Nothing,
+                readCanRotate:=Function() False,
+                readHasAgent:=Function() True,
+                readAccountBroadcasts:=Function() acctBroadcasts) With {.AttachLiveEvents = False}
+            Dim acctPage As SettingsPage = DirectCast(LivePage.Node(idleCtx).Content.Invoke(), SettingsPage)
+            Dim acctHandover As SettingGroup = acctPage.Groups.First(Function(g) g.Id = "handover")
+            Assert.Equal(True, acctHandover.OpenWhen.Invoke())
+            Dim acctCastRow As ActionSetting = DirectCast(acctHandover.Rows.First(Function(r) r.Id = "handover_cast"), ActionSetting)
+            Assert.True(acctCastRow.Commands(0).CanRun.Invoke(cmdCtx))
+
+            Dim picker As PickerDialog = LivePageSource.BroadcastPicker(New LiveCastTarget() {
+                New LiveCastTarget With {.BroadcastId = "bc-mark", .DeviceId = "dev-mark", .DeviceName = "MARK", .Title = "Radio", .Mode = "AUDIO_ONLY"}
+            })
+            Assert.Equal("live_cast_broadcast_pick", picker.Id)
+            Dim listSpec As ListSpec(Of LiveCastTarget) = DirectCast(picker.Candidates, ListSpec(Of LiveCastTarget))
+            Assert.Equal(New String() {"title", "device", "kind"}, listSpec.Columns.Select(Function(col) col.Id).ToArray())
+        End Sub
+
     End Class
 
 End Namespace

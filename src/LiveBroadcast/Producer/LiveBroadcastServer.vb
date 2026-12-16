@@ -45,6 +45,10 @@ Friend Class LiveServerConfig
     ''' user. When set it WINS over <see cref="Password"/>: the same object is the source of the relay's verifiers, so a pair revoked
     ''' there is refused here at the next request. A set that was protected stays protected when its pairs are revoked.</summary>
     Public Property Credentials As LiveCredentialPairs
+
+    ''' <summary>FMSWIN-0883: optional callback invoked with each byte count written to a streaming listener
+    ''' (LAN and tunneled HTTP listeners; 401/404 control responses are excluded).</summary>
+    Public Property OnBytesSent As Action(Of Integer)
 End Class
 
 Friend Enum LiveServerStartResult
@@ -230,7 +234,7 @@ Friend Class LiveBroadcastServer
 
         ' The response head is the same whether or not the client asked for icy metadata: the shape
         ' never offers it, and a client that asks gets none - expected, not an error (2.1).
-        WriteAll(client, head)
+        WriteStreamAll(client, head)
 
         Dim stream As NetworkStream = client.GetStream()
         While Not _stopping AndAlso Not cursor.Detached
@@ -244,14 +248,14 @@ Friend Class LiveBroadcastServer
                 ' simply goes on - a broadcast has no content worth catching up on (contract 5.2).
             End If
             Try
-                WriteAll(client, LiveProducerWire.Chunk(data))
+                WriteStreamAll(client, LiveProducerWire.Chunk(data))
             Catch ex As Exception
                 Exit While
             End Try
         End While
 
         Try
-            WriteAll(client, LiveProducerWire.FinalChunk())
+            WriteStreamAll(client, LiveProducerWire.FinalChunk())
         Catch
         End Try
         Return cursor
@@ -273,6 +277,13 @@ Friend Class LiveBroadcastServer
     Private Sub WriteAll(client As TcpClient, data As Byte())
         If data Is Nothing OrElse data.Length = 0 Then Return
         client.GetStream().Write(data, 0, data.Length)
+    End Sub
+
+    Private Sub WriteStreamAll(client As TcpClient, data As Byte())
+        If data Is Nothing OrElse data.Length = 0 Then Return
+        client.GetStream().Write(data, 0, data.Length)
+        Dim cb As Action(Of Integer) = _config.OnBytesSent
+        If cb IsNot Nothing Then cb.Invoke(data.Length)
     End Sub
 
     Private Sub RaiseListenersChanged()

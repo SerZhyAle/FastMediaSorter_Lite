@@ -42,6 +42,9 @@ Namespace Theme
             dict(Key("BorderThickness.Left")) = New Thickness(borderVal, 0.0, 0.0, 0.0)
             dict(Key("BorderThickness.Right")) = New Thickness(0.0, 0.0, borderVal, 0.0)
             dict(Key("BorderThickness.LeftBottom")) = New Thickness(borderVal, 0.0, 0.0, borderVal)
+            dict(Key("BorderThickness.TopBottom")) = New Thickness(0.0, borderVal, 0.0, borderVal)
+            ' Raised by its top rule so a header directly under a page header does not double the hairline already there.
+            dict(Key("GroupHeaderMargin")) = New Thickness(0.0, -borderVal, 0.0, 0.0)
             dict(Key("ButtonPadding")) = New Thickness(padX, 0.0, padX, 0.0)
             dict(Key("TipPadding")) = New Thickness(RoundHalf(metrics.TipPadX), RoundHalf(metrics.TipPadY),
                                                     RoundHalf(metrics.TipPadX), RoundHalf(metrics.TipPadY))

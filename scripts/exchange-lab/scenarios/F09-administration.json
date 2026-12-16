@@ -1,0 +1,295 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F9",
+  "title": "Administration from a distance",
+  "note": "Invitations, accounts, limits, devices and deletion done from a phone or a browser, away from the machine that runs the family space. The server is FMS_Win's; FMS_Web, FastMediaSorter Android and StreamsPlayer Android are administration clients over the same envelopes, and the Windows server's own settings window is the local channel. Everything here runs on the disposable server 'spare' on MARK with account lab-spare and the disposable accounts it makes: limits, deletions and password resets are never done on the live server. Remote administration is off by default and can be turned on only at the server machine; the administrator password is not an account password and is typed on the surface, sent once and dropped. No scenario writes that password, an invitation code or a host name into a file; the lab keeps them in its secrets store.",
+  "scenarios": [
+    {
+      "id": "F9-01",
+      "title": "Invite my cousin from my phone while I am away",
+      "kind": "happy",
+      "wish": "I am travelling and my cousin wants to join our family space. I want to send him an invitation from my phone, without going home.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'; the only place remote administration is turned on" },
+        "admin": { "program": "fms-a-phone", "nodes": ["phone"], "note": "FastMediaSorter Android as an administration client over the same envelopes as the browser" },
+        "cousin": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "joins with the invitation; the join itself is F1-01" }
+      },
+      "preconditions": [
+        "remote administration is off on the spare server and no account of the lab is known to the admin phone",
+        "world b is run twice: once with the server reachable from outside by a rule on the router, once without it, to record what the novice meets"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "at the server machine, turn remote administration on and set its own password", "observe": "the server says what turning it on allows and where; the password is a different one from every account password; the session lifetime is shown and can be changed here only" },
+        { "by": "admin", "via": "novice", "do": "open the manage section of the program on the phone and type where the server is, then the administrator password", "observe": "the program asks for the host and the port, since no default port exists; the destination is on the face before the password field takes focus; count screens, actions and every word the novice would not know" },
+        { "by": "admin", "via": "novice", "do": "make an invitation for the cousin with a name for his login", "observe": "the invitation text, its QR and its file are shown once; leaving the screen or the program in the background closes the stream and the text is gone; the list of invitations shows each by a short mark of its hash, never by its code" },
+        { "by": "cousin", "via": "novice", "do": "open the invitation, choose a password and join", "observe": "the cousin lands in the family space as in F1-01; the invitation is marked used on the admin phone's list" },
+        { "by": "admin", "via": "novice", "do": "make a second invitation and take it back", "observe": "the list shows it gone; an attempt to use it ends in the not-working invitation sentence of F1-01" },
+        { "by": "operator", "via": "observer", "do": "read the server's log and its device list", "observe": "the administration stream is no device, has no presence and is listed nowhere as a device; neither the administrator password nor any invitation code is in the log beyond the first 8 hex characters of a hash" }
+      ],
+      "decide": [
+        "from the opened manage section to a sent invitation the person types two things and presses at most three buttons",
+        "the invitation text appears once and is not kept by the client",
+        "the administration stream leaves no trace of a device and no secret in the log",
+        "in world b the lab records every action and every technical word the home router costs, and judges them as a cost, not as a pass"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "remote administration is off on the server", "expect": "the phone says remote administration is turned off on this server and to turn it on in the server's settings on the server machine; no other advice is given", "proves": ["DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA"] },
+        { "case": "the administrator password is typed wrong", "expect": "the phone says the administrator password is wrong, to type it again, and that it is set on the server machine; the sentence is not the account sign-in sentence", "proves": ["DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:BR"] },
+        { "case": "the session lapses while the invitation screen is open", "expect": "the phone says the administration session has ended and to sign in again to continue; it does not sign in by itself and it does not keep the old password", "proves": ["DEVICE-EXCHANGE:EV"] },
+        { "case": "the host or the port is typed wrong, or the server is older than the version that carries administration", "expect": "the phone says the server did not answer, with the next step of the check list for the operator; it does not claim that the password was wrong", "proves": ["DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:EV", "DEVICE-EXCHANGE:EX", "DEVICE-EXCHANGE:EW", "DEVICE-EXCHANGE:ED", "DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:DA"],
+      "gaps": [
+        "fms-a: the registry rows read record no live run of FastMediaSorter Android as an administration client against the Windows server; the cross-product runs of Android and Web remain open (registry: DEVICE-EXCHANGE fms-a partial 1.32, fms-web partial 1.32)",
+        "fms-lite: world b with no rule on the router cannot be reached from outside and the contract's guaranteed path, the reverse tunnel through an exchange server, does not serve the server itself; the lab records the router steps as a cost of the novice (ANYWHERE-ACCESS section 5 and the CY ladder steps server-internet and port-forward)"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F9-02",
+      "title": "Tidy my family space from a browser",
+      "kind": "happy",
+      "wish": "I want to add an account for my child, give a smaller limit to a friend, change a password someone forgot and remove an old account, all from a page in my browser.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', serving its web client" },
+        "local": { "program": "fms-win-share-manager", "nodes": ["MARK"], "note": "the Windows side of the server's own settings, with the link, a copy button and a QR for the browser" },
+        "admin": { "program": "fms-web", "nodes": ["MARK"], "note": "the operator page of FastMediaSorter for the Web in the lab browser" }
+      },
+      "preconditions": [
+        "remote administration and the web client are on at the spare server",
+        "the spare server holds lab-spare and no other account of the lab"
+      ],
+      "steps": [
+        { "by": "local", "via": "novice", "do": "open the server's settings window and take the administration link", "observe": "the window shows the link only when both web administration and the web client are on; copying and the QR carry the same link; nothing in the link is secret" },
+        { "by": "admin", "via": "novice", "do": "open the link in the browser", "observe": "before anything is asked the page shows the server's fingerprint and the browser's own warning is the person's first step; count the words the novice would not know" },
+        { "by": "admin", "via": "novice", "do": "sign in with the administrator password and look at the accounts", "observe": "the list shows each account with its kind and its limits, with no password hash and no token" },
+        { "by": "admin", "via": "novice", "do": "add an account for a child as the kind member, with a first password", "observe": "the account exists at once; a login outside the allowed letters, digits, dot, dash and underscore is refused before it is sent" },
+        { "by": "admin", "via": "novice", "do": "give the friend smaller limits for devices, folders, broadcasts and clipboard", "observe": "the limits replace the old ones as a whole; the page shows the new numbers; what the friend already has is not trimmed" },
+        { "by": "admin", "via": "novice", "do": "change the password of the account that was forgotten", "observe": "the page says how many devices were signed out and that none was spared; the devices ask the person for the new password as in F1-05" },
+        { "by": "admin", "via": "novice", "do": "remove the old account", "observe": "one confirmation in plain words; the account, its devices and its records are gone, its login is free and the devices of the account are signed out" }
+      ],
+      "decide": [
+        "every account operation the page offers is one the contract carries, and each one works",
+        "the page never shows a password, a token or a hash",
+        "a removed account leaves nothing on the server, and the page says so only after the server confirmed it",
+        "the person reads the words of the table, never a sentence the server wrote"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the login already exists", "expect": "the page says that login is already taken and to choose another; nothing is created and the password is not kept", "proves": ["DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the password is too simple", "expect": "the page states the rule in words (at least 10 characters, capital and small letters and digits) and creates nothing", "proves": ["DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "another administrator removed the account while this page showed it", "expect": "the page says in plain words that this account no longer exists and refreshes the list; nothing else changes", "proves": ["DEVICE-EXCHANGE:AU", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "a limit is typed as a negative number or text", "expect": "the page refuses it in words before sending, or shows the table's words for a bad limit if the server refuses it; the old limits stay", "proves": ["DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:ET"] },
+        { "case": "web administration is turned off while the link was open", "expect": "the page says remote administration is turned off on this server and where to turn it on", "proves": ["DEVICE-EXCHANGE:EU"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AO", "DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:AU", "DEVICE-EXCHANGE:ET", "DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:EW", "DEVICE-EXCHANGE:EA", "DEVICE-EXCHANGE:AZ"],
+      "gaps": [
+        "fms-web: the operator client and its joint run are carried by tickets S0014 and S0034 and the registry records real-server runs as open (registry: DEVICE-EXCHANGE fms-web partial 1.32)"
+      ],
+      "owners": ["fms-web", "fms-lite"]
+    },
+    {
+      "id": "F9-03",
+      "title": "My brother lost his phone, I remove it from here",
+      "kind": "failure",
+      "wish": "My brother lost his phone. I want to cut it off from our family space from my phone and make sure whoever finds it can do nothing.",
+      "worlds": ["a"],
+      "roles": {
+        "admin": { "program": "streams-mob-phone", "nodes": ["phone"], "note": "StreamsPlayer Android as an administration client" },
+        "lost": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "the phone that is said to be lost; also a controller with External control on" },
+        "target": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "signed in to the spare account with External control on, the lost phone ticked as its controller" },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "preconditions": [
+        "the lost phone is a device of the spare account and is a ticked controller of the target, which has External control on",
+        "remote administration is on and the administrator password is known to the lab's secrets store"
+      ],
+      "steps": [
+        { "by": "admin", "via": "novice", "do": "open the manage section, choose the brother's account and look at its devices", "observe": "the devices are listed with their products and last-seen moments; the lost phone is one of them" },
+        { "by": "admin", "via": "novice", "do": "remove the lost phone", "observe": "one confirmation in plain words; the phone leaves the account's list on every device, at once" },
+        { "by": "lost", "via": "novice", "do": "open the app on the removed phone", "observe": "the phone says this device was removed from the account and to sign in again to add it back; it never retries with the old token" },
+        { "by": "lost", "via": "remote", "do": "send a status request to the target from the removed phone as soon as the removal is shown", "observe": "the server closed the phone's control stream and answers its old token as a removed device; no answer reaches the phone; a box that arrives after the removal does not open or is answered not permitted" },
+        { "by": "target", "via": "observer", "do": "read the target's list of controllers and its log", "observe": "the removed phone and its grants are gone from the target's list once the change reached it; the log has no line of a verb that ran for it after the removal" },
+        { "by": "admin", "via": "novice", "do": "change the account's password from here, too", "observe": "the page says how many devices were signed out; none is spared; the brother's other devices ask for the new password in plain words" },
+        { "by": "admin", "via": "novice", "do": "ask for a one-time code to put the brother's new phone in", "observe": "the code is shown once with its time; leaving the screen drops it; the brother types it on the new phone as in F1-04" }
+      ],
+      "decide": [
+        "a removed device is told it was removed and is never told its password was wrong",
+        "a removed controller can run nothing on any target, at once, with no action by the person at the target",
+        "a password change from the administration spares no device",
+        "a one-time code is shown once and works once"
+      ],
+      "measures": ["actions", "screens", "questions", "failure-words", "wait"],
+      "failures": [
+        { "case": "a request of the removed controller was open and waiting for its turn when the removal came", "expect": "the target answers not permitted when its turn comes and nothing runs; the removed controller receives no answer", "proves": ["REMOTE-CONTROL:R10", "REMOTE-CONTROL:R10a", "REMOTE-CONTROL:R10b"] },
+        { "case": "the removed phone tries again after the server forgot the hash of its token", "expect": "the answer is the ordinary wrong-credentials sentence and no other device is revealed", "proves": ["DEVICE-EXCHANGE:I", "DEVICE-EXCHANGE:BR"] },
+        { "case": "the session ends while the page shows the device list", "expect": "the phone says the session has ended and to sign in again; nothing was removed in half", "proves": ["DEVICE-EXCHANGE:EV"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AV", "DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:I", "DEVICE-EXCHANGE:EV", "DEVICE-EXCHANGE:EU", "REMOTE-CONTROL:R10", "REMOTE-CONTROL:R10a", "REMOTE-CONTROL:R10b"],
+      "gaps": [
+        "streams-mob: release replay and live runs of the administration client are partial (registry: DEVICE-EXCHANGE streams-mob partial 1.32, multi-server and remote administration in tree)",
+        "fms-lite, fms-a, fms-web: the pair run of R10 on real builds, with the removal made from the server's administration, is the evidence the REMOTE-CONTROL row owes before a controlling verb ships as remote"
+      ],
+      "owners": ["streams-mob", "fms-a", "fms-lite"]
+    },
+    {
+      "id": "F9-04",
+      "title": "The administration session slides and ends",
+      "kind": "measure",
+      "wish": "If I stop touching the settings of the family space for a while, I want to be asked again before anyone else can use them.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'; its session lifetime set short at the machine" },
+        "admin": { "program": "streams-mob-phone", "nodes": ["phone"] },
+        "browser": { "program": "fms-web", "nodes": ["MARK"] }
+      },
+      "preconditions": [
+        "the operator shortens the session lifetime of the spare server at the server machine so that a lapse is observed in minutes",
+        "both admin clients are not signed in"
+      ],
+      "steps": [
+        { "by": "admin", "via": "novice", "do": "sign in and ask for the list of accounts every half of the lifetime for three lifetimes", "observe": "each request slides the window, so the session stays open past the lifetime of one window; a refused request also slides it" },
+        { "by": "admin", "via": "novice", "do": "stay signed in with no request at all for a little more than one lifetime", "observe": "a keepalive does not move the window; the first frame of any kind after the window is refused as wrong credentials and the stream closes" },
+        { "by": "admin", "via": "observer", "do": "read what the phone shows", "observe": "it shows the administration session has ended and to sign in again to continue; it does not call it a wrong password and does not sign in by itself; no clock of the phone decided any of it" },
+        { "by": "browser", "via": "novice", "do": "repeat the lapse in the browser page", "observe": "the page shows the same sentence; closing the page or leaving the tab closes the stream; reopening asks for the password again" },
+        { "by": "admin", "via": "novice", "do": "send the phone to the background for a minute and bring it back", "observe": "the stream was closed in the background; the phone asks for the password again and keeps no password and no token" }
+      ],
+      "decide": [
+        "a request slides the window and a keepalive does not",
+        "after the window the first frame of any kind is refused and the client treats it as the session ended",
+        "neither client signs in again by itself, and neither keeps the typed password",
+        "the sentence of the lapse is the same on the phone and in the page"
+      ],
+      "measures": ["wait", "latency", "questions", "failure-words", "actions"],
+      "failures": [
+        { "case": "the client sends a request at the instant the window closes", "expect": "either the request is served and the window slides, or it is refused as the session ended; the client never shows a half result", "proves": ["DEVICE-EXCHANGE:EV"] },
+        { "case": "the person signs in again with the wrong administrator password right after a lapse", "expect": "the phone shows the wrong-administrator-password sentence, not the lapse sentence", "proves": ["DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:EV"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:EV", "DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:EX", "DEVICE-EXCHANGE:EY", "DEVICE-EXCHANGE:CZ"],
+      "gaps": [
+        "fms-lite: the evidence of item EY (the closing step and the silence step of the administration stream) is still owed as shared transcripts; the lab can only observe it live against the spare server (RECOMMENDATIONS-2026-11-12 item EY)"
+      ],
+      "owners": ["streams-mob", "fms-web", "fms-lite"]
+    },
+    {
+      "id": "F9-05",
+      "title": "It is off, I typed it wrong, I was too fast, nobody answered",
+      "kind": "failure",
+      "wish": "When I cannot get into the settings of the family space, I want to be told plainly whether it is turned off, whether I typed it wrong or whether I should wait.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', its remote administration turned on and off by the lab" },
+        "admin": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "browser": { "program": "fms-web", "nodes": ["MARK"] }
+      },
+      "preconditions": [
+        "remote administration is off at the start",
+        "the lab holds the right administrator password in its secrets store and never writes it down"
+      ],
+      "steps": [
+        { "by": "admin", "via": "novice", "do": "try to sign in to the administration while it is off", "observe": "the phone says remote administration is turned off on this server and where to turn it on; the person is not told to retry" },
+        { "by": "operator", "via": "outer", "do": "turn remote administration on at the server machine", "observe": "the next try gets to the password step" },
+        { "by": "admin", "via": "novice", "do": "type the password wrong three times in a row, one second apart", "observe": "the first wrong password gets the wrong-administrator-password sentence; the quick ones get the too-many-attempts sentence with a short wait; no lockout, no counter and no growing delay follows; the right password then works at once after the wait" },
+        { "by": "browser", "via": "novice", "do": "repeat the quick wrong tries from the browser at the same time", "observe": "the pace is kept per client address, so the two clients on the same machine share the wait; the page says the same sentence" },
+        { "by": "operator", "via": "outer", "do": "make the address of the lab's client not allowed by the server's list, then try", "observe": "the client says the server did not answer; the surface is hidden from that address; the client does not claim the password was wrong" },
+        { "by": "admin", "via": "novice", "do": "try with a server older than the version that carries administration, if the lab holds one", "observe": "the same did-not-answer sentence, with the same next step; nothing is read from the silence" }
+      ],
+      "decide": [
+        "the four conditions read as four different sentences and never as one",
+        "a wrong password is never confused with silence or with the switch being off",
+        "the pace of one check a second is kept per address and creates no lockout",
+        "a failure sentence carries its code only in the details line"
+      ],
+      "measures": ["failure-words", "questions", "tech-words", "wait", "actions"],
+      "failures": [
+        { "case": "the host is typed with no port, and then with a wrong one", "expect": "the program asks for the port, since there is no default one, and with a wrong one says the server did not answer; a pin already held for the entry is left as it is", "proves": ["DEVICE-EXCHANGE:EX", "DEVICE-EXCHANGE:EW", "DEVICE-EXCHANGE:CY"] },
+        { "case": "the server's certificate has changed since the lab last signed in", "expect": "the client says the server does not look like the one connected to before, shows both fingerprints and pins nothing until the person confirms", "proves": ["DEVICE-EXCHANGE:D", "DEVICE-EXCHANGE:AY", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the first frame of the stream is larger than the limit before sign-in", "expect": "the stream is closed with no reply and the client says the server did not answer; nothing is stored", "proves": ["DEVICE-EXCHANGE:T", "DEVICE-EXCHANGE:EY"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:EX", "DEVICE-EXCHANGE:EY", "DEVICE-EXCHANGE:EW", "DEVICE-EXCHANGE:D", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA", "DEVICE-EXCHANGE:BR"],
+      "owners": ["fms-a", "fms-web", "fms-lite"]
+    },
+    {
+      "id": "F9-06",
+      "title": "What administration cannot do, and what a stranger gets",
+      "kind": "edge",
+      "wish": "I want to be sure that whoever manages our family space from afar can never read our files or our copied text, and cannot do things that need the machine itself.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', and the lab's own scripted client with the shared transcripts of the administration corpus" },
+        "admin": { "program": "fms-a-phone", "nodes": ["phone"] },
+        "browser": { "program": "fms-web", "nodes": ["MARK"] },
+        "local": { "program": "fms-win-share-manager", "nodes": ["MARK"], "note": "the local administration channel of the Windows server" }
+      },
+      "preconditions": [
+        "the spare account holds a shared clipboard value, a published folder and a running broadcast",
+        "remote administration is on and the lab holds the administrator password in its secrets store"
+      ],
+      "steps": [
+        { "by": "admin", "via": "novice", "do": "look in every screen the program offers for the account, its devices, its limits and the invitations", "observe": "no screen shows clipboard content, a resource's access, a broadcast's credentials or keys, a connection string of another account or a box; a view is a named list, never a raw record" },
+        { "by": "operator", "via": "outer", "do": "send an operation the contract does not carry (the settings of the host, a grant, the audit log, a list of broadcasts) over the administration stream", "observe": "each is answered as a bad request, in the same way, and the client shows the table's plain words for it, never the server's own sentence; the local channel of the Windows server serves them" },
+        { "by": "local", "via": "novice", "do": "open the settings window of the server on the machine itself", "observe": "everything that needs the machine - the keep-awake choice, the log retention, the service, the firewall rule, the port, the certificate and the keys, and the switch and password of web administration - is offered only here, never in a remote screen" },
+        { "by": "operator", "via": "outer", "do": "replay the shared transcripts of the administration corpus over both openings: a connection with no byte, an oversize first frame, a bad request, an unknown operation, a plain connection with no encryption, a closing step and a silence step", "observe": "a connection with no byte is a free reachability probe; an oversize frame closes the stream; a bad request and an unknown operation are answered as bad request; a plain connection is refused; none of them creates a device, a presence or a log line with a secret" },
+        { "by": "browser", "via": "novice", "do": "open the administration page from an address the server does not allow", "observe": "the page shows the did-not-answer sentence and nothing of the administration" }
+      ],
+      "decide": [
+        "no remote screen or reply carries content, access, credentials, keys, boxes or connection strings",
+        "everything that needs the machine is offered only on the machine",
+        "an operation outside the carried ones is a bad request for every client, in the same words",
+        "no probe leaves a secret in a log or a device in a list"
+      ],
+      "measures": ["failure-words", "questions", "tech-words", "storage"],
+      "failures": [
+        { "case": "a reply would not fit in one frame after sign-in", "expect": "the stream answers with a refusal for capacity instead of a half list; the client says the list is too long to show here and offers the machine's own window", "proves": ["DEVICE-EXCHANGE:EA", "DEVICE-EXCHANGE:T"] },
+        { "case": "the lab asks for an operation of the visibility proposal that is not carried", "expect": "the server answers a bad request, and the client never shows the proposal's name or a server sentence", "proves": ["DEVICE-EXCHANGE:EA", "DEVICE-EXCHANGE:DA"] },
+        { "case": "a recorded transcript is replayed against the server with a closing step and a silence step", "expect": "the stream is closed or silent as the transcript says, and the client says the server did not answer", "proves": ["DEVICE-EXCHANGE:DZ", "DEVICE-EXCHANGE:EC", "DEVICE-EXCHANGE:EY"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:EA", "DEVICE-EXCHANGE:DZ", "DEVICE-EXCHANGE:EC", "DEVICE-EXCHANGE:EY", "DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:T", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:DQ"],
+      "gaps": [
+        "fms-lite: DEVICE-EXCHANGE 1.11 item EA (2026-10-29) refused remote carriage of the visibility proposal's operations and REMOTE-ADMIN keeps host.settings local-only (registry exception closed in FMSWIN-0737); the server conforms by answering bad-request remotely and serving them on the local channel on the server machine",
+        "fms-lite: the shared transcripts of items DZ and EC are the server's own corpus; no client replay and no joint run is claimed for any administration client (item DZ, item EY)"
+      ],
+      "owners": ["fms-lite", "fms-a", "fms-web", "streams-mob"]
+    },
+    {
+      "id": "F9-07",
+      "title": "Close the door for new people, and cap how many come",
+      "kind": "edge",
+      "wish": "I want to stop new people from joining for now, keep the family I have, and decide how many can ever join.",
+      "worlds": ["a"],
+      "roles": {
+        "admin": { "program": "fms-web", "nodes": ["MARK"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', observer and the place of the shared word" },
+        "joiner": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "a PC that tries to join with the shared word" }
+      },
+      "preconditions": [
+        "the spare server holds lab-spare and two disposable accounts",
+        "the shared invitation password is off"
+      ],
+      "steps": [
+        { "by": "admin", "via": "novice", "do": "turn on the shared word for joining and set it", "observe": "the page shows the state, never the word again after it was set; the shared word is not in any string, QR or file the page writes" },
+        { "by": "joiner", "via": "novice", "do": "join with the shared word as in F1-02", "observe": "the join works and the new account appears in the page's list" },
+        { "by": "admin", "via": "novice", "do": "set the number of accounts the server may hold equal to the number it holds now", "observe": "nothing is trimmed; the page shows the new cap; a new join is refused with the sentence that a limit set on the server was reached, and the word says who to ask" },
+        { "by": "admin", "via": "novice", "do": "lower the cap below the number of accounts and then leave it", "observe": "no account or device is trimmed by lowering; only new joins are affected" },
+        { "by": "admin", "via": "novice", "do": "turn the shared word off", "observe": "the next try with the old word ends in the not-working invitation sentence and writes nothing" },
+        { "by": "operator", "via": "observer", "do": "read the accounts and the log", "observe": "the accounts are exactly those the page showed; the log has no word and no code, only the first 8 hex characters of hashes" }
+      ],
+      "decide": [
+        "a cap and a lowered cap trim nothing and only refuse new joins",
+        "a refused join stores nothing and consumes no invitation",
+        "the shared word is never shown again after it was set"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "a join arrives at the cap with a good invitation", "expect": "the person is told a limit set on the server has been reached and to ask whoever runs it; the invitation is not consumed and works after the cap is raised", "proves": ["DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the shared word is changed while a join is in flight", "expect": "the join ends as not working with nothing written", "proves": ["DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AP"] },
+        { "case": "a limit of the account is lowered below what the account holds", "expect": "what the account holds stays; only new devices or folders are refused with the same limit sentence", "proves": ["DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:ET"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:ET", "DEVICE-EXCHANGE:EU", "DEVICE-EXCHANGE:CC", "DEVICE-EXCHANGE:CZ"],
+      "owners": ["fms-web", "fms-lite"]
+    }
+  ]
+}

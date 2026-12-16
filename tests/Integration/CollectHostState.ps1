@@ -70,10 +70,10 @@ try {
     $zip = Get-ChildItem -LiteralPath $out -Filter 'fms-host-logs-*.zip' | Select-Object -First 1
     Check ($null -ne $zip) 'a ZIP is written to OutDir'
     if ($zip) {
+        $names = @(Get-FileDoArchiveEntries -Path $zip.FullName | ForEach-Object { $_.path })
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $za = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
         try {
-            $names = @($za.Entries | ForEach-Object { $_.FullName })
             function ReadEntry([string]$n) {
                 $e = $za.GetEntry($n); if (-not $e) { return $null }
                 $r = New-Object IO.StreamReader($e.Open()); try { return $r.ReadToEnd() } finally { $r.Dispose() }

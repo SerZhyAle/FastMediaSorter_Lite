@@ -238,7 +238,7 @@
          nuget.config; dist\nuget is packed by scripts/Pack-UiKit.ps1). No project reference to
          the kit's source folder, and the compile glob above keeps excluding ..\UiKit\** so
          no kit source compiles into the program (scripts/Test-UiKitConsumption.ps1). -->
-    <PackageReference Include="Sza.UiKit" Version="0.13.0" />
+    <PackageReference Include="Sza.UiKit" Version="0.14.0" />
     <InternalsVisibleTo Include="Ui.Tests" />
   </ItemGroup>
 

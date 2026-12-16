@@ -77,6 +77,8 @@ Friend NotInheritable Class ExchangeAgentPorts
     Public Property CommandRunner As IRemoteControlVerbRunner = Nothing
     ''' <summary>The person's confirmation of a remote request (the Share Manager's question window). Nothing declines every ask.</summary>
     Public Property CommandPrompt As IRemoteControlConsentPrompt = Nothing
+    ''' <summary>The person's confirmation of a remote schedule mutation under Ask consent. Nothing declines every ask.</summary>
+    Public Property ScheduleConsentPrompt As IScheduledRemoteConsentPrompt = Nothing
     ''' <summary>FMSWIN-0389 R2a (DEVICE-EXCHANGE 1.21 item GM): the person's switch and inbox folder for receiving tickets from a phone. Never active by
     ''' default (<see cref="ExchangeTicketReceive.Off"/>), so a test that hands in nothing reads no registry and sends no ticket frame;
     ''' <see cref="ExchangeDeviceHost.ProductionPorts"/> wires <see cref="ExchangeTicketReceive.Settings"/>, the one object the settings window writes.
@@ -353,6 +355,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private _session As ExchangeControlSession
     Private _castOffer As String
     Private _castId As String
+    Private _castFromDeviceId As String
+    Private _castExpiresAtMs As Long
     Private _castSequence As Long
     Private _castPlayingId As String
     Private _castStopId As String
@@ -406,6 +410,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' <summary>Raised when the server sends `broadcast-keyframe-hint` for the active video broadcast
     ''' (DEVICE-EXCHANGE 1.34 HR / LIVE-BROADCAST 1.11 AC).</summary>
     Public Event BroadcastKeyframeHintReceived As Action(Of String)
+    ''' <summary>Raised when a `cast-stop` frame arrives from the server so active cast UI state can clear.</summary>
+    Public Event CastStopped As Action(Of String, String)
     ''' <summary>Raised on a worker thread when incoming files from <c>file-list</c> / <c>file-get</c> have been decrypted,
     ''' verified, placed in the received folder, and acknowledged (FMSWIN-0801).</summary>
     Public Event FilesReceived As EventHandler(Of ExchangeFilesReceivedEventArgs)
@@ -615,6 +621,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             _session = Nothing
             _castId = Nothing
             _castOffer = Nothing
+            _castFromDeviceId = Nothing
+            _castExpiresAtMs = 0L
             _castPlayingId = Nothing
             _castStopId = Nothing
             _cts = Nothing
@@ -640,6 +648,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If cts IsNot Nothing Then
             Try : cts.Dispose() : Catch : End Try
         End If
+        Dim pendingCasts As New List(Of TaskCompletionSource(Of Tuple(Of Boolean, String)))()
+        SyncLock _castPendingLock
+            pendingCasts.AddRange(_pendingCasts.Values)
+            _pendingCasts.Clear()
+        End SyncLock
+        For Each tcs As TaskCompletionSource(Of Tuple(Of Boolean, String)) In pendingCasts
+            tcs.TrySetResult(Tuple.Create(False, "unavailable"))
+        Next
         WakeWaiters()
     End Sub
 
@@ -684,6 +700,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         StopListeningToCommandSwitch()
         StopListeningToTicketSettings()
         DisposeCommandTarget()
+        DisposeScheduleRequests()
         StopSessionOnly()
         DisposeTicketWatcher()
         DisposeFileInbox()
@@ -1305,6 +1322,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         SyncLock _gate
             _castId = Nothing
             _castOffer = Nothing
+            _castFromDeviceId = Nothing
+            _castExpiresAtMs = 0L
             activeRecord = _liveBroadcastRecordJson
             activeState = _liveBroadcastState
             activeId = _liveBroadcastId
@@ -1386,14 +1405,37 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 End Try
                 Return
             End If
+            Dim pendingCast As TaskCompletionSource(Of Tuple(Of Boolean, String)) = Nothing
+            SyncLock _castPendingLock
+                If _pendingCasts.Count > 0 Then
+                    Dim firstKey As String = Nothing
+                    For Each kvp In _pendingCasts
+                        firstKey = kvp.Key
+                        pendingCast = kvp.Value
+                        Exit For
+                    Next
+                    If firstKey IsNot Nothing Then _pendingCasts.Remove(firstKey)
+                End If
+            End SyncLock
+            If pendingCast IsNot Nothing Then
+                pendingCast.TrySetResult(Tuple.Create(False, message.Text("reason")))
+                Return
+            End If
         End If
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.CastStop) Then
+            Dim stopBroadcastId As String = message.Text("broadcastId")
+            Dim stopReceiverId As String = message.Text("receiverDeviceId")
             SyncLock _gate
-                If message.Text("broadcastId") = _castPlayingId AndAlso _castPlayingId IsNot Nothing Then
+                If stopBroadcastId = _castPlayingId AndAlso _castPlayingId IsNot Nothing Then
                     _castStopId = _castPlayingId
                     _castPlayingId = Nothing
                 End If
             End SyncLock
+            Try
+                RaiseEvent CastStopped(stopBroadcastId, stopReceiverId)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                _ports.Log.Invoke("Exchange agent: a listener of cast-stop failed (" & ex.GetType().Name & ")")
+            End Try
             Return
         End If
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.CastResult) Then
@@ -1415,6 +1457,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End If
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.ScheduleRequest) Then
             Dim pending As Task = ReceiveScheduleRequestAsync(session, message)
+            Return
+        End If
+        If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.ScheduleResult) Then
+            HandleScheduleResult(session, message)
             Return
         End If
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.CommandRequest) Then
@@ -1450,6 +1496,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim raw As String = message.Record("broadcast")
         Dim record As ExchangeBroadcastRecord = Nothing
         If Not ExchangeRecordReader.TryReadBroadcast(raw, record) Then Return
+        Dim fromDeviceId As String = message.Text("fromDeviceId")
+        If String.IsNullOrEmpty(fromDeviceId) Then fromDeviceId = record.DeviceId
         Dim queued As Boolean
         Dim sequence As Long
         SyncLock _gate
@@ -1459,6 +1507,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 _castSequence += 1
                 _castId = record.BroadcastId
                 _castOffer = raw
+                _castFromDeviceId = fromDeviceId
+                _castExpiresAtMs = Environment.TickCount64 + CastAnswerTimeoutMs
             End If
             sequence = _castSequence
         End SyncLock
@@ -1475,6 +1525,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             If expired Then
                 _castId = Nothing
                 _castOffer = Nothing
+                _castFromDeviceId = Nothing
+                _castExpiresAtMs = 0L
             End If
         End SyncLock
         If expired Then
@@ -1613,7 +1665,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If hub Is Nothing OrElse sealedSession Is Nothing OrElse Not String.Equals(sealedSession.BroadcastId, state.BroadcastId, StringComparison.Ordinal) Then Return
 
         Await LiveSealedRelayUploader.RunAsync(sealedSession, hub, isVideo,
-                                               Function(token) OpenSealedUploadAsync(state.BroadcastId, token), 1000, ct).ConfigureAwait(False)
+                                               Function(token) OpenSealedUploadAsync(state.BroadcastId, token), 1000, ct,
+                                               onBytesSent:=Sub(n) state.RecordUploadBytes(n)).ConfigureAwait(False)
     End Function
 
     ''' <summary>One relay upload of item DL: `hello`, `upload` with the content type of the sealed relay, `upload-accepted`.
@@ -2032,11 +2085,17 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             SetText("broadcastId", broadcastId).SetText("receiverDeviceId", receiverDeviceId), ct).ConfigureAwait(False)
     End Function
 
-    ''' <summary>Finds qualifying candidate receiver devices on the account (spec 200 rule 8).</summary>
+    ''' <summary>Finds qualifying candidate receiver devices on the account (spec 200 rule 8, DEVICE-EXCHANGE item E).</summary>
     Public Function GetCastCandidates(mode As String, descriptorJson As String) As List(Of ExchangeDeviceRecord)
-        Dim result As New List(Of ExchangeDeviceRecord)()
         Dim snapshot As ExchangeDirectorySnapshot = GetFullDirectory()
-        If snapshot Is Nothing OrElse snapshot.Devices Is Nothing Then Return result
+        If snapshot Is Nothing OrElse snapshot.Devices Is Nothing Then Return New List(Of ExchangeDeviceRecord)()
+        Return FilterCastCandidates(snapshot.Devices, mode, descriptorJson)
+    End Function
+
+    ''' <summary>Pure receiver filtering against a broadcast mode and descriptor endpoints (DEVICE-EXCHANGE item E).</summary>
+    Friend Shared Function FilterCastCandidates(devices As IEnumerable(Of ExchangeDeviceRecord), mode As String, descriptorJson As String) As List(Of ExchangeDeviceRecord)
+        Dim result As New List(Of ExchangeDeviceRecord)()
+        If devices Is Nothing Then Return result
 
         Dim transports As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         If Not String.IsNullOrEmpty(descriptorJson) Then
@@ -2046,8 +2105,18 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                     If doc.RootElement.TryGetProperty("endpoints", endpointsEl) AndAlso endpointsEl.ValueKind = JsonValueKind.Array Then
                         For Each ep In endpointsEl.EnumerateArray()
                             Dim tEl As JsonElement = Nothing
-                            If ep.TryGetProperty("transport", tEl) AndAlso tEl.ValueKind = JsonValueKind.String Then
-                                transports.Add(tEl.GetString())
+                            If ep.TryGetProperty("transport", tEl) AndAlso tEl.ValueKind = JsonValueKind.String AndAlso Not String.IsNullOrWhiteSpace(tEl.GetString()) Then
+                                transports.Add(tEl.GetString().Trim())
+                            Else
+                                Dim uEl As JsonElement = Nothing
+                                If ep.TryGetProperty("url", uEl) AndAlso uEl.ValueKind = JsonValueKind.String Then
+                                    Dim urlText As String = If(uEl.GetString(), "").Trim()
+                                    If urlText.StartsWith("http://", StringComparison.OrdinalIgnoreCase) Then
+                                        transports.Add("HTTP")
+                                    ElseIf urlText.StartsWith("rtsp://", StringComparison.OrdinalIgnoreCase) Then
+                                        transports.Add("RTSP")
+                                    End If
+                                End If
                             End If
                         Next
                     End If
@@ -2057,8 +2126,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End If
         If transports.Count = 0 Then transports.Add("HTTP")
 
-        For Each d As ExchangeDeviceRecord In snapshot.Devices
-            If Not d.IsOnline Then Continue For
+        For Each d As ExchangeDeviceRecord In devices
+            If d Is Nothing OrElse Not d.IsOnline Then Continue For
             If Not d.Roles.Contains(ExchangeWire.RoleReceiver, StringComparer.OrdinalIgnoreCase) Then Continue For
 
             Dim qualified As Boolean = False
@@ -2066,29 +2135,46 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 Using doc As JsonDocument = JsonDocument.Parse(d.Raw)
                     Dim recEl As JsonElement = Nothing
                     If doc.RootElement.TryGetProperty("receiver", recEl) AndAlso recEl.ValueKind = JsonValueKind.Object Then
-                        Dim modesEl As JsonElement = Nothing
-                        Dim modeMatch As Boolean = False
-                        If recEl.TryGetProperty("modes", modesEl) AndAlso modesEl.ValueKind = JsonValueKind.Array Then
-                            For Each m In modesEl.EnumerateArray()
-                                If String.Equals(m.GetString(), mode, StringComparison.OrdinalIgnoreCase) Then
-                                    modeMatch = True
-                                    Exit For
+                        Dim playsEl As JsonElement = Nothing
+                        If recEl.TryGetProperty("plays", playsEl) AndAlso playsEl.ValueKind = JsonValueKind.Array Then
+                            For Each pairEl In playsEl.EnumerateArray()
+                                If pairEl.ValueKind <> JsonValueKind.Object Then Continue For
+                                Dim pairMode As JsonElement = Nothing
+                                Dim pairTrans As JsonElement = Nothing
+                                If pairEl.TryGetProperty("mode", pairMode) AndAlso pairMode.ValueKind = JsonValueKind.String AndAlso
+                                   pairEl.TryGetProperty("transport", pairTrans) AndAlso pairTrans.ValueKind = JsonValueKind.String Then
+                                    If String.Equals(pairMode.GetString(), mode, StringComparison.OrdinalIgnoreCase) AndAlso
+                                       transports.Contains(pairTrans.GetString()) Then
+                                        qualified = True
+                                        Exit For
+                                    End If
                                 End If
                             Next
-                        End If
+                        Else
+                            Dim modesEl As JsonElement = Nothing
+                            Dim modeMatch As Boolean = False
+                            If recEl.TryGetProperty("modes", modesEl) AndAlso modesEl.ValueKind = JsonValueKind.Array Then
+                                For Each m In modesEl.EnumerateArray()
+                                    If m.ValueKind = JsonValueKind.String AndAlso String.Equals(m.GetString(), mode, StringComparison.OrdinalIgnoreCase) Then
+                                        modeMatch = True
+                                        Exit For
+                                    End If
+                                Next
+                            End If
 
-                        Dim transMatch As Boolean = False
-                        Dim transEl As JsonElement = Nothing
-                        If recEl.TryGetProperty("transports", transEl) AndAlso transEl.ValueKind = JsonValueKind.Array Then
-                            For Each tr In transEl.EnumerateArray()
-                                If transports.Contains(tr.GetString()) Then
-                                    transMatch = True
-                                    Exit For
-                                End If
-                            Next
-                        End If
+                            Dim transMatch As Boolean = False
+                            Dim transEl As JsonElement = Nothing
+                            If recEl.TryGetProperty("transports", transEl) AndAlso transEl.ValueKind = JsonValueKind.Array Then
+                                For Each tr In transEl.EnumerateArray()
+                                    If tr.ValueKind = JsonValueKind.String AndAlso transports.Contains(tr.GetString()) Then
+                                        transMatch = True
+                                        Exit For
+                                    End If
+                                Next
+                            End If
 
-                        If modeMatch AndAlso transMatch Then qualified = True
+                            If modeMatch AndAlso transMatch Then qualified = True
+                        End If
                     End If
                 End Using
             Catch
@@ -2251,16 +2337,31 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 Return ExchangeLocalResult.Failure(ExchangeAgentPipe.ErrorUnknownResource)
 
             Case ExchangeAgentPipe.RequestGetCastOffer
+                Dim includeMetaEl As JsonElement = Nothing
+                Dim includeMeta As Boolean = request.ValueKind = JsonValueKind.Object AndAlso
+                    request.TryGetProperty("includeMeta", includeMetaEl) AndAlso
+                    includeMetaEl.ValueKind = JsonValueKind.True
+                Dim offerRaw As String = Nothing
+                Dim fromDeviceId As String = Nothing
+                Dim expiresAtMs As Long = 0L
+                Dim nowMs As Long = Environment.TickCount64
                 SyncLock _gate
-                    _viewerSeenMs = Environment.TickCount64
+                    _viewerSeenMs = nowMs
                     If _castStopId IsNot Nothing Then
                         Dim stopRecord As New JsonObject()
                         stopRecord("stopBroadcastId") = _castStopId
                         _castStopId = Nothing
                         Return ExchangeLocalResult.Success(stopRecord.ToJsonString())
                     End If
-                    Return ExchangeLocalResult.Success(If(_castOffer, "null"))
+                    offerRaw = _castOffer
+                    fromDeviceId = _castFromDeviceId
+                    expiresAtMs = _castExpiresAtMs
                 End SyncLock
+                If offerRaw Is Nothing Then Return ExchangeLocalResult.Success("null")
+                If Not includeMeta Then Return ExchangeLocalResult.Success(offerRaw)
+                Dim senderName As String = ExchangeCastOffer.ResolveDeviceName(GetFullDirectory().Devices, fromDeviceId)
+                Dim remainingMs As Long = Math.Max(1L, expiresAtMs - nowMs)
+                Return ExchangeLocalResult.Success(ExchangeCastOffer.BuildLocalMetaJson(offerRaw, fromDeviceId, senderName, remainingMs))
 
             Case ExchangeAgentPipe.RequestCastAnswer
                 Dim id As String = ReadString(request, "broadcastId")
@@ -2270,6 +2371,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                     session = _session
                     _castId = Nothing
                     _castOffer = Nothing
+                    _castFromDeviceId = Nothing
+                    _castExpiresAtMs = 0L
                 End SyncLock
                 If session Is Nothing Then Return ExchangeLocalResult.Failure(ExchangeAgentPipe.ErrorNotConnected)
                 Dim acceptedEl As JsonElement = Nothing
@@ -2280,7 +2383,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                     End SyncLock
                 End If
                 Dim reason As String = If(accepted, "", ReadString(request, "reason"))
-                If Not accepted AndAlso reason <> "unsupported" AndAlso reason <> "unavailable" Then reason = "declined"
+                If Not accepted AndAlso reason <> "unsupported" AndAlso reason <> "unavailable" AndAlso reason <> "timeout" Then reason = "declined"
                 Dim sent As Boolean = Await session.SendAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.CastAnswer).
                     SetText("broadcastId", id).SetFlag("accepted", accepted).SetText("reason", reason), ct).ConfigureAwait(False)
                 Return If(sent, ExchangeLocalResult.Success("null"), ExchangeLocalResult.Failure(ExchangeAgentPipe.ErrorNotConnected))
@@ -2358,6 +2461,13 @@ Friend NotInheritable Class ExchangeDeviceHost
                                                         Dim a As ExchangeDeviceAgent = ExchangeDeviceHost.Current
                                                         Return If(a IsNot Nothing AndAlso a.Publisher IsNot Nothing, a.Publisher.Settings, ExchangePublishSettings.CreateDefault())
                                                     End Function)),
+                                            .ScheduleConsentPrompt = New ScheduledRemoteConsentPrompt(ProductNames.ShareManager,
+                                                Function(action As Action) As Boolean
+                                                    Dim host As IRemoteCommandHost = RemoteCommandHosts.Current()
+                                                    If host Is Nothing Then Return False
+                                                    host.PostToUi(action)
+                                                    Return True
+                                                End Function),
                                             .OnNewCommandDevices = Sub(devices) ExchangeDeviceHost.NewCommandDevicesHandler?.Invoke(devices),
                                             .OnFilesReceived = Sub(sender, args) ExchangeDeviceHost.FilesReceivedHandler?.Invoke(sender, args)}
     End Function

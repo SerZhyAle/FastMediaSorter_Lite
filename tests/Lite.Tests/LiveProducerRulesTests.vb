@@ -283,6 +283,26 @@ Public Class LiveFfmpegArgsTests
         Assert.DoesNotContain("-vf", args)
     End Sub
 
+    <Fact>
+    Public Sub Video_pipeline_resamples_audio_to_the_shapes_rate_and_channels()
+        Dim stereoOptions As New LiveEncoderOptions With {
+            .WithVideo = True, .WithAudio = True, .VideoFps = 25,
+            .InputSampleRate = 48000, .InputChannels = 2,
+            .SampleRate = 44100, .Channels = 2, .AudioBitrateKbps = 128
+        }
+        Dim stereoArgs As String = LiveFfmpegArgs.VideoToMpegts(stereoOptions, "\\.\pipe\fms-live-test")
+        Assert.Contains("-f s16le -ar 48000 -ac 2 -i \\.\pipe\fms-live-test", stereoArgs)
+        Assert.Contains("-ar 44100 -ac 2 -c:a aac -b:a 128k", stereoArgs)
+
+        Dim monoOptions As New LiveEncoderOptions With {
+            .WithVideo = True, .WithAudio = True, .VideoFps = 25,
+            .InputSampleRate = 48000, .InputChannels = 2,
+            .SampleRate = 44100, .Channels = 1, .AudioBitrateKbps = 128
+        }
+        Dim monoArgs As String = LiveFfmpegArgs.VideoToMpegts(monoOptions, "\\.\pipe\fms-live-test")
+        Assert.Contains("-ar 44100 -ac 1 -c:a aac -b:a 128k", monoArgs)
+    End Sub
+
 End Class
 
 Public Class LiveVideoCopyTests

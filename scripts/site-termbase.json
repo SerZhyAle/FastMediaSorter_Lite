@@ -1,0 +1,297 @@
+{
+  "_comment": [
+    "The site termbase (DOC-EXTERNAL-QUALITY rule 4, ticket 059): the few terms this",
+    "corpus must keep consistent, checked against the rendered pages by",
+    "scripts/Test-SiteQuality.ps1. 'stems' are accepted substrings per locale,",
+    "case-insensitive, inflection-tolerant ('олучател' covers получатели/получателя);",
+    "a term's approved form must appear somewhere in the pages of its scope for each",
+    "locale that has pages there. 'forbidden' substrings must not appear in those pages",
+    "at all. 'everyPage' terms must hit on every public page, title text included.",
+    "Scope 'lang' looks at the two pages of each locale under lang/; scope 'guides'",
+    "looks at the English task guides, whose RU and UA spans carry the Russian and Ukrainian text.",
+    "The product name of the Android reader app is FastMediaSorter - one word - and is",
+    "a legitimate string on publish-folders-android.html, so it is not forbidden here."
+  ],
+
+  "locales": ["en", "ru", "uk", "de", "it", "es", "fr", "pt", "ar", "hi", "bn", "ur", "zh"],
+
+  "terms": [
+    {
+      "id": "product-name",
+      "everyPage": ["Fast Media Sorter"],
+      "forbidden": {}
+    },
+    {
+      "id": "share-manager",
+      "scope": "lang",
+      "stems": {
+        "en": ["Share Manager"],
+        "ru": ["Менеджер общего доступа", "Менеджере общего доступа", "Share Manager"],
+        "uk": ["Менеджер спільного доступу", "Менеджері спільного доступу", "Share Manager"],
+        "de": ["Share Manager"],
+        "it": ["Share Manager"],
+        "es": ["Share Manager"],
+        "fr": ["Share Manager"],
+        "pt": ["Share Manager"],
+        "ar": ["Share Manager"],
+        "hi": ["Share Manager"],
+        "bn": ["Share Manager"],
+        "ur": ["Share Manager"],
+        "zh": ["Share Manager"]
+      },
+      "forbidden": {
+        "ru": ["Диспетчер общего доступа"],
+        "uk": ["Диспетчер спільного доступу"]
+      }
+    },
+    {
+      "id": "destination-folder",
+      "scope": "guides",
+      "stems": {
+        "en": ["estination folder"],
+        "ru": ["олучател"],
+        "uk": ["отримувач"]
+      },
+      "forbidden": {}
+    },
+    {
+      "id": "hotkeys",
+      "scope": "guides",
+      "stems": {
+        "en": ["NumPad"],
+        "ru": ["NumPad"],
+        "uk": ["NumPad"]
+      },
+      "forbidden": {
+        "ru": ["Шифт", "НумПад"],
+        "uk": ["Шифт", "НумПад"]
+      }
+    },
+    {
+      "id": "media-file-manager",
+      "scope": "lang",
+      "stems": {
+        "en": ["media and file manager"],
+        "ru": ["медиа- и файловый менеджер"],
+        "uk": ["медіа- та файловий менеджер"],
+        "de": ["Medien- und Dateimanager"],
+        "it": ["gestore di media e file"],
+        "es": ["gestor de medios y archivos"],
+        "fr": ["gestionnaire de médias et de fichiers"],
+        "pt": ["gestor de média e ficheiros"],
+        "ar": ["مدير وسائط وملفات"],
+        "hi": ["मीडिया और फ़ाइल मैनेजर"],
+        "bn": ["মিডিয়া ও ফাইল ম্যানেজার"],
+        "ur": ["میڈیا اور فائل مینیجر"],
+        "zh": ["媒体与文件管理器"]
+      },
+      "forbidden": {
+        "ru": ["просмотрщик и сортировщик"],
+        "uk": ["переглядач і сортувальник"]
+      }
+    },
+    {
+      "id": "local-sharing",
+      "scope": "lang",
+      "stems": {
+        "en": ["local sharing"],
+        "ru": ["локальная раздача", "служба раздачи"],
+        "uk": ["локальна роздача", "служба роздачі"],
+        "de": ["Freigabedienst"],
+        "it": ["servizio locale di condivisione"],
+        "es": ["servicio local de uso compartido"],
+        "fr": ["service local de partage"],
+        "pt": ["serviço local de partilha"],
+        "ar": ["خدمة محلية للمشاركة"],
+        "hi": ["स्थानीय साझाकरण सेवा"],
+        "bn": ["স্থানীয় শেয়ারিং সেবা"],
+        "ur": ["مقامی شیئرنگ سروس"],
+        "zh": ["本地共享服务"]
+      },
+      "forbidden": {
+        "ru": ["служба раздачи папок по SFTP", "раздача и расписания", "раздачи и расписаний"],
+        "uk": ["служба роздачі тек по SFTP", "роздача та розклади", "роздачі та розкладів"],
+        "de": ["Freigabe- und Zeitplan"],
+        "it": ["condivisione e pianificazione"],
+        "es": ["uso compartido y tareas programadas"],
+        "fr": ["partage et de planification", "partage local et la planification"],
+        "pt": ["partilha e agendamento"],
+        "ar": ["المشاركة والجدولة"],
+        "hi": ["साझाकरण और शेड्यूलिंग"],
+        "bn": ["শেয়ারিং ও সময়সূচি"],
+        "ur": ["شیئرنگ اور شیڈولنگ"],
+        "zh": ["共享与计划"]
+      }
+    },
+    {
+      "id": "scheduled-file-operations",
+      "scope": "lang",
+      "stems": {
+        "en": ["scheduled file operations"],
+        "ru": ["файловые операции по расписанию"],
+        "uk": ["файлові операції за розкладом"],
+        "de": ["geplante Dateivorgänge"],
+        "it": ["operazioni pianificate sui file"],
+        "es": ["operaciones de archivos programadas"],
+        "fr": ["opérations planifiées sur les fichiers"],
+        "pt": ["operações agendadas de ficheiros"],
+        "ar": ["عمليات الملفات المجدولة"],
+        "hi": ["शेड्यूल किए गए फ़ाइल ऑपरेशन"],
+        "bn": ["নির্ধারিত ফাইল অপারেশন"],
+        "ur": ["شیڈولڈ فائل آپریشنز"],
+        "zh": ["计划文件操作"]
+      },
+      "forbidden": {}
+    },
+    {
+      "id": "scheduled-operation",
+      "scope": "lang",
+      "stems": {
+        "en": ["on a schedule"],
+        "ru": ["по расписанию"],
+        "uk": ["за розкладом"],
+        "de": ["nach Zeitplan"],
+        "it": ["secondo una pianificazione"],
+        "es": ["según un horario"],
+        "fr": ["selon un calendrier"],
+        "pt": ["segundo um agendamento"],
+        "ar": ["حسب جدول زمني"],
+        "hi": ["शेड्यूल पर"],
+        "bn": ["সময়সূচি অনুযায়ী"],
+        "ur": ["شیڈول کے مطابق"],
+        "zh": ["按计划"]
+      },
+      "forbidden": {}
+    },
+    {
+      "id": "exchange-account",
+      "scope": "lang",
+      "stems": {
+        "en": ["exchange account"],
+        "ru": ["учётной записи обмена", "учётная запись обмена"],
+        "uk": ["облікового запису обміну", "обліковий запис обміну"],
+        "de": ["Austauschkonto"],
+        "it": ["account di scambio"],
+        "es": ["cuenta de intercambio"],
+        "fr": ["compte d'échange"],
+        "pt": ["conta de intercâmbio"],
+        "ar": ["حساب تبادل"],
+        "hi": ["एक्सचेंज खाते"],
+        "bn": ["এক্সচেঞ্জ অ্যাকাউন্ট"],
+        "ur": ["ایکسچینج اکاؤنٹ"],
+        "zh": ["交换账户"]
+      },
+      "forbidden": {}
+    }
+  ],
+
+  "uiNames": {
+    "_comment": [
+      "Bold text on a guide page (the guides write an interface name in bold) must be the product's own string in that",
+      "language - a key or a translation in src/Localization or the Share Manager's tables - or be listed here. Listed",
+      "here means: it is bold but not an interface name of THIS program: a file extension, another product's or the",
+      "phone app's control, an installer string, a heading or a phrase. A new bold phrase that is not an interface name",
+      "is added here on purpose; an entry no guide uses any more fails the check, so the list cannot rot (specification 157, T-2).",
+      "Strings are lower-cased, quotes and one trailing '..' or ':' removed. 'any' applies to every language."
+    ],
+    "any": [
+      ".7z",
+      ".cbr",
+      ".cbz",
+      ".fmscfg",
+      ".rar",
+      ".zip",
+      "cgnat",
+      "check-host.net",
+      "ollama",
+      "sftp/ftp",
+      "share manager"
+    ],
+    "en": [
+      "add resource",
+      "add resource → sftp/ftp → import from companion",
+      "checks from the outside whether it really answers",
+      "compact",
+      "filedo virtual disk host",
+      "firewall",
+      "full",
+      "import from companion",
+      "ip changed",
+      "is sharing running?",
+      "middle mouse button",
+      "one administrator approval, one firewall rule",
+      "one qr code / one .fmscfg",
+      "one scan works both at home and away",
+      "open with",
+      "qr code",
+      "same network?",
+      "sftp://user@host:port/folder",
+      "share manager - fast media sorter & sharing",
+      "share with fast media sorter & sharing",
+      "stop when you are done",
+      "the internet path",
+      "the original is deleted permanently, past the recycle bin",
+      "the qr code and the .fmscfg file are a key",
+      "what the phone may do"
+    ],
+    "ru": [
+      "ip сменился",
+      "qr-код",
+      "qr-код / один файл .fmscfg",
+      "qr-код и файл .fmscfg - это ключ",
+      "sftp://пользователь@сервер:порт/папка",
+      "брандмауэр",
+      "добавить ресурс",
+      "добавить ресурс → sftp/ftp → импорт из компаньона",
+      "импорт из компаньона",
+      "компактная",
+      "общих",
+      "одна сеть?",
+      "одно подтверждение администратора и одно правило брандмауэра",
+      "одно сканирование работает и дома, и вне дома",
+      "оригинал удаляется безвозвратно, минуя корзину",
+      "остановите, когда закончите",
+      "открыть с помощью",
+      "поделиться через fast media sorter & sharing",
+      "полная",
+      "проверяет снаружи, действительно ли он отвечает",
+      "путь через интернет",
+      "раздача запустится",
+      "раздача запущена?",
+      "средней кнопкой мыши",
+      "хост виртуальных дисков filedo",
+      "что может телефон"
+    ],
+    "uk": [
+      "ip змінився",
+      "qr-код",
+      "qr-код / один файл .fmscfg",
+      "qr-код і файл .fmscfg - це ключ",
+      "sftp://user@host:port/folder",
+      "адресу сервісу",
+      "брандмауер",
+      "відкрити за допомогою",
+      "додати ресурс",
+      "додати ресурс → sftp/ftp → імпорт із компаньйона",
+      "загальних",
+      "зупиніть, коли закінчите",
+      "імпорт із компаньйона",
+      "компактна",
+      "налаштувань",
+      "одна мережа?",
+      "одне підтвердження адміністратора і одне правило брандмауера",
+      "одне сканування працює і вдома, і поза домом",
+      "оригінал видаляється остаточно, минаючи кошик",
+      "перевіряє ззовні, чи він справді відповідає",
+      "повна",
+      "поділитися через fast media sorter & sharing",
+      "пошуком налаштувань",
+      "роздача запуститься",
+      "роздача запущена?",
+      "середньою кнопкою миші",
+      "хост віртуальних дисків filedo",
+      "шлях через інтернет",
+      "що може телефон"
+    ]
+  }
+}

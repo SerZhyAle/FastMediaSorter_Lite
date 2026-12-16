@@ -36,17 +36,18 @@ Partial Public Class Main_Form
         live_Cast_Busy = True
         Try
             Dim client As New ExchangeAgentClient()
-            Dim reply As ExchangeAgentReply = Await client.SendAsync(ExchangeAgentPipe.BuildRequest(ExchangeAgentPipe.RequestGetCastOffer), 3000, live_Cast_Cancellation.Token)
+            Dim reply As ExchangeAgentReply = Await client.SendAsync(
+                ExchangeAgentPipe.BuildRequest(ExchangeAgentPipe.RequestGetCastOffer, Sub(o) o("includeMeta") = True),
+                3000, live_Cast_Cancellation.Token)
             If IsDisposed OrElse Not reply.IsOk OrElse reply.DataJson = "null" Then Return
-            Using doc As JsonDocument = JsonDocument.Parse(reply.DataJson)
-                Dim stopId As JsonElement = Nothing
-                If doc.RootElement.TryGetProperty("stopBroadcastId", stopId) AndAlso stopId.ValueKind = JsonValueKind.String Then
-                    If live_Current_Descriptor IsNot Nothing AndAlso live_Current_Descriptor.BroadcastId = stopId.GetString() Then StopLivePlayback()
-                    Return
-                End If
-            End Using
-            Dim record As ExchangeBroadcastRecord = Nothing
-            If Not ExchangeRecordReader.TryReadBroadcast(reply.DataJson, record) Then Return
+            Dim offer As ExchangeCastOffer = Nothing
+            If Not ExchangeCastOffer.TryParse(reply.DataJson, offer) Then Return
+            If offer.IsStop Then
+                If live_Current_Descriptor IsNot Nothing AndAlso live_Current_Descriptor.BroadcastId = offer.StopBroadcastId Then StopLivePlayback()
+                Return
+            End If
+            Dim record As ExchangeBroadcastRecord = offer.Record
+            If record Is Nothing Then Return
             Dim parsed As LiveBroadcastReadResult = LiveBroadcastRecords.ReadRecord(record.Raw)
             If parsed.Status <> LiveReadStatus.Ok Then
                 ' LIVE-BROADCAST 1.1: an offer whose descriptor this program cannot read (a later schema included) is refused WITH the
@@ -55,11 +56,33 @@ Partial Public Class Main_Form
                 ShowLiveBroadcastError(parsed.Status)
             End If
             Dim accepted As Boolean = parsed.Status = LiveReadStatus.Ok
+            Dim timedOut As Boolean = False
             ' The preference is edited in the settings window while this loop runs, so it is read per offer, never cached.
             If accepted AndAlso Not GetModernPreferences().AutoAcceptLiveCast Then
-                Dim question As New AskSpec(Localization.T("Открыть live-трансляцию"), Localization.T("Принять входящую трансляцию?"), AskIcon.None,
-                    New AskButton() {New AskButton(Localization.T("Подключиться")), New AskButton(Localization.T("Отмена"))}, 1, 1)
-                accepted = AskDialogs.Choose(Me, question) = 0
+                Dim senderName As String = offer.FromDeviceName
+                If senderName.Length = 0 AndAlso offer.FromDeviceId.Length > 0 Then
+                    Try
+                        Dim dirResult As ExchangeAgentDirectoryResult = Await client.GetDirectoryAsync(-1, 0, live_Cast_Cancellation.Token)
+                        If dirResult.Reply.IsOk AndAlso dirResult.Snapshot IsNot Nothing Then
+                            senderName = ExchangeCastOffer.ResolveDeviceName(dirResult.Snapshot.Devices, offer.FromDeviceId)
+                        End If
+                    Catch ex As OperationCanceledException
+                        Throw
+                    Catch
+                    End Try
+                End If
+                If IsDisposed OrElse live_Cast_Cancellation.IsCancellationRequested Then Return
+                Dim broadcastTitle As String = ExchangeCastOffer.ResolveBroadcastTitle(parsed.Descriptor.Title, record.Title)
+                Dim timeoutMs As Integer = ExchangeCastOffer.ResolveTimeoutMs(offer.RemainingMs)
+                Dim prompt As LiveCastPromptOutcome = LiveCastDialogs.AskIncoming(Me, senderName, broadcastTitle, timeoutMs, live_Cast_Cancellation.Token)
+                If IsDisposed OrElse live_Cast_Cancellation.IsCancellationRequested Then Return
+                accepted = prompt.Accepted
+                timedOut = prompt.TimedOut
+                If accepted AndAlso prompt.AlwaysAccept Then
+                    Dim prefs As ModernViewerPreferences = GetModernPreferences()
+                    prefs.AutoAcceptLiveCast = True
+                    prefs.Save()
+                End If
             End If
             If accepted Then
                 Dim sealError As String = Await LiveBroadcastRecords.PrepareAsync(parsed.Descriptor, live_Cast_Cancellation.Token)
@@ -76,7 +99,7 @@ Partial Public Class Main_Form
                 Sub(o)
                     o("broadcastId") = record.BroadcastId
                     o("accepted") = accepted
-                    o("reason") = If(parsed.Status = LiveReadStatus.Ok, "declined", "unsupported")
+                    o("reason") = If(parsed.Status <> LiveReadStatus.Ok, "unsupported", If(timedOut, "timeout", "declined"))
                 End Sub), 3000, live_Cast_Cancellation.Token)
             If accepted AndAlso answer.IsOk AndAlso Not IsDisposed Then PlayLiveBroadcast(parsed.Descriptor)
         Catch ex As OperationCanceledException

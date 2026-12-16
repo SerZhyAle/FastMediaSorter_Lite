@@ -148,6 +148,7 @@ Friend NotInheritable Class ExchangeStubAccount
     Public Property Broadcasts As New List(Of String)
     Public Property Grants As New List(Of String)
     Public ReadOnly GrantFrames As New ConcurrentQueue(Of ExchangeEnvelope)()
+    Public ReadOnly CastAnswerFrames As New ConcurrentQueue(Of ExchangeEnvelope)()
 
     Public Sub New(Optional certificate As System.Security.Cryptography.X509Certificates.X509Certificate2 = Nothing)
         Server = New ExchangeStubTlsServer(AddressOf HandleAsync, certificate)
@@ -799,6 +800,8 @@ Friend NotInheritable Class ExchangeStubAccount
                             Await c.WriteAsync(New ExchangeEnvelope("settings_standard_payload").SetText("appId", env.Text("appId")).
                                                SetNumber("formatVersion", 1).SetText("settingsPayload", stored).SetText("updatedAt", SettingsUpdatedAt))
                         End If
+                    Case "cast-answer"
+                        CastAnswerFrames.Enqueue(env)
                     Case "bye"
                         Return
                 End Select

@@ -1,0 +1,410 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F5",
+  "title": "Broadcasts",
+  "note": "Audio, video, screen and camera, on the local network, through the server and through a tunnel, with a link password, a prepared start, a deliberate end, the watch's cap of 4 and several broadcasts at once. Delay is measured by reading the time code of video-timecode or audio-tone at the listener against the sender's clock and comparing it with the targetLatencyMs of the endpoint that plays (defaults when none is given: 200 ms for RTSP, 1000 ms for HTTP, 2000 ms for a relay or a tunnel). Every scenario that holds two devices reads the broadcaster's control line (what the person is told about where the broadcast went) as well as the listener's screen.",
+  "scenarios": [
+    {
+      "id": "F5-01",
+      "title": "Let the family hear what my phone hears",
+      "kind": "happy",
+      "wish": "I want the people at home to hear what my phone hears, on the computer in the living room, right now.",
+      "worlds": ["a", "b", "c"],
+      "roles": {
+        "broadcaster": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"], "note": "microphone source" },
+        "listener": { "program": "streams-win", "nodes": ["MARK", "SZAMEDIA"] }
+      },
+      "preconditions": [
+        "phone and PC are on the same network",
+        "worlds a and b: both devices are in the account lab-main; world c: no server, the broadcast is handed over by the person (a link or a file), never found by browsing the network"
+      ],
+      "content": ["audio-tone"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "find the broadcast action on the phone, choose the microphone and start", "observe": "count actions and screens until on air; note every word the novice would not know; the control line says where the broadcast is reachable (this network only, or also announced on the server by its name)" },
+        { "by": "listener", "via": "novice", "do": "open the player on the PC and pick the phone's broadcast (from the account's list in worlds a and b, from the handed link in world c)", "observe": "the entry carries the phone's own name and kind in words; no list of every device on the network" },
+        { "by": "listener", "via": "observer", "do": "read the time code of the audio-tone at the PC against the phone's clock after 10 seconds, then every minute for 10 minutes", "observe": "the difference stays within the targetLatencyMs of the endpoint that plays and does not grow over the run" },
+        { "by": "broadcaster", "via": "outer", "do": "read the phone's battery level at the start and at the end of the 10 minutes (adb battery dump)", "observe": "the drop per 10 minutes is recorded" }
+      ],
+      "decide": [
+        "the broadcast is started in at most three screens without help",
+        "sound is heard within 2 seconds of connecting, and from the live edge, never from the start",
+        "the measured delay stays within the endpoint's targetLatencyMs for the whole run and does not grow",
+        "no technical word on the broadcaster's control line or the listener's entry"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "battery", "wait"],
+      "failures": [
+        { "case": "the phone leaves the Wi-Fi in the middle of the broadcast", "expect": "the listener says in plain words that the broadcast cannot be reached now and offers one way to try again; it plays no stale sound and never builds a deeper and deeper buffer", "proves": ["LIVE-BROADCAST:section 5", "DEVICE-EXCHANGE:AN"] },
+        { "case": "a listener opens the broadcast ten minutes after it began", "expect": "the sound starts at the live edge within 2 seconds; the listener is not made to hear the last ten minutes", "proves": ["LIVE-BROADCAST:section 5"] }
+      ],
+      "proves": ["LIVE-BROADCAST:item A", "LIVE-BROADCAST:item D", "LIVE-BROADCAST:item N", "DEVICE-EXCHANGE:DT", "DEVICE-EXCHANGE:DU", "DEVICE-EXCHANGE:CI", "DEVICE-EXCHANGE:DA", "DEVICE-EXCHANGE:AC", "DEVICE-EXCHANGE:CV", "DEVICE-EXCHANGE:CW"],
+      "gaps": [
+        "streams-win: LIVE-BROADCAST is partial at 1.9 in the registry; the section 6 handshake runs (STRWIN-0239 item 10) are open, so a delay measured here is the first honest number for this pair"
+      ],
+      "owners": ["fms-a", "streams-win"]
+    },
+    {
+      "id": "F5-02",
+      "title": "Show my sister abroad what my camera sees",
+      "kind": "happy",
+      "wish": "My sister is in another country and I want her to see what my phone camera sees, live.",
+      "worlds": ["a"],
+      "roles": {
+        "broadcaster": { "program": "fms-a-phone", "nodes": ["phone"], "note": "camera source; the phone is on mobile data only" },
+        "listener": { "program": "streams-win", "nodes": ["SZAMEDIA"], "note": "a PC in another network from the phone's point of view" },
+        "server": { "program": "fms-win-server", "nodes": ["W25"], "note": "the lab server live" }
+      },
+      "preconditions": [
+        "both devices are in the account lab-main on the server live",
+        "the phone's Wi-Fi is off so the listener has no local route"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "broadcaster", "via": "outer", "do": "switch the phone's Wi-Fi off so only mobile data is left (adb)", "observe": "the phone still shows the server as reachable" },
+        { "by": "broadcaster", "via": "novice", "do": "start the camera broadcast", "observe": "the control line names the server in words and says the broadcast is announced there; no address, no code" },
+        { "by": "listener", "via": "novice", "do": "pick the broadcast from the account's list and open it", "observe": "the first picture arrives within the keyframe interval the broadcast declares plus one second; count questions asked" },
+        { "by": "listener", "via": "observer", "do": "read the timecode shown on the picture against the phone's clock at 10 seconds and then every minute for 10 minutes", "observe": "the difference stays within 2000 ms (the default of a relayed endpoint) or the figure the endpoint declares, and does not grow" },
+        { "by": "server", "via": "outer", "do": "ask the server for the records it holds for the account's broadcasts", "observe": "the server shows the broadcast's id and times only; no name of the camera, no key and no media bytes in clear" }
+      ],
+      "decide": [
+        "first picture within the keyframe interval plus 1 second",
+        "delay within the endpoint's target and not growing over 10 minutes",
+        "the server holds no clear media and no key for this broadcast",
+        "the broadcaster's control line is plain words from start to end"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "bytes", "battery", "wait"],
+      "failures": [
+        { "case": "the server is down when the camera is started", "expect": "the camera starts anyway; the control line says the broadcast is reachable on this network only and that the server did not take it; nobody is told it is on the server", "proves": ["DEVICE-EXCHANGE:DS", "DEVICE-EXCHANGE:DU", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the mobile connection drops for 20 seconds and returns", "expect": "the picture comes back at the live edge without a deeper buffer; the delay is not greater than before; the listener is told it reconnected, not that it failed", "proves": ["LIVE-BROADCAST:section 5"] },
+        { "case": "the lab's helper uploads a chunk whose length field announces more than 1 MiB", "expect": "the server refuses at the length field before it reads the chunk; no listener sees a broken picture and the broadcaster's own line stays in plain words", "proves": ["DEVICE-EXCHANGE:U"] }
+      ],
+      "proves": ["LIVE-BROADCAST:item I", "LIVE-BROADCAST:item L", "LIVE-BROADCAST:item Q", "DEVICE-EXCHANGE:DT", "DEVICE-EXCHANGE:BC", "DEVICE-EXCHANGE:BB", "DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DL", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:V", "DEVICE-EXCHANGE:N", "DEVICE-EXCHANGE:EH"],
+      "gaps": [
+        "fms-a: LIVE-BROADCAST first-picture time and the section 6 handshakes are open in the registry (S4893, carrier S5515), so the first-picture decision here has no earlier number to compare with",
+        "fms-lite: PC producer IDR-on-attach for LAN and tunnel (FMSWIN-0738: LAN first IDR med 182 ms / max 212 ms, sealed tunnel med 138 ms / max 198 ms) and relay broadcast-keyframe-hint with shared 250 ms cooldown (DEVICE-EXCHANGE 1.34 item HR / LIVE-BROADCAST 1.11 item AC, FMSWIN-0780) are in the tree; what remains owed is the late-join relay benchmark, real two-device lab run, and release test run"
+      ],
+      "owners": ["fms-a", "streams-win", "fms-lite"]
+    },
+    {
+      "id": "F5-03",
+      "title": "Show my PC screen on my phone",
+      "kind": "happy",
+      "wish": "I want to see what is on my computer screen, with its sound, on my phone in the other room.",
+      "worlds": ["a", "b", "c"],
+      "roles": {
+        "broadcaster": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "screen and system sound source" },
+        "listener": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] }
+      },
+      "preconditions": [
+        "the PC plays video-timecode full screen so the timecode is on the screen being broadcast",
+        "worlds a and b: both devices are in lab-main; world c: the broadcast is handed over as a link"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "open the broadcast form in the Share Manager, choose the screen with its sound and start", "observe": "count screens and clicks; the form offers a password with the choice made visible in words" },
+        { "by": "listener", "via": "novice", "do": "pick the PC's broadcast on the phone and open it", "observe": "picture and sound start; the phone says nothing the novice would not know" },
+        { "by": "listener", "via": "observer", "do": "film the phone next to the PC screen and compare the two timecodes after 10 seconds and at 5 minutes", "observe": "the difference is within the endpoint's targetLatencyMs (1000 ms for a PC producer's HTTP video) and not growing" },
+        { "by": "broadcaster", "via": "outer", "do": "read the listener count and the measured upload rate the Share Manager shows", "observe": "the number of listeners is the real one; the figures are in plain units" }
+      ],
+      "decide": [
+        "the delay is within 1000 ms for the local route and not growing",
+        "picture and sound stay together within a third of a second",
+        "the broadcaster sees how many are listening, in a plain number",
+        "stopping the broadcast needs one control and no explanation"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "bytes", "wait"],
+      "failures": [
+        { "case": "the PC goes to sleep while the phone is listening", "expect": "the phone says the broadcast has stopped and that the PC is not available now, in plain words, within the window the contract bounds for a lost producer; it does not stay on a frozen picture", "proves": ["DEVICE-EXCHANGE:DC", "DEVICE-EXCHANGE:CZ", "LIVE-BROADCAST:item U"] },
+        { "case": "the PC has only one network connection and it is off", "expect": "the Share Manager says plainly that nobody can reach this broadcast right now and what to switch on; it never publishes an address nobody can use", "proves": ["LIVE-BROADCAST:section 3"] }
+      ],
+      "proves": ["LIVE-BROADCAST:item H", "LIVE-BROADCAST:item N", "LIVE-BROADCAST:item A", "DEVICE-EXCHANGE:DT", "DEVICE-EXCHANGE:DU", "DEVICE-EXCHANGE:BC"],
+      "gaps": [
+        "fms-lite: PC producer IDR-on-attach for LAN and tunnel and the 1280x720 25 fps FFmpeg 9.0.1 loopback benchmark are in the tree (FMSWIN-0738: LAN first IDR med 182 ms / max 212 ms, sealed tunnel med 138 ms / max 198 ms, VIDEO_ONLY med 57 ms / max 59 ms); what remains owed is the real phone-to-PC lab run and release test run"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F5-04",
+      "title": "Let a friend watch who cannot reach my computer directly",
+      "kind": "edge",
+      "wish": "My friend lives in another city and my computer is behind the home network; I still want him to watch my screen.",
+      "worlds": ["a", "b"],
+      "roles": {
+        "broadcaster": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "offers the server routes of its descriptor" },
+        "listener": { "program": "fms-a-phone", "nodes": ["phone"], "note": "mobile data only" },
+        "server": { "program": "fms-win-server", "nodes": ["W25", "MARK"], "note": "W25 in world a (live); in world b the novice's own server on MARK, reachable from outside only after a forwarding the novice sets up" }
+      },
+      "preconditions": [
+        "the listener's Wi-Fi is off; the listener is in lab-main",
+        "world b: the server on MARK is not reachable from the internet until the person has done what the product asks of them; this cost is recorded step by step"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "start the screen broadcast", "observe": "the control line says in words that the broadcast goes through the server; no code" },
+        { "by": "listener", "via": "novice", "do": "pick the broadcast from the account's list and open it", "observe": "the listener tries local route first, then the server route, then the tunnel, and plays the first that works; the person sees nothing of the order" },
+        { "by": "listener", "via": "observer", "do": "read the timecode after 10 seconds and every minute for 10 minutes", "observe": "the difference is within 2000 ms (the default for a relayed or tunnelled endpoint) and does not grow" },
+        { "by": "server", "via": "outer", "do": "count the tunnels the server holds for the broadcast and open a 17th listener from the lab", "observe": "16 tunnels per resource are served; the 17th is not" },
+        { "by": "server", "via": "outer", "do": "world b only: write down every step the novice would need to make the home server reachable from outside, with screens and words", "observe": "the honest cost of world b is a list: how many steps, which words the person cannot know" }
+      ],
+      "decide": [
+        "the friend sees the picture without being asked to do anything but open it",
+        "the delay stays within the endpoint's target and does not grow",
+        "the 17th listener is turned away in plain words and the first 16 keep playing",
+        "world b: the cost of making the server reachable is counted in screens and unknown words, not hidden"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "bytes", "wait", "failure-words"],
+      "failures": [
+        { "case": "a 17th listener asks for the broadcast while 16 tunnels are open", "expect": "the 17th is told in plain words that it cannot join right now and to try again later; the same answer is given for an id the server does not know, so nobody learns whether the id is real", "proves": ["DEVICE-EXCHANGE:L", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the listener's program is asked to play a tunnelled endpoint whose pinned certificate does not match", "expect": "nothing is played and the person is told the connection could not be trusted, in plain words; it never falls back to a clear connection", "proves": ["DEVICE-EXCHANGE:DM", "DEVICE-EXCHANGE:V"] },
+        { "case": "the lab's probe offers the server only an old protocol version when it connects", "expect": "the server refuses the connection and nothing is played; a program that meets this says in plain words that a safe connection could not be made", "proves": ["DEVICE-EXCHANGE:AX", "DEVICE-EXCHANGE:V"] }
+      ],
+      "proves": ["LIVE-BROADCAST:item J", "LIVE-BROADCAST:item L", "LIVE-BROADCAST:item Q", "DEVICE-EXCHANGE:BB", "DEVICE-EXCHANGE:AF", "DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:BK", "BROADCAST-RESOURCE:item A"],
+      "gaps": [
+        "fms-lite, streams-win: BROADCAST-RESOURCE is partial in the registry (item A, a producer leaves out a path the gateway has confirmed closed); the world b run shows what a person at home sees when the forwarded route is closed"
+      ],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F5-05",
+      "title": "Send my friend the link first and start later",
+      "kind": "happy",
+      "wish": "I want to send my friend the link now and start showing my screen in ten minutes, without sending a second message.",
+      "worlds": ["a"],
+      "roles": {
+        "broadcaster": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "listener": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "server": { "program": "fms-win-server", "nodes": ["W25"] }
+      },
+      "preconditions": [
+        "both devices are in lab-main on the server live",
+        "a broadcaster that prepares nothing conforms (item FF): the scenario records whether this product offers a prepared link and goes on only if it does"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "find the way to get a link for a broadcast that has not started and copy it", "observe": "count screens; if the product offers no prepared link, write that down and stop the scenario here" },
+        { "by": "server", "via": "outer", "do": "list the broadcasts the server knows for the account", "observe": "nothing: nothing reaches the server before the start" },
+        { "by": "listener", "via": "novice", "do": "open the link before the broadcast has started", "observe": "the phone says in plain words that the broadcast has not started yet and offers to wait; it does not ask again more often than every 30 seconds" },
+        { "by": "broadcaster", "via": "novice", "do": "start the broadcast", "observe": "the start uses the prepared link; no new link is made" },
+        { "by": "listener", "via": "observer", "do": "measure the time from the start press to the first picture on the phone that was already waiting", "observe": "the picture appears within one probe interval plus the first-picture time; the wait is recorded" },
+        { "by": "server", "via": "outer", "do": "ask the server's relay for the id with no upload yet, then after the start", "observe": "first an answer that says try again soon with a retry hint, then an admitted stream" }
+      ],
+      "decide": [
+        "a link made before the start opens the same broadcast after the start, with no second link",
+        "the person who opens too early reads a calm waiting message, not an error",
+        "nothing about the prepared broadcast reaches the server before the start",
+        "the wait from the start press to the first picture is within one probe interval plus the first-picture time"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the broadcaster removes the prepared broadcast before starting", "expect": "the waiting listener reads that the broadcast is not available, in plain words and not as a spinner without end", "proves": ["DEVICE-EXCHANGE:DW", "LIVE-BROADCAST:item S"] },
+        { "case": "a second broadcast is started with the id that is already in use", "expect": "the server refuses that broadcast and keeps the device connected; the person is told that this broadcast could not start and what to do next", "proves": ["DEVICE-EXCHANGE:G", "DEVICE-EXCHANGE:DW", "DEVICE-EXCHANGE:EF"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DW", "DEVICE-EXCHANGE:FF", "DEVICE-EXCHANGE:DT", "LIVE-BROADCAST:item S", "LIVE-BROADCAST:item T"],
+      "owners": ["fms-lite", "fms-a"]
+    },
+    {
+      "id": "F5-06",
+      "title": "End the broadcast for everybody at once",
+      "kind": "edge",
+      "wish": "When I stop showing my screen, I want everybody who is watching to be told that it is over, not left staring at a frozen picture.",
+      "worlds": ["a"],
+      "roles": {
+        "broadcaster": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "listener_a": { "program": "streams-win", "nodes": ["MARK"], "note": "plays through the server route" },
+        "listener_b": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"], "note": "tries again after the end" },
+        "server": { "program": "fms-win-server", "nodes": ["W25"] }
+      },
+      "preconditions": [
+        "the broadcast is running with listener_a playing",
+        "listener_b has the broadcast in its list and has not yet opened it"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "press the stop control of the broadcast", "observe": "one control, one press; no question with technical words" },
+        { "by": "listener_a", "via": "observer", "do": "watch the player at the moment of the stop", "observe": "within 2 seconds the player says in plain words that the broadcast has ended and does not retry in a loop; it offers one control to look again" },
+        { "by": "listener_b", "via": "novice", "do": "open the same broadcast after the end", "observe": "the phone says the broadcast has ended; it does not say unreachable or try again later" },
+        { "by": "server", "via": "outer", "do": "ask the server's relay for the ended id now, and again a few minutes later", "observe": "the answer says gone, not unknown, for at least an hour" },
+        { "by": "broadcaster", "via": "novice", "do": "look at the broadcast list on the account", "observe": "the ended broadcast is no longer offered as live" }
+      ],
+      "decide": [
+        "a deliberate end reads as ended to a playing listener within 2 seconds",
+        "a listener who arrives after the end is told it ended, not that it is unreachable",
+        "no listener keeps trying again by itself after an end",
+        "the ended broadcast leaves the list of broadcasts that can be opened"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the broadcaster's program is killed instead of stopped", "expect": "listeners read the broadcast as lost, then as ended once the presence window passes; this is told apart from a deliberate end, and the list drops the entry after that window", "proves": ["LIVE-BROADCAST:item U", "DEVICE-EXCHANGE:DC", "DEVICE-EXCHANGE:BM", "DEVICE-EXCHANGE:F"] },
+        { "case": "a listener asks for the ended broadcast through the tunnel route", "expect": "the answer says ended after the same short pause every refusal has, so a tunnel does not reveal more than the server route does", "proves": ["DEVICE-EXCHANGE:DY", "DEVICE-EXCHANGE:L"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:DX", "DEVICE-EXCHANGE:DY", "DEVICE-EXCHANGE:CI", "DEVICE-EXCHANGE:AN", "LIVE-BROADCAST:item T", "LIVE-BROADCAST:item U"],
+      "gaps": [
+        "streams-mob: LIVE-BROADCAST is partial at 1.10 in the registry; item R and the two-network runs (STRMOB-0034) are pending, so the Android listener's reading of an ended broadcast over two networks is not yet exercised there"
+      ],
+      "owners": ["fms-lite", "streams-win", "fms-a"]
+    },
+    {
+      "id": "F5-07",
+      "title": "Keep my broadcast for the people I told",
+      "kind": "edge",
+      "wish": "I want only the people I give the word to be able to watch my screen, and I want to change that word later.",
+      "worlds": ["a"],
+      "roles": {
+        "broadcaster": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "listener_phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "listener_streams": { "program": "streams-mob-phone", "nodes": ["phone"] },
+        "listener_browser": { "program": "fms-web", "nodes": ["MARK"] }
+      },
+      "preconditions": [
+        "the broadcast is made with a link that goes outside the account, so the form offers the choice of generated, typed or none"
+      ],
+      "content": ["video-timecode"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "open the broadcast form", "observe": "the password field starts filled with a generated one and a separate control turns the password off; an empty field is not taken for the choice none" },
+        { "by": "broadcaster", "via": "novice", "do": "start with the generated password and read it to the listener by voice", "observe": "the password is shown plainly and can be copied; it is not in the link" },
+        { "by": "listener_phone", "via": "novice", "do": "open the link and type a wrong password, then the right one", "observe": "the wrong one gets plain words and the field stays; the right one plays; the app never shows the word again in clear after it is typed" },
+        { "by": "listener_streams", "via": "novice", "do": "open the same link", "observe": "the app asks for the password in plain words or says it cannot open protected broadcasts yet; it never plays nothing without a word" },
+        { "by": "listener_browser", "via": "novice", "do": "open the same link in the browser page", "observe": "the page asks for the password or says in plain words what it cannot do" },
+        { "by": "broadcaster", "via": "novice", "do": "change the password while on air, then try the old one from a new listener", "observe": "the old password no longer opens it; record what a listener who already plays sees at that moment, without judging it" },
+        { "by": "broadcaster", "via": "novice", "do": "turn the password off and open the link from a new listener", "observe": "the link opens without any question; the broadcaster is told it is now open to everyone who has the link" }
+      ],
+      "decide": [
+        "the form starts at generated and a typed or empty field never silently means none",
+        "a wrong password is met with plain words and no lock-out surprise",
+        "a listener that cannot check passwords says so, never plays a blank picture",
+        "changing the password on air is effective for new listeners immediately",
+        "no log, no link and no list holds the password in clear"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "the listener types the wrong password three times", "expect": "the listener is told the word does not fit, each time in the same plain words, and may still try again; nothing is shown that could help guess", "proves": ["DEVICE-EXCHANGE:BF", "LIVE-BROADCAST:item M"] },
+        { "case": "a listener program knows nothing of passwords", "expect": "it is turned away with an explicit denial and says in plain words that the broadcast is protected; it is never left on a silent blank", "proves": ["LIVE-BROADCAST:item M", "DEVICE-EXCHANGE:BF"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:BF", "DEVICE-EXCHANGE:DV", "DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DJ", "DEVICE-EXCHANGE:EI", "LIVE-BROADCAST:item M", "LIVE-BROADCAST:item R", "LIVE-BROADCAST:item Z"],
+      "gaps": [
+        "fms-lite: the Share Manager producer form offers an explicit No password choice (LiveStartRefusals.vb, Localization.LiveBroadcastProducer.vb); what is owed is the joint run proving password and no-password broadcast flows",
+        "streams-mob: item R auth and seal are pending in the registry (STRMOB-0028, STRMOB-0032); whether the Android player asks for a password is open",
+        "fms-web: LIVE-BROADCAST is partial at 1.9 in the registry; the page's sealed relay receiver waits for the owner's run on a real server"
+      ],
+      "owners": ["fms-lite", "fms-a", "streams-mob", "fms-web"]
+    },
+    {
+      "id": "F5-08",
+      "title": "Talk from my watch to a few people",
+      "kind": "edge",
+      "wish": "I want to talk from my watch to a few people at once, and I want my watch not to run flat in an hour.",
+      "worlds": ["a", "c"],
+      "roles": {
+        "broadcaster": { "program": "fms-a-watch", "nodes": ["watch", "avd-watch"], "note": "microphone source; sound only" },
+        "listener_a": { "program": "streams-win", "nodes": ["MARK", "SZAMEDIA"], "note": "opened in two windows" },
+        "listener_b": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "listener_c": { "program": "streams-mob-phone", "nodes": ["phone"] }
+      },
+      "preconditions": [
+        "world a: all devices are in lab-main on the server live; world c: no server, the watch broadcasts on the local network and the cap is held by the watch itself",
+        "the watch is charged to a known level and the screen of the lab phone and PC are free"
+      ],
+      "content": ["audio-tone"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "start a broadcast from the microphone on the watch", "observe": "count actions on the watch; the watch offers sound only; the control line is the short form" },
+        { "by": "broadcaster", "via": "outer", "do": "read the battery level at the start", "observe": "start level recorded" },
+        { "by": "listener_a", "via": "novice", "do": "open the broadcast in two windows", "observe": "both play within 2 seconds" },
+        { "by": "listener_b", "via": "novice", "do": "open the broadcast", "observe": "plays" },
+        { "by": "listener_c", "via": "novice", "do": "open the broadcast as the fourth listener, then ask for a fifth from listener_a's second window route", "observe": "the fourth plays; the fifth is turned away" },
+        { "by": "listener_a", "via": "observer", "do": "read the fifth listener's message and the time it waits before it asks again", "observe": "plain words that the watch has no room for another listener now and to try later; it asks again no faster than the server's retry hint" },
+        { "by": "listener_b", "via": "novice", "do": "leave the broadcast and let the fifth try again", "observe": "the fifth now plays" },
+        { "by": "broadcaster", "via": "outer", "do": "read the battery level after 15 minutes with four listeners, then after 15 minutes with none", "observe": "the drop per quarter hour is recorded for both cases" }
+      ],
+      "decide": [
+        "four listeners play and the fifth is turned away in plain words with a next step",
+        "the cap counts listeners across the local route, the tunnel and the server route",
+        "the fifth listener's app does not hammer the server; it waits as it was told",
+        "the battery drop with four listeners is recorded next to the drop with none"
+      ],
+      "measures": ["actions", "questions", "tech-words", "wait", "latency", "battery", "failure-words"],
+      "failures": [
+        { "case": "the fifth listener arrives on a different route from the first four", "expect": "it is still turned away; the cap is for the whole broadcast, not per route", "proves": ["LIVE-BROADCAST:item O", "DEVICE-EXCHANGE:M"] },
+        { "case": "nobody listens at all", "expect": "the broadcast stays up, the watch shows no error and the battery drop is lower than with four listeners; listeners may be none", "proves": ["LIVE-BROADCAST:item N"] }
+      ],
+      "proves": ["LIVE-BROADCAST:item O", "LIVE-BROADCAST:item N", "DEVICE-EXCHANGE:CH", "DEVICE-EXCHANGE:CF", "DEVICE-EXCHANGE:M", "DEVICE-EXCHANGE:N", "DEVICE-EXCHANGE:CE"],
+      "owners": ["fms-a", "streams-win", "streams-mob"]
+    },
+    {
+      "id": "F5-09",
+      "title": "Several people broadcast at the same time at home",
+      "kind": "edge",
+      "wish": "At home everyone shows something at the same time and I want to pick which one to follow, and stop one without touching the others.",
+      "worlds": ["a"],
+      "roles": {
+        "broadcaster_phone": { "program": "fms-a-phone", "nodes": ["phone"], "note": "microphone source" },
+        "broadcaster_pc": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "screen source" },
+        "listener": { "program": "streams-win", "nodes": ["MARK"] },
+        "listener_watch": { "program": "fms-a-watch", "nodes": ["watch"], "note": "plays sound only" }
+      },
+      "preconditions": [
+        "all devices are in lab-main on the server live",
+        "the two broadcasters have different names the person gave them"
+      ],
+      "content": ["audio-tone", "video-timecode"],
+      "steps": [
+        { "by": "broadcaster_phone", "via": "novice", "do": "start the sound broadcast", "observe": "the phone says it is on and where" },
+        { "by": "broadcaster_pc", "via": "novice", "do": "start the screen broadcast", "observe": "the PC says it is on and where" },
+        { "by": "listener", "via": "novice", "do": "open the list of the account's broadcasts", "observe": "both appear, each with its own name and its kind in words; the list does not need the network to be searched" },
+        { "by": "listener", "via": "novice", "do": "open both, in two windows", "observe": "each plays with its own delay; neither slows the other" },
+        { "by": "listener_watch", "via": "novice", "do": "open the list on the watch", "observe": "record what the watch shows for the screen broadcast; it must never play a picture broadcast as noise, it either hides it or says in plain words that it plays sound only" },
+        { "by": "broadcaster_pc", "via": "novice", "do": "stop the screen broadcast", "observe": "the sound broadcast keeps playing; the stopped entry leaves the list within seconds" }
+      ],
+      "decide": [
+        "two broadcasts at once are listed by name and kind and each can be opened on its own",
+        "stopping one leaves the other untouched",
+        "the watch never plays a broadcast it cannot play and says so in plain words",
+        "the delay of each stays within its endpoint's target while both run"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency"],
+      "failures": [
+        { "case": "two devices start a broadcast with the same prepared id", "expect": "the second start is refused for that broadcast only; both devices stay connected and the person is told which one did not start", "proves": ["DEVICE-EXCHANGE:G", "DEVICE-EXCHANGE:DW"] },
+        { "case": "the watch is asked to play the screen broadcast", "expect": "the watch declines in plain words that it plays sound only; it does not play garbage and does not retry", "proves": ["DEVICE-EXCHANGE:CH", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["LIVE-BROADCAST:item N", "LIVE-BROADCAST:item G", "LIVE-BROADCAST:item O", "DEVICE-EXCHANGE:CI", "DEVICE-EXCHANGE:BC", "DEVICE-EXCHANGE:BB", "DEVICE-EXCHANGE:BL", "DEVICE-EXCHANGE:E"],
+      "owners": ["fms-a", "fms-lite", "streams-win"]
+    },
+    {
+      "id": "F5-10",
+      "title": "Broadcast from a borrowed laptop with nothing installed",
+      "kind": "edge",
+      "wish": "I am at a friend's place with only a web browser, and I want to show my microphone and my screen to my family.",
+      "worlds": ["a"],
+      "roles": {
+        "broadcaster": { "program": "fms-web", "nodes": ["MARK"], "note": "a browser standing for the borrowed laptop" },
+        "listener": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] }
+      },
+      "preconditions": [
+        "the page is signed in as lab-main and the browser holds the keys of the account for this session only",
+        "the browser has a microphone and a screen to share"
+      ],
+      "content": ["audio-tone", "video-timecode"],
+      "steps": [
+        { "by": "broadcaster", "via": "novice", "do": "open the broadcast page, choose microphone and screen and start", "observe": "count screens; the password form starts generated and the browser's own permission questions are explained in the page's words" },
+        { "by": "listener", "via": "novice", "do": "pick the broadcast on the phone and open it", "observe": "plays; the phone cannot tell it came from a browser by any odd word" },
+        { "by": "listener", "via": "observer", "do": "read the timecode against the laptop's clock after 10 seconds and every minute for 10 minutes", "observe": "the difference stays within 2000 ms and does not grow" },
+        { "by": "broadcaster", "via": "outer", "do": "read the page's network log through DevTools", "observe": "only one route out and one stream per source; no clear media is in a URL or in the console" },
+        { "by": "broadcaster", "via": "novice", "do": "press the stop control of the page", "observe": "the listener reads ended within 2 seconds" }
+      ],
+      "decide": [
+        "a person with only a browser can broadcast sound and screen",
+        "the page offers only the route through the server and says nothing the person cannot follow about the others",
+        "stopping from the page ends the broadcast for the listener within 2 seconds",
+        "no key or clear media is put in a URL, a log or the console"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "latency", "wait", "failure-words"],
+      "failures": [
+        { "case": "the person closes the tab without pressing stop", "expect": "the listener reads the broadcast as lost, then as ended once the presence window passes; it is not left on a frozen picture", "proves": ["LIVE-BROADCAST:item U", "LIVE-BROADCAST:item AB"] },
+        { "case": "the browser refuses the microphone", "expect": "the page explains in its own plain words what to allow and where; it does not claim the broadcast has started", "proves": ["LIVE-BROADCAST:item AB"] }
+      ],
+      "proves": ["LIVE-BROADCAST:item AB", "LIVE-BROADCAST:item Y", "DEVICE-EXCHANGE:FF", "DEVICE-EXCHANGE:FN", "DEVICE-EXCHANGE:FO", "DEVICE-EXCHANGE:DK", "DEVICE-EXCHANGE:DL", "DEVICE-EXCHANGE:DT", "DEVICE-EXCHANGE:DU", "DEVICE-EXCHANGE:EH"],
+      "gaps": [
+        "fms-web: LIVE-BROADCAST is partial at 1.9 in the registry; it waits for the owner's run on a real server, so the page's sealed play path has not met the production server yet"
+      ],
+      "owners": ["fms-web", "fms-a"]
+    }
+  ]
+}

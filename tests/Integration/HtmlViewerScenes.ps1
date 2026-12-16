@@ -407,24 +407,16 @@ function Wait-Until([scriptblock]$Condition, [int]$TimeoutSeconds, [int]$StepMs 
 function Get-OwnedUdfs([string]$Profile) {
     $dir = Join-Path $udfRoot $Profile
     if (-not (Test-Path -LiteralPath $dir)) { return @() }
-    return @(Get-ChildItem -LiteralPath $dir -Directory -Force |
-        Where-Object { $_.Name -match '^[0-9a-f]{32}$' } | ForEach-Object { $_.FullName })
+    return @(Get-FileDoDirectories -Path $dir -Depth 1 |
+        Where-Object { $_.name -match '^[0-9a-f]{32}$' } | ForEach-Object { $_.fullPath })
 }
 
 # msedgewebview2.exe processes whose parent chain reaches the viewer. Other applications run their own
 # (Windows search does), so a bare process-name test would prove nothing about this viewer.
 function Get-WebViewDescendants([int]$RootPid) {
-    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
-    $seen = New-Object 'System.Collections.Generic.HashSet[int]'
-    $queue = New-Object 'System.Collections.Generic.Queue[int]'
-    $queue.Enqueue($RootPid)
-    while ($queue.Count -gt 0) {
-        $cur = $queue.Dequeue()
-        foreach ($p in $all) {
-            if ([int]$p.ParentProcessId -eq $cur -and $seen.Add([int]$p.ProcessId)) { $queue.Enqueue([int]$p.ProcessId) }
-        }
-    }
-    return @($all | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $seen.Contains([int]$_.ProcessId) })
+    return @(Get-FileDoProcessDescendants -RootPid $RootPid -Name 'msedgewebview2.exe' | ForEach-Object {
+        [pscustomobject]@{ ProcessId = [int]$_.pid; Name = [string]$_.name }
+    })
 }
 
 function Get-UserDataDir($Process) {

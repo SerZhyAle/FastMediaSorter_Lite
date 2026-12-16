@@ -136,6 +136,12 @@ Friend Module ShareManagerCommandClient
             Return True
         End If
 
+        Dim remoteSchedRefusal As ParseRefusal = Nothing
+        If Not ShareManagerRemoteScheduleCli.ValidateArguments(parsed, remoteSchedRefusal, Environment.CurrentDirectory) Then
+            exitCode = Emit(CommandResponse.ForReason(requestId, remoteSchedRefusal.Reason, ShareManagerCommandText.ForRefusal(remoteSchedRefusal)), wantsJson, resultPath, parsed.Spec.Name)
+            Return True
+        End If
+
         ' Rule 13, once here so that no cold start (a manager this command starts, the clipboard on its own) gets round it; the
         ' manager decides again for what reaches it, because any program can send the tag.
         If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
@@ -161,7 +167,9 @@ Friend Module ShareManagerCommandClient
         ' Item AC: a command of cold start "start" finds a manager or brings one up, and one bound covers the start, the
         ' wait for it and the command itself.
         Dim mayStart As Boolean = (parsed.Spec.ColdStart = "start")
-        Dim waitBoundMs As Long = Math.Max(CLng(parsed.Spec.CompletionMs()), ShareManagerFileCli.ClientWaitBoundMs(parsed))
+        Dim waitBoundMs As Long = Math.Max(CLng(parsed.Spec.CompletionMs()),
+                                           Math.Max(ShareManagerFileCli.ClientWaitBoundMs(parsed),
+                                                    ShareManagerRemoteScheduleCli.ClientWaitBoundMs(parsed)))
         Dim deadlineMs As Long = CommandRequest.MonotonicMs() + waitBoundMs
         Dim startManager As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
             Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, Program.TrayFlag, ColdStartHandOff.MarkPlain))

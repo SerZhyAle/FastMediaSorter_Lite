@@ -259,10 +259,16 @@ function Write-RunHeader([string]$ExePath) {
     $scale = if ($null -ne $dpi) { '{0} DPI ({1} % of 96)' -f $dpi, [math]::Round($dpi / 96.0 * 100) } else { $unknown }
     & $line 'scale' $scale
     $device = try {
-        $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
         $sys = Get-FileDoSystemInfo
+        $cpuName = if ($sys -and $sys.PSObject.Properties['processorName'] -and $sys.processorName) { ([string]$sys.processorName).Trim() } else { '' }
+        $logical = if ($sys -and $sys.PSObject.Properties['logicalProcessors'] -and $sys.logicalProcessors) { [int]$sys.logicalProcessors } else { [Environment]::ProcessorCount }
+        if (-not $cpuName) {
+            $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
+            $cpuName = $cpu.Name.Trim()
+            $logical = $cpu.NumberOfLogicalProcessors
+        }
         $ramGb = if ($sys -and $sys.totalPhysicalBytes -gt 0) { [math]::Round($sys.totalPhysicalBytes / 1GB) } else { [math]::Round((Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB) }
-        '{0} | {1} logical processors | {2} GB RAM' -f ($cpu.Name.Trim()), $cpu.NumberOfLogicalProcessors, $ramGb
+        '{0} | {1} logical processors | {2} GB RAM' -f $cpuName, $logical, $ramGb
     } catch { $unknown }
     & $line 'device' $device
 }

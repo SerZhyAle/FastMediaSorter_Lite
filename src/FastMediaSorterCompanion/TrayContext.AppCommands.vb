@@ -176,6 +176,12 @@ Partial Friend NotInheritable Class TrayContext
             Case "schedule history"
                 Return ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed)
 
+            Case ShareManagerRemoteScheduleCli.PlacesVerb, ShareManagerRemoteScheduleCli.ListVerb,
+                 ShareManagerRemoteScheduleCli.SaveVerb, ShareManagerRemoteScheduleCli.DeleteVerb,
+                 ShareManagerRemoteScheduleCli.RunVerb, ShareManagerRemoteScheduleCli.HistoryVerb
+                Return Await ShareManagerRemoteScheduleCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
+                                                                        ExchangeDeviceHost.Current, Threading.CancellationToken.None)
+
             Case "exchange status"
                 Return ShareManagerObserve.ExchangeStatusResponse(request.RequestId, _proposals.OutstandingCount)
 

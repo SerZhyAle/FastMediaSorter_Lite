@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"fms/exchange-server/internal/accounts"
 	"fms/exchange-server/internal/testkit"
 	"fms/exchange-server/internal/wire"
 )
@@ -167,7 +166,7 @@ func (f *fileRun) sealTransfer(name, transferID string, entries []struct{ Name, 
 	sealed := sealSegments(ck, fileInfo, clear)
 	f.cases = append(f.cases, sealedCase{
 		Name: f.tr.Name + "/" + name, Transcript: f.tr.Name, Context: ctx,
-		From: f.phone.view(), To: []partyView{f.tablet.view(), f.phone.view()},
+		From: f.phone.view(), To: []sealedParty{f.tablet.view(), f.phone.view()},
 		Payload: json.RawMessage(rawPayload), Box: box,
 	})
 	return box, ck, sealed
@@ -189,6 +188,7 @@ func (f *fileRun) put(stream, purpose, transferID, targetID string, box json.Raw
 
 func scenarioFiles() (*transcript, []sealedCase, []fileNegative) {
 	f := newFileRun("files", nil, 0)
+	defer mustClose(f.r)
 	f.enrollSender("sender")
 	f.enrollReceiver("receiver")
 
@@ -261,12 +261,12 @@ func scenarioFiles() (*transcript, []sealedCase, []fileNegative) {
 		{Name: "wrong-context-kind", Case: "files/multi-file", Context: "ticket:" + tid1, Expect: "sealed-failed"},
 		{Name: "tampered-segment-byte", Case: "files/multi-file", FlipSealedByte: &idx, Expect: "sealed-failed"},
 	}
-	f.tr.finish()
 	return f.tr, f.cases, negatives
 }
 
 func scenarioFilesZeroByte() *transcript {
 	f := newFileRun("files-zero-byte", nil, 0)
+	defer mustClose(f.r)
 	f.enrollSender("sender")
 	f.enrollReceiver("receiver")
 	tid := f.r.newID()
@@ -282,12 +282,12 @@ func scenarioFilesZeroByte() *transcript {
 	}
 	f.put("put-zero", "0-byte file seals to 16-byte tag", tid, f.tablet.ID, box, sealed)
 	_ = f.rc.expect(wire.TypeFileArrived).(*wire.FileArrived)
-	f.tr.finish()
 	return f.tr
 }
 
 func scenarioFilesPaging() *transcript {
 	f := newFileRun("files-paging", nil, 0)
+	defer mustClose(f.r)
 	f.enrollSender("sender")
 	f.enrollReceiver("receiver")
 	padBox := json.RawMessage(fmt.Sprintf(`{"ct":%q}`, strings.Repeat("a", 88000)))
@@ -303,7 +303,6 @@ func scenarioFilesPaging() *transcript {
 	}
 	f.rc.send(&wire.FileList{Since: int64Ptr(int64(len(q1.Records)))})
 	_ = f.rc.expect(wire.TypeFileQueue).(*wire.FileQueue)
-	f.tr.finish()
 	return f.tr
 }
 
@@ -313,6 +312,7 @@ func scenarioFilesLimits() *transcript {
 		p.FilesPerAccount = 1
 		p.FileBytesPerAccount = 64
 	}, 0)
+	defer mustClose(f.r)
 	f.enrollSender("sender")
 	f.enrollReceiver("receiver")
 	padBox := json.RawMessage(`{"ct":"AA"}`)
@@ -320,31 +320,34 @@ func scenarioFilesLimits() *transcript {
 	s.send(&wire.FilePut{TransferID: f.r.newID(), TargetDeviceID: f.tablet.ID, Size: 65, Box: padBox})
 	s.expectRefused(wire.ReasonLimitReached)
 	s.expectClosed()
-	f.tr.finish()
 	return f.tr
 }
 
 func scenarioFilesExpiry() *transcript {
 	f := newFileRun("files-expiry", nil, 0)
+	defer mustClose(f.r)
 	f.enrollSender("sender")
 	f.enrollReceiver("receiver")
 	tid := f.r.newID()
 	f.put("put-expire", "stored before retention", tid, f.tablet.ID, json.RawMessage(`{"ct":"AA"}`), []byte("0123456789abcdef"))
 	_ = f.rc.expect(wire.TypeFileArrived).(*wire.FileArrived)
-	f.r.clock.advance(time.Duration(fileRetentionSeconds)*time.Second - time.Second)
-	f.r.env.Engine.Sweep(f.r.clock.Now())
+	f.r.clock.Add(time.Duration(fileRetentionSeconds)*time.Second - time.Second)
+	if n, err := f.r.env.Files.Sweep(); err != nil || n != 0 {
+		failf("a sweep 1s before retention removed %d transfers: %v", n, err)
+	}
 	f.pc.send(&wire.FileState{TransferIDs: []string{tid}})
 	st1 := f.pc.expect(wire.TypeFileStates).(*wire.FileStates)
 	if len(st1.Records) != 1 {
 		failf("transfer should still exist 1s before expiry")
 	}
-	f.r.clock.advance(time.Second)
-	f.r.env.Engine.Sweep(f.r.clock.Now())
+	f.r.clock.Add(time.Second)
+	if n, err := f.r.env.Files.Sweep(); err != nil || n != 1 {
+		failf("a sweep at retention removed %d transfers: %v", n, err)
+	}
 	f.pc.send(&wire.FileState{TransferIDs: []string{tid}})
 	st2 := f.pc.expect(wire.TypeFileStates).(*wire.FileStates)
 	if len(st2.Records) != 0 {
 		failf("transfer should expire at retention")
 	}
-	f.tr.finish()
 	return f.tr
 }

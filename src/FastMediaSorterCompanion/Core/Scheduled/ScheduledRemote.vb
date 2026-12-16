@@ -10,13 +10,15 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Text
 Imports System.Text.Json
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Microsoft.VisualBasic
 
 ''' <summary>
 ''' Consent setting for remote schedule requests (DEVICE-EXCHANGE 1.15 item FT).
 ''' </summary>
 Public Enum ScheduledRemoteConsent
-    ''' <summary>Ask every time (default). In unattended execution mutations are declined.</summary>
+    ''' <summary>Ask every time (default): prompts the person for save/delete/run with a 60 s timeout counting as declined.</summary>
     Ask = 0
     ''' <summary>Always allow remote schedules from devices of the account.</summary>
     Always = 1
@@ -110,19 +112,61 @@ Friend NotInheritable Class ScheduledRemoteRing
 End Class
 
 ''' <summary>
+''' Details presented to the person at the PC when remote schedule consent is <see cref="ScheduledRemoteConsent.Ask"/>.
+''' </summary>
+Friend NotInheritable Class ScheduledRemoteConsentRequest
+
+    Public ReadOnly Property RequesterDeviceId As String
+    Public ReadOnly Property RequesterDeviceName As String
+    Public ReadOnly Property Verb As String
+    Public ReadOnly Property IsCreate As Boolean
+    Public ReadOnly Property Operation As ScheduledOperation
+    Public ReadOnly Property TimeoutSeconds As Integer
+
+    Public Sub New(requesterDeviceId As String, requesterDeviceName As String, verb As String,
+                   isCreate As Boolean, operation As ScheduledOperation, timeoutSeconds As Integer)
+        Me.RequesterDeviceId = If(requesterDeviceId, String.Empty)
+        Me.RequesterDeviceName = If(requesterDeviceName, String.Empty)
+        Me.Verb = If(verb, String.Empty)
+        Me.IsCreate = isCreate
+        Me.Operation = operation
+        Me.TimeoutSeconds = Math.Max(1, timeoutSeconds)
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return NameOf(ScheduledRemoteConsentRequest)
+    End Function
+
+End Class
+
+''' <summary>
+''' Prompts the local user for consent on a remote schedule mutation request under <see cref="ScheduledRemoteConsent.Ask"/>.
+''' </summary>
+Friend Interface IScheduledRemoteConsentPrompt
+    Function AskAsync(request As ScheduledRemoteConsentRequest, ct As CancellationToken) As Task(Of Boolean)
+End Interface
+
+''' <summary>
 ''' Dispatches remote schedule verbs and builds the response payload (DEVICE-EXCHANGE 1.15 items FR to FV).
 ''' </summary>
 Friend NotInheritable Class ScheduledRemoteDispatcher
+
+    Friend Const DefaultConsentTimeoutSeconds As Integer = 60
 
     Private ReadOnly _engine As ScheduledEngine
     Private ReadOnly _localDeviceId As String
     Private ReadOnly _installed As Boolean
     Private _consentOverride As Nullable(Of ScheduledRemoteConsent)
+    Private _consentPrompt As IScheduledRemoteConsentPrompt
+    Private _consentTimeout As TimeSpan = TimeSpan.FromSeconds(DefaultConsentTimeoutSeconds)
 
-    Public Sub New(engine As ScheduledEngine, localDeviceId As String, Optional installed As Boolean = True)
+    Public Sub New(engine As ScheduledEngine, localDeviceId As String,
+                   Optional installed As Boolean = True,
+                   Optional consentPrompt As IScheduledRemoteConsentPrompt = Nothing)
         _engine = engine
         _localDeviceId = If(localDeviceId, String.Empty)
         _installed = installed
+        _consentPrompt = consentPrompt
     End Sub
 
     ''' <summary>Test hook to override consent mode without writing registry.</summary>
@@ -135,6 +179,26 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
         End Set
     End Property
 
+    ''' <summary>Consent prompt used when <see cref="ScheduledRemoteConsent.Ask"/> applies to a mutation.</summary>
+    Friend Property ConsentPrompt As IScheduledRemoteConsentPrompt
+        Get
+            Return _consentPrompt
+        End Get
+        Set(value As IScheduledRemoteConsentPrompt)
+            _consentPrompt = value
+        End Set
+    End Property
+
+    ''' <summary>Maximum time to wait for a consent decision before returning <c>declined</c> (default 60 s).</summary>
+    Friend Property ConsentTimeout As TimeSpan
+        Get
+            Return _consentTimeout
+        End Get
+        Set(value As TimeSpan)
+            _consentTimeout = value
+        End Set
+    End Property
+
     ''' <summary>The facts of a registered resource: the viewer's registry in the product, a stub in a test.</summary>
     Friend Property ResourceFacts As Func(Of String, ScheduledResourceFacts) = Function(id As String) ScheduledResourceRegistry.Lookup(id)
 
@@ -144,11 +208,59 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
         Return ScheduledRemoteSettings.GetConsent()
     End Function
 
+    Private Function EffectiveConsentTimeout() As TimeSpan
+        If _consentTimeout > TimeSpan.Zero Then Return _consentTimeout
+        Return TimeSpan.FromSeconds(DefaultConsentTimeoutSeconds)
+    End Function
+
+    Private Function ConsentTimeoutSeconds() As Integer
+        Return Math.Max(1, CInt(Math.Ceiling(EffectiveConsentTimeout().TotalSeconds)))
+    End Function
+
+    Private Async Function AskConsentAsync(request As ScheduledRemoteConsentRequest, ct As CancellationToken) As Task(Of Boolean)
+        Dim prompt As IScheduledRemoteConsentPrompt = _consentPrompt
+        If prompt Is Nothing OrElse ct.IsCancellationRequested Then Return False
+        Dim timeout As TimeSpan = EffectiveConsentTimeout()
+        Using promptCts As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
+            Using timerCts As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
+                Dim asking As Task(Of Boolean)
+                Try
+                    asking = prompt.AskAsync(request, promptCts.Token)
+                Catch
+                    Return False
+                End Try
+                If asking Is Nothing Then Return False
+                Dim timer As Task = Task.Delay(timeout, timerCts.Token)
+                Dim first As Task = Await Task.WhenAny(New Task() {asking, timer}).ConfigureAwait(False)
+                If Object.ReferenceEquals(first, asking) Then
+                    timerCts.Cancel()
+                    Try
+                        Return Await asking.ConfigureAwait(False)
+                    Catch
+                        Return False
+                    End Try
+                End If
+                promptCts.Cancel()
+                Return False
+            End Using
+        End Using
+    End Function
+
     ''' <summary>
     ''' Executes the clear JSON request body and returns the clear JSON response body.
     ''' Never throws: an unhandled failure maps to invalid-payload or unsupported.
     ''' </summary>
     Public Function Execute(fromDeviceId As String, requestId As String, clearJson As String) As String
+        Return ExecuteAsync(fromDeviceId, String.Empty, requestId, clearJson, CancellationToken.None).GetAwaiter().GetResult()
+    End Function
+
+    ''' <summary>
+    ''' Executes the clear JSON request body asynchronously, prompting the user when consent is <see cref="ScheduledRemoteConsent.Ask"/>.
+    ''' Never throws: an unhandled failure maps to invalid-payload, unsupported, or declined.
+    ''' </summary>
+    Public Async Function ExecuteAsync(fromDeviceId As String, requesterDeviceName As String,
+                                       requestId As String, clearJson As String,
+                                       Optional ct As CancellationToken = Nothing) As Task(Of String)
         Try
             Using doc As JsonDocument = JsonDocument.Parse(clearJson)
                 Dim root As JsonElement = doc.RootElement
@@ -180,24 +292,17 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
                     Case "history"
                         Return HandleHistory(root)
                     Case "save"
-                        If consent = ScheduledRemoteConsent.Ask Then
-                            Return Refusal("declined")
-                        End If
-                        Return HandleSave(root)
+                        Return Await HandleSaveAsync(fromDeviceId, requesterDeviceName, root, consent, ct).ConfigureAwait(False)
                     Case "delete"
-                        If consent = ScheduledRemoteConsent.Ask Then
-                            Return Refusal("declined")
-                        End If
-                        Return HandleDelete(root)
+                        Return Await HandleDeleteAsync(fromDeviceId, requesterDeviceName, root, consent, ct).ConfigureAwait(False)
                     Case "run"
-                        If consent = ScheduledRemoteConsent.Ask Then
-                            Return Refusal("declined")
-                        End If
-                        Return HandleRun(root)
+                        Return Await HandleRunAsync(fromDeviceId, requesterDeviceName, root, consent, ct).ConfigureAwait(False)
                     Case Else
                         Return Refusal("unsupported", "verb")
                 End Select
             End Using
+        Catch ex As OperationCanceledException
+            Return Refusal("declined")
         Catch ex As JsonException
             Return Refusal("invalid-payload", "definition")
         Catch ex As Exception
@@ -468,7 +573,9 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
         End Select
     End Function
 
-    Private Function HandleSave(root As JsonElement) As String
+    Private Async Function HandleSaveAsync(fromDeviceId As String, requesterDeviceName As String,
+                                         root As JsonElement, consent As ScheduledRemoteConsent,
+                                         ct As CancellationToken) As Task(Of String)
         Dim defEl As JsonElement = Nothing
         If Not root.TryGetProperty("definition", defEl) OrElse defEl.ValueKind <> JsonValueKind.Object Then
             Return Refusal("invalid-payload", "definition")
@@ -723,6 +830,19 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
             If Not BackupSideOpensByPath(op.Destination) Then Return Refusal("unsupported", "definition.destination")
         End If
 
+        ' Pre-validate without mutating the store so invalid requests refuse before asking the user.
+        Dim preIssues As List(Of ScheduledIssue) = _engine.Validate(op)
+        If preIssues IsNot Nothing AndAlso preIssues.Count > 0 Then
+            Return Refusal("invalid-payload", "definition")
+        End If
+
+        If consent = ScheduledRemoteConsent.Ask Then
+            Dim allowed As Boolean = Await AskConsentAsync(
+                New ScheduledRemoteConsentRequest(fromDeviceId, requesterDeviceName, "save", isCreate, op.Clone(), ConsentTimeoutSeconds()),
+                ct).ConfigureAwait(False)
+            If Not allowed Then Return Refusal("declined")
+        End If
+
         ' Saved through the engine: the same corrections, refusals and arming as the editor's own save
         Dim savedId As String = ""
         Dim issues As List(Of ScheduledIssue) = _engine.Upsert(op, savedId)
@@ -765,11 +885,15 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
             If desc IsNot Nothing Then name = If(desc.DisplayName, "")
         Catch
         End Try
+        Dim facts As ScheduledResourceFacts = ResourceFacts.Invoke(resourceId)
+        If String.IsNullOrWhiteSpace(name) AndAlso facts IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(facts.DisplayName) Then
+            name = facts.DisplayName
+        End If
         Return New ScheduledLocation With {
             .Kind = ScheduledLocationKind.Resource,
             .ResourceId = If(resourceId, ""),
             .ResourceName = name,
-            .Path = StoredPathOf(ResourceFacts.Invoke(resourceId), wirePath)
+            .Path = StoredPathOf(facts, wirePath)
         }
     End Function
 
@@ -866,7 +990,9 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
         Return Nothing
     End Function
 
-    Private Function HandleDelete(root As JsonElement) As String
+    Private Async Function HandleDeleteAsync(fromDeviceId As String, requesterDeviceName As String,
+                                           root As JsonElement, consent As ScheduledRemoteConsent,
+                                           ct As CancellationToken) As Task(Of String)
         Dim opIdEl As JsonElement = Nothing
         If Not root.TryGetProperty("operationId", opIdEl) OrElse String.IsNullOrWhiteSpace(opIdEl.GetString()) Then
             Return Refusal("invalid-payload", "operationId")
@@ -875,13 +1001,21 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
         Dim op As ScheduledOperation = _engine.TryGet(opId)
         If op Is Nothing Then
             Return Refusal("not-found", "operationId")
+        End If
+        If consent = ScheduledRemoteConsent.Ask Then
+            Dim allowed As Boolean = Await AskConsentAsync(
+                New ScheduledRemoteConsentRequest(fromDeviceId, requesterDeviceName, "delete", False, op.Clone(), ConsentTimeoutSeconds()),
+                ct).ConfigureAwait(False)
+            If Not allowed Then Return Refusal("declined")
         End If
         _engine.Delete(opId)
 
         Return "{""v"":1,""outcome"":""ok""}"
     End Function
 
-    Private Function HandleRun(root As JsonElement) As String
+    Private Async Function HandleRunAsync(fromDeviceId As String, requesterDeviceName As String,
+                                        root As JsonElement, consent As ScheduledRemoteConsent,
+                                        ct As CancellationToken) As Task(Of String)
         Dim opIdEl As JsonElement = Nothing
         If Not root.TryGetProperty("operationId", opIdEl) OrElse String.IsNullOrWhiteSpace(opIdEl.GetString()) Then
             Return Refusal("invalid-payload", "operationId")
@@ -890,6 +1024,12 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
         Dim op As ScheduledOperation = _engine.TryGet(opId)
         If op Is Nothing Then
             Return Refusal("not-found", "operationId")
+        End If
+        If consent = ScheduledRemoteConsent.Ask Then
+            Dim allowed As Boolean = Await AskConsentAsync(
+                New ScheduledRemoteConsentRequest(fromDeviceId, requesterDeviceName, "run", False, op.Clone(), ConsentTimeoutSeconds()),
+                ct).ConfigureAwait(False)
+            If Not allowed Then Return Refusal("declined")
         End If
 
         Dim outcome As TriggerOutcome = _engine.RunNow(opId)

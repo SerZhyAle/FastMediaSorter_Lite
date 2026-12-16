@@ -19,8 +19,12 @@ Namespace AppCommands
         ''' 1.12 (FMSWIN-0802): adds headless one-shot picture commands (<c>picture info</c>, <c>picture crop</c>,
         ''' <c>picture resize</c>, <c>picture sheet</c>, <c>picture compare</c>).
         ''' 1.13 (FMSWIN-0805, REMOTE-CONTROL 0.23 rule 29): adds <c>connected</c>, <c>server</c>, <c>since</c> and
-        ''' <c>functions</c> to <c>exchange status</c>.</summary>
-        Friend Const CliVersion As String = "1.13"
+        ''' <c>functions</c> to <c>exchange status</c>.
+        ''' 1.14 (FMSWIN-0876): adds local-only <c>exchange sign-in</c>, <c>exchange sign-out</c>, and the five
+        ''' <c>setup</c> verbs (<c>allow-commands</c>, <c>listen</c>, <c>grant</c>, <c>revoke</c>, <c>status</c>).</summary>
+        Friend Const CliVersion As String = "1.14"
+        ''' <summary>The <c>cliVersion</c> that added the local exchange account and setup verbs (ticket FMSWIN-0876).</summary>
+        Friend Const AccountSetupSince As String = "1.14"
         ''' <summary>The <c>cliVersion</c> that added the headless <c>picture *</c> commands (ticket FMSWIN-0802).</summary>
         Friend Const PictureSince As String = "1.12"
         ''' <summary>The <c>cliVersion</c> that added <c>page status</c> and <c>page open</c> (OCR-INVOCATION 1.3 Part 2,
@@ -45,6 +49,22 @@ Namespace AppCommands
         Friend Const SettingLabelEnglish As String = "Allow commands from other programs"
         Friend Const SettingPlaceEnglish As String = "Settings, General"
 
+        ' exchange sign-in, exchange sign-out: closed outcome tokens.
+        Friend Const AccountSignedIn As String = "signed-in"
+        Friend Const AccountRegistered As String = "registered"
+        Friend Const AccountAlready As String = "already"
+        Friend Const AccountUntrusted As String = "untrusted"
+        Friend Const AccountSignedOut As String = "signed-out"
+        Friend Const AccountNone As String = "none"
+
+        ' setup allow-commands, setup listen, setup grant, setup status: closed state/consent tokens.
+        Friend Const SwitchOn As String = "on"
+        Friend Const SwitchOff As String = "off"
+        Friend Const ConsentAsk As String = "ask"
+        Friend Const ConsentAlways As String = "always"
+        Friend Const LevelNoAccess As String = "no-access"
+        Friend Const ClassMixed As String = "mixed"
+
         Private Function Ex(code As Integer, meaning As String) As CommandExitCode
             Return New CommandExitCode With {.Code = code, .Meaning = meaning}
         End Function
@@ -61,6 +81,60 @@ Namespace AppCommands
         Private Function ResultArg() As CommandArg
             Return New CommandArg With {.Name = "result", .Kind = "path", .Required = False,
                                         .Description = "write the returned data to this file, whole"}
+        End Function
+
+        Private Function Ret(name As String, kind As String, description As String) As CommandReturn
+            Return New CommandReturn With {.Name = name, .Kind = kind, .Description = description}
+        End Function
+
+        Private Function SetupSpec(name As String, summary As String, synopsis As String) As CommandSpec
+            Return New CommandSpec With {.Name = name, .Summary = summary, .Synopsis = synopsis, .ColdStart = "start",
+                                         .Risk = CommandRisk.Safe, .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = AccountSetupSince}
+        End Function
+
+        Private Function StateArg() As CommandArg
+            Return New CommandArg With {.Name = "state", .Kind = "enum", .Required = True, .Positional = True, .Values = {SwitchOn, SwitchOff},
+                                        .Description = "the state to set"}
+        End Function
+
+        Private Function DeviceIdArg() As CommandArg
+            Return New CommandArg With {.Name = "device-id", .Kind = "string", .Required = True, .Positional = True,
+                                        .Description = "the device's id in the exchange account, as setup status names it"}
+        End Function
+
+        Private Function ChangedReturn() As CommandReturn
+            Return Ret("changed", "bool", "false when it already stood as asked")
+        End Function
+
+        Private Sub AddSetupExits(spec As CommandSpec, usage As String, unavailable As String)
+            spec.ExitCodes.Add(Ex(0, "set, or already as asked"))
+            spec.ExitCodes.Add(Ex(1, "the change could not be saved, or the program could not be started"))
+            spec.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            spec.ExitCodes.Add(Ex(10, usage & "; also the answer inside a shell that device exec opened, where these commands do not exist"))
+            spec.ExitCodes.Add(Ex(11, unavailable))
+        End Sub
+
+        ''' <summary>The classes a device can be granted: those of the program's remote verbs, in the order of the vocabulary.</summary>
+        Private Function RemoteClasses(m As CommandManifest) As String()
+            Dim held As New List(Of String)()
+            For Each risk As String In {CommandRisk.Safe, CommandRisk.ReadsUserData, CommandRisk.WritesUserData, CommandRisk.LeavesMachine,
+                                        CommandRisk.DevicePower, CommandRisk.RunsCode}
+                For Each c As CommandSpec In m.Commands
+                    If c.Remote Is Nothing OrElse Not String.Equals(c.Risk, risk, StringComparison.Ordinal) Then Continue For
+                    held.Add(risk)
+                    Exit For
+                Next
+            Next
+            Return held.ToArray()
+        End Function
+
+        ''' <summary>The remote verb names a device can be granted individually, in manifest order.</summary>
+        Private Function RemoteVerbs(m As CommandManifest) As String()
+            Dim verbs As New List(Of String)()
+            For Each c As CommandSpec In m.Commands
+                If c.Remote IsNot Nothing Then verbs.Add(c.Name)
+            Next
+            Return verbs.ToArray()
         End Function
 
         Friend Function Build() As CommandManifest
@@ -157,12 +231,18 @@ Namespace AppCommands
             AddScreenshot(m)
             AddSettings(m)
             AddExchangeAndResources(m)
+            AddExchangeAccount(m)
+            Dim classArg As CommandArg = Nothing
+            Dim verbArg As CommandArg = Nothing
+            AddSetup(m, classArg, verbArg)
             AddPage(m)
             AddPictureCommands(m)
 
             ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19) and FMSWIN-0630 (0.12 rules 26 and 27): the 17 Windows `device *`
             ' verbs, the same rows in both tables.
             DeviceVerbRows.AddTo(m, ExeName, DeviceSince)
+            classArg.Values = RemoteClasses(m)
+            verbArg.Values = RemoteVerbs(m)
 
 #If REMOTE_CONFORMANCE_BUILD Then
             ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
@@ -504,6 +584,177 @@ Namespace AppCommands
             m.Commands.Add(resList)
         End Sub
 
+        ''' <summary>FMSWIN-0876: local-only viewer exchange account verbs (<c>exchange sign-in</c>, <c>exchange sign-out</c>).
+        ''' Never remote (REMOTE-CONTROL rule 7).</summary>
+        Private Sub AddExchangeAccount(m As CommandManifest)
+            Dim signIn As New CommandSpec With {
+                .Name = "exchange sign-in",
+                .Summary = "Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent.",
+                .Synopsis = "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = True, .Since = AccountSetupSince}
+            signIn.Args.Add(New CommandArg With {.Name = "server", .Kind = "string", .Required = False,
+                                                 .Description = "address of the exchange server, host:port; needs --login"})
+            signIn.Args.Add(New CommandArg With {.Name = "connection-file", .Kind = "path", .Required = False,
+                                                 .Description = "a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account"})
+            signIn.Args.Add(New CommandArg With {.Name = "login", .Kind = "string", .Required = False,
+                                                 .Description = "account name; may be left out when the connection string carries it"})
+            signIn.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = True,
+                                                 .Description = "a UTF-8 file with the account password (the new account's password when registering); read once, never logged and never returned"})
+            signIn.Args.Add(New CommandArg With {.Name = "invitation-word-file", .Kind = "path", .Required = False,
+                                                 .Description = "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with a connection string that carries an invitation; read once, never logged and never returned"})
+            signIn.Args.Add(New CommandArg With {.Name = "fingerprint", .Kind = "string", .Required = False,
+                                                 .Description = "the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it"})
+            signIn.Args.Add(New CommandArg With {.Name = "device-name", .Kind = "string", .Required = False,
+                                                 .Description = "name of this device in the account; <computer> (viewer) when left out"})
+            signIn.Args.Add(New CommandArg With {.Name = "replace", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                 .Description = "re-enroll when this viewer already holds an entry for the same server and login"})
+            signIn.Args.Add(JsonArg())
+            signIn.Args.Add(ResultArg())
+            signIn.OneOf.Add({"server", "connection-file"})
+            signIn.Returns.Add(Ret("outcome", "string", AccountSignedIn & ", " & AccountRegistered & ", " & AccountAlready & " (this viewer already holds that account entry, nothing was sent) or " &
+                                                        AccountUntrusted & " (refused: the certificate is not the one named, or none was named)"))
+            signIn.Returns.Add(Ret("fingerprint", "string", "only with " & AccountUntrusted & ": the certificate the server presented, for the caller to compare and pass in --fingerprint"))
+            signIn.ExitCodes.Add(Ex(0, "signed in, registered, or already in that account"))
+            signIn.ExitCodes.Add(Ex(1, "the server refused the sign-in, or the program could not be started"))
+            signIn.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            signIn.ExitCodes.Add(Ex(10, "invalid or missing option; also the answer when the certificate needs --fingerprint"))
+            signIn.ExitCodes.Add(Ex(11, "a named file cannot be read, a question or a dialog is open in the running program, or the exchange client is not offered"))
+            signIn.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            signIn.ExitCodes.Add(Ex(15, "the server could not be reached"))
+            signIn.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange sign-in --server media.example.org:443 --login anna --secret-file C:\temp\pass.txt' -Wait -PassThru).ExitCode",
+                "0 when this viewer holds an account entry on that server"))
+            m.Commands.Add(signIn)
+
+            Dim signOut As New CommandSpec With {
+                .Name = "exchange sign-out",
+                .Summary = "Sign this viewer out of its exchange account entry (or all entries when no filter is given): forgets the local token, entry and keys, and revokes the device on the server when connected.",
+                .Synopsis = "exchange sign-out [--server <host:port>] [--login <name>] --yes [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = True, .Since = AccountSetupSince}
+            signOut.Args.Add(New CommandArg With {.Name = "server", .Kind = "string", .Required = False,
+                                                  .Description = "address of the exchange server entry to sign out from; omitted signs out all configured entries"})
+            signOut.Args.Add(New CommandArg With {.Name = "login", .Kind = "string", .Required = False,
+                                                  .Description = "account login to match beside --server"})
+            signOut.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                  .Description = "consent: signing in again needs the password"})
+            signOut.Args.Add(JsonArg())
+            signOut.Args.Add(ResultArg())
+            signOut.Returns.Add(Ret("outcome", "string", AccountSignedOut & " or " & AccountNone & " (no matching account entry was set up)"))
+            signOut.Returns.Add(Ret("removedCount", "int", "how many account entries were removed"))
+            signOut.Returns.Add(Ret("serverTold", "bool", "false when the server could not be told for at least one removed entry: the device stays in the account's list until another device removes it"))
+            signOut.ExitCodes.Add(Ex(0, "no matching account entry is set up in this viewer any more"))
+            signOut.ExitCodes.Add(Ex(1, "the program could not be started"))
+            signOut.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            signOut.ExitCodes.Add(Ex(10, "invalid option or no --yes given"))
+            signOut.ExitCodes.Add(Ex(11, "a question or a dialog is open in the running program, or the exchange client is not offered"))
+            signOut.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            signOut.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange sign-out --yes' -Wait -PassThru).ExitCode",
+                "0 when this viewer holds no matching account entry"))
+            m.Commands.Add(signOut)
+        End Sub
+
+        ''' <summary>FMSWIN-0876 (REMOTE-CONTROL rule 8): local-only viewer setup verbs. Never remote.</summary>
+        Private Sub AddSetup(m As CommandManifest, ByRef classArg As CommandArg, ByRef verbArg As CommandArg)
+            Dim setupAllow As CommandSpec = SetupSpec(
+                "setup allow-commands", "Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed.",
+                "setup allow-commands on --yes | off [--json] [--result <path>]")
+            setupAllow.Args.Add(StateArg())
+            setupAllow.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                     .Description = "consent: from now on other programs may ask this program to work with files, the clipboard and the network; needed with on"})
+            setupAllow.Args.Add(JsonArg())
+            setupAllow.Args.Add(ResultArg())
+            setupAllow.Returns.Add(Ret("allowCommands", "bool", "the setting now"))
+            setupAllow.Returns.Add(ChangedReturn())
+            AddSetupExits(setupAllow, "no --yes given with on", "a question or a dialog is open in the running program")
+            setupAllow.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup allow-commands on --yes' -Wait -PassThru).ExitCode",
+                "0 and commands of every class are admitted"))
+            m.Commands.Add(setupAllow)
+
+            Dim setupListen As CommandSpec = SetupSpec(
+                "setup listen", "Turn on or off whether this viewer accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant.",
+                "setup listen on --yes | off [--json] [--result <path>]")
+            setupListen.Args.Add(StateArg())
+            setupListen.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                      .Description = "consent: devices of the exchange account that hold a grant may ask this viewer for commands; needed with on"})
+            setupListen.Args.Add(JsonArg())
+            setupListen.Args.Add(ResultArg())
+            setupListen.Returns.Add(Ret("listening", "bool", "the switch now"))
+            setupListen.Returns.Add(ChangedReturn())
+            AddSetupExits(setupListen, "no --yes given with on", "a question or a dialog is open in the running program")
+            setupListen.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup listen on --yes' -Wait -PassThru).ExitCode",
+                "0 and this viewer accepts commands from the devices it granted"))
+            m.Commands.Add(setupListen)
+
+            Dim setupGrant As CommandSpec = SetupSpec(
+                "setup grant", "Let one controller device of the exchange account ask this viewer for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted.",
+                "setup grant <device-id> (--class <class> | --verb <name>) --consent ask|always --yes [--json] [--result <path>]")
+            setupGrant.Args.Add(DeviceIdArg())
+            classArg = New CommandArg With {.Name = "class", .Kind = "enum", .Required = False,
+                                            .Description = "the one class of commands to grant; mutually exclusive with --verb, there is no value for all of them"}
+            setupGrant.Args.Add(classArg)
+            verbArg = New CommandArg With {.Name = "verb", .Kind = "enum", .Required = False,
+                                           .Description = "the one remote verb to grant; mutually exclusive with --class"}
+            setupGrant.Args.Add(verbArg)
+            setupGrant.OneOf.Add({"class", "verb"})
+            setupGrant.Args.Add(New CommandArg With {.Name = "consent", .Kind = "enum", .Required = True, .Values = {ConsentAsk, ConsentAlways},
+                                                     .Description = "ask: the person at this device answers every request; always: a request runs without a question (refused for confirm: device verbs)"})
+            setupGrant.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                     .Description = "consent to the grant"})
+            setupGrant.Args.Add(JsonArg())
+            setupGrant.Args.Add(ResultArg())
+            setupGrant.Returns.Add(Ret("deviceId", "string", "the device"))
+            setupGrant.Returns.Add(Ret("class", "string", "the class granted (present when --class was given)"))
+            setupGrant.Returns.Add(Ret("verb", "string", "the verb granted (present when --verb was given)"))
+            setupGrant.Returns.Add(Ret("consent", "string", ConsentAsk & " or " & ConsentAlways))
+            setupGrant.Returns.Add(ChangedReturn())
+            AddSetupExits(setupGrant, "invalid or missing option, both or neither of --class and --verb, --consent always for a confirm: device verb, or no --yes given",
+                          "no exchange account is configured or connected, no matching device with a trusted key was found, or a question or a dialog is open in the running program")
+            setupGrant.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup grant dev_example --class safe --consent always --yes' -Wait -PassThru).ExitCode",
+                "0 and the device may ask for safe commands; setup status names the device ids"))
+            m.Commands.Add(setupGrant)
+
+            Dim setupRevoke As CommandSpec = SetupSpec(
+                "setup revoke", "Take every grant of one device back at once.",
+                "setup revoke <device-id> [--json] [--result <path>]")
+            setupRevoke.Args.Add(DeviceIdArg())
+            setupRevoke.Args.Add(JsonArg())
+            setupRevoke.Args.Add(ResultArg())
+            setupRevoke.Returns.Add(Ret("deviceId", "string", "the device"))
+            setupRevoke.Returns.Add(ChangedReturn())
+            AddSetupExits(setupRevoke, "invalid or missing option", "a question or a dialog is open in the running program")
+            setupRevoke.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'setup revoke dev_example' -Wait -PassThru).ExitCode",
+                "0 and the device holds no grant"))
+            m.Commands.Add(setupRevoke)
+
+            Dim setupStatus As New CommandSpec With {
+                .Name = "setup status",
+                .Summary = "Say how the switches stand and which controller devices of the viewer's exchange entries hold which grants.",
+                .Synopsis = "setup status [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = AccountSetupSince}
+            setupStatus.Args.Add(JsonArg())
+            setupStatus.Args.Add(ResultArg())
+            setupStatus.Returns.Add(Ret("allowCommands", "bool", "whether commands of a class other than safe are admitted"))
+            setupStatus.Returns.Add(Ret("listening", "bool", "whether this viewer accepts commands from the person's other devices"))
+            setupStatus.Returns.Add(Ret("devices", "array", "one object per device that can be granted or holds a grant: deviceId, name, online (bool), classes (an object: each class whose commands are not all " &
+                                                            LevelNoAccess & ", with " & ConsentAsk & ", " & ConsentAlways & " or " & ClassMixed &
+                                                            " when its commands differ) and verbs (an object: each remote verb with " & LevelNoAccess & ", " &
+                                                            ConsentAsk & " or " & ConsentAlways & "); no key, server or login"))
+            setupStatus.ExitCodes.Add(Ex(0, "answered"))
+            setupStatus.ExitCodes.Add(Ex(11, "not running"))
+            setupStatus.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            setupStatus.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'setup status --result C:\temp\setup.json' -Wait; Get-Content C:\temp\setup.json -Raw | ConvertFrom-Json",
+                "an object with allowCommands, listening and devices"))
+            m.Commands.Add(setupStatus)
+        End Sub
+
         ''' <summary>FMSWIN-0766 (OCR-INVOCATION 1.3 Part 2 section 4): query HTML viewer readiness and show a finished
         ''' doc-html-translate output folder in the viewer without modifying the folder.</summary>
         Private Sub AddPage(m As CommandManifest)
@@ -801,6 +1052,14 @@ Namespace AppCommands
         Friend Function IsCommandLine(args As IList(Of String)) As Boolean
             If args Is Nothing OrElse args.Count = 0 Then Return False
             Return CommandLineParser.IsReservedFirstWord(args(0), Build())
+        End Function
+
+        ''' <summary>The verbs the viewer answers even while a modal window is open (rule 10): read-only status checks and <c>device *</c>.</summary>
+        Friend Function IgnoresBusy(verb As String) As Boolean
+            Return String.Equals(verb, "status", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "exchange status", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "setup status", StringComparison.Ordinal) OrElse
+                   DeviceVerbRows.IsDeviceVerb(verb)
         End Function
 
     End Module

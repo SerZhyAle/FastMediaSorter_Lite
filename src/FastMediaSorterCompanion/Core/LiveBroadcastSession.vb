@@ -103,9 +103,13 @@ Friend NotInheritable Class LiveBroadcastSession
             RaiseEvent Changed(LiveSessionChange.Refused)
             Return result
         End If
+        Dim previousOwnId As String = state.OnAirBroadcastId
         state.OnAirBroadcastId = LiveBroadcastHost.Controller().State.BroadcastId
-        state.CastReceiverId = ""
-        state.CastReceiverName = ""
+        If String.IsNullOrEmpty(state.CastBroadcastId) OrElse String.Equals(state.CastBroadcastId, previousOwnId, StringComparison.Ordinal) Then
+            state.CastBroadcastId = ""
+            state.CastReceiverId = ""
+            state.CastReceiverName = ""
+        End If
         state.ExchangeNote = ""
         RaiseEvent Changed(LiveSessionChange.Started)
         Return result

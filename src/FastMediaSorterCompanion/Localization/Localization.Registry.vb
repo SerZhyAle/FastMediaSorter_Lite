@@ -45,6 +45,7 @@ Partial Public NotInheritable Class Localization
         AddLiveBroadcastStrings()      ' ticket 199: the live broadcast window, tray item and refusals (never 016's "Трансляции для StreamsPlayer")
         AddSendLogsStrings()    ' ticket 182 L-3/L-6: a log that cannot be included, no mail program (table linked from the viewer)
         AddScheduledStrings()   ' ticket 222: scheduled file operations - the page, the editor, the history, the tray items
+        AddRemoteScheduleStrings() ' FMSWIN-0887: remote schedule requester UI, CLI, and DEVICE-EXCHANGE 1.15 item FU refusals
         AddClipboardStrings()   ' spec 230: the clipboard through the exchange server - buttons, tray items, shortcuts, result lines
         AddOutwardAccessStrings()      ' ticket 239 CR-13: the guest invitation and the link with a password shown as not available
         AddAboutPageStrings()          ' ticket 243 T-6: the About group of the Share Manager - description, updates, help, project links, related projects

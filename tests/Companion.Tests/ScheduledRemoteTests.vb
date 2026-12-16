@@ -7,6 +7,8 @@ Option Compare Binary
 Imports System.IO
 Imports System.Text
 Imports System.Text.Json
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Xunit
 
@@ -86,22 +88,74 @@ Namespace Companion.Tests
         Public Sub Dispatcher_DeclinesMutationsUnderAskConsent()
             Dim tempDir As String = Path.Combine(Path.GetTempPath(), "fms_sched_test_" & Guid.NewGuid().ToString("N"))
             Try
-                Dim pair = CreateTestDispatcher(tempDir)
-                Dim dispatcher = pair.Item1
-                dispatcher.ConsentOverride = ScheduledRemoteConsent.Ask
+                Dim facts As Func(Of String, ScheduledResourceFacts) =
+                    Function(id As String) New ScheduledResourceFacts With {
+                        .Exists = True,
+                        .DisplayName = "NAS",
+                        .RootPath = If(String.Equals(id, "res-b", StringComparison.Ordinal), "/share", "/mov")
+                    }
+                Dim folder As String = Path.Combine(tempDir, "scheduled")
+                Directory.CreateDirectory(folder)
+                Dim journal As New ScheduledJournal(folder)
+                Dim services As New ScheduledServices With {.ResourceFacts = facts}
+                Dim store As New ScheduledStore(folder)
+                Using engine As New ScheduledEngine(store, journal, services)
+                    Dim dispatcher As New ScheduledRemoteDispatcher(engine, "dev-local-1") With {
+                        .ConsentOverride = ScheduledRemoteConsent.Ask,
+                        .ResourceFacts = facts
+                    }
 
-                ' Read verbs work under Ask
-                Dim placesRes As String = dispatcher.Execute("dev-remote-1", "req-1", "{""v"":1,""verb"":""places""}")
-                Using doc As JsonDocument = JsonDocument.Parse(placesRes)
-                    Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
-                End Using
+                    ' Seed one operation under Always first so delete and run hit valid targets under Ask.
+                    dispatcher.ConsentOverride = ScheduledRemoteConsent.Always
+                    Dim seedReq As String = "{""v"":1,""verb"":""save"",""definition"":{""name"":""Seed"",""action"":""copy""," &
+                        """source"":{""deviceId"":""dev-local-1"",""resourceId"":""res-a"",""path"":""in""}," &
+                        """destination"":{""deviceId"":""dev-local-1"",""resourceId"":""res-b"",""path"":""out""}," &
+                        """at"":{""hour"":2,""minute"":0},""intervalMinutes"":1440}}"
+                    Dim seedId As String
+                    Using seedDoc As JsonDocument = JsonDocument.Parse(dispatcher.Execute("dev-remote-1", "req-seed", seedReq))
+                        Assert.Equal("ok", seedDoc.RootElement.GetProperty("outcome").GetString())
+                        seedId = seedDoc.RootElement.GetProperty("operationId").GetString()
+                    End Using
 
-                ' Save is declined under Ask (unattended)
-                Dim saveReq As String = "{""v"":1,""verb"":""save"",""definition"":{""action"":""copy""}}"
-                Dim saveRes As String = dispatcher.Execute("dev-remote-1", "req-2", saveReq)
-                Using doc As JsonDocument = JsonDocument.Parse(saveRes)
-                    Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
-                    Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                    dispatcher.ConsentOverride = ScheduledRemoteConsent.Ask
+
+                    ' Read verbs work under Ask without prompting.
+                    Dim placesRes As String = dispatcher.Execute("dev-remote-1", "req-1", "{""v"":1,""verb"":""places""}")
+                    Using doc As JsonDocument = JsonDocument.Parse(placesRes)
+                        Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                    End Using
+
+                    Dim listRes As String = dispatcher.Execute("dev-remote-1", "req-list", "{""v"":1,""verb"":""list""}")
+                    Using doc As JsonDocument = JsonDocument.Parse(listRes)
+                        Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                    End Using
+
+                    Dim histRes As String = dispatcher.Execute("dev-remote-1", "req-hist", "{""v"":1,""verb"":""history"",""operationId"":""" & seedId & """}")
+                    Using doc As JsonDocument = JsonDocument.Parse(histRes)
+                        Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                    End Using
+
+                    ' With ConsentPrompt = Nothing (unattended), valid save, delete, and run decline without mutating the engine.
+                    Dim saveRes As String = dispatcher.Execute("dev-remote-1", "req-2", seedReq)
+                    Using doc As JsonDocument = JsonDocument.Parse(saveRes)
+                        Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
+                        Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                    End Using
+
+                    Dim delRes As String = dispatcher.Execute("dev-remote-1", "req-del", "{""v"":1,""verb"":""delete"",""operationId"":""" & seedId & """}")
+                    Using doc As JsonDocument = JsonDocument.Parse(delRes)
+                        Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
+                        Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                    End Using
+
+                    Dim runRes As String = dispatcher.Execute("dev-remote-1", "req-run", "{""v"":1,""verb"":""run"",""operationId"":""" & seedId & """}")
+                    Using doc As JsonDocument = JsonDocument.Parse(runRes)
+                        Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
+                        Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                    End Using
+
+                    Assert.Single(engine.Snapshot())
+                    Assert.NotNull(engine.TryGet(seedId))
                 End Using
             Finally
                 If Directory.Exists(tempDir) Then Directory.Delete(tempDir, True)
@@ -669,6 +723,264 @@ Namespace Companion.Tests
                 End Using
             End Using
         End Sub
+    End Class
+
+    ''' <summary>
+    ''' DEVICE-EXCHANGE 1.15 items FT &amp; FU: Ask consent prompts for save/delete/run with a 60 s timeout,
+    ''' answers reads without prompting, and short-circuits invalid/not-found mutations before asking.
+    ''' </summary>
+    <Collection(ScheduledCollection.Name)>
+    Public Class ScheduledRemoteConsentTests
+
+        Private NotInheritable Class StubPrompt
+            Implements IScheduledRemoteConsentPrompt
+
+            Private ReadOnly _handler As Func(Of ScheduledRemoteConsentRequest, CancellationToken, Task(Of Boolean))
+            Public ReadOnly Requests As New List(Of ScheduledRemoteConsentRequest)()
+
+            Public Sub New(handler As Func(Of ScheduledRemoteConsentRequest, CancellationToken, Task(Of Boolean)))
+                _handler = handler
+            End Sub
+
+            Public Function AskAsync(request As ScheduledRemoteConsentRequest, ct As CancellationToken) As Task(Of Boolean) Implements IScheduledRemoteConsentPrompt.AskAsync
+                Requests.Add(request)
+                Return _handler.Invoke(request, ct)
+            End Function
+        End Class
+
+        Private NotInheritable Class Kit
+            Implements IDisposable
+
+            Friend ReadOnly Tree As New ScratchTree()
+            Friend ReadOnly Hive As New ScratchHive()
+            Friend ReadOnly Clock As New ManualClock(New DateTime(2026, 12, 16, 1, 0, 0, DateTimeKind.Unspecified))
+            Friend ReadOnly Timers As New RecordingTimers()
+            Friend ReadOnly Engine As ScheduledEngine
+            Friend ReadOnly Prompt As StubPrompt
+            Friend ReadOnly Dispatcher As ScheduledRemoteDispatcher
+
+            Friend Sub New(handler As Func(Of ScheduledRemoteConsentRequest, CancellationToken, Task(Of Boolean)))
+                Dim facts As Func(Of String, ScheduledResourceFacts) =
+                    Function(id As String)
+                        If String.Equals(id, "res-a", StringComparison.Ordinal) Then
+                            Return New ScheduledResourceFacts With {.Exists = True, .DisplayName = "Camera", .RootPath = "/cam"}
+                        End If
+                        If String.Equals(id, "res-b", StringComparison.Ordinal) Then
+                            Return New ScheduledResourceFacts With {.Exists = True, .DisplayName = "Backup", .RootPath = "/bak"}
+                        End If
+                        Return New ScheduledResourceFacts With {.Exists = False}
+                    End Function
+                Dim folder As String = Tree.Dir("state")
+                Dim services As New ScheduledServices With {.Clock = AddressOf Clock.Read, .ResourceFacts = facts}
+                Engine = New ScheduledEngine(New ScheduledStore(folder), New ScheduledJournal(folder), services, Timers) With {.CatchUpDelay = TimeSpan.Zero}
+                Prompt = New StubPrompt(handler)
+                Dispatcher = New ScheduledRemoteDispatcher(Engine, "dev-local-1", True, Prompt) With {
+                    .ConsentOverride = ScheduledRemoteConsent.Ask,
+                    .ResourceFacts = facts
+                }
+            End Sub
+
+            Public Sub Dispose() Implements IDisposable.Dispose
+                Engine.Dispose()
+                Hive.Dispose()
+                Tree.Dispose()
+            End Sub
+        End Class
+
+        Private Const CreateCopyJson As String = "{""v"":1,""verb"":""save"",""definition"":{""name"":""Nightly copy"",""action"":""copy""," &
+            """source"":{""deviceId"":""dev-local-1"",""resourceId"":""res-a"",""path"":""in""}," &
+            """destination"":{""deviceId"":""dev-local-1"",""resourceId"":""res-b"",""path"":""out""}," &
+            """at"":{""hour"":2,""minute"":0},""intervalMinutes"":1440}}"
+
+        <Fact>
+        Public Async Function Ask_prompts_and_applies_save_delete_run_when_approved() As Task
+            Using kit As New Kit(Function(req, ct) Task.FromResult(True))
+                Dim opId As String = ""
+                Dim saveRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-save-1", CreateCopyJson)
+                Using doc As JsonDocument = JsonDocument.Parse(saveRes)
+                    Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                    opId = doc.RootElement.GetProperty("operationId").GetString()
+                End Using
+
+                Assert.Single(kit.Prompt.Requests)
+                Dim createReq As ScheduledRemoteConsentRequest = kit.Prompt.Requests(0)
+                Assert.Equal("dev-phone-1", createReq.RequesterDeviceId)
+                Assert.Equal("Pixel 9", createReq.RequesterDeviceName)
+                Assert.Equal("save", createReq.Verb)
+                Assert.True(createReq.IsCreate)
+                Assert.Equal(60, createReq.TimeoutSeconds)
+                Assert.Equal("Nightly copy", createReq.Operation.Name)
+
+                Dim updateJson As String = "{""v"":1,""verb"":""save"",""operationId"":""" & opId & """,""definition"":{""enabled"":false}}"
+                Dim updateRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-save-2", updateJson)
+                Using doc As JsonDocument = JsonDocument.Parse(updateRes)
+                    Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                End Using
+                Assert.Equal(2, kit.Prompt.Requests.Count)
+                Assert.False(kit.Prompt.Requests(1).IsCreate)
+                Assert.False(kit.Engine.TryGet(opId).Enabled)
+
+                Dim runRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-run-1", "{""v"":1,""verb"":""run"",""operationId"":""" & opId & """}")
+                Using doc As JsonDocument = JsonDocument.Parse(runRes)
+                    Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                End Using
+                Assert.Equal(3, kit.Prompt.Requests.Count)
+                Assert.Equal("run", kit.Prompt.Requests(2).Verb)
+
+                Dim delRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-del-1", "{""v"":1,""verb"":""delete"",""operationId"":""" & opId & """}")
+                Using doc As JsonDocument = JsonDocument.Parse(delRes)
+                    Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                End Using
+                Assert.Equal(4, kit.Prompt.Requests.Count)
+                Assert.Equal("delete", kit.Prompt.Requests(3).Verb)
+                Assert.Null(kit.Engine.TryGet(opId))
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function Ask_declines_mutations_when_prompt_declines() As Task
+            Using kit As New Kit(Function(req, ct) Task.FromResult(False))
+                kit.Dispatcher.ConsentOverride = ScheduledRemoteConsent.Always
+                Dim seedRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-seed", CreateCopyJson)
+                Dim seedId As String = JsonDocument.Parse(seedRes).RootElement.GetProperty("operationId").GetString()
+
+                kit.Dispatcher.ConsentOverride = ScheduledRemoteConsent.Ask
+
+                Dim saveRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-save", CreateCopyJson)
+                Using doc As JsonDocument = JsonDocument.Parse(saveRes)
+                    Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
+                    Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                End Using
+
+                Dim runRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-run", "{""v"":1,""verb"":""run"",""operationId"":""" & seedId & """}")
+                Using doc As JsonDocument = JsonDocument.Parse(runRes)
+                    Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
+                    Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                End Using
+
+                Dim delRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-del", "{""v"":1,""verb"":""delete"",""operationId"":""" & seedId & """}")
+                Using doc As JsonDocument = JsonDocument.Parse(delRes)
+                    Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
+                    Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                End Using
+
+                Assert.Equal(3, kit.Prompt.Requests.Count)
+                Assert.Single(kit.Engine.Snapshot())
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function Ask_times_out_and_declines_when_prompt_does_not_answer() As Task
+            Dim cancelled As Boolean = False
+            Using kit As New Kit(
+                Function(req, ct)
+                    Dim tcs As New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+                    ct.Register(Sub()
+                                    cancelled = True
+                                    tcs.TrySetResult(False)
+                                End Sub)
+                    Return tcs.Task
+                End Function)
+                kit.Dispatcher.ConsentTimeout = TimeSpan.FromMilliseconds(80)
+
+                Dim res As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-timeout", CreateCopyJson)
+                Using doc As JsonDocument = JsonDocument.Parse(res)
+                    Assert.Equal("refused", doc.RootElement.GetProperty("outcome").GetString())
+                    Assert.Equal("declined", doc.RootElement.GetProperty("reason").GetString())
+                End Using
+
+                Assert.True(cancelled)
+                Assert.Single(kit.Prompt.Requests)
+                Assert.Empty(kit.Engine.Snapshot())
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function Ask_answers_reads_without_prompting() As Task
+            Using kit As New Kit(Function(req, ct) Task.FromResult(True))
+                Dim placesRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-places", "{""v"":1,""verb"":""places""}")
+                Assert.Equal("ok", JsonDocument.Parse(placesRes).RootElement.GetProperty("outcome").GetString())
+
+                Dim listRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-list", "{""v"":1,""verb"":""list""}")
+                Assert.Equal("ok", JsonDocument.Parse(listRes).RootElement.GetProperty("outcome").GetString())
+
+                Dim histRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-hist", "{""v"":1,""verb"":""history"",""operationId"":""op-1""}")
+                Assert.Equal("ok", JsonDocument.Parse(histRes).RootElement.GetProperty("outcome").GetString())
+
+                Assert.Empty(kit.Prompt.Requests)
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function Ask_refuses_invalid_or_missing_target_without_prompting() As Task
+            Using kit As New Kit(Function(req, ct) Task.FromResult(True))
+                Dim missingSrc As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-bad-1", "{""v"":1,""verb"":""save"",""definition"":{""action"":""copy""}}")
+                Assert.Equal("invalid-payload", JsonDocument.Parse(missingSrc).RootElement.GetProperty("reason").GetString())
+
+                Dim badMember As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-bad-2", "{""v"":1,""verb"":""save"",""definition"":{""action"":""copy"",""unknownMember"":1}}")
+                Assert.Equal("unsupported", JsonDocument.Parse(badMember).RootElement.GetProperty("reason").GetString())
+
+                Dim missingDel As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-bad-3", "{""v"":1,""verb"":""delete"",""operationId"":""missing""}")
+                Assert.Equal("not-found", JsonDocument.Parse(missingDel).RootElement.GetProperty("reason").GetString())
+
+                Dim missingRun As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-bad-4", "{""v"":1,""verb"":""run"",""operationId"":""missing""}")
+                Assert.Equal("not-found", JsonDocument.Parse(missingRun).RootElement.GetProperty("reason").GetString())
+
+                Assert.Empty(kit.Prompt.Requests)
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function Always_applies_mutations_without_prompting() As Task
+            Using kit As New Kit(Function(req, ct) Task.FromResult(False))
+                kit.Dispatcher.ConsentOverride = ScheduledRemoteConsent.Always
+                Dim saveRes As String = Await kit.Dispatcher.ExecuteAsync("dev-phone-1", "Pixel 9", "req-always", CreateCopyJson)
+                Assert.Equal("ok", JsonDocument.Parse(saveRes).RootElement.GetProperty("outcome").GetString())
+                Assert.Empty(kit.Prompt.Requests)
+                Assert.Single(kit.Engine.Snapshot())
+            End Using
+        End Function
+
+        <Fact>
+        Public Sub Prompt_compose_formats_plain_language_summary()
+            Dim op As New ScheduledOperation With {
+                .Id = "op-1",
+                .Name = "Nightly copy",
+                .Action = ScheduledAction.Copy,
+                .Source = New ScheduledLocation With {.Kind = ScheduledLocationKind.Resource, .ResourceId = "res-a", .ResourceName = "Camera", .Path = "/cam/in"},
+                .Destination = New ScheduledLocation With {.Kind = ScheduledLocationKind.Resource, .ResourceId = "res-b", .ResourceName = "Backup", .Path = "/bak/out"},
+                .AnchorMinutes = 120,
+                .IntervalMinutes = 1440
+            }
+
+            Dim createReq As New ScheduledRemoteConsentRequest("dev-phone-1", "Phone" & vbLf & "Pixel", "save", True, op, 60)
+            Dim words As ExternalControlPendingRequest = ScheduledRemoteConsentPrompt.ComposeWords(createReq, ProductNames.ShareManager)
+            Assert.Contains("PhonePixel", words.Title)
+            Assert.Contains(ProductNames.ShareManager, words.Title)
+            Assert.DoesNotContain(vbLf, words.Title)
+
+            Dim full As String = ScheduledRemoteConsentPrompt.Compose(createReq, ProductNames.ShareManager)
+            Assert.Contains(Localization.T("добавить задачу расписания"), full)
+            Assert.Contains("Nightly copy", full)
+            Assert.Contains(ScheduledText.ShortActionName(ScheduledAction.Copy), full)
+            Assert.Contains("Camera", full)
+            Assert.Contains("Backup", full)
+            Assert.Contains("02:00", full)
+            Assert.DoesNotContain("operationId", full)
+            Assert.DoesNotContain("definition", full)
+
+            Dim updateReq As New ScheduledRemoteConsentRequest("dev-phone-1", "", "save", False, op, 60)
+            Dim updateText As String = ScheduledRemoteConsentPrompt.Compose(updateReq, ProductNames.ShareManager)
+            Assert.Contains(Localization.T("неизвестное устройство"), updateText)
+            Assert.Contains(Localization.T("изменить задачу расписания"), updateText)
+
+            Dim delReq As New ScheduledRemoteConsentRequest("dev-phone-1", "Phone", "delete", False, op, 60)
+            Assert.Contains(Localization.T("удалить задачу расписания"), ScheduledRemoteConsentPrompt.Compose(delReq, ProductNames.ShareManager))
+
+            Dim runReq As New ScheduledRemoteConsentRequest("dev-phone-1", "Phone", "run", False, op, 60)
+            Assert.Contains(Localization.T("запустить задачу расписания"), ScheduledRemoteConsentPrompt.Compose(runReq, ProductNames.ShareManager))
+        End Sub
+
     End Class
 
 End Namespace

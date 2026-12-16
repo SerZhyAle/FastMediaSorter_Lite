@@ -211,6 +211,28 @@ Public NotInheritable Class HostTypeFacts
         Next
     End Sub
 
+    <Theory>
+    <InlineData(KitProfile.Compact, 1.0, 1.0)>
+    <InlineData(KitProfile.Ordinary, 1.0, 1.0)>
+    <InlineData(KitProfile.Touch, 1.5, 1.0)>
+    <InlineData(KitProfile.Compact, 1.0, 2.0)>
+    Public Sub MetricResources_publishes_group_header_top_bottom_rule_and_lift_margin(profile As KitProfile, factor As Double, border As Double)
+        Dim m As KitMetrics = KitMetrics.ForProfile(profile, factor)
+        m.Border = border
+        Dim dict As ResourceDictionary = MetricResources.Build(m)
+
+        Dim topBottomKey As String = MetricResources.Key("BorderThickness.TopBottom")
+        Dim marginKey As String = MetricResources.Key("GroupHeaderMargin")
+        Assert.True(dict.Contains(topBottomKey), "Missing metric key " & topBottomKey)
+        Assert.True(dict.Contains(marginKey), "Missing metric key " & marginKey)
+
+        Dim rule As Thickness = Assert.IsType(Of Thickness)(dict(topBottomKey))
+        Dim lift As Thickness = Assert.IsType(Of Thickness)(dict(marginKey))
+        Assert.Equal(New Thickness(0.0, border, 0.0, border), rule)
+        Assert.Equal(New Thickness(0.0, -border, 0.0, 0.0), lift)
+        Assert.Equal(-rule.Top, lift.Top)
+    End Sub
+
     <Fact>
     Public Sub KitMetrics_compact_numbers()
         Dim m1 As KitMetrics = KitMetrics.ForProfile(KitProfile.Compact, 1.0)

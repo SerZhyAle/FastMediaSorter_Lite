@@ -64,6 +64,13 @@ Partial Friend NotInheritable Class ManagerPageContext
     Friend Property RunBackupRestoreHook As Func(Of ScheduledOperation, ScheduledBackupCopy, String, Action(Of Integer, Double?, String), CancellationToken, Task(Of BackupRestoreRunResult))
     ''' <summary>Replaces Explorer launch for the restored folder; Nothing = open in Explorer.</summary>
     Friend Property OpenRestoredFolderHook As Func(Of String, IPageSession, Task)
+    ''' <summary>Remote-schedule requester seams for UI model tests (FMSWIN-0887).</summary>
+    Friend Property RunRemoteSchedulePlaces As Func(Of String, CancellationToken, Task(Of RemoteScheduleReply))
+    Friend Property RunRemoteScheduleList As Func(Of String, CancellationToken, Task(Of RemoteScheduleReply))
+    Friend Property RunRemoteScheduleSave As Func(Of String, String, RemoteScheduleDefinition, CancellationToken, Task(Of RemoteScheduleReply))
+    Friend Property RunRemoteScheduleDelete As Func(Of String, String, CancellationToken, Task(Of RemoteScheduleReply))
+    Friend Property RunRemoteScheduleRun As Func(Of String, String, CancellationToken, Task(Of RemoteScheduleReply))
+    Friend Property RunRemoteScheduleHistory As Func(Of String, String, Integer?, CancellationToken, Task(Of RemoteScheduleReply))
 
     ''' <summary>The rows of the last load of the list; the first read loads them from the in-memory snapshot.</summary>
     Friend ReadOnly Property LastRows As IReadOnlyList(Of ScheduledListRow)
@@ -325,6 +332,206 @@ Partial Friend NotInheritable Class ManagerPageContext
             Await session.ShowAsync(ScheduledOutcomeDialogs.PasswordNotStored())
         End If
         Await session.RefreshAsync()
+    End Function
+
+    ' ---- remote schedule requester (FMSWIN-0887) -----------------------------------------------------------------
+
+    Friend Function RemoteScheduleDevices() As IReadOnlyList(Of ExchangeDeviceRecord)
+        Dim status As ExchangeDeviceStatus = AccountStatus()
+        Dim ownId As String = If(status Is Nothing, String.Empty, status.DeviceId)
+        Dim all As IReadOnlyList(Of ExchangeDeviceRecord) = AccountDevices()
+        Dim result As New List(Of ExchangeDeviceRecord)()
+        For Each d As ExchangeDeviceRecord In all
+            If d Is Nothing OrElse String.IsNullOrEmpty(d.DeviceId) Then Continue For
+            If Not String.IsNullOrEmpty(ownId) AndAlso String.Equals(d.DeviceId, ownId, StringComparison.Ordinal) Then Continue For
+            result.Add(d)
+        Next
+        result.Sort(Function(a, b)
+                        If a.IsOnline <> b.IsOnline Then Return If(a.IsOnline, -1, 1)
+                        Return String.Compare(a.DeviceName, b.DeviceName, StringComparison.CurrentCultureIgnoreCase)
+                    End Function)
+        Return result.AsReadOnly()
+    End Function
+
+    Friend Function CanOpenRemoteSchedule(ByRef disabledReason As String) As Boolean
+        disabledReason = Nothing
+        If Not ExchangeGateOpen Then
+            disabledReason = Localization.T("Войдите в учётную запись обмена, чтобы управлять расписанием на другом устройстве.")
+            Return False
+        End If
+        Dim status As ExchangeDeviceStatus = AccountStatus()
+        If status Is Nothing OrElse Not status.Configured Then
+            disabledReason = Localization.T("Войдите в учётную запись обмена, чтобы управлять расписанием на другом устройстве.")
+            Return False
+        End If
+        If status.State <> ExchangeAgentState.Online Then
+            disabledReason = Localization.T("Поток управления с сервером не подключён.")
+            Return False
+        End If
+        If RemoteScheduleDevices().Count = 0 Then
+            disabledReason = Localization.T("В учётной записи пока нет других устройств.")
+            Return False
+        End If
+        Return True
+    End Function
+
+    Friend Function SendRemoteSchedulePlacesAsync(targetDeviceId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply)
+        If RunRemoteSchedulePlaces IsNot Nothing Then Return RunRemoteSchedulePlaces.Invoke(targetDeviceId, ct)
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then Return Task.FromResult(RemoteScheduleReply.Failure(RemoteScheduleReplyKind.Offline, "", targetDeviceId, "unavailable"))
+        Return current.SendSchedulePlacesAsync(targetDeviceId, ct)
+    End Function
+
+    Friend Function SendRemoteScheduleListAsync(targetDeviceId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply)
+        If RunRemoteScheduleList IsNot Nothing Then Return RunRemoteScheduleList.Invoke(targetDeviceId, ct)
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then Return Task.FromResult(RemoteScheduleReply.Failure(RemoteScheduleReplyKind.Offline, "", targetDeviceId, "unavailable"))
+        Return current.SendScheduleListAsync(targetDeviceId, ct)
+    End Function
+
+    Friend Function SendRemoteScheduleSaveAsync(targetDeviceId As String, operationId As String,
+                                                definition As RemoteScheduleDefinition, ct As CancellationToken) As Task(Of RemoteScheduleReply)
+        If RunRemoteScheduleSave IsNot Nothing Then Return RunRemoteScheduleSave.Invoke(targetDeviceId, operationId, definition, ct)
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then Return Task.FromResult(RemoteScheduleReply.Failure(RemoteScheduleReplyKind.Offline, "", targetDeviceId, "unavailable"))
+        Return current.SendScheduleSaveAsync(targetDeviceId, operationId, definition, ct)
+    End Function
+
+    Friend Function SendRemoteScheduleDeleteAsync(targetDeviceId As String, operationId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply)
+        If RunRemoteScheduleDelete IsNot Nothing Then Return RunRemoteScheduleDelete.Invoke(targetDeviceId, operationId, ct)
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then Return Task.FromResult(RemoteScheduleReply.Failure(RemoteScheduleReplyKind.Offline, "", targetDeviceId, "unavailable"))
+        Return current.SendScheduleDeleteAsync(targetDeviceId, operationId, ct)
+    End Function
+
+    Friend Function SendRemoteScheduleRunAsync(targetDeviceId As String, operationId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply)
+        If RunRemoteScheduleRun IsNot Nothing Then Return RunRemoteScheduleRun.Invoke(targetDeviceId, operationId, ct)
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then Return Task.FromResult(RemoteScheduleReply.Failure(RemoteScheduleReplyKind.Offline, "", targetDeviceId, "unavailable"))
+        Return current.SendScheduleRunAsync(targetDeviceId, operationId, ct)
+    End Function
+
+    Friend Function SendRemoteScheduleHistoryAsync(targetDeviceId As String, operationId As String,
+                                                   limit As Integer?, ct As CancellationToken) As Task(Of RemoteScheduleReply)
+        If RunRemoteScheduleHistory IsNot Nothing Then Return RunRemoteScheduleHistory.Invoke(targetDeviceId, operationId, limit, ct)
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then Return Task.FromResult(RemoteScheduleReply.Failure(RemoteScheduleReplyKind.Offline, "", targetDeviceId, "unavailable"))
+        Return current.SendScheduleHistoryAsync(targetDeviceId, operationId, limit, ct)
+    End Function
+
+    Friend Async Function OpenRemoteScheduleAsync(session As IPageSession) As Task
+        If session Is Nothing Then Return
+        Dim why As String = Nothing
+        If Not CanOpenRemoteSchedule(why) Then
+            Await session.ShowAsync(ScheduledRemoteDialog.BuildResultDialog(
+                Localization.T("Расписание на другом устройстве"), why, Tone.Warning))
+            Return
+        End If
+
+        Dim devices As IReadOnlyList(Of ExchangeDeviceRecord) = RemoteScheduleDevices()
+        Dim chosen As ExchangeDeviceRecord = Nothing
+        Dim picker As EditorDialog = ScheduledRemoteDialog.BuildDevicePicker(devices, Sub(d) chosen = d)
+        Dim pickOutcome As DialogOutcome = Await session.ShowAsync(picker)
+        If pickOutcome Is Nothing OrElse Not pickOutcome.IsAffirmative OrElse chosen Is Nothing Then Return
+
+        Dim ct As CancellationToken = session.Cancel
+        Dim listReply As RemoteScheduleReply = Await SendRemoteScheduleListAsync(chosen.DeviceId, ct)
+        If Not listReply.Succeeded Then
+            Await session.ShowAsync(ScheduledRemoteDialog.BuildResultDialog(
+                Localization.T("Расписание на другом устройстве"),
+                ScheduledRemoteText.DescribeReplyFailure(listReply), Tone.Warning))
+            Return
+        End If
+
+        Dim placesReply As RemoteScheduleReply = Await SendRemoteSchedulePlacesAsync(chosen.DeviceId, ct)
+        If Not placesReply.Succeeded Then
+            Await session.ShowAsync(ScheduledRemoteDialog.BuildResultDialog(
+                Localization.T("Расписание на другом устройстве"),
+                ScheduledRemoteText.DescribeReplyFailure(placesReply), Tone.Warning))
+            Return
+        End If
+
+        Dim currentOps As IReadOnlyList(Of RemoteScheduleOperation) = listReply.Operations
+        Dim currentTruncated As Boolean = listReply.Truncated
+        Dim places As IReadOnlyList(Of RemoteSchedulePlace) = placesReply.Places
+
+        While True
+            Dim actionTaken As Boolean = False
+            Dim opsDialog As EditorDialog = ScheduledRemoteDialog.BuildOperationsDialog(
+                chosen, places, currentOps, currentTruncated,
+                onCreate:=Async Function(editorSession)
+                              If places.Count = 0 Then
+                                  Dim targetName As String = ScheduledRemoteDialog.DeviceLabel(chosen)
+                                  Await session.ShowAsync(ScheduledRemoteDialog.BuildResultDialog(
+                                      Localization.T("Расписание на другом устройстве"),
+                                      Localization.TF("На устройстве {0} нет доступных мест для расписания.", targetName), Tone.Warning))
+                                  Return
+                              End If
+                              Dim savedOk As Boolean = False
+                              Dim ed As EditorDialog = ScheduledRemoteDialog.BuildOperationEditor(
+                                  chosen, places, Nothing,
+                                  Async Function(opId, def, saveCt)
+                                      Dim r As RemoteScheduleReply = Await SendRemoteScheduleSaveAsync(chosen.DeviceId, opId, def, saveCt)
+                                      If r.Succeeded Then savedOk = True
+                                      Return r
+                                  End Function)
+                              Await session.ShowAsync(ed)
+                              If savedOk Then
+                                  actionTaken = True
+                                  Dim refreshed As RemoteScheduleReply = Await SendRemoteScheduleListAsync(chosen.DeviceId, ct)
+                                  If refreshed.Succeeded Then
+                                      currentOps = refreshed.Operations
+                                      currentTruncated = refreshed.Truncated
+                                  End If
+                              End If
+                          End Function,
+                onRun:=Async Function(op)
+                           Dim runReply As RemoteScheduleReply = Await SendRemoteScheduleRunAsync(chosen.DeviceId, op.OperationId, ct)
+                           Dim targetName As String = ScheduledRemoteDialog.DeviceLabel(chosen)
+                           If runReply.Succeeded Then
+                               Dim msg As String = If(runReply.Started,
+                                                      Localization.TF("Запуск запрошен на устройстве {0}.", targetName),
+                                                      Localization.TF("На устройстве {0} эта операция уже выполняется.", targetName))
+                               session.Notify(msg, Tone.Ok)
+                           Else
+                               Await session.ShowAsync(ScheduledRemoteDialog.BuildResultDialog(
+                                   Localization.T("Расписание на другом устройстве"),
+                                   ScheduledRemoteText.DescribeReplyFailure(runReply), Tone.Warning))
+                           End If
+                       End Function,
+                onHistory:=Async Function(op)
+                               Dim histReply As RemoteScheduleReply = Await SendRemoteScheduleHistoryAsync(chosen.DeviceId, op.OperationId, 20, ct)
+                               If Not histReply.Succeeded Then
+                                   Await session.ShowAsync(ScheduledRemoteDialog.BuildResultDialog(
+                                       Localization.T("История"),
+                                       ScheduledRemoteText.DescribeReplyFailure(histReply), Tone.Warning))
+                               Else
+                                   Await session.ShowAsync(ScheduledRemoteDialog.BuildHistoryDialog(chosen, op, places, histReply.Runs))
+                               End If
+                           End Function,
+                onDelete:=Async Function(op)
+                              Dim targetName As String = ScheduledRemoteDialog.DeviceLabel(chosen)
+                              Dim opTitle As String = ScheduledRemoteText.DescribeOperationTitle(op, places)
+                              Dim q As DialogOutcome = Await session.ShowAsync(ScheduledRemoteDialog.BuildDeleteQuestion(targetName, opTitle))
+                              If q Is Nothing OrElse Not q.IsAffirmative Then Return
+                              Dim delReply As RemoteScheduleReply = Await SendRemoteScheduleDeleteAsync(chosen.DeviceId, op.OperationId, ct)
+                              If delReply.Succeeded Then
+                                  actionTaken = True
+                                  session.Notify(Localization.TF("Операция удалена на устройстве {0}.", targetName), Tone.Ok)
+                                  Dim refreshed As RemoteScheduleReply = Await SendRemoteScheduleListAsync(chosen.DeviceId, ct)
+                                  If refreshed.Succeeded Then
+                                      currentOps = refreshed.Operations
+                                      currentTruncated = refreshed.Truncated
+                                  End If
+                              Else
+                                  Await session.ShowAsync(ScheduledRemoteDialog.BuildResultDialog(
+                                      Localization.T("Расписание на другом устройстве"),
+                                      ScheduledRemoteText.DescribeReplyFailure(delReply), Tone.Warning))
+                              End If
+                          End Function)
+            Dim listOutcome As DialogOutcome = Await session.ShowAsync(opsDialog)
+            If Not actionTaken OrElse listOutcome Is Nothing OrElse Not listOutcome.IsAffirmative Then Exit While
+        End While
     End Function
 
     ' ---- page scheduled-history (slice 14-C) ---------------------------------------------------------------------

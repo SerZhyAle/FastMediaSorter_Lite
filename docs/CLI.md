@@ -2,7 +2,7 @@
 
 <!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.13, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.14, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -31,6 +31,13 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`settings open`](#settings-open) | Open the Settings window on a page, and on a row of it when one is named. | `safe` | starts the program | 30000 ms |
 | [`exchange status`](#exchange-status) | Report whether an exchange account is set up and whether it is connected. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`resource list`](#resource-list) | List configured media resources (names and types, never passwords or addresses). | `reads-user-data` | answers by itself, starts no window | 5000 ms |
+| [`exchange sign-in`](#exchange-sign-in) | Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange sign-out`](#exchange-sign-out) | Sign this viewer out of its exchange account entry (or all entries when no filter is given): forgets the local token, entry and keys, and revokes the device on the server when connected. | `leaves-machine` | starts the program | 60000 ms |
+| [`setup allow-commands`](#setup-allow-commands) | Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed. | `safe` | starts the program | 30000 ms |
+| [`setup listen`](#setup-listen) | Turn on or off whether this viewer accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant. | `safe` | starts the program | 30000 ms |
+| [`setup grant`](#setup-grant) | Let one controller device of the exchange account ask this viewer for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted. | `safe` | starts the program | 30000 ms |
+| [`setup revoke`](#setup-revoke) | Take every grant of one device back at once. | `safe` | starts the program | 30000 ms |
+| [`setup status`](#setup-status) | Say how the switches stand and which controller devices of the viewer's exchange entries hold which grants. | `reads-user-data` | exit 11, not running | 5000 ms |
 | [`page status`](#page-status) | Report whether the HTML page viewer can show a finished converter result now. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`page open`](#page-open) | Show a finished doc-html-translate output folder in the viewer. | `safe` | starts the program | 60000 ms |
 | [`picture info`](#picture-info) | Read dimensions, format, transparency, orientation and file size for one picture or a folder, and optionally check required limits. | `reads-user-data` | answers by itself, starts no window | 60000 ms |
@@ -716,6 +723,275 @@ Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'resource list --result C
 ```
 
 Expect: the number of configured media resources.
+
+## exchange sign-in
+
+Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent.
+
+```
+exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--server` | string | no | address of the exchange server, host:port; needs --login |
+| `--connection-file` | path | no | a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account |
+| `--login` | string | no | account name; may be left out when the connection string carries it |
+| `--secret-file` | path | yes | a UTF-8 file with the account password (the new account's password when registering); read once, never logged and never returned |
+| `--invitation-word-file` | path | no | a UTF-8 file with the shared invitation word to register a new account; cannot be combined with a connection string that carries an invitation; read once, never logged and never returned |
+| `--fingerprint` | string | no | the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it |
+| `--device-name` | string | no | name of this device in the account; <computer> (viewer) when left out |
+| `--replace` | bool | no | re-enroll when this viewer already holds an entry for the same server and login |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+Exactly one of `--server`, `--connection-file` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | signed-in, registered, already (this viewer already holds that account entry, nothing was sent) or untrusted (refused: the certificate is not the one named, or none was named) |
+| `fingerprint` | string | only with untrusted: the certificate the server presented, for the caller to compare and pass in --fingerprint |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | signed in, registered, or already in that account |
+| 1 | the server refused the sign-in, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option; also the answer when the certificate needs --fingerprint |
+| 11 | a named file cannot be read, a question or a dialog is open in the running program, or the exchange client is not offered |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the server could not be reached |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange sign-in --server media.example.org:443 --login anna --secret-file C:\temp\pass.txt' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when this viewer holds an account entry on that server.
+
+## exchange sign-out
+
+Sign this viewer out of its exchange account entry (or all entries when no filter is given): forgets the local token, entry and keys, and revokes the device on the server when connected.
+
+```
+exchange sign-out [--server <host:port>] [--login <name>] --yes [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--server` | string | no | address of the exchange server entry to sign out from; omitted signs out all configured entries |
+| `--login` | string | no | account login to match beside --server |
+| `--yes` | bool | yes | consent: signing in again needs the password |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | signed-out or none (no matching account entry was set up) |
+| `removedCount` | int | how many account entries were removed |
+| `serverTold` | bool | false when the server could not be told for at least one removed entry: the device stays in the account's list until another device removes it |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | no matching account entry is set up in this viewer any more |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid option or no --yes given |
+| 11 | a question or a dialog is open in the running program, or the exchange client is not offered |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange sign-out --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when this viewer holds no matching account entry.
+
+## setup allow-commands
+
+Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed.
+
+```
+setup allow-commands on --yes | off [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--yes` | bool | no | consent: from now on other programs may ask this program to work with files, the clipboard and the network; needed with on |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `allowCommands` | bool | the setting now |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'setup allow-commands on --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and commands of every class are admitted.
+
+## setup listen
+
+Turn on or off whether this viewer accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant.
+
+```
+setup listen on --yes | off [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--yes` | bool | no | consent: devices of the exchange account that hold a grant may ask this viewer for commands; needed with on |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `listening` | bool | the switch now |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'setup listen on --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and this viewer accepts commands from the devices it granted.
+
+## setup grant
+
+Let one controller device of the exchange account ask this viewer for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted.
+
+```
+setup grant <device-id> (--class <class> | --verb <name>) --consent ask|always --yes [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<device-id>` | string | yes | the device's id in the exchange account, as setup status names it |
+| `--class` | enum | no | the one class of commands to grant; mutually exclusive with --verb, there is no value for all of them |
+| `--verb` | enum | no | the one remote verb to grant; mutually exclusive with --class |
+| `--consent` | enum | yes | ask: the person at this device answers every request; always: a request runs without a question (refused for confirm: device verbs) |
+| `--yes` | bool | yes | consent to the grant |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+Exactly one of `--class`, `--verb` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `deviceId` | string | the device |
+| `class` | string | the class granted (present when --class was given) |
+| `verb` | string | the verb granted (present when --verb was given) |
+| `consent` | string | ask or always |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option, both or neither of --class and --verb, --consent always for a confirm: device verb, or no --yes given; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | no exchange account is configured or connected, no matching device with a trusted key was found, or a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'setup grant dev_example --class safe --consent always --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and the device may ask for safe commands; setup status names the device ids.
+
+## setup revoke
+
+Take every grant of one device back at once.
+
+```
+setup revoke <device-id> [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<device-id>` | string | yes | the device's id in the exchange account, as setup status names it |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `deviceId` | string | the device |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'setup revoke dev_example' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and the device holds no grant.
+
+## setup status
+
+Say how the switches stand and which controller devices of the viewer's exchange entries hold which grants.
+
+```
+setup status [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.14.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `allowCommands` | bool | whether commands of a class other than safe are admitted |
+| `listening` | bool | whether this viewer accepts commands from the person's other devices |
+| `devices` | array | one object per device that can be granted or holds a grant: deviceId, name, online (bool), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 11 | not running |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'setup status --result C:\temp\setup.json' -Wait; Get-Content C:\temp\setup.json -Raw | ConvertFrom-Json
+```
+
+Expect: an object with allowCommands, listening and devices.
 
 ## page status
 
@@ -1611,7 +1887,7 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 <!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.22, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.24, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -1659,6 +1935,12 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`schedule remove`](#share-manager-schedule-remove) | Delete a scheduled operation definition without touching any backup files. | `writes-user-data` | starts the program | 30000 ms |
 | [`schedule run`](#share-manager-schedule-run) | Queue one scheduled operation or all enabled operations for immediate execution on the single lane; with --wait, wait for completion and exit with its outcome. | `writes-user-data` | starts the program | 600000 ms |
 | [`schedule history`](#share-manager-schedule-history) | Print the scheduled operations journal; with no manager running the program reads the journal, answers and exits. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
+| [`schedule remote-places`](#share-manager-schedule-remote-places) | Ask another device of the exchange account which directory places it offers for scheduled operations. | `reads-user-data` | exit 11, not running | 100000 ms |
+| [`schedule remote-list`](#share-manager-schedule-remote-list) | List scheduled operations configured on another device of this exchange account. | `reads-user-data` | exit 11, not running | 100000 ms |
+| [`schedule remote-save`](#share-manager-schedule-remote-save) | Create or update a scheduled operation on another device of this exchange account. | `leaves-machine` | exit 11, not running | 100000 ms |
+| [`schedule remote-delete`](#share-manager-schedule-remote-delete) | Delete a scheduled operation on another device of this exchange account. | `leaves-machine` | exit 11, not running | 100000 ms |
+| [`schedule remote-run`](#share-manager-schedule-remote-run) | Ask another device of this exchange account to run one of its scheduled operations now. | `leaves-machine` | exit 11, not running | 100000 ms |
+| [`schedule remote-history`](#share-manager-schedule-remote-history) | Read the run history of a scheduled operation on another device of this exchange account. | `reads-user-data` | exit 11, not running | 100000 ms |
 | [`device status`](#share-manager-device-status) | Report the state of this device: power, screen, volume and lock. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-get`](#share-manager-device-volume-get) | Say the device's master volume. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-set`](#share-manager-device-volume-set) | Set the device's master volume, change it by a delta, or mute it. | `safe` | exit 11, not running | 5000 ms |
@@ -2103,7 +2385,7 @@ broadcast list [--json] [--result <path>]
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
-| `broadcasts` | array | one object per active broadcast: id, source (http or live), kind, title and (for HTTP) mediaKind, itemCount, expiresAt and expired; no token or host path |
+| `broadcasts` | array | one object per active broadcast: id, source (http or live), kind, title, (for HTTP) mediaKind, itemCount, expiresAt and expired, and (for live) running, listeners and uploadBytesPerSecond; no token or host path |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3175,6 +3457,281 @@ Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule history --l
 ```
 
 Expect: an object with an entries array.
+
+<a id="share-manager-schedule-remote-places"></a>
+
+### schedule remote-places
+
+Ask another device of the exchange account which directory places it offers for scheduled operations.
+
+```
+schedule remote-places --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 100000 ms; idempotent: yes; since 1.24.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | target device id or display name in this exchange account |
+| `--request-id` | string | no | optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks |
+| `--timeout` | int | no | wait timeout in seconds (1..90; default 90) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | ok or refused |
+| `places` | array | offered places: deviceId, resourceId, name, readOnly |
+| `truncated` | bool | true when the target shortened the list for the 64 KiB payload limit |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered ok |
+| 1 | the target or server refused the request |
+| 2 | not proven: the target did not answer in time |
+| 10 | invalid or missing option |
+| 11 | not running, no exchange account, or target name ambiguous |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down, the server does not support remote schedules, or the device is unavailable |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-places --device Phone --json' -Wait
+```
+
+Expect: lists the places Phone allows for schedules.
+
+<a id="share-manager-schedule-remote-list"></a>
+
+### schedule remote-list
+
+List scheduled operations configured on another device of this exchange account.
+
+```
+schedule remote-list --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 100000 ms; idempotent: yes; since 1.24.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | target device id or display name in this exchange account |
+| `--request-id` | string | no | optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks |
+| `--timeout` | int | no | wait timeout in seconds (1..90; default 90) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | ok or refused |
+| `operations` | array | remote operations with operationId, definition and state |
+| `truncated` | bool | true when the target shortened the list |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered ok |
+| 1 | the target or server refused the request |
+| 2 | not proven: the target did not answer in time |
+| 10 | invalid or missing option |
+| 11 | not running, no exchange account, or target name ambiguous |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down, the server does not support remote schedules, or the device is unavailable |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-list --device Phone --json' -Wait
+```
+
+Expect: lists scheduled operations on Phone.
+
+<a id="share-manager-schedule-remote-save"></a>
+
+### schedule remote-save
+
+Create or update a scheduled operation on another device of this exchange account.
+
+```
+schedule remote-save --device <name-or-id> [--operation-id <id>] (--definition-file <path> | --action <copy|move|delete|archive|backup> --source-resource <id> [--source-device <id>] [--source-path <rel>] [--dest-resource <id>] [--dest-device <id>] [--dest-path <rel>] --at <HH:mm> --interval <min>) [--name <text>] [--enabled true|false] [--conflict skip|overwrite|keep-both] [--verify-before-delete] [--file-types <list>] [--time-filter all|since-last-run|last-hour|last-day] [--name-mask <mask>] [--exclude-mask <mask>] [--include-hidden] [--keep <1-999>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 100000 ms; idempotent: no; since 1.24.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | target device id or display name in this exchange account |
+| `--operation-id` | string | no | existing operation id to update; omit to create |
+| `--definition-file` | path | no | UTF-8 JSON file holding a raw item FS definition object; cannot be combined with --action |
+| `--action` | enum | no | operation action (required when creating without --definition-file) |
+| `--source-device` | string | no | source place deviceId (defaults to target device id) |
+| `--source-resource` | string | no | source place resourceId from schedule remote-places |
+| `--source-path` | string | no | relative folder inside the source place |
+| `--dest-device` | string | no | destination place deviceId (defaults to target device id) |
+| `--dest-resource` | string | no | destination place resourceId from schedule remote-places |
+| `--dest-path` | string | no | relative folder inside the destination place |
+| `--at` | string | no | daily time in 24-hour HH:mm on the target device's wall clock |
+| `--interval` | int | no | repeat interval in minutes (15 or more) |
+| `--name` | string | no | optional operation name (at most 80 characters) |
+| `--enabled` | enum | no | whether the schedule is enabled (true or false) |
+| `--conflict` | enum | no | conflict rule: skip, overwrite or keep-both |
+| `--verify-before-delete` | bool | no | verify archive before deleting originals |
+| `--file-types` | string | no | all, or comma-separated subset of images,audio,video,documents |
+| `--time-filter` | enum | no | time filter: all, since-last-run, last-hour or last-day |
+| `--name-mask` | string | no | semicolon-separated file name globs |
+| `--exclude-mask` | string | no | semicolon-separated exclude file name globs |
+| `--include-hidden` | bool | no | include hidden files |
+| `--keep` | int | no | numbered backup copies to keep (1..999, for backup) |
+| `--request-id` | string | no | optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks |
+| `--timeout` | int | no | wait timeout in seconds (1..90; default 90) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | ok or refused |
+| `operationId` | string | saved remote operation id |
+| `reason` | string | canonical refusal reason when outcome is refused |
+| `member` | string | offending definition member path when provided by the target |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | saved on the target device |
+| 1 | the target or server refused the schedule |
+| 2 | not proven: the target did not answer in time |
+| 10 | invalid or missing option |
+| 11 | not running, no exchange account, or target name ambiguous |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down, the server does not support remote schedules, or the device is unavailable |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-save --device Phone --action copy --source-resource res1 --dest-resource res2 --at 02:00 --interval 1440 --json' -Wait
+```
+
+Expect: saves a plain daily copy on Phone after one prompt.
+
+<a id="share-manager-schedule-remote-delete"></a>
+
+### schedule remote-delete
+
+Delete a scheduled operation on another device of this exchange account.
+
+```
+schedule remote-delete --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 100000 ms; idempotent: yes; since 1.24.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | target device id or display name in this exchange account |
+| `--operation-id` | string | yes | remote operation id to delete |
+| `--request-id` | string | no | optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks |
+| `--timeout` | int | no | wait timeout in seconds (1..90; default 90) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | ok or refused |
+| `operationId` | string | deleted operation id |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | deleted on the target device |
+| 1 | the target or server refused the deletion |
+| 2 | not proven: the target did not answer in time |
+| 10 | invalid or missing option |
+| 11 | not running, no exchange account, or target name ambiguous |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down, the server does not support remote schedules, or the device is unavailable |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-delete --device Phone --operation-id 42 --json' -Wait
+```
+
+Expect: deletes operation 42 on Phone.
+
+<a id="share-manager-schedule-remote-run"></a>
+
+### schedule remote-run
+
+Ask another device of this exchange account to run one of its scheduled operations now.
+
+```
+schedule remote-run --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 100000 ms; idempotent: no; since 1.24.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | target device id or display name in this exchange account |
+| `--operation-id` | string | yes | remote operation id to start |
+| `--request-id` | string | no | optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks |
+| `--timeout` | int | no | wait timeout in seconds (1..90; default 90) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | ok or refused |
+| `started` | bool | true when started, false when already running |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | run accepted by the target device |
+| 1 | the target or server refused the run |
+| 2 | not proven: the target did not answer in time |
+| 10 | invalid or missing option |
+| 11 | not running, no exchange account, or target name ambiguous |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down, the server does not support remote schedules, or the device is unavailable |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-run --device Phone --operation-id 42 --json' -Wait
+```
+
+Expect: starts operation 42 on Phone.
+
+<a id="share-manager-schedule-remote-history"></a>
+
+### schedule remote-history
+
+Read the run history of a scheduled operation on another device of this exchange account.
+
+```
+schedule remote-history --device <name-or-id> --operation-id <id> [--last <1-50>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 100000 ms; idempotent: yes; since 1.24.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | target device id or display name in this exchange account |
+| `--operation-id` | string | yes | remote operation id whose history is requested |
+| `--last` | int | no | maximum number of newest runs (1..50; default 20) |
+| `--request-id` | string | no | optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks |
+| `--timeout` | int | no | wait timeout in seconds (1..90; default 90) |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | ok or refused |
+| `runs` | array | newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered ok |
+| 1 | the target or server refused the request |
+| 2 | not proven: the target did not answer in time |
+| 10 | invalid or missing option |
+| 11 | not running, no exchange account, or target name ambiguous |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down, the server does not support remote schedules, or the device is unavailable |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-history --device Phone --operation-id 42 --json' -Wait
+```
+
+Expect: lists recent runs of operation 42 on Phone.
 
 <a id="share-manager-device-status"></a>
 

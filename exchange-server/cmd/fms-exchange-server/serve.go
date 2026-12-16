@@ -298,7 +298,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		Verifier: limits.NewVerifier(nil, l.VerifierConcurrency, 2*time.Second),
 		Limiter:  limiter, LoginLimiter: loginLimiter, Log: logger, Audit: audit,
 		PublicEndpoint: cfg.PublicEndpoint, ServerVersion: version,
-		Features: rendezvous.Features{Cast: true, Sealed: true, Schedule: false, Command: true}, Relay: relayHandler, Settings: standards, Notes: noteStore, Tickets: ticketStore, Files: fileStore,
+		Features: serveFeatures(), Relay: relayHandler, Settings: standards, Notes: noteStore, Tickets: ticketStore, Files: fileStore,
 	})
 	if err := engine.Ops().ResumeAccountRemovals(); err != nil {
 		printf(stderr, "cannot finish account removal: %v\n", err)
@@ -399,4 +399,8 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		}
 		return exitOK
 	}
+}
+
+func serveFeatures() rendezvous.Features {
+	return rendezvous.Features{Cast: true, Sealed: true, Schedule: true, Command: true}
 }

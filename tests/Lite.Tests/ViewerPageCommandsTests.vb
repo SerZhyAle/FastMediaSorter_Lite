@@ -21,7 +21,7 @@ Public Class ViewerPageManifestTests
     <Fact>
     Public Sub PageVerbs_AreDeclaredInManifestWithVersion19AndSafeClass()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.Equal("1.13", manifest.CliVersion)
+        Assert.Equal("1.14", manifest.CliVersion)
         Assert.Equal("1.9", ViewerCommandTable.PageSince)
 
         Dim statusSpec As CommandSpec = manifest.Find("page status")

@@ -63,6 +63,9 @@ Friend NotInheritable Class ViewerUiCatalog
             New DialogScene("live-password", "ask",
                             Function(state) LivePasswordDialogs.Prompt(New Runtime.CompilerServices.StrongBox(Of String)())) With {
                 .States = {"default"}},
+            New DialogScene(LiveCastDialogs.DialogId, "ask",
+                            Function(state) LiveCastDialogs.IncomingQuestion("Pixel 9", "Kitchen")) With {
+                .States = {"default"}},
             New DialogScene("q.download-retry", "ask",
                             Function(state) KitAskConvert.ToQuestion(
                                 ViewerBoxAnswerSets.SpecForSet("AS-RETRY", "q.download-retry",

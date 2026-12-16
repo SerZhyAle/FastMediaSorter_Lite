@@ -350,6 +350,24 @@ Friend NotInheritable Class ScheduledEngine
 
     ' --- editing -----------------------------------------------------------------------------------
 
+    ''' <summary>Validates a candidate definition using the engine's own rules without storing or arming it.</summary>
+    Friend Function Validate(operation As ScheduledOperation) As List(Of ScheduledIssue)
+        If operation Is Nothing Then
+            Return New List(Of ScheduledIssue) From {New ScheduledIssue(ScheduledIssueCode.DefinitionUnreadable)}
+        End If
+        Dim op As ScheduledOperation = operation.Clone()
+        ScheduledValidation.Normalize(op)
+        Dim issues As List(Of ScheduledIssue) = ScheduledValidation.Validate(op, services.Protection, services.ResourceFacts)
+        If issues.Count > 0 Then Return issues
+        SyncLock gate
+            Dim existing As ScheduledOperation = Nothing
+            If Not String.IsNullOrEmpty(op.Id) AndAlso ops.TryGetValue(op.Id, existing) AndAlso existing.Halt = ScheduledHalt.InvalidDefinition Then
+                Return New List(Of ScheduledIssue) From {New ScheduledIssue(ScheduledIssueCode.DefinitionUnreadable)}
+            End If
+        End SyncLock
+        Return issues
+    End Function
+
     ''' <summary>
     ''' Saves a new or edited definition: corrections applied, refusals returned (the editor shows them
     ''' and keeps its dialog), then stored and armed. Editing is the user fixing the operation, so a halt

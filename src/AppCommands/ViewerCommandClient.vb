@@ -89,6 +89,23 @@ Namespace AppCommands
 
             Dim wantsJson As Boolean = parsed.Flag("json")
             Dim resultPath As String = parsed.Value("result")
+
+            Dim accountRefusal As ParseRefusal = Nothing
+            If Not ViewerExchangeAccountCli.ValidateArguments(parsed, accountRefusal) Then
+                exitCode = Emit(CommandResponse.ForReason(requestId, accountRefusal.Reason, AppCommandsText.ForRefusal(accountRefusal)),
+                                wantsJson, Nothing, parsed.Spec.Name)
+                Return True
+            End If
+
+            ' FMSWIN-0747 / FMSWIN-0876: a shell that device exec opened carries the mark, and setup verbs do not exist in it.
+            Dim setupRefusal As ParseRefusal = Nothing
+            If Not ViewerSetupCli.ValidateArguments(parsed, setupRefusal,
+                    Not String.IsNullOrEmpty(Environment.GetEnvironmentVariable(DeviceVerbModel.ExecMarkVariable))) Then
+                exitCode = Emit(CommandResponse.ForReason(requestId, setupRefusal.Reason, AppCommandsText.ForRefusal(setupRefusal)),
+                                wantsJson, Nothing, parsed.Spec.Name)
+                Return True
+            End If
+
             Select Case parsed.Spec.Name
                 Case "commands"
                     AttachOutput()
@@ -227,7 +244,7 @@ Namespace AppCommands
             If response Is Nothing Then
                 response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
             End If
-            exitCode = Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done, request.ResultPath, Nothing), parsed.Spec.Name)
+            exitCode = Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done OrElse response.Data IsNot Nothing, request.ResultPath, Nothing), parsed.Spec.Name)
             Return True
         End Function
 
@@ -274,6 +291,29 @@ Namespace AppCommands
                 End If
                 Dim result As DocHtmlResult = DocHtmlResultReader.ReadStandaloneOutputDirectory(resolvedFolder)
                 Return ViewerPageCommands.RefusalForResult(requestId, result)
+            End If
+            If parsed.Spec.Name = ViewerExchangeAccountCli.SignInVerb OrElse parsed.Spec.Name = ViewerExchangeAccountCli.SignOutVerb Then
+                If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
+                    Return CommandResponse.ForReason(requestId, CommandReasons.SwitchOff, AppCommandsText.ForReason(CommandReasons.SwitchOff))
+                End If
+                If parsed.Spec.Name = ViewerExchangeAccountCli.SignInVerb Then
+                    If Not IO.File.Exists(SafeFullPath(parsed.Value("secret-file"))) Then
+                        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                            AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                                                                              .Detail = CommandLineParser.DetailBadValue, .Token = "--secret-file"}))
+                    End If
+                    If parsed.Has("connection-file") AndAlso Not IO.File.Exists(SafeFullPath(parsed.Value("connection-file"))) Then
+                        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                            AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                                                                              .Detail = CommandLineParser.DetailBadValue, .Token = "--connection-file"}))
+                    End If
+                    If parsed.Has("invitation-word-file") AndAlso Not IO.File.Exists(SafeFullPath(parsed.Value("invitation-word-file"))) Then
+                        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                            AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                                                                              .Detail = CommandLineParser.DetailBadValue, .Token = "--invitation-word-file"}))
+                    End If
+                End If
+                Return Nothing
             End If
             If parsed.Spec.Name <> "phone-code receive" Then Return Nothing
             If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then

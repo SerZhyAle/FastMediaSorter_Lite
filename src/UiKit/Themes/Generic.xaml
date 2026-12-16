@@ -1314,7 +1314,8 @@
                                               MinHeight="{DynamicResource Metric.GroupHeaderHeight}"
                                               Background="{DynamicResource Theme.Band}"
                                               BorderBrush="{DynamicResource Theme.Hairline}"
-                                              BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
+                                              BorderThickness="{DynamicResource Metric.BorderThickness.TopBottom}"
+                                              Margin="{DynamicResource Metric.GroupHeaderMargin}"
                                               AutomationProperties.AutomationId="{Binding Id}"
                                               AutomationProperties.Name="{Binding Caption}">
                             <Grid>
@@ -1345,7 +1346,7 @@
                                 <TextBlock Grid.Column="3"
                                            Foreground="{DynamicResource Theme.TextPrimary}"
                                            FontSize="{DynamicResource Metric.Text}"
-                                           FontWeight="SemiBold"
+                                           FontWeight="Bold"
                                            VerticalAlignment="Center">
                                     <TextBlock.Text>
                                         <Binding Path="Caption" />

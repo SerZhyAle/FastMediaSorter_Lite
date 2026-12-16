@@ -1,0 +1,310 @@
+{
+  "schema": "fms-exchange-lab-scenarios/1",
+  "area": "F1",
+  "title": "Account and devices",
+  "note": "Registration by invitation or by the shared invitation password, sign-in by string, QR or .fmsexch file, the pairing code for a watch, password change and reset, revoke, several servers in one client, leave. Every registration, deletion and reset runs on the disposable server 'spare' on MARK (account lab-spare and the accounts made from its invitations); lab-main on the live server is only signed in to, never changed. The destination line of a sign-in surface (item BN) and the certificate question of item EW are the only technical words the contract itself puts in front of the person; the lab counts them and does not hide them.",
+  "scenarios": [
+    {
+      "id": "F1-01",
+      "title": "Join my brother's family space from an invitation",
+      "kind": "happy",
+      "wish": "My brother sent me an invitation. I want to be in his family space on my phone by choosing a password, and nothing else.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'; the account made here is removed at the end so the server is left as found" },
+        "invitee": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"], "note": "never held an entry for this server" }
+      },
+      "preconditions": [
+        "the spare server is running and its account cap is not reached",
+        "the invitee device holds no entry for the spare server",
+        "the login the invitation expects is free"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "create one one-time invitation of the kind own device or family, with an expected login, and take its invitation string as text, as a QR and as a .fmsexch file", "observe": "the string is shown once at creation and keeps only its hash afterwards; the QR decodes to the same text byte for byte; no password, token or code of an account is in the string" },
+        { "by": "operator", "via": "outer", "do": "hand the file to the phone as an open with the system (adb push, then a view intent) and read the spare server's log", "observe": "reading the string never connects: the log shows no stream from the phone before the person presses the sign-in action" },
+        { "by": "invitee", "via": "novice", "do": "open the invitation on the phone", "observe": "the destination is shown before the password field takes focus; the login is filled from the string and can be edited; only a login and a password are asked; count screens, actions and every word the novice would not know" },
+        { "by": "invitee", "via": "novice", "do": "choose a password and press the one sign-in button", "observe": "the account and its first device are created together and the person lands on the list of the account's devices; an empty directory says what to do next and is not shown as an error" },
+        { "by": "operator", "via": "observer", "do": "read the account list, the device list and the invitation list of the spare server and its log", "observe": "one new account of the kind member with one device; the invitation is marked used; the log holds no password, no token and no invitation beyond the first 8 hex characters of a hash" }
+      ],
+      "decide": [
+        "from the opened invitation to the device list the person types a password and presses one button, and nothing else",
+        "no connection is made before the person presses the sign-in action",
+        "the account and its first device exist together or not at all",
+        "the only technical word on the path is the one destination line; nothing else frightens"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "the same invitation is used a second time on another device, or after the operator withdrew it", "expect": "the phone says This invitation does not work, then what to try: check the invitation or ask for a new one: this one may be wrong, already used or withdrawn; nothing is stored on the server", "proves": ["DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:DA"] },
+        { "case": "the person picks a login that already exists", "expect": "the phone says This login is already taken, Choose another one; the invitation is not consumed and works with another login", "proves": ["DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the password is too simple", "expect": "the phone says the password is too simple and states the rule in words (at least 10 characters, capital and small letters and digits); nothing is created and the invitation stays usable", "proves": ["DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the family computer is switched off when the button is pressed", "expect": "the phone says it cannot reach the server and offers the first step of the check list (wake the device that runs it); the invitation is not consumed and no half account exists", "proves": ["DEVICE-EXCHANGE:BR", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AO", "DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AR", "DEVICE-EXCHANGE:AD", "DEVICE-EXCHANGE:AE", "DEVICE-EXCHANGE:AZ", "DEVICE-EXCHANGE:BN", "DEVICE-EXCHANGE:AA", "DEVICE-EXCHANGE:Y", "DEVICE-EXCHANGE:HQ"],
+      "gaps": [
+        "canon: closed by FMSWIN-0730 - items BN and ED put the destination host:port on the face of every sign-in surface before the password field takes focus; the lexicon lists that line as the allowed unit destination-line (allowedUnits), measured as one unit and not as word hits"
+      ],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F1-02",
+      "title": "Join with the word the club gave me",
+      "kind": "happy",
+      "wish": "The club gave me a word and a file. I want to join from my computer by typing that word and choosing my own password.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" },
+        "invitee": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "the novice's PC, released build" }
+      },
+      "preconditions": [
+        "the shared invitation password is on at the spare server, registers the kind member, and is not on any string, QR or file",
+        "the operator hands a plain connection string file with no invitation in it",
+        "the invitee holds no entry for the spare server"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "turn the shared invitation password on under the password policy and write a plain connection string file", "observe": "the file holds the server and no secret; the shared word is shown nowhere after it was set" },
+        { "by": "invitee", "via": "novice", "do": "open the file, find where the club word goes and join", "observe": "opening the file only fills the form; joining is offered because the person types an invitation word; count screens and clicks until the field is found and every word the novice would not know" },
+        { "by": "invitee", "via": "novice", "do": "type the club word, a login and a password and press the one button", "observe": "the account and its first device are created together; the person lands on the devices list" },
+        { "by": "operator", "via": "observer", "do": "read the account list", "observe": "the new account is of the kind the shared invitation registers; accounts already registered are untouched" }
+      ],
+      "decide": [
+        "the field for the club word is found in at most three screens without help",
+        "a file with no invitation in it never registers by itself and never connects before the button",
+        "the shared word never appears on any screen after it was typed, nor in a log"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait"],
+      "failures": [
+        { "case": "a wrong club word, or the word was turned off a minute ago", "expect": "the PC says This invitation does not work and what to try (check the invitation or ask for a new one); no account and no device exist, even when the word was changed after the button was pressed", "proves": ["DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "three wrong words in a row, one second apart", "expect": "the PC says Too many attempts in a row and to wait a few seconds; the right word works at once after the wait, nothing remembers a failure and nothing locks", "proves": ["DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "an account cap of the server is reached", "expect": "the PC says a limit set on the server has been reached and to ask whoever runs it; nothing is created", "proves": ["DEVICE-EXCHANGE:AS", "DEVICE-EXCHANGE:CZ"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AP", "DEVICE-EXCHANGE:AQ", "DEVICE-EXCHANGE:AZ", "DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:BN", "DEVICE-EXCHANGE:Y", "DEVICE-EXCHANGE:BO"],
+      "owners": ["fms-lite"]
+    },
+    {
+      "id": "F1-03",
+      "title": "Put my second device in from a file, a picture or a link",
+      "kind": "happy",
+      "wish": "I already have an account. I want my other device to join by opening something my family sent me, without typing any address.",
+      "worlds": ["a"],
+      "roles": {
+        "operator": { "program": "fms-win-server", "nodes": ["W25"], "note": "the live server; lab-main is signed in to only" },
+        "device": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "signin-only": { "program": "streams-mob-phone", "nodes": ["phone", "avd-phone"], "note": "a program that only signs in and never registers (item AZ)" },
+        "web": { "program": "fms-web", "nodes": ["MARK"], "note": "the sign-in link the operator surface writes when the server serves the web client" }
+      },
+      "preconditions": [
+        "the operator surface can write the connection string of the live server with its certificate pin",
+        "the devices hold no entry for the live server"
+      ],
+      "steps": [
+        { "by": "operator", "via": "outer", "do": "write the plain connection string as text, as a .fmsexch file, as a QR and as the web sign-in link", "observe": "the four forms carry the same text byte for byte; the file has no byte-order mark and no trailing line break; a QR scan is a person's step, so the lab decodes the QR image and compares it" },
+        { "by": "device", "via": "novice", "do": "open the file on the phone and sign in with the login and the password", "observe": "reading the string fills the form and stops; the destination is shown first; with the certificate pin in the string there is no question about a certificate at all" },
+        { "by": "signin-only", "via": "novice", "do": "open an invitation string in the program that only signs in", "observe": "the program shows sign-in only, never a registration form; the login is filled from the string and nothing is submitted" },
+        { "by": "web", "via": "novice", "do": "open the web sign-in link in the lab browser", "observe": "the page fills the form from the string, uses it only for the server it was loaded from, clears the link text from the address bar at once and connects only on the button" },
+        { "by": "device", "via": "observer", "do": "read the entry the phone kept", "observe": "the entry holds the certificate pin and a device number of its own; the password is kept nowhere" }
+      ],
+      "decide": [
+        "no connection and no sign-in happen until the person presses the sign-in action, whatever the way the string arrived",
+        "the password goes only to the destination the string named",
+        "a program that only signs in never shows a registration form for a string that carries an invitation"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "bytes"],
+      "failures": [
+        { "case": "first contact: the string names a certificate pin, the device holds no entry for the server, and the server presents another certificate", "expect": "the person is told This server did not match the certificate named in your invitation and, as the next step, to check the invitation or ask for a new one; both fingerprints are shown and nothing is pinned (no trust action); with a held entry whose pin changed, certificate-changed stays", "proves": ["DEVICE-EXCHANGE:D", "DEVICE-EXCHANGE:HQ", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY", "DEVICE-EXCHANGE:BN"] },
+        { "case": "the text of a share code of the folder family is pasted instead of a server string", "expect": "the phone says this is not a server connection string, and never says to update the program", "proves": ["DEVICE-EXCHANGE:BO"] },
+        { "case": "a string with a later format prefix is opened", "expect": "one plain message that this program cannot read the string, with no demand to update and no crash", "proves": ["DEVICE-EXCHANGE:Y", "DEVICE-EXCHANGE:BO", "DEVICE-EXCHANGE:EB"] },
+        { "case": "the server's certificate is not from a trusted authority and the string carries no pin", "expect": "the person is asked once, with the whole fingerprint shown below the question, and nothing is saved until the answer", "proves": ["DEVICE-EXCHANGE:EW", "DEVICE-EXCHANGE:D"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:Y", "DEVICE-EXCHANGE:BN", "DEVICE-EXCHANGE:ED", "DEVICE-EXCHANGE:BO", "DEVICE-EXCHANGE:AE","DEVICE-EXCHANGE:AD", "DEVICE-EXCHANGE:AR", "DEVICE-EXCHANGE:AZ", "DEVICE-EXCHANGE:Z", "DEVICE-EXCHANGE:AA", "DEVICE-EXCHANGE:HQ"],
+      "gaps": [
+        "canon: closed by FMSWIN-0730 - the first-contact question of item EW (EN, RU, UK) is listed in the lexicon as the allowed unit first-contact-question (allowedUnits), measured as one unit and not as word hits; the words around it are still judged"
+      ],
+      "owners": ["fms-a", "streams-mob", "fms-web", "fms-lite"]
+    },
+    {
+      "id": "F1-04",
+      "title": "Put my watch in the account with one tap",
+      "kind": "happy",
+      "wish": "I want my watch to use my account without typing a password on a tiny screen.",
+      "worlds": ["a"],
+      "roles": {
+        "phone": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "watch": { "program": "fms-a-watch", "nodes": ["watch", "avd-watch"] },
+        "sp-phone": { "program": "streams-mob-phone", "nodes": ["phone", "avd-phone"], "note": "the StreamsPlayer pair, same steps" },
+        "sp-watch": { "program": "streams-mob-watch", "nodes": ["watch", "avd-watch"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', observer only" }
+      },
+      "preconditions": [
+        "the phone is signed in to the spare account and the watch holds no entry",
+        "the phone and the watch are connected over their own link"
+      ],
+      "steps": [
+        { "by": "phone", "via": "novice", "do": "choose to hand this account to the watch", "observe": "the phone asks the server for a one-time code and hands the watch the server, the login, the trust decision and the code; no password crosses; count actions" },
+        { "by": "watch", "via": "novice", "do": "accept on the watch", "observe": "the watch joins under its own device number, keeps its own token and answers the phone; count taps on the watch" },
+        { "by": "phone", "via": "observer", "do": "read the account's device list on the phone", "observe": "the watch is listed as a device of its own with the product value of the watch and the roles its build declares, never the phone's entry" },
+        { "by": "operator", "via": "observer", "do": "read the device list and the log of the spare server", "observe": "two devices; the code appears nowhere in the log; the account's password was never presented by the watch" },
+        { "by": "sp-phone", "via": "novice", "do": "do the same with the StreamsPlayer phone and its watch", "observe": "the StreamsPlayer watch is a device of its own with its own product value; the same one-tap flow" }
+      ],
+      "decide": [
+        "the watch is in the account with one action on the phone and one tap on the watch",
+        "no password and no stream crosses the phone to watch link",
+        "the watch is a separate device of the account, removable on its own"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "battery"],
+      "failures": [
+        { "case": "the code is used after its ten minutes", "expect": "the watch says in plain words that the code did not work and shows one fixed line to see the details on the phone; the phone offers a new code as the next step", "proves": ["DEVICE-EXCHANGE:CG", "DEVICE-EXCHANGE:DA", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the same code is offered to a second watch", "expect": "the second watch is refused with the one-time code wording, because a code serves one device; the first watch is unaffected", "proves": ["DEVICE-EXCHANGE:J", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "five wrong codes in a row are tried against the login", "expect": "every active code of the login is burned: a good code issued before now fails, and the person is told to ask for a new one; no password check is spent", "proves": ["DEVICE-EXCHANGE:J", "DEVICE-EXCHANGE:CY"] },
+        { "case": "no watch is connected when the person chooses to hand over", "expect": "the phone says no watch is reachable now; nothing is kept for a watch that returns later, because the code would only expire", "proves": ["DEVICE-EXCHANGE:CG"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:CG", "DEVICE-EXCHANGE:J", "DEVICE-EXCHANGE:AA", "DEVICE-EXCHANGE:BI", "DEVICE-EXCHANGE:CE", "DEVICE-EXCHANGE:AZ", "DEVICE-EXCHANGE:DA"],
+      "owners": ["fms-a", "streams-mob"]
+    },
+    {
+      "id": "F1-05",
+      "title": "I changed my password and everything still works",
+      "kind": "failure",
+      "wish": "I changed my password on one device. The others must ask me for the new one, and nothing of mine may be lost.",
+      "worlds": ["a"],
+      "roles": {
+        "owner": { "program": "fms-a-phone", "nodes": ["avd-phone"] },
+        "other": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "watch": { "program": "fms-a-watch", "nodes": ["avd-watch"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', for the reset" }
+      },
+      "preconditions": [
+        "all three devices are in the spare account and the PC has one attached resource",
+        "the phone holds a pairing code it asked for a minute ago"
+      ],
+      "steps": [
+        { "by": "owner", "via": "novice", "do": "change the password on the phone", "observe": "the old and the new password are asked; the phone stays signed in with a fresh token" },
+        { "by": "other", "via": "observer", "do": "read what the PC shows on its next contact", "observe": "the entry is kept with its attachments; the PC says the account's password was changed and asks for the password; nothing is removed" },
+        { "by": "other", "via": "novice", "do": "type the new password", "observe": "the same device number signs in again; the attached resource is where it was" },
+        { "by": "watch", "via": "observer", "do": "read the watch after the change", "observe": "the watch says what happened and shows the one fixed line for the details on the phone; the phone offers a new code for it" },
+        { "by": "operator", "via": "outer", "do": "reset the account's password from the server side", "observe": "every device of the account is signed out and none is spared; no device record is removed and every entry keeps its attachments" }
+      ],
+      "decide": [
+        "a password change signs the other devices out and never removes them or their attached resources",
+        "the person is asked for the password in plain words, never told the device was removed",
+        "a forgotten password points to the operator or a new invitation in words, since no e-mail recovery exists"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "the old password is typed wrong", "expect": "the phone says the login or the password is wrong, without saying which, and nothing is changed", "proves": ["DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:BR"] },
+        { "case": "the new password is too simple", "expect": "the phone states the rule in words and nothing is changed; the other devices stay signed in", "proves": ["DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "a pairing code asked before the change is used after it", "expect": "it is refused with the one-time code wording and the person is told to ask for a new one", "proves": ["DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "two password attempts are typed less than a second apart", "expect": "the second is told Too many attempts in a row and to wait a few seconds; no lockout follows", "proves": ["DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:CY"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AT", "DEVICE-EXCHANGE:AV", "DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:I", "DEVICE-EXCHANGE:BR", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F1-06",
+      "title": "My phone is lost, remove it and let it come back",
+      "kind": "failure",
+      "wish": "I lost my phone. I want to take it out of my account from my computer, and add it back if I find it.",
+      "worlds": ["a"],
+      "roles": {
+        "lost": { "program": "fms-a-phone", "nodes": ["avd-phone"] },
+        "keeper": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"] },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "preconditions": [
+        "the lost phone and the PC are devices of the spare account",
+        "the lost phone has one published resource and a running broadcast"
+      ],
+      "steps": [
+        { "by": "keeper", "via": "novice", "do": "open the list of my devices and remove the lost phone", "observe": "one confirmation in plain words; the phone leaves the list on every device at once and its resource and broadcast leave the directory" },
+        { "by": "lost", "via": "novice", "do": "open the app on the removed phone", "observe": "the phone says this device was removed from the account and, as the next step, to sign in again to add it back; it never retries as if the password were wrong" },
+        { "by": "lost", "via": "novice", "do": "sign in again with the account password", "observe": "the device is added back as a device of the account; its entry is the same one and what it had attached is rebound" },
+        { "by": "keeper", "via": "novice", "do": "sign out on this PC", "observe": "the PC ends what it runs for the account, unpublishes, revokes its own device and forgets the entry in that order; the list on the other devices loses the PC" },
+        { "by": "operator", "via": "observer", "do": "read the server's setup surface and its device list", "observe": "the setup surface states that trust among the account's devices is flat and what the operator can see; revoking changed no password and no PIN" }
+      ],
+      "decide": [
+        "a removed device is told it was removed, never that its password is wrong, and is never retried silently",
+        "a device that signs itself out leaves the list and forgets the entry in the contract's order",
+        "removing a device changes no password and no PIN"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "failure-words"],
+      "failures": [
+        { "case": "the server is off while the PC signs out", "expect": "the PC forgets the entry, says the old device stays in the account's list until another device removes it, and does not retry in the background", "proves": ["DEVICE-EXCHANGE:AB", "DEVICE-EXCHANGE:BR", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the removed phone knocks again with its old credentials", "expect": "the same answer as for any wrong credentials except for the removed device itself; no other device is revealed as existing", "proves": ["DEVICE-EXCHANGE:I"] },
+        { "case": "the PC was broadcasting when it signed out", "expect": "the broadcast ends first, then the rest of the sign-out runs", "proves": ["DEVICE-EXCHANGE:BL", "DEVICE-EXCHANGE:AB"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:I", "DEVICE-EXCHANGE:AB", "DEVICE-EXCHANGE:AV", "DEVICE-EXCHANGE:AA", "DEVICE-EXCHANGE:BR", "DEVICE-EXCHANGE:Q", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:DA"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F1-07",
+      "title": "Two servers in one app and leaving one of them",
+      "kind": "edge",
+      "wish": "I belong to my family's space and to my club's space. I want both in one app and to leave the club without losing anything of the family.",
+      "worlds": ["a"],
+      "roles": {
+        "device": { "program": "fms-a-phone", "nodes": ["phone", "avd-phone"] },
+        "family": { "program": "fms-win-server", "nodes": ["W25"], "note": "the live server, account lab-main" },
+        "club": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare', account lab-spare; raised account cap for the bound case" }
+      },
+      "preconditions": [
+        "the device holds one entry for the live server with one resource attached through it",
+        "the operator of the spare server can make disposable accounts and raise their cap"
+      ],
+      "steps": [
+        { "by": "device", "via": "novice", "do": "add the second server from its connection string", "observe": "the two entries are listed apart, each with its own device number; no number collides; the same phone shows once in each account's list under its own number" },
+        { "by": "device", "via": "observer", "do": "read the directory of each entry", "observe": "records, broadcasts and presence are shown per entry and never merged across accounts; a broadcast of one account is absent from the other's list" },
+        { "by": "device", "via": "novice", "do": "leave the second server", "observe": "the phone is removed from that account's list, the first entry is untouched; what was attached through the left entry stays shown as unavailable until the person removes it" },
+        { "by": "device", "via": "novice", "do": "add the left server again", "observe": "the new entry takes back what the old one left; nothing else is rebound" },
+        { "by": "club", "via": "outer", "do": "make disposable accounts until the phone holds as many entries as its program allows, then let the phone add one more", "observe": "the one more is refused before anything is written, locally or on the server, with words the person reads; no held entry, pin or device number is disturbed" }
+      ],
+      "decide": [
+        "the two entries never share a device number and never merge their directories",
+        "leaving one server deletes no attachment and touches no other entry",
+        "at the program's own bound a further entry is refused before it is enrolled anywhere"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "storage"],
+      "failures": [
+        { "case": "the second server is off when the person leaves it", "expect": "the phone forgets the entry locally, says the old device stays in that account's list until another device removes it, and keeps the first entry as it was", "proves": ["DEVICE-EXCHANGE:AB", "DEVICE-EXCHANGE:BR"] },
+        { "case": "the same server is added again under the same login", "expect": "the existing entry is signed in again under the same device number and a fresh token; no second entry appears", "proves": ["DEVICE-EXCHANGE:AA"] },
+        { "case": "a seventeenth entry is imported as a string, typed or handed from a phone", "expect": "every way of adding is refused alike, before any server is contacted", "proves": ["DEVICE-EXCHANGE:GH", "DEVICE-EXCHANGE:GW"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AA", "DEVICE-EXCHANGE:AB", "DEVICE-EXCHANGE:AD", "DEVICE-EXCHANGE:BJ", "DEVICE-EXCHANGE:GH", "DEVICE-EXCHANGE:GW", "DEVICE-EXCHANGE:AC"],
+      "owners": ["fms-a", "fms-lite"]
+    },
+    {
+      "id": "F1-08",
+      "title": "Delete my account completely",
+      "kind": "edge",
+      "wish": "I want my account gone, with everything of mine on the server, and I want to know it is really gone.",
+      "worlds": ["a"],
+      "roles": {
+        "holder": { "program": "fms-win-share-manager", "nodes": ["SZAMEDIA"], "note": "signed in to a disposable account on the spare server" },
+        "other": { "program": "fms-a-phone", "nodes": ["avd-phone"], "note": "a second device of the same disposable account" },
+        "operator": { "program": "fms-win-server", "nodes": ["MARK"], "note": "the disposable server 'spare'" }
+      },
+      "preconditions": [
+        "the disposable account holds two devices, one published resource, a clipboard value and a note",
+        "the operator holds a second disposable account to delete from its side"
+      ],
+      "steps": [
+        { "by": "holder", "via": "novice", "do": "choose to delete the account on the PC", "observe": "the page asks for the current password and says in plain words what will disappear and that the server's log follows its operator's retention" },
+        { "by": "holder", "via": "novice", "do": "type the password and confirm", "observe": "the PC waits for the server's confirmation, then forgets the entry, its token and every cached PIN; what was attached stays on the PC as no longer published" },
+        { "by": "other", "via": "observer", "do": "read the second device a moment later", "observe": "its stream is closed and its token no longer works; it tells the person the device was removed or the account no longer exists, in plain words" },
+        { "by": "operator", "via": "observer", "do": "read the account, device and invitation lists and the data folder", "observe": "nothing of the account remains: no hash, no device, no resource, clipboard, note or setting; the login is free again" },
+        { "by": "operator", "via": "outer", "do": "delete the second disposable account from the server side", "observe": "the same erasure as the holder's; the log is not rewritten" }
+      ],
+      "decide": [
+        "the deletion is confirmed only after the server erased the account, and the login becomes free",
+        "the client forgets the entry, the token and every PIN it cached for it, and deletes no file of the person",
+        "a wrong password erases nothing and costs one attempt of the password pace"
+      ],
+      "measures": ["actions", "screens", "questions", "tech-words", "wait", "failure-words"],
+      "failures": [
+        { "case": "a wrong password is typed on the confirmation", "expect": "the PC says the login or the password is wrong and nothing is erased", "proves": ["DEVICE-EXCHANGE:AU", "DEVICE-EXCHANGE:CZ"] },
+        { "case": "the server cannot write while erasing", "expect": "the person is told it is not available right now and nothing is half-deleted from their side; the operator can retry the deletion while the server runs", "proves": ["DEVICE-EXCHANGE:AU", "DEVICE-EXCHANGE:CZ", "DEVICE-EXCHANGE:CY"] },
+        { "case": "two confirmations are pressed within one second", "expect": "the second is told Too many attempts in a row; the deletion runs once", "proves": ["DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:CY"] }
+      ],
+      "proves": ["DEVICE-EXCHANGE:AU", "DEVICE-EXCHANGE:AV", "DEVICE-EXCHANGE:AW", "DEVICE-EXCHANGE:AI", "DEVICE-EXCHANGE:BR", "DEVICE-EXCHANGE:CZ"],
+      "owners": ["fms-lite", "fms-a"]
+    }
+  ]
+}

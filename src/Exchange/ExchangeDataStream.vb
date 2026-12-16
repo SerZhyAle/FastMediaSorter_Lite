@@ -338,7 +338,7 @@ Friend NotInheritable Class ExchangeMessages
         Dim point As Byte() = Nothing
         If ExchangeDeviceKey.TryParseKem(description.E2eKem, point) Then
             capabilities.Add(ExchangeSealedNames.CapabilityE2e)
-            capabilities.Add("schedule-v1")
+            capabilities.Add(ExchangeWire.CapabilitySchedule)
             ' FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1: opt-in - only while the program's switch was on, and only beside the key
             If description.CarriesCommandCapability() Then capabilities.Add(ExchangeCommandDeclaration.Capability)
             env.SetRecord("e2eKey", "{""v"":" & ExchangeDeviceKey.E2eKeyVersion.ToString(Globalization.CultureInfo.InvariantCulture) &
@@ -405,6 +405,20 @@ Friend NotInheritable Class ExchangeMessages
     ''' forwards the frame unchanged, adding `fromDeviceId`.</summary>
     Public Shared Function CommandRequest(toDeviceId As String, requestId As String, boxJson As String) As ExchangeEnvelope
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CommandRequest).
+            SetText("toDeviceId", toDeviceId).SetText("requestId", requestId).SetRecord("box", boxJson)
+    End Function
+
+    ''' <summary>DEVICE-EXCHANGE 1.15 item FQ: a requester's `schedule-request` to one device of the account - the
+    ''' sealed box of item DH (context `schedule:&lt;requestId&gt;`, item FR) addressed to the one target and no other.</summary>
+    Public Shared Function ScheduleRequest(toDeviceId As String, requestId As String, boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.ScheduleRequest).
+            SetText("toDeviceId", toDeviceId).SetText("requestId", requestId).SetRecord("box", boxJson)
+    End Function
+
+    ''' <summary>DEVICE-EXCHANGE 1.15 item FQ: an answering device's `schedule-result` to the requester - the
+    ''' sealed box of item DH (context `schedule-result:&lt;requestId&gt;`, item FR) addressed to the requester alone.</summary>
+    Public Shared Function ScheduleResult(toDeviceId As String, requestId As String, boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.ScheduleResult).
             SetText("toDeviceId", toDeviceId).SetText("requestId", requestId).SetRecord("box", boxJson)
     End Function
 

@@ -1092,8 +1092,9 @@ Public Class AppCommandsTests
         ' and 1.10 added `commands --lang` (FMSWIN-0776), 1.11 added `show --page external-control` (FMSWIN-0778),
         ' and 1.12 added the five headless `picture *` verbs (FMSWIN-0802),
         ' and 1.13 added REMOTE-CONTROL 0.23 rule 29 fields to `exchange status` (FMSWIN-0805);
+        ' 1.14 adds local viewer `exchange sign-in`/`sign-out` and `setup` verbs (FMSWIN-0876);
         ' the drive verbs still say they are new in 1.1.
-        Assert.Equal("1.13", ViewerCommandTable.CliVersion)
+        Assert.Equal("1.14", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.NotNull(spec)

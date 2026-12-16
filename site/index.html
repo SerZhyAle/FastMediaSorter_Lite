@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-page-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- pre-paint: resolve theme + language before CSS so nothing flashes -->
+<script>
+(function(){
+  var t;try{t=localStorage.getItem('sza-theme');}catch(e){}
+  if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  var l;try{l=localStorage.getItem('sza-lang');}catch(e){}
+  var q=new URLSearchParams(location.search),requested=q.get('lang');if(!/^(en|ru|ua|uk)$/i.test(requested||''))requested=q.get('l');
+  if(requested){requested=requested.toLowerCase();if(requested==='uk')requested='ua';if(requested==='en'||requested==='ru'||requested==='ua')l=requested;}
+  if(l==='uk')l='ua';
+  if(l!=='ru'&&l!=='en'&&l!=='ua'){var n=(navigator.language||'en').toLowerCase();l=n.indexOf('ru')==0?'ru':n.indexOf('uk')==0?'ua':'en';}
+  document.documentElement.setAttribute('data-lang',l);
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('hreflang'))return;try{var u=new URL(a.href,location.href);if(u.hostname==='serzhyale.github.io'||u.hostname==='sza.od.ua'){var d=document.documentElement,p=d.getAttribute('data-page-lang')||d.getAttribute('data-lang');u.searchParams.delete('l');u.searchParams.set('lang',p==='ua'?'uk':p);a.href=u.href;}}catch(ignore){}});
+})();
+</script>
+<!-- This address is English only: the Russian and Ukrainian landings have their own pages (lang/ru/, lang/uk/). A locale
+     query naming another landing, or a stored RU or UA choice, moves the visitor there (PAGE-STYLE section 6 "Persisted choice
+     wins", amendment 2026-10-29 items 1 and 8: a valid query outranks the stored choice, ua reads as uk). navigator.language
+     alone never forwards, so a first visit and a crawler stay on this page. The EN link of those pages writes sza-lang=en,
+     which is why the move cannot loop. -->
+<script>
+(function(){
+  var go='';
+  try{
+    var q=new URLSearchParams(location.search),pick='',keys=['lang','l'],i,v,shipped=/^(en|ru|uk|de|it|es|fr|pt|ar|hi|bn|ur|zh)$/;
+    for(i=0;i<keys.length&&!pick;i++){v=(q.get(keys[i])||'').toLowerCase();if(v==='ua')v='uk';if(shipped.test(v))pick=v;}
+    if(!pick){v=localStorage.getItem('sza-lang');if(v==='ru')pick='ru';else if(v==='ua'||v==='uk')pick='uk';}
+    if(pick&&pick!=='en')go='lang/'+pick+'/';
+  }catch(e){}
+  if(go)location.replace(go+location.hash);
+})();
+</script>
+<title>File manager for Windows | Fast Media Sorter &amp; Sharing</title>
+<meta name="description" content="Media and file manager: sort photos and videos with one key per file. Folder sharing over SFTP and scheduled file operations.">
+<meta name="theme-color" content="#0a0f0a">
+<link rel="canonical" href="https://serzhyale.github.io/FastMediaSorter_Lite/">
+<link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FastMediaSorter_Lite/">
+<link rel="alternate" hreflang="ru" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ru/">
+<link rel="alternate" hreflang="uk" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/">
+<link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/">
+<link rel="alternate" hreflang="it" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/it/">
+<link rel="alternate" hreflang="es" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/es/">
+<link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/fr/">
+<link rel="alternate" hreflang="pt" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/pt/">
+<link rel="alternate" hreflang="ar" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ar/">
+<link rel="alternate" hreflang="hi" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/hi/">
+<link rel="alternate" hreflang="bn" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/bn/">
+<link rel="alternate" hreflang="ur" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/ur/">
+<link rel="alternate" hreflang="zh" href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/zh/">
+<link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FastMediaSorter_Lite/">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fast Media Sorter &amp; Sharing">
+<meta property="og:title" content="File manager for Windows | Fast Media Sorter &amp; Sharing">
+<meta property="og:description" content="Media and file manager: sort photos and videos with one key per file. Folder sharing over SFTP and scheduled file operations.">
+<meta property="og:url" content="https://serzhyale.github.io/FastMediaSorter_Lite/">
+<meta property="og:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: sort photos and videos with one key per file">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="uk_UA">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="File manager for Windows | Fast Media Sorter &amp; Sharing">
+<meta name="twitter:description" content="Media and file manager: sort photos and videos with one key per file. Folder sharing over SFTP and scheduled file operations.">
+<meta name="twitter:image" content="https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png">
+<meta name="twitter:image:alt" content="Fast Media Sorter &amp; Sharing for Windows: sort photos and videos with one key per file">
+<!-- gen:jsonld -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Fast Media Sorter & Sharing for Windows",
+  "description": "Media and file manager: sort photos and videos with one key per file. Folder sharing over SFTP and scheduled file operations.",
+  "url": "https://serzhyale.github.io/FastMediaSorter_Lite/",
+  "inLanguage": "en",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Windows 7, Windows 8.1, Windows 10, Windows 11",
+  "image": "https://serzhyale.github.io/FastMediaSorter_Lite/assets/social-card-1200x630.png",
+  "downloadUrl": "https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest",
+  "installUrl": "https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "SerZhyAle"
+  }
+}
+</script>
+<!-- /gen:jsonld -->
+
+<link rel="icon" href="assets/icons/Fast_Media_Sorter.ico" sizes="any">
+<link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="assets/sza-kit.css">
+<link rel="stylesheet" href="assets/fms-site.css">
+<link rel="stylesheet" href="assets/fms-buttons.css">
+<style>
+  .footer-langs{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;
+    margin:14px 0 0;padding-top:14px;border-top:1px solid var(--border);font-size:14px;opacity:.85}
+  .footer-langs a{text-decoration:none}
+  .site-header>.brand{margin-right:auto}
+  .hero{text-align:left;padding:1.2rem 0}
+  .hero .lead{max-width:none;margin:0 0 .9rem}
+  .lead-narrow{max-width:none}
+  .sec-head{text-align:left;max-width:none;margin:0 0 1.6rem}
+  .section-title{display:flex;align-items:center;gap:.7rem;font-family:var(--font-heading);
+    font-size:clamp(1.4rem,3.4vw,1.6rem);font-weight:700;margin-bottom:.4rem}
+  .section-title .hash{color:var(--acc)}
+  .section-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
+  .section-desc{color:var(--muted);max-width:none;font-size:.95rem}
+  .card h3{font-family:var(--font-heading);font-size:1.08rem;margin-bottom:.4rem;display:flex;align-items:center;gap:.5rem}
+  .card p{color:var(--text-2);font-size:.92rem}
+  .card .kbds{margin-top:.6rem;display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+  .scenario-card{display:flex;flex-direction:column;min-height:240px}
+  .scenario-head{display:flex;gap:.9rem;align-items:center;margin-bottom:1rem}
+  .scenario-icon{width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:10px;
+    background:rgba(255,255,255,.03);border:1px solid var(--border)}
+  .scenario-icon img{width:28px;height:28px}
+  .scenario-card h3{font-size:1.05rem;line-height:1.25;margin:0 0 .35rem}
+  .scenario-card p{flex-grow:1;margin:0 0 1.1rem}
+  .download-section{padding-top:1.7rem}
+  .download-section .get{margin:0;max-width:none}
+  .xlinks{display:grid;gap:.5rem}
+  .xlinks a{font-weight:600}
+  .get{max-width:none;margin:.4rem 0 1.5rem}
+  .scenarios{margin:0 0 .2rem}
+  #features details.sec{margin-top:1rem}
+  /* Signature brand visual: procedural waves and drifting particles. */
+  html{background:var(--bg)}
+  body{background:transparent}
+  .brand-visual{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+  .container,.site-footer{position:relative;z-index:1}
+  .site-footer{background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(3px)}
+  @media(max-width:480px){
+    .container{width:100%;padding:0 12px}
+    .site-header{margin:14px max(4px,calc(12px - 1px - 7px * var(--ui-scale)));max-width:none;min-width:0;padding:calc(8px * var(--ui-scale)) calc(7px * var(--ui-scale));gap:6px}
+    .brand{min-width:0;font-size:13px;line-height:1.2;white-space:normal;justify-content:flex-start}
+    .site-header-landing .brand{margin-inline:0;padding-inline:0 calc(8px * var(--ui-scale))}
+    .hero .lead,.sec-head p,.scenarios .card p{overflow-wrap:anywhere}
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#top">Skip to main content</a>
+
+<canvas class="brand-visual" id="brandVisual" aria-hidden="true" data-wave-particles data-palette="GREEN" data-wave-theme="html" data-wave-wash="--bg" data-intensity="0.28"></canvas>
+
+<header class="site-header site-header-landing"><span id="site-nav-label" class="sr-only">Main navigation</span><nav class="site-nav" aria-labelledby="site-nav-label">
+  <a class="brand" href="#top" aria-label="Fast Media Sorter &amp; Sharing for Windows"><span>Fast Media Sorter &amp; Sharing<span class="brand-os"> for Windows</span></span></a>
+  <a class="nav-doc" href="topics.html"><svg class="glyph" data-glyph="app.help" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg><span>Documentation</span></a>
+  <div class="seg" role="group" aria-label="Language"><a hreflang="ru" href="lang/ru/" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="./" aria-current="true" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="lang/uk/" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div>
+
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch to light theme" title="Switch to light theme"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>
+  <a class="btn btn-ghost" href="#get"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Install</span></a>
+</nav></header>
+<nav class="container language-row" aria-label="Languages"><a hreflang="de" href="lang/de/" title="Deutsch">DE</a> <a hreflang="it" href="lang/it/" title="Italiano">IT</a> <a hreflang="es" href="lang/es/" title="Español">ES</a> <a hreflang="fr" href="lang/fr/" title="Français">FR</a> <a hreflang="pt" href="lang/pt/" title="Português">PT</a> <a hreflang="ar" href="lang/ar/" title="العربية">AR</a> <a hreflang="hi" href="lang/hi/" title="हिन्दी">HI</a> <a hreflang="bn" href="lang/bn/" title="বাংলা">BN</a> <a hreflang="ur" href="lang/ur/" title="اردو">UR</a> <a hreflang="zh" href="lang/zh/" title="中文">ZH</a></nav>
+
+<main class="container" id="top" tabindex="-1">
+
+  <section class="hero">
+    <div class="identity">
+      <img class="product-icon" src="assets/icons/product-icon.svg" alt="" width="104" height="104">
+      <div>
+        <p class="product-name">Fast Media Sorter &amp; Sharing for Windows</p>
+        <p class="kicker">Windows desktop app</p>
+        <p class="kicker">Free &amp; open-source</p>
+      </div>
+    </div>
+    <h1>Sort photos and videos with one key per file</h1>
+    <p class="lead lead-narrow family">
+      Four optional parts: a media and file manager that views and sorts photos and videos with one key and manages files in local folders, on servers and on connected devices; a local sharing service that shares folders over SFTP and connects this PC to an exchange account; scheduled file operations that run copy, move, delete and archive on a timetable, installed together with the Share Manager; and a Media Exchange Server that you run yourself, through which your devices reach each other - start with the manager or with the folder-sharing server, and add the rest only if you want it.
+    </p>
+    <!-- gen:hero-get -->
+    <div class="hero-get">
+      <div class="hero-get-main">
+        <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Install with setup (.exe)</span></a>
+        <a class="btn btn-ghost" href="https://apps.microsoft.com/detail/9N59Z73WZ53C" target="_blank" rel="noopener noreferrer"><span>Microsoft Store</span><span class="sr-only"> (opens in a new tab)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Portable (.zip)</span></a>
+        <span class="dl-facts" lang="en" dir="ltr"><a class="meta-strong" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332">v26.12.4.1332</a> &middot; <time datetime="2026-12-04">2026-12-04</time> &middot; 471.1 MB</span>
+      </div>
+      <div class="copybox"><span class="tok">winget</span> install --id SerZhyAle.FastMediaSorter
+        <button class="copy" data-copy="winget install --id SerZhyAle.FastMediaSorter">Copy</button></div>
+    </div>
+    <figure class="hero-shot"><img src="assets/guides/viewer-main.png" width="652" height="372" alt="The viewer window: a photo, the toolbar above it and the file name, date and size below it" decoding="async"></figure>
+    <!-- /gen:hero-get -->
+  </section>
+
+  <!-- THREE DOORS (ticket 132) -->
+  <section class="section doors" id="doors" aria-labelledby="doors-title">
+    <div class="sec-head">
+      <h2 class="section-title" id="doors-title"><span class="hash">#</span>Three ways in, four optional parts</h2>
+      <p class="section-desc">Start where you are: with the media and file manager, with the folder-sharing server or with scheduled file operations. Each part is optional; scheduled operations are installed together with the Share Manager, and the Media Exchange Server is the one you run yourself.</p>
+    </div>
+    <div class="grid">
+      <article class="card scenario-card" id="door-1"><span class="pill">Manager first</span><h3>I need a media and file manager</h3><p>Sort and look at photos and videos with one key per file, and manage files in local folders, on SFTP and SMB servers and on the devices of an exchange account. The full package installs the manager, with local sharing and scheduled file operations as optional parts that stay off until you switch them on; choose the Compact type in Setup to leave both out. Sorting needs no server.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#get">Download the full package</a></div></article>
+      <article class="card scenario-card" id="door-2"><span class="pill">Server first</span><h3>I want a server for my folders</h3><p>Open this PC's folders on an Android phone, another copy of the program or any SFTP client. The Server edition (setup.exe or winget, administrator rights) installs the Folder Share Server - the local sharing service - as a Windows service that runs with nobody signed in; its Share Manager also brings scheduled file operations, which run in the signed-in session, and the manager is an optional, unticked extra.</p><div class="scenario-foot"><a class="btn btn-ghost" href="server.html">Server edition: the folder-sharing service</a><a class="btn btn-ghost" href="publish-folders-android.html">How the SFTP service works</a></div></article>
+      <article class="card scenario-card" id="door-3"><span class="pill">Scheduled first</span><h3>I want file operations on a schedule</h3><p>Copy, move, delete and archive files on a timetable, with a preview before a task runs and a journal of every run. Scheduled operations need no folder sharing, no server, no open port and no administrator rights: they are installed together with the Share Manager (the Scheduled operations item of Setup, ticked in the full package) and run while it runs in your signed-in session. Open them from the tray, from the viewer's folder menu or with a key you assign.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#get">Download the full package</a></div></article>
+      <article class="card scenario-card" id="door-4"><span class="pill gold">Your own server</span><h3><span><span class="exchange-picture"><img class="exchange-mark" src="assets/exchange-mark/svg/exchange-mark-small.svg" width="32" height="32" alt="Exchange server"></span> Media Exchange Server</span></h3><p>A server you run yourself: your devices enroll into an account you create on it and reach each other through it when they cannot reach each other directly. It is not folder sharing, and neither the manager nor local sharing needs it.</p></article>
+    </div>
+  </section>
+
+  <section class="section scenarios" aria-labelledby="scenarios-title">
+    <div class="sec-head">
+      <h2 class="section-title" id="scenarios-title"><span class="hash">#</span>Start with the situation you have</h2>
+      <p class="section-desc">Four everyday workflows where Fast Media Sorter removes repeated dragging, opening and closing.</p>
+    </div>
+    <div class="grid">
+      <article class="card scenario-card"><div class="scenario-head"><div><h3>Review a large shoot</h3><span class="pill">Photo workflow</span></div></div><p>Open one folder and step through photos and clips without opening a new window for every file.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#features">Features</a></div></article>
+      <article class="card scenario-card"><div class="scenario-head"><div><h3>File keepers into folders</h3><span class="pill">One-key actions</span></div></div><p>Assign destination folders, then move or copy the current file with a key or the recipients panel.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#features">Features</a></div></article>
+      <article class="card scenario-card"><div class="scenario-head"><div><h3>Watch mixed media locally</h3><span class="pill">Offline playback</span></div></div><p>Browse images and play video in the same local workflow; release bundles include the LibVLC runtime.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#features">Features</a></div></article>
+      <article class="card scenario-card"><div class="scenario-head"><div><h3>Open PC folders on Android</h3><span class="pill">Secure SFTP</span></div></div><p>Enable Folder Share in the 64-bit app, pair once by QR code, and browse only the folders you publish. If the machine must stay available, hand sharing to a Windows service right in the Share Manager - it serves from boot, with nobody signed in; the separate Server edition installs that same service straight away.</p><div class="scenario-foot"><a class="btn btn-ghost" href="publish-folders-android.html">Open guide</a> <a class="btn btn-ghost" href="server.html">Server edition</a></div></article>
+    </div>
+  </section>
+
+  <!-- GET IT (above the fold) -->
+  <section class="section download-section" id="get">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>Download and start</h2>
+      <p class="section-desc">Install once, then keep the entire sorting workflow local on your Windows PC.</p>
+    </div>
+    <div class="get">
+
+    <!-- gen:channels -->
+    <div>
+      <div class="copybox"><span class="tok">winget</span> install --id SerZhyAle.FastMediaSorter
+        <button class="copy" data-copy="winget install --id SerZhyAle.FastMediaSorter">Copy</button></div>
+    </div>
+
+    <div class="dl-row">
+      <a class="btn btn-primary" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe">
+        <svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg>Install with setup (.exe)
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip">
+        <svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg>Portable (.zip)
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest">
+        All releases
+      </a>
+      <a class="btn btn-ghost" href="https://apps.microsoft.com/detail/9N59Z73WZ53C" target="_blank" rel="noopener noreferrer">
+        <span>Microsoft Store</span><span class="sr-only"> (opens in a new tab)</span>
+      </a>
+      <a class="btn btn-ghost" href="server.html">
+        Always-on Folder Share Server
+      </a>
+      <span class="dl-meta">
+        <span class="dl-facts" lang="en" dir="ltr"><a class="meta-strong" href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332">v26.12.4.1332</a> &middot; <time datetime="2026-12-04">2026-12-04</time> &middot; SHA-256: <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-setup.exe.sha256">setup.exe</a> 471.1 MB <code class="sha">6a43314e8e8c31ac0477abb71b47f7a085b946c1620d5f0964f2641393dbdb00</code> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64.zip.sha256">.zip</a> 569.5 MB <code class="sha">b8802cc850c9a47b76848a884269bc263e54c42dbf5b4de43c8af432d25acbe4</code></span>
+        Offline-ready bundles - VLC runtimes and OCR packs included. Windows 10 1607+ / 11; a 32-bit build for Windows 7/8.1 is in the same download.
+      </span>
+    </div>
+    <!-- /gen:channels -->
+
+    <h3 class="inside-title">What is inside the full package</h3>
+    <div class="tools-grid" id="inside">
+      <a href="#features"><b>Media and file manager</b><span>Always installed - view and sort photos and videos, manage files</span></a>
+      <a href="publish-folders-android.html"><b>Local sharing</b><span>Optional - Share Manager and SFTP worker, with FileDO .fdd disk hosting as a capability of sharing; off until you enable it</span></a>
+      <a href="docs/help/en/scheduled-operation.html"><b>Scheduled file operations</b><span>Optional - copy, move, delete and archive on a timetable; installed together with the Share Manager, run in your signed-in session, no sharing needed</span></a>
+      <a href="#editions"><b>Codecs and OCR models</b><span>Optional - offline playback and text recognition; the Compact type leaves them (and sharing and scheduled operations) out</span></a>
+    </div>
+    <p class="dl-meta">Inside the full package: the media and file manager and, as optional parts that stay off until you switch them on, local sharing (the Share Manager and its SFTP worker, with the connection to an exchange account and FileDO .fdd disk hosting as a capability of sharing), scheduled file operations (installed together with the Share Manager: the same payload, no separate download and no Windows service), offline video codecs and OCR models. Choose the Compact type to leave sharing and scheduled operations out. The Media Exchange Server is not in this package.</p>
+
+    <p class="dl-meta">
+      Windows will warn you about these downloads: they are not code-signed. <a href="trust.html">What the warning is, why it appears, and exactly what to click</a>.
+    </p>
+
+    <details class="sec" id="editions">
+      <summary><span class="secnum">01</span>Compatibility and editions</summary>
+      <p>
+        One download, both programs. <b>FastMediaSorter_LITE.exe</b> is the main 64-bit app - the .NET runtime is inside it, so there is nothing to install; it needs <b>Windows 10 1607+, Windows 11 or Server 2016+</b>. <b>FastMediaSorter_x86.exe</b> is the 32-bit build for <b>Windows 7/8.1 and 32-bit Windows</b>, and needs .NET Framework 4.8. It views and sorts the same files and keeps OCR and translation, but it has no Android Folder Share - the Share Manager that feature opens is itself a 64-bit program, so it could not start on those machines - and a few newer viewing features are 64-bit only (marked below). The installer sets up both and points the shortcut and file associations at whichever one runs on your PC - you never have to choose. It stays one application: one set of settings, and starting one while the other is open simply brings that window to the front.
+      </p>
+    </details>
+
+    <ol class="quickstart">
+      <li>Install via winget or the installer above.</li>
+      <li>Open the app and pick a folder of photos or videos.</li>
+      <li>Set destination folders and first move or copy the files you have reviewed. DEL goes to the Recycle Bin and U takes it back - but on a network share or a memory stick Windows keeps no bin at all, and there the deletion is final. The app says which case you are in before it asks.</li>
+    </ol>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="section" id="features">
+    <div class="sec-head">
+      <h2 class="section-title"><span class="hash">#</span>More ways to work</h2>
+      <p class="section-desc">
+        Built for speed and the keyboard. No clutter, no cloud accounts.
+      </p>
+      <p class="section-desc">
+        Fast Media Sorter is a local Windows app for reviewing a shoot, cleaning a Downloads folder, or breaking a large media archive into useful folders. Preview the next file, then move, copy, rename or delete it with one key instead of dragging files around all day. In the 64-bit program, the file manager mode (F3) also works with files in local folders, on SFTP and SMB servers and on the devices of an exchange account, and Share Manager can run file operations on a schedule.
+      </p>
+      <p class="section-desc">
+        «Sharing» in the name means giving your media to someone else: your Android phone, another copy of the program or any SFTP client. It stays off until you switch it on. <a href="publish-folders-android.html">How the SFTP service works</a> · <a href="publish-folders-android.html">Network and router, step by step</a>
+      </p>
+      <p class="section-desc">In the 64-bit viewer, right-click a video or audio file or its folder and choose Broadcast. Share Manager exports a .spres file, QR code or quick link for import in StreamsPlayer. A folder is one playlist channel with a frozen list; Refresh replaces that list and Revoke stops its link. The HTTP gateway has its own switch, off by default. Each token grants read-only access to one broadcast and normally expires after 24 hours. HTTP is unencrypted: share the document privately and keep internet access off unless you need it.</p>
+    </div>
+
+    <div class="grid">
+      <article class="card">
+        <h3>Navigation &amp; slideshow</h3>
+        <p>
+          Step through huge folders instantly. Slideshow and random-view modes, recent files and folders, plus a thumbnail image panel for quick jumps.
+        </p>
+      </article>
+
+      <article class="card" id="jpeg-xl"><h3>JPEG XL images</h3><p>Open still and animated JXL images in the 64-bit viewer without an extra Windows codec. Save edits as PNG, JPEG or WEBP; JXL output is not offered.</p></article>
+      <article class="card" id="live-broadcast"><h3>Live broadcast</h3><p>Share a screen, one window, camera, microphone or system audio from Share Manager. Open a live broadcast in the 64-bit viewer using its link, code or .fmsbcast file. Capture starts only when you press Start.</p></article>
+      <article class="card"><h3>Commands from my other devices</h3><p>In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC.</p></article>
+
+      <article class="card">
+        <h3>File operations</h3>
+        <p>
+          Move, copy, rename and delete without leaving the keyboard. Assign folders to keys and file each item where it belongs in a single press - a digit moves it, Shift + the same digit copies it there instead.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Recycle Bin &amp; undo</h3>
+        <p>
+          DEL sends the file to the Recycle Bin, Shift+DEL deletes past it on purpose, and U walks back through the last 50 operations - moves, copies, F6 renames and deletions, each file returning to its folder and to its place in the list.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Video / LibVLC engine</h3>
+        <p>
+          Every clip plays through the bundled LibVLC engine - AVI, ZMBV, VP9, MKV, WMV and the rest. No external codecs, and no reliance on the retired Internet Explorer component.
+        </p>
+      </article>
+    </div>
+
+    <details class="sec" id="all-features">
+      <summary><span class="secnum">02</span>Full feature list</summary>
+    <div class="grid">
+      <article class="card">
+        <h3>Navigation &amp; slideshow</h3>
+        <p>
+          Step through huge folders instantly. Slideshow and random-view modes, recent files and folders, plus a thumbnail image panel for quick jumps.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>File operations</h3>
+        <p>
+          Move, copy, rename and delete without leaving the keyboard. Assign folders to keys and file each item where it belongs in a single press - a digit moves it, Shift + the same digit copies it there instead.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Recycle Bin &amp; undo</h3>
+        <p>
+          DEL sends the file to the Recycle Bin, Shift+DEL deletes past it on purpose, and U walks back through the last 50 operations - moves, copies, F6 renames and deletions, each file returning to its folder and to its place in the list. Where Windows keeps no Recycle Bin at all - a network share, a memory stick, a drive with the bin switched off - the question names which of those it is instead of a flat "are you sure". 64-bit program.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Archives as folders</h3>
+        <p>
+          A ZIP, CBZ, 7z, RAR or CBR opens like an ordinary folder: a comic or a folder of scans browses, slideshows, zooms and translates exactly as loose files do. Nothing is unpacked in advance - each picture is extracted as it is about to be shown, into a private folder that is swept away when you leave the archive, when you close the program, or on the next archive if the program was killed. The archive itself is only ever read, so DEL and the destination folders say so instead of acting. A solid 7z or RAR is read in one pass with a progress figure (Esc cancels it) and then flips instantly. 64-bit program.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Draw, crop, save</h3>
+        <p>
+          An editing window of its own: brush, rectangle and ellipse, outlined or filled, eight colour swatches beside the full picker, thickness in the picture's own pixels, Shift for a square or circle, Ctrl+Z. Cropping is a live frame with eight handles - everything outside it dims, and nothing is cut until you say so. Save writes over the original through a temporary file, so a share that blinks cannot leave half a photo; Save as.. offers PNG, JPEG, BMP, TIFF and WebP. Your EXIF is carried across and the stale embedded thumbnail dropped. 64-bit program.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Animation into video</h3>
+        <p>
+          An animated WEBP, APNG or GIF is a picture file that behaves like a video and loses on every count: no seek bar, no pause, no hardware decoding, and only 256 colours. One button turns it into an ordinary MP4 beside it and replaces the original - which is deleted permanently, so the program says so first, names both files, and warns when transparency is about to be flattened onto black. The encoder (FFmpeg, GPL, about 110 MB) is not bundled: the first conversion asks whether to download it, and a No simply cancels.
+        </p>
+        <div class="pills"><span class="pill gold">64-bit build only</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Music has a screen</h3>
+        <p>
+          An MP3, WAV, M4A, WMA or OGG used to travel through the video path and show a black rectangle. Audio is now its own kind of file: the embedded album cover fills the window, and when the file carries none, a wave-and-particle animation stands in for it. Along the bottom sit the title, the artist and the album as the file spells them, with the codec, bitrate, sample rate, length and size underneath. Its own settings section decides what happens when a track ends - next file, stop, or repeat - whether the transport panel stays visible, and a sleep timer of up to three hours. Video and audio can each be left out of paging entirely, so a folder of photographs stays a folder of photographs.
+        </p>
+        <div class="pills"><span class="pill gold">64-bit build only</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Slow formats open once</h3>
+        <p>
+          Animated WEBP, AVIF and HEIC have no Windows codec, so the program decodes them itself - seconds of work for a large animation, which is what the "Loading.." badge is about. That work is now kept on disk and reused while the file is unchanged, so the badge appears once per file instead of once per view, and walking a folder forwards fills the cache for the walk back. Settings show how much space it takes, empty it on request and set its limit; 0 switches it off. JPEG, PNG and BMP are never cached - Windows opens those in milliseconds.
+        </p>
+        <div class="pills"><span class="pill gold">64-bit build only</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Recipients panel</h3>
+        <p>
+          A narrow floating list of your destination folders over the picture: click a row to move the current file there, the narrow zone beside it to copy it, and the bottom row deletes it. The same actions as the DEL and 0-9 keys, for when your hand is on the mouse. Off by default; switch it on in Settings > Files and system.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Floating panels where you want them</h3>
+        <p>
+          Every floating panel - the toolbar rows, the status strip, the window controls, the destination table and the video controls - has a move handle beside its pin. Drag it, or press F10 and move the panel with the arrow keys. A panel stays whole inside the window at every moment, also when the window shrinks, and returns to your place when it grows again. A click on the handle, or one button in Settings, puts the panels back.
+        </p>
+        <div class="pills"><span class="pill gold">64-bit build only</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Zoom &amp; pan</h3>
+        <p>
+          The grey NumPad block does the zooming: + and - zoom at the mouse cursor, / fits the window, * shows actual size (100 %). On a laptop with no numeric block, = (or +) and - on the main row zoom in and out. Ctrl+wheel zooms, Shift+wheel jumps to 100 %, Alt+wheel fits. The plain wheel keeps browsing files - a "Wheel zooms" checkbox in Settings > Viewing switches it to zoom instead. Drag a zoomed picture with the left button to pan around it.
+        </p>
+        <div class="pills"><span class="pill gold">64-bit build only</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Perspective background</h3>
+        <p>
+          When a photo doesn't match the shape of the window, the bars beside it are filled with colour taken from the photo's own edges instead of black - a plain average when both edges are flat, or each edge row extended outwards on both sides when either edge is detailed. The picture ends up sitting in its own light, the way an Ambilight TV does. On the 64-bit build the "Dynamic perspective" sub-option fades those bars into the background colour the further they get from the photo, so the picture sits in a glow rather than between two solid slabs; its own "Animated" sub-option (on by default) grows that glow out of the photo edge when a new photo opens, over about a third of a second. Dynamic perspective is off by default and needs Perspective on.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Video / LibVLC engine</h3>
+        <p>
+          Every clip plays through the bundled LibVLC engine - AVI, ZMBV, VP9, MKV, WMV and the rest. No external codecs, and no reliance on the retired Internet Explorer component, so video behaves the same even where Windows no longer ships it. The 64-bit build adds a control bar along the bottom - play/pause, seek bar, running time, mute and a volume slider; it appears on mouse-over, slips away after a couple of seconds and stays put while paused. A and V step through audio tracks and subtitles, and a "Tracks" button shows up only when the file really offers a choice - your pick is remembered by language, so the next episode keeps it. Right-click the file-selection button and paste an address to play video over smb://, sftp://, ftp://, http(s)://, nfs:// or rtsp:// without downloading it first. Those three extras are 64-bit only; ordinary \\server\share paths work in both builds.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Mouse menus</h3>
+        <p>
+          The middle button on a picture opens everything you can do to it: rotate either way, fit to window, actual size, translate the text on it (when OCR translation is on), full screen, next or previous file, rename, move to a destination folder, delete, copy the file path. The right button on a picture is unchanged - it still steps to the previous file. On a video, a click pauses and resumes it (double-click still leaves full screen), and the right button opens pause/resume, mute, repeat, audio track, subtitles, full screen, next or previous file, rename, move to folder, delete, open in the default player and "Open URL..". Items that don't apply are simply absent.
+        </p>
+        <div class="pills"><span class="pill gold">64-bit build only</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Offline bundles &amp; OCR</h3>
+        <p>
+          Release downloads are offline-ready: VLC runtimes and OCR language packs are already inside. On-image OCR translation overlays text right over the picture (translator of your choice).
+        </p>
+        <div class="pills"><span class="pill gold">OCR</span><span class="pill gold">LibVLC</span><span class="pill">offline</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Image quality &amp; viewing</h3>
+        <p>
+          Photos auto-rotate by their EXIF tag, large images downscale with high-quality bicubic scaling, and an optional on-image overlay shows the file name and position - handy in full-screen. Animated WEBP is decoded by the app itself, so it opens even where the Windows WebP codec isn't installed. Slideshow interval is configurable.
+        </p>
+        <div class="pills"><span class="pill">EXIF</span><span class="pill">bicubic</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Default viewer &amp; player</h3>
+        <p>
+          Register the app as your default image viewer and/or video player in one click - per-user, no admin rights needed.
+        </p>
+      </article>
+
+      <article class="card" id="android-sftp">
+        <h3>SFTP folder sharing</h3>
+        <p>
+          A built-in SFTP server publishes the folders you pick, so a sorter running elsewhere works on the files where they already live - nothing is uploaded and no cloud account is involved. The case it was built for: the Android app browses this PC over your home LAN or across the internet after a one-time QR pairing. Any other SFTP client (WinSCP, FileZilla, another PC) connects just as well - the address, login, password and host-key fingerprint are shown in Share Manager. Ships switched off, and needs the 64-bit program: the Share Manager that runs it does not exist in the 32-bit build. <a href="publish-folders-android.html">How the SFTP service works</a> · <a href="publish-folders-android.html">Publishing your folders</a>
+        </p>
+        <div class="pills"><span class="pill gold">SFTP</span><span class="pill">LAN</span><span class="pill">QR</span><span class="pill">Android</span></div>
+      </article>
+
+      <article class="card">
+        <h3>Shortcuts</h3>
+        <p>
+          Almost everything is a hotkey, and folder shortcuts are customizable. Switch the whole UI between <b>13 languages</b> on the fly - the viewer and the Share Manager follow the same choice, and the first run takes your Windows display language. Only English, Russian and Ukrainian are proofread by the author; the other ten are machine translations. The grey NumPad zoom keys and the track keys below are 64-bit only.
+        </p>
+        <div class="kbds">
+          <kbd>←</kbd><kbd>→</kbd>
+          <span class="key-hint">browse</span>
+          <kbd>0</kbd>–<kbd>9</kbd>
+          <span class="key-hint">move to folder</span>
+          <kbd>T</kbd>
+          <span class="key-hint">OCR translate</span>
+          <kbd>NumPad +</kbd><kbd>-</kbd>
+          <span class="key-hint">zoom</span>
+          <kbd>NumPad /</kbd><kbd>*</kbd>
+          <span class="key-hint">fit / 100 %</span>
+          <kbd>A</kbd><kbd>V</kbd>
+          <span class="key-hint">audio / subtitles</span>
+        </div>
+      </article>
+    </div>
+    </details>
+  </section>
+
+  <!-- HOW TO -->
+  <section class="section" id="howto" aria-labelledby="howto-title">
+    <div class="sec-head">
+      <h2 class="section-title" id="howto-title"><span class="hash">#</span>HOW TO</h2>
+      <p class="section-desc">Short, practical guides: viewing and sorting pictures, the whole key map, publishing folders to Android, and the rest of what the program can do.</p>
+    </div>
+    <div class="tools-grid">
+      <a href="docs/how-to-viewer.html"><b>HOW TO · Viewer</b><span>Review and sort a media folder</span></a>
+      <a href="docs/how-to-keys.html"><b>HOW TO · Keys</b><span>Keys, zoom and full screen</span></a>
+      <a href="docs/how-to-setup.html"><b>HOW TO · Setup</b><span>Default viewer, language, file rules</span></a>
+      <a href="docs/how-to-ocr.html"><b>HOW TO · OCR</b><span>Read and translate text on a picture</span></a>
+      <a href="docs/how-to-editor.html"><b>HOW TO · Editor</b><span>Draw on a photo and crop it</span></a>
+      <a href="docs/how-to-archives.html"><b>HOW TO · Archives</b><span>Read a ZIP or CBZ like a folder</span></a>
+      <a href="docs/how-to-resources.html"><b>HOW TO · Resources</b><span>Open a server or a network share like a folder</span></a>
+      <a href="publish-folders-android.html"><b>HOW TO · SFTP</b><span>Publish selected PC folders over SFTP</span></a>
+      <a href="publish-folders-android.html"><b>HOW TO · Android</b><span>Network and router, step by step</span></a>
+      <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/" target="_blank" rel="noopener noreferrer"><b>PORTAL · Devices</b><span>Media exchange between your devices: home network, always-on PC, live broadcast</span><span class="sr-only"> (opens in a new tab)</span></a>
+      <a href="topics.html"><b>TOPICS</b><span>Every page on this site by subject</span></a>
+      <a href="glossary.html"><b>GLOSSARY</b><span>What the site's terms mean</span></a>
+    </div>
+  </section>
+
+  <!-- FAQ & Troubleshooting -->
+  <section class="section" id="faq-section">
+    <details class="sec" id="faq">
+      <summary><span class="secnum">03</span>FAQ and troubleshooting</summary>
+      <div class="grid">
+        <article class="card">
+          <h3>Windows protected your PC warning</h3>
+          <p>Because the binary is not signed with a commercial code-signing certificate, SmartScreen shows an unrecognized app banner. Click <b>More info</b> and then <b>Run anyway</b>. Read the full <a href="trust.html">install trust guide</a>.</p>
+        </article>
+        <article class="card">
+          <h3>A video does not play</h3>
+          <p>The mainline 64-bit app bundles LibVLC for direct playback of MP4, MKV, AVI, VP9 and more. If a clip fails, ensure the LibVLC runtime is in place, or right-click the file to open in the system default media player.</p>
+        </article>
+        <article class="card">
+          <h3>Which edition is running?</h3>
+          <p><b>FastMediaSorter_LITE.exe</b> is the 64-bit mainline for Windows 10/11 with SFTP sharing and modern decoders. <b>FastMediaSorter_x86.exe</b> is the 32-bit fallback for Windows 7/8.1. Settings are shared between both.</p>
+        </article>
+      </div>
+    </details>
+  </section>
+
+  <!-- Technical details, licence & privacy -->
+  <div class="note">
+    <span class="tag">Links &amp; Details</span>
+    <div class="xlinks xlinks-tight">
+      <a href="docs/privacy.html">Privacy policy</a>
+      <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">MIT Licence<span class="sr-only"> (opens in a new tab)</span></a>
+      <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite" target="_blank" rel="noopener noreferrer">Source code (GitHub)<span class="sr-only"> (opens in a new tab)</span></a>
+    </div>
+  </div>
+
+  <!-- contextual cross-links -->
+  <div class="note">
+    <span class="tag">Related tools</span>
+    <div class="xlinks xlinks-tight">
+      <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/">Need mobile? → the Android app</a>
+      <a href="https://play.google.com/store/apps/details?id=com.sza.fastmediasorter" target="_blank" rel="noopener noreferrer">Google Play<span class="sr-only"> (opens in a new tab)</span></a>
+      <a href="https://github.com/SerZhyAle/FastMediaSorter_mob_v2/releases" target="_blank" rel="noopener noreferrer">APK (GitHub)<span class="sr-only"> (opens in a new tab)</span></a>
+      <a href="https://serzhyale.github.io/doc-html-translate/">
+        Convert ebooks? → doc-html-translate (companion)
+      </a>
+      <a href="https://serzhyale.github.io/FileDO/">
+        Check storage for fakes or duplicates? → FileDO
+      </a>
+      <a href="docs/how-to-filedo-disks.html">
+        Share FileDO .fdd virtual disks with your phone? → FileDO disk guide
+      </a>
+    </div>
+  </div>
+
+</main>
+
+<footer class="site-footer"><div class="container">
+  <div class="tools-grid tools-grid-spaced">
+    <a href="docs/how-to-viewer.html"><b>HOW TO · Viewer</b><span>Review and sort a media folder</span></a>
+    <a href="publish-folders-android.html"><b>HOW TO · SFTP</b><span>Publish selected PC folders over SFTP</span></a>
+    <a href="docs/how-to-filedo-disks.html"><b>HOW TO · FileDO</b><span>Share FileDO .fdd virtual disks</span></a>
+    <a href="server.html"><b>SERVER · Always-on</b><span>Share folders from boot, with nobody signed in</span></a>
+  </div>
+  <h2 class="footer-title">Documentation and help</h2>
+  <div class="link-row">
+    <a href="#howto">Guides</a>
+    <a href="topics.html">Topics</a>
+    <a href="glossary.html">Glossary</a>
+    <a href="docs/help/en/index.html">Window help</a>
+    <a href="trust.html">Install warning explained</a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/" target="_blank" rel="noopener noreferrer">Media exchange portal<span class="sr-only"> (opens in a new tab)</span></a>
+    <a href="docs/privacy.html">Privacy</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite#readme">README</a>
+    <a href="whats-new.html">What's new</a>
+    <a href="support.html">Support</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Report an issue</a>
+  </div>
+  <!-- gen:family -->
+  <h2 class="sec-head sec-head-family">More tools by SZA</h2>
+  <div class="tools-grid">
+    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a>
+    <a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Browser media sorter</span></a>
+    <a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Windows layout fixer</span></a>
+    <a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Windows ebook converter</span></a>
+    <a href="https://serzhyale.github.io/FileDO/"><b>FileDO</b><span>Windows storage CLI</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Windows stream player</span></a>
+    <a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Android and Wear OS stream player</span></a>
+    <a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Windows tray launcher</span></a>
+    <a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>AI-dev methodology</span></a>
+    <a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a>
+    <a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span>Android and Wear OS hiking kit</span></a>
+    <a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span>Android and Wear OS storage filler</span></a>
+    <a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span>Turn-based survival puzzle</span></a>
+    <a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span>Windows application catalog and installer</span></a>
+    <a href="https://sza.od.ua/"><b>SZA</b><span>Portfolio hub</span></a>
+  </div>
+  <!-- /gen:family -->
+  <!-- This page is the English entry; every other UI language, Russian and Ukrainian included, has its own page
+       under /lang/<code>/ (generated by scripts/Build-SitePages.ps1 - all twelve live in that one folder so the
+       repository root stays readable). RU, EN and UA are the header switch; this list is the other ten.
+       Keep this list, the header switch and the hreflang alternates in the head in step. -->
+  <div class="footer-langs">
+    Other languages:
+    <a hreflang="de" href="lang/de/">Deutsch</a>
+    <a hreflang="it" href="lang/it/">Italiano</a>
+    <a hreflang="es" href="lang/es/">Español</a>
+    <a hreflang="fr" href="lang/fr/">Français</a>
+    <a hreflang="pt" href="lang/pt/">Português</a>
+    <a hreflang="ar" href="lang/ar/">العربية</a>
+    <a hreflang="hi" href="lang/hi/">हिन्दी</a>
+    <a hreflang="bn" href="lang/bn/">বাংলা</a>
+    <a hreflang="ur" href="lang/ur/">اردو</a>
+    <a hreflang="zh" href="lang/zh/">中文</a>
+  </div>
+  <div class="author-card">
+    <b><a href="https://sza.od.ua">Serhii Zhyhunenko (SerZhyAle)</a></b>
+    <span>Author · © 2026</span>
+    <a href="https://sza.od.ua">sza.od.ua</a>
+    <a href="https://github.com/SerZhyAle">GitHub</a>
+    <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite">Source code</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </div>
+</div></footer>
+
+<button class="to-top" id="toTop" aria-label="Scroll to top"><svg class="glyph" data-glyph="nav.scroll-top" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M8,11h3v10h2V11h3l-4,-4 -4,4zM4,3v2h16V3H4z" fill="currentColor"/></svg></button>
+
+<!-- The backdrop is the catalog's reference implementation of WAVE-PARTICLES, served byte-identical (assets/wave-particles.js; `cmp` against animated-backdrop/reference/wave-particles.js). Never edit the copy: re-copy it. Palette GREEN is this product's brand colour, chosen under rule 6; the wash is the page's own --bg (section 3.4). -->
+<script src="assets/wave-particles.js"></script>
+<script>
+(function(){
+  var doc=document.documentElement;
+
+  // ---- words ----
+  // This page is English only (the RU and UA landings are their own pages), so the words are constants, not a dictionary.
+  // PAGE-STYLE 4.7 (1.4): the copy button's idle and done states, no check mark. The page title, the description and the
+  // "Scroll to top" name are static markup.
+  var COPY_IDLE='Copy', COPY_DONE='Copied';
+
+  // ---- deep links to disclosure sections ----
+  function openFromHash(){
+    var id=decodeURIComponent(location.hash.slice(1));
+    var target=id&&document.getElementById(id);
+    if(target&&target.tagName==='DETAILS'){
+      target.open=true;
+      setTimeout(function(){target.scrollIntoView({block:'start'});},0);
+    }
+  }
+  window.addEventListener('hashchange',openFromHash);
+
+  // ---- remembered expansion (COLLAPSIBLE-GROUP 4.7): by the stable group id, on this page, in this browser ----
+  // Restoring only sets the state: it is not a choice, so nothing is written back for it. A visitor's own
+  // activation of a header (click, Enter or Space all arrive as a click on the summary) is the one writer.
+  // A missing store, a retired id or a hand-edited value is tolerated and leaves the markup's default.
+  var GROUPS_KEY='fms-groups:index';
+  function readGroups(){
+    try{var m=JSON.parse(localStorage.getItem(GROUPS_KEY)||'{}'); return (m&&typeof m==='object')?m:{};}catch(e){return {};}
+  }
+  var remembered=readGroups();
+  document.querySelectorAll('details.sec[id]').forEach(function(d){
+    if(remembered[d.id]===true) d.open=true; else if(remembered[d.id]===false) d.open=false;
+    var s=d.querySelector('summary'); if(!s) return;
+    s.addEventListener('click',function(){
+      setTimeout(function(){
+        var m=readGroups(); m[d.id]=d.open;
+        try{localStorage.setItem(GROUPS_KEY,JSON.stringify(m));}catch(e){}
+      },0);
+    });
+  });
+  openFromHash();
+
+  // ---- theme ----
+  function setTheme(t){
+    doc.setAttribute('data-theme',t);
+    try{localStorage.setItem('sza-theme',t);}catch(e){}
+    var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', t==='light'?'#eef3ea':'#0a0f0a');
+    var b=document.getElementById('themeBtn'); if(b){var lbl=t==='light'?'Switch to dark theme':'Switch to light theme';b.setAttribute('aria-label',lbl);b.setAttribute('title',lbl);}
+  }
+  document.getElementById('themeBtn').addEventListener('click',function(){
+    setTheme(doc.getAttribute('data-theme')==='light'?'dark':'light');
+  });
+  setTheme(doc.getAttribute('data-theme')||'dark');
+
+  // ---- copy buttons ----
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var txt=btn.getAttribute('data-copy')||'';
+      var done=function(){btn.textContent=COPY_DONE;btn.classList.add('done');
+        setTimeout(function(){btn.classList.remove('done');btn.textContent=COPY_IDLE;},1600);};
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(done,function(){fallback(txt);done();});
+      }else{fallback(txt);done();}
+    });
+  });
+  function fallback(txt){try{var ta=document.createElement('textarea');ta.value=txt;
+    ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+    document.execCommand('copy');document.body.removeChild(ta);}catch(e){}}
+
+  // ---- back to top ----
+  var toTop=document.getElementById('toTop');
+  function onScroll(){ if(window.scrollY>600) toTop.classList.add('show'); else toTop.classList.remove('show'); }
+  window.addEventListener('scroll',onScroll,{passive:true}); onScroll();
+  toTop.addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'});});
+})();
+</script>
+</body>
+</html>

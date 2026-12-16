@@ -50,6 +50,9 @@ Friend NotInheritable Class BroadcastDialogScenes
             New DialogScene("live_pick_save", "share-main",
                             Function(state) LivePageSource.SaveFilePicker("broadcast-1.fmsbcast")) With {
                 .States = New String() {"default"}},
+            New DialogScene("live_cast_broadcast_pick", "share-main",
+                            Function(state) LivePageSource.BroadcastPicker(SampleCastBroadcasts())) With {
+                .States = New String() {"default"}},
             New DialogScene("live_cast_pick", "share-main",
                             Function(state) LivePageSource.CastPicker(SampleCastCandidates())) With {
                 .States = New String() {"default"}}}
@@ -77,6 +80,22 @@ Friend NotInheritable Class BroadcastDialogScenes
         End If
         Return BroadcastCreateDialog.Create(sceneCtx, path, Sub(b)
                                                             End Sub, isFolderOverride:=isFolder, lanOnlyOverride:=lanOnly)
+    End Function
+
+    Private Shared Function SampleCastBroadcasts() As LiveCastTarget()
+        Return New LiveCastTarget() {
+            New LiveCastTarget With {
+                .BroadcastId = "bc-mark-stream",
+                .DeviceId = "dev-mark",
+                .DeviceName = "MARK",
+                .Title = "Camera stream",
+                .Mode = "VIDEO_AUDIO"},
+            New LiveCastTarget With {
+                .BroadcastId = "bc-phone-audio",
+                .DeviceId = "dev-phone",
+                .DeviceName = "Pixel 8",
+                .Title = "Kitchen",
+                .Mode = "AUDIO_ONLY"}}
     End Function
 
     Private Shared Function SampleCastCandidates() As ExchangeDeviceRecord()

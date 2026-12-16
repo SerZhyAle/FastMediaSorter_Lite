@@ -3,6 +3,7 @@ Option Strict On
 Option Infer On
 Option Compare Binary
 
+Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Threading
 
@@ -16,6 +17,7 @@ Friend NotInheritable Class LiveBroadcastPageModel
     Private ReadOnly _readState As Func(Of LiveProducerState)
     Private ReadOnly _readCanRotate As Func(Of Boolean)
     Private ReadOnly _readHasAgent As Func(Of Boolean)
+    Private ReadOnly _readAccountBroadcasts As Func(Of IReadOnlyList(Of ExchangeBroadcastRecord))
     Private ReadOnly _clockUtc As Func(Of Date)
 
     Friend Sub New(session As LiveSessionState,
@@ -24,7 +26,8 @@ Friend NotInheritable Class LiveBroadcastPageModel
                    Optional readState As Func(Of LiveProducerState) = Nothing,
                    Optional readCanRotate As Func(Of Boolean) = Nothing,
                    Optional readHasAgent As Func(Of Boolean) = Nothing,
-                   Optional clockUtc As Func(Of Date) = Nothing)
+                   Optional clockUtc As Func(Of Date) = Nothing,
+                   Optional readAccountBroadcasts As Func(Of IReadOnlyList(Of ExchangeBroadcastRecord)) = Nothing)
         If session Is Nothing Then Throw New ArgumentNullException(NameOf(session))
         If onAir Is Nothing Then Throw New ArgumentNullException(NameOf(onAir))
         If sources Is Nothing Then Throw New ArgumentNullException(NameOf(sources))
@@ -34,8 +37,17 @@ Friend NotInheritable Class LiveBroadcastPageModel
         _readState = If(readState, AddressOf LiveBroadcastHost.CurrentState)
         _readCanRotate = If(readCanRotate, AddressOf DefaultReadCanRotate)
         _readHasAgent = If(readHasAgent, Function() ExchangeDeviceHost.Current IsNot Nothing)
+        _readAccountBroadcasts = If(readAccountBroadcasts, AddressOf DefaultReadAccountBroadcasts)
         _clockUtc = If(clockUtc, Function() Date.UtcNow)
     End Sub
+
+    Private Shared Function DefaultReadAccountBroadcasts() As IReadOnlyList(Of ExchangeBroadcastRecord)
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing Then Return Array.Empty(Of ExchangeBroadcastRecord)()
+        Dim snapshot As ExchangeDirectorySnapshot = agent.GetFullDirectory()
+        If snapshot Is Nothing OrElse snapshot.Broadcasts Is Nothing Then Return Array.Empty(Of ExchangeBroadcastRecord)()
+        Return snapshot.Broadcasts
+    End Function
 
     Private Shared Function DefaultReadCanRotate() As Boolean
         Dim st As LiveProducerState = LiveBroadcastHost.CurrentState()
@@ -89,19 +101,25 @@ Friend NotInheritable Class LiveBroadcastPageModel
 
     Friend ReadOnly Property NoSound As Boolean
         Get
-            Return IsVideo AndAlso _session.NoSound
+            Return IsVideo AndAlso _session.VideoAudio = LiveVideoAudioSource.None
         End Get
     End Property
 
     Friend ReadOnly Property HasAudio As Boolean
         Get
-            Return Kind = LiveSessionKind.Microphone OrElse Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso Not _session.NoSound)
+            Return Kind = LiveSessionKind.Microphone OrElse Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso _session.VideoAudio <> LiveVideoAudioSource.None)
         End Get
     End Property
 
     Friend ReadOnly Property HasMicrophoneSound As Boolean
         Get
-            Return Kind = LiveSessionKind.Microphone OrElse (IsVideo AndAlso Not _session.NoSound)
+            Return Kind = LiveSessionKind.Microphone OrElse (IsVideo AndAlso _session.VideoAudio = LiveVideoAudioSource.Microphone)
+        End Get
+    End Property
+
+    Friend ReadOnly Property UsesSystemAudio As Boolean
+        Get
+            Return Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso _session.VideoAudio = LiveVideoAudioSource.SystemAudio)
         End Get
     End Property
 
@@ -129,6 +147,14 @@ Friend NotInheritable Class LiveBroadcastPageModel
         End Get
     End Property
 
+    Friend ReadOnly Property HasAccountBroadcasts As Boolean
+        Get
+            If Not ExchangeAgent Then Return False
+            Dim list As IReadOnlyList(Of ExchangeBroadcastRecord) = _readAccountBroadcasts()
+            Return list IsNot Nothing AndAlso list.Count > 0
+        End Get
+    End Property
+
     Friend ReadOnly Property LastRefusal As String
         Get
             Return If(_session.LastRefusal, "")
@@ -141,8 +167,8 @@ Friend NotInheritable Class LiveBroadcastPageModel
     ' --- texts (table 2.7 and 2.3) ---
 
     Friend Function AirStateText() As String
+        If Casting Then Return Localization.TF("Воспроизводится на: {0}", _session.CastReceiverName)
         If OnAir Then
-            If Casting Then Return Localization.TF("Воспроизводится на: {0}", _session.CastReceiverName)
             If Not String.IsNullOrEmpty(_session.ExchangeNote) Then Return _session.ExchangeNote
             Return Localization.TF("Идёт живая трансляция - {0}.", SourceDisplayName())
         End If
@@ -158,6 +184,28 @@ Friend NotInheritable Class LiveBroadcastPageModel
             Return Localization.TF("{0} (зрители через сервер не учитываются)", _onAir.Listeners)
         End If
         Return _onAir.Listeners.ToString(CultureInfo.CurrentCulture)
+    End Function
+
+    Friend Function UploadBytesPerSecond() As Long
+        If Not OnAir Then Return 0L
+        Dim st As LiveProducerState = _readState()
+        If st Is Nothing OrElse Not st.Running Then Return 0L
+        Return Math.Max(0L, st.UploadBytesPerSecond)
+    End Function
+
+    Friend Function UploadRateText() As String
+        Return FormatUploadRate(UploadBytesPerSecond())
+    End Function
+
+    Friend Shared Function FormatUploadRate(bytesPerSecond As Long) As String
+        Dim clamped As Long = Math.Max(0L, bytesPerSecond)
+        If clamped < 1024L Then
+            Return Localization.TF("{0} Б/с", clamped.ToString(CultureInfo.CurrentCulture))
+        End If
+        If clamped < 1024L * 1024L Then
+            Return Localization.TF("{0} КБ/с", (clamped / 1024.0).ToString("F1", CultureInfo.CurrentCulture))
+        End If
+        Return Localization.TF("{0} МБ/с", (clamped / (1024.0 * 1024.0)).ToString("F1", CultureInfo.CurrentCulture))
     End Function
 
     Friend Function ElapsedText(nowUtc As Date) As String
@@ -179,7 +227,11 @@ Friend NotInheritable Class LiveBroadcastPageModel
     End Function
 
     Friend Function HandoverNote() As String
-        If Not OnAir Then Return Localization.T("Доступно, когда идёт трансляция.")
+        If Not OnAir Then
+            If Casting Then Return Localization.TF("Воспроизводится на: {0}", _session.CastReceiverName)
+            If HasAccountBroadcasts Then Return Localization.T("В учётной записи есть активные трансляции. Вы можете воспроизвести их на другом устройстве.")
+            Return Localization.T("Доступно, когда идёт трансляция.")
+        End If
         If Not HandOffReady Then Return LiveStartRefusals.HandOffRefusal(_readState())
         Return Localization.T("Ссылка и код содержат пароль, если он задан.")
     End Function
@@ -193,7 +245,10 @@ Friend NotInheritable Class LiveBroadcastPageModel
     End Function
 
     Friend Function AirSummary() As String
-        If Not OnAir Then Return Localization.T("Не в эфире")
+        If Not OnAir Then
+            If Casting Then Return Localization.TF("Воспроизводится на: {0}", _session.CastReceiverName)
+            Return Localization.T("Не в эфире")
+        End If
         Return Localization.TF("В эфире: {0}, {1}, слушателей: {2}",
                                SourceDisplayName(), ElapsedText(_clockUtc()), _onAir.Listeners)
     End Function
@@ -208,7 +263,11 @@ Friend NotInheritable Class LiveBroadcastPageModel
     End Function
 
     Friend Function HandoverSummary() As String
-        If Not OnAir Then Return Localization.T("Доступно, когда идёт трансляция.")
+        If Not OnAir Then
+            If Casting Then Return Localization.TF("Воспроизводится на: {0}", _session.CastReceiverName)
+            If HasAccountBroadcasts Then Return Localization.T("Воспроизвести на другом устройстве..")
+            Return Localization.T("Доступно, когда идёт трансляция.")
+        End If
         Return Localization.T("Ссылка, код, файл, QR-код")
     End Function
 
@@ -248,9 +307,11 @@ Friend NotInheritable Class LiveBroadcastPageModel
         Private ReadOnly _sessionHandler As Action(Of LiveSessionChange)
         Private ReadOnly _filledHandler As Action
         Private ReadOnly _refusedHandler As Action(Of String, ExchangeRefusal)
+        Private ReadOnly _castStoppedHandler As Action(Of String, String)
         Private ReadOnly _endpointsHandler As EventHandler
         Private ReadOnly _levelHandler As Action(Of Double)
         Private ReadOnly _controller As LiveBroadcastController
+        Private ReadOnly _agent As ExchangeDeviceAgent
         Private ReadOnly _tick As Timer
         Private _lastLevelTickMs As Long
         Private _disposed As Integer
@@ -310,6 +371,15 @@ Friend NotInheritable Class LiveBroadcastPageModel
 
                 AddHandler LiveBroadcastSession.Current.Changed, _sessionHandler
                 AddHandler LiveBroadcastHost.ExchangeStartRefused, _refusedHandler
+                _agent = ExchangeDeviceHost.Current
+                If _agent IsNot Nothing Then
+                    _castStoppedHandler = Sub(broadcastId, receiverDeviceId)
+                                              If Volatile.Read(_disposed) <> 0 Then Return
+                                              LiveCastFlow.ClearIfStopped(broadcastId, receiverDeviceId, _owner._session,
+                                                                          Sub() LiveBroadcastSession.Current.Raise(LiveSessionChange.CastChanged))
+                                          End Sub
+                    AddHandler _agent.CastStopped, _castStoppedHandler
+                End If
                 _controller = LiveBroadcastHost.Controller()
                 AddHandler _controller.EndpointsChanged, _endpointsHandler
                 AddHandler _controller.AudioLevel, _levelHandler
@@ -345,6 +415,7 @@ Friend NotInheritable Class LiveBroadcastPageModel
             RemoveHandler _owner._sources.Filled, _filledHandler
             If _sessionHandler IsNot Nothing Then RemoveHandler LiveBroadcastSession.Current.Changed, _sessionHandler
             If _refusedHandler IsNot Nothing Then RemoveHandler LiveBroadcastHost.ExchangeStartRefused, _refusedHandler
+            If _agent IsNot Nothing AndAlso _castStoppedHandler IsNot Nothing Then RemoveHandler _agent.CastStopped, _castStoppedHandler
             If _controller IsNot Nothing Then
                 If _endpointsHandler IsNot Nothing Then RemoveHandler _controller.EndpointsChanged, _endpointsHandler
                 If _levelHandler IsNot Nothing Then RemoveHandler _controller.AudioLevel, _levelHandler

@@ -72,23 +72,26 @@ Public Class LiveStartRefusalsTests
     End Sub
 
     <Theory>
-    <InlineData("Microphone", False, "Microphone", "AUDIO_ONLY")>
-    <InlineData("Microphone", True, "Microphone", "AUDIO_ONLY")>
-    <InlineData("SystemAudio", False, "SystemAudio", "AUDIO_ONLY")>
-    <InlineData("SystemAudio", True, "SystemAudio", "AUDIO_ONLY")>
-    <InlineData("Screen", False, "Screen", "VIDEO_AUDIO")>
-    <InlineData("Screen", True, "Screen", "VIDEO_ONLY")>
-    <InlineData("Camera", False, "Camera", "VIDEO_AUDIO")>
-    <InlineData("Camera", True, "Camera", "VIDEO_ONLY")>
-    Public Sub Request_follows_the_source(kind As String, noSound As Boolean, expected As String, mode As String)
+    <InlineData("Microphone", "None", "Microphone", "AUDIO_ONLY", "Microphone")>
+    <InlineData("SystemAudio", "None", "SystemAudio", "AUDIO_ONLY", "SystemAudio")>
+    <InlineData("Screen", "SystemAudio", "Screen", "VIDEO_AUDIO", "SystemAudio")>
+    <InlineData("Screen", "Microphone", "Screen", "VIDEO_AUDIO", "Microphone")>
+    <InlineData("Screen", "None", "Screen", "VIDEO_ONLY", "Microphone")>
+    <InlineData("Camera", "Microphone", "Camera", "VIDEO_AUDIO", "Microphone")>
+    <InlineData("Camera", "SystemAudio", "Camera", "VIDEO_AUDIO", "SystemAudio")>
+    <InlineData("Camera", "None", "Camera", "VIDEO_ONLY", "Microphone")>
+    Public Sub Request_follows_the_source(kind As String, videoAudio As String, expectedKind As String, expectedMode As String, expectedAudioKind As String)
         Dim state As LiveSessionState = LiveSessionState.ForTest()
         state.Kind = CType([Enum].Parse(GetType(LiveSessionKind), kind), LiveSessionKind)
-        state.NoSound = noSound
+        If state.Kind = LiveSessionKind.Screen OrElse state.Kind = LiveSessionKind.Camera Then
+            state.VideoAudio = CType([Enum].Parse(GetType(LiveVideoAudioSource), videoAudio), LiveVideoAudioSource)
+        End If
         state.Title = "  Show  "
         state.LinkPassword = " pw "
         Dim request As LiveStartRequest = LiveStartRequestBuilder.Build(state)
-        Assert.Equal(expected, request.Kind.ToString())
-        Assert.Equal(mode, request.Mode)
+        Assert.Equal(expectedKind, request.Kind.ToString())
+        Assert.Equal(expectedMode, request.Mode)
+        Assert.Equal(expectedAudioKind, request.AudioKind.ToString())
         Assert.Equal("Show", request.Title)
         Assert.Equal("pw", request.Password)
         Assert.DoesNotContain("pw", state.ToString())

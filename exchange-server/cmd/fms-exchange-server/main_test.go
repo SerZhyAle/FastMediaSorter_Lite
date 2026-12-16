@@ -914,3 +914,147 @@ func TestAdminCommands(t *testing.T) {
 		t.Fatalf("inspect mismatch: AdminOn=%v, AdminPasswordSet=%v", rep.AdminOn, rep.AdminPasswordSet)
 	}
 }
+
+func hasFeature(features []string, want string) bool {
+	for _, f := range features {
+		if f == want {
+			return true
+		}
+	}
+	return false
+}
+
+func recvUntil(t *testing.T, c *testkit.Conn, wantType string) wire.Envelope {
+	t.Helper()
+	for i := 0; i < 10; i++ {
+		env, err := c.Recv(5 * time.Second)
+		if err != nil {
+			t.Fatalf("await %s: %v", wantType, err)
+		}
+		if env.TypeName() == wantType {
+			return env
+		}
+	}
+	t.Fatalf("did not receive %s within 10 frames", wantType)
+	return nil
+}
+
+func TestServeAdvertisesScheduleAndForwardsFrames(t *testing.T) {
+	f := serveFeatures()
+	if !f.Sealed || !f.Schedule {
+		t.Fatalf("serveFeatures must enable Sealed and Schedule: %+v", f)
+	}
+
+	cfgFile, pw, port := prepare(t)
+	addr := "127.0.0.1:" + strconv.Itoa(port)
+	ctx, cancel := context.WithCancel(context.Background())
+	var out bytes.Buffer
+	done := make(chan int, 1)
+	go func() { done <- run(ctx, []string{"serve", "--config", cfgFile}, strings.NewReader(""), &out, &out) }()
+	defer func() {
+		cancel()
+		select {
+		case c := <-done:
+			if c != 0 {
+				t.Errorf("serve exited %d:\n%s", c, out.String())
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("serve did not stop on cancel")
+		}
+	}()
+	waitListening(t, addr)
+	fp := fingerprintOf(t, cfgFile)
+
+	reqID := wire.NewID()
+	targetID := wire.NewID()
+
+	reqEn := enrollOver(t, addr, fp, "alice", pw, reqID)
+	if !hasFeature(reqEn.Features, wire.FeatureSealed) || !hasFeature(reqEn.Features, wire.FeatureSchedule) {
+		t.Fatalf("enrolled.features missing sealed/schedule: %v", reqEn.Features)
+	}
+
+	targetConn, err := testkit.DialTLS(addr, fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer targetConn.Close()
+	if err := targetConn.Send(&wire.Enroll{
+		Login:        "alice",
+		Password:     pw,
+		DeviceID:     targetID,
+		DeviceName:   "ScheduleTarget",
+		Product:      "fms-windows",
+		Capabilities: []string{wire.E2ECapability, wire.CapabilitySchedule},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := targetConn.Recv(10 * time.Second)
+	targetEn, ok := r.(*wire.Enrolled)
+	if err != nil || !ok {
+		t.Fatalf("target enroll: %v %+v", err, r)
+	}
+	targetConn.Close()
+
+	// Open control streams for both devices.
+	targetCtl, err := testkit.DialTLS(addr, fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer targetCtl.Close()
+	if err := targetCtl.Send(&wire.Hello{DeviceID: targetID, DeviceToken: targetEn.DeviceToken}); err != nil {
+		t.Fatal(err)
+	}
+	tw, ok := recvUntil(t, targetCtl, wire.TypeWelcome).(*wire.Welcome)
+	if !ok || !hasFeature(tw.Features, wire.FeatureSchedule) {
+		t.Fatalf("target welcome missing schedule feature: %+v", tw)
+	}
+	if err := targetCtl.Send(&wire.Keepalive{}); err != nil {
+		t.Fatal(err)
+	}
+	recvUntil(t, targetCtl, wire.TypeKeepalive)
+
+	reqCtl, err := testkit.DialTLS(addr, fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reqCtl.Close()
+	if err := reqCtl.Send(&wire.Hello{DeviceID: reqID, DeviceToken: reqEn.DeviceToken}); err != nil {
+		t.Fatal(err)
+	}
+	rw, ok := recvUntil(t, reqCtl, wire.TypeWelcome).(*wire.Welcome)
+	if !ok || !hasFeature(rw.Features, wire.FeatureSchedule) {
+		t.Fatalf("requester welcome missing schedule feature: %+v", rw)
+	}
+	if err := reqCtl.Send(&wire.Keepalive{}); err != nil {
+		t.Fatal(err)
+	}
+	recvUntil(t, reqCtl, wire.TypeKeepalive)
+
+	reqBox := json.RawMessage(`{"v":1,"verb":"places"}`)
+	if err := reqCtl.Send(&wire.ScheduleRequest{
+		ToDeviceID: targetID,
+		RequestID:  "req-serve-1",
+		Box:        reqBox,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	fwdReq := recvUntil(t, targetCtl, wire.TypeScheduleRequest).(*wire.ScheduleRequest)
+	if fwdReq.FromDeviceID != reqID || fwdReq.RequestID != "req-serve-1" || string(fwdReq.Box) != string(reqBox) {
+		t.Fatalf("forwarded schedule-request mismatch: %+v", fwdReq)
+	}
+
+	resBox := json.RawMessage(`{"v":1,"outcome":"ok","places":[]}`)
+	if err := targetCtl.Send(&wire.ScheduleResult{
+		ToDeviceID: reqID,
+		RequestID:  "req-serve-1",
+		Box:        resBox,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	fwdRes := recvUntil(t, reqCtl, wire.TypeScheduleResult).(*wire.ScheduleResult)
+	if fwdRes.FromDeviceID != targetID || fwdRes.RequestID != "req-serve-1" || fwdRes.Reason != "" || string(fwdRes.Box) != string(resBox) {
+		t.Fatalf("forwarded schedule-result mismatch: %+v", fwdRes)
+	}
+}

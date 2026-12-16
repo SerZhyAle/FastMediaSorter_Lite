@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Share Manager - Fast Media Sorter & Sharing",
   "exe": "FastMediaSorterCompanion.exe",
-  "cliVersion": "1.22",
+  "cliVersion": "1.24",
   "commands": [
     {
       "name": "commands",
@@ -845,7 +845,7 @@
         {
           "name": "broadcasts",
           "kind": "array",
-          "description": "one object per active broadcast: id, source (http or live), kind, title and (for HTTP) mediaKind, itemCount, expiresAt and expired; no token or host path"
+          "description": "one object per active broadcast: id, source (http or live), kind, title, (for HTTP) mediaKind, itemCount, expiresAt and expired, and (for live) running, listeners and uploadBytesPerSecond; no token or host path"
         }
       ],
       "risk": "safe",
@@ -3352,6 +3352,777 @@
         "confirm": "grant",
         "since": "1.11"
       }
+    },
+    {
+      "name": "schedule remote-places",
+      "aliases": [],
+      "summary": "Ask another device of the exchange account which directory places it offers for scheduled operations.",
+      "synopsis": "schedule remote-places --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "target device id or display name in this exchange account"
+        },
+        {
+          "name": "request-id",
+          "kind": "string",
+          "required": false,
+          "description": "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 90,
+          "description": "wait timeout in seconds (1..90; default 90)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "ok or refused"
+        },
+        {
+          "name": "places",
+          "kind": "array",
+          "description": "offered places: deviceId, resourceId, name, readOnly"
+        },
+        {
+          "name": "truncated",
+          "kind": "bool",
+          "description": "true when the target shortened the list for the 64 KiB payload limit"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 100000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered ok"
+        },
+        {
+          "code": 1,
+          "meaning": "the target or server refused the request"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the target did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, or target name ambiguous"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down, the server does not support remote schedules, or the device is unavailable"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-places --device Phone --json' -Wait",
+          "expect": "lists the places Phone allows for schedules"
+        }
+      ],
+      "since": "1.24"
+    },
+    {
+      "name": "schedule remote-list",
+      "aliases": [],
+      "summary": "List scheduled operations configured on another device of this exchange account.",
+      "synopsis": "schedule remote-list --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "target device id or display name in this exchange account"
+        },
+        {
+          "name": "request-id",
+          "kind": "string",
+          "required": false,
+          "description": "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 90,
+          "description": "wait timeout in seconds (1..90; default 90)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "ok or refused"
+        },
+        {
+          "name": "operations",
+          "kind": "array",
+          "description": "remote operations with operationId, definition and state"
+        },
+        {
+          "name": "truncated",
+          "kind": "bool",
+          "description": "true when the target shortened the list"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 100000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered ok"
+        },
+        {
+          "code": 1,
+          "meaning": "the target or server refused the request"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the target did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, or target name ambiguous"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down, the server does not support remote schedules, or the device is unavailable"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-list --device Phone --json' -Wait",
+          "expect": "lists scheduled operations on Phone"
+        }
+      ],
+      "since": "1.24"
+    },
+    {
+      "name": "schedule remote-save",
+      "aliases": [],
+      "summary": "Create or update a scheduled operation on another device of this exchange account.",
+      "synopsis": "schedule remote-save --device <name-or-id> [--operation-id <id>] (--definition-file <path> | --action <copy|move|delete|archive|backup> --source-resource <id> [--source-device <id>] [--source-path <rel>] [--dest-resource <id>] [--dest-device <id>] [--dest-path <rel>] --at <HH:mm> --interval <min>) [--name <text>] [--enabled true|false] [--conflict skip|overwrite|keep-both] [--verify-before-delete] [--file-types <list>] [--time-filter all|since-last-run|last-hour|last-day] [--name-mask <mask>] [--exclude-mask <mask>] [--include-hidden] [--keep <1-999>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "target device id or display name in this exchange account"
+        },
+        {
+          "name": "operation-id",
+          "kind": "string",
+          "required": false,
+          "description": "existing operation id to update; omit to create"
+        },
+        {
+          "name": "definition-file",
+          "kind": "path",
+          "required": false,
+          "description": "UTF-8 JSON file holding a raw item FS definition object; cannot be combined with --action"
+        },
+        {
+          "name": "action",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "copy",
+            "move",
+            "delete",
+            "archive",
+            "backup"
+          ],
+          "description": "operation action (required when creating without --definition-file)"
+        },
+        {
+          "name": "source-device",
+          "kind": "string",
+          "required": false,
+          "description": "source place deviceId (defaults to target device id)"
+        },
+        {
+          "name": "source-resource",
+          "kind": "string",
+          "required": false,
+          "description": "source place resourceId from schedule remote-places"
+        },
+        {
+          "name": "source-path",
+          "kind": "string",
+          "required": false,
+          "description": "relative folder inside the source place"
+        },
+        {
+          "name": "dest-device",
+          "kind": "string",
+          "required": false,
+          "description": "destination place deviceId (defaults to target device id)"
+        },
+        {
+          "name": "dest-resource",
+          "kind": "string",
+          "required": false,
+          "description": "destination place resourceId from schedule remote-places"
+        },
+        {
+          "name": "dest-path",
+          "kind": "string",
+          "required": false,
+          "description": "relative folder inside the destination place"
+        },
+        {
+          "name": "at",
+          "kind": "string",
+          "required": false,
+          "description": "daily time in 24-hour HH:mm on the target device's wall clock"
+        },
+        {
+          "name": "interval",
+          "kind": "int",
+          "required": false,
+          "description": "repeat interval in minutes (15 or more)"
+        },
+        {
+          "name": "name",
+          "kind": "string",
+          "required": false,
+          "description": "optional operation name (at most 80 characters)"
+        },
+        {
+          "name": "enabled",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "true",
+            "false"
+          ],
+          "description": "whether the schedule is enabled (true or false)"
+        },
+        {
+          "name": "conflict",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "skip",
+            "overwrite",
+            "keep-both"
+          ],
+          "description": "conflict rule: skip, overwrite or keep-both"
+        },
+        {
+          "name": "verify-before-delete",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "verify archive before deleting originals"
+        },
+        {
+          "name": "file-types",
+          "kind": "string",
+          "required": false,
+          "description": "all, or comma-separated subset of images,audio,video,documents"
+        },
+        {
+          "name": "time-filter",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "all",
+            "since-last-run",
+            "last-hour",
+            "last-day"
+          ],
+          "description": "time filter: all, since-last-run, last-hour or last-day"
+        },
+        {
+          "name": "name-mask",
+          "kind": "string",
+          "required": false,
+          "description": "semicolon-separated file name globs"
+        },
+        {
+          "name": "exclude-mask",
+          "kind": "string",
+          "required": false,
+          "description": "semicolon-separated exclude file name globs"
+        },
+        {
+          "name": "include-hidden",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "include hidden files"
+        },
+        {
+          "name": "keep",
+          "kind": "int",
+          "required": false,
+          "description": "numbered backup copies to keep (1..999, for backup)"
+        },
+        {
+          "name": "request-id",
+          "kind": "string",
+          "required": false,
+          "description": "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 90,
+          "description": "wait timeout in seconds (1..90; default 90)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "ok or refused"
+        },
+        {
+          "name": "operationId",
+          "kind": "string",
+          "description": "saved remote operation id"
+        },
+        {
+          "name": "reason",
+          "kind": "string",
+          "description": "canonical refusal reason when outcome is refused"
+        },
+        {
+          "name": "member",
+          "kind": "string",
+          "description": "offending definition member path when provided by the target"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 100000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "saved on the target device"
+        },
+        {
+          "code": 1,
+          "meaning": "the target or server refused the schedule"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the target did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, or target name ambiguous"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down, the server does not support remote schedules, or the device is unavailable"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-save --device Phone --action copy --source-resource res1 --dest-resource res2 --at 02:00 --interval 1440 --json' -Wait",
+          "expect": "saves a plain daily copy on Phone after one prompt"
+        }
+      ],
+      "since": "1.24"
+    },
+    {
+      "name": "schedule remote-delete",
+      "aliases": [],
+      "summary": "Delete a scheduled operation on another device of this exchange account.",
+      "synopsis": "schedule remote-delete --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "target device id or display name in this exchange account"
+        },
+        {
+          "name": "operation-id",
+          "kind": "string",
+          "required": true,
+          "description": "remote operation id to delete"
+        },
+        {
+          "name": "request-id",
+          "kind": "string",
+          "required": false,
+          "description": "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 90,
+          "description": "wait timeout in seconds (1..90; default 90)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "ok or refused"
+        },
+        {
+          "name": "operationId",
+          "kind": "string",
+          "description": "deleted operation id"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 100000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "deleted on the target device"
+        },
+        {
+          "code": 1,
+          "meaning": "the target or server refused the deletion"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the target did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, or target name ambiguous"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down, the server does not support remote schedules, or the device is unavailable"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-delete --device Phone --operation-id 42 --json' -Wait",
+          "expect": "deletes operation 42 on Phone"
+        }
+      ],
+      "since": "1.24"
+    },
+    {
+      "name": "schedule remote-run",
+      "aliases": [],
+      "summary": "Ask another device of this exchange account to run one of its scheduled operations now.",
+      "synopsis": "schedule remote-run --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "target device id or display name in this exchange account"
+        },
+        {
+          "name": "operation-id",
+          "kind": "string",
+          "required": true,
+          "description": "remote operation id to start"
+        },
+        {
+          "name": "request-id",
+          "kind": "string",
+          "required": false,
+          "description": "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 90,
+          "description": "wait timeout in seconds (1..90; default 90)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "ok or refused"
+        },
+        {
+          "name": "started",
+          "kind": "bool",
+          "description": "true when started, false when already running"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 100000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "run accepted by the target device"
+        },
+        {
+          "code": 1,
+          "meaning": "the target or server refused the run"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the target did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, or target name ambiguous"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down, the server does not support remote schedules, or the device is unavailable"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-run --device Phone --operation-id 42 --json' -Wait",
+          "expect": "starts operation 42 on Phone"
+        }
+      ],
+      "since": "1.24"
+    },
+    {
+      "name": "schedule remote-history",
+      "aliases": [],
+      "summary": "Read the run history of a scheduled operation on another device of this exchange account.",
+      "synopsis": "schedule remote-history --device <name-or-id> --operation-id <id> [--last <1-50>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "target device id or display name in this exchange account"
+        },
+        {
+          "name": "operation-id",
+          "kind": "string",
+          "required": true,
+          "description": "remote operation id whose history is requested"
+        },
+        {
+          "name": "last",
+          "kind": "int",
+          "required": false,
+          "default": 20,
+          "description": "maximum number of newest runs (1..50; default 20)"
+        },
+        {
+          "name": "request-id",
+          "kind": "string",
+          "required": false,
+          "description": "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 90,
+          "description": "wait timeout in seconds (1..90; default 90)"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "ok or refused"
+        },
+        {
+          "name": "runs",
+          "kind": "array",
+          "description": "newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 100000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered ok"
+        },
+        {
+          "code": 1,
+          "meaning": "the target or server refused the request"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the target did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, or target name ambiguous"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down, the server does not support remote schedules, or the device is unavailable"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-history --device Phone --operation-id 42 --json' -Wait",
+          "expect": "lists recent runs of operation 42 on Phone"
+        }
+      ],
+      "since": "1.24"
     },
     {
       "name": "device status",

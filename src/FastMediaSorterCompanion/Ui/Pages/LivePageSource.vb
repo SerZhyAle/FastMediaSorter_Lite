@@ -143,17 +143,22 @@ Friend NotInheritable Class LivePageSource
                                  End If
                              End Sub,
                     .EnabledWhen = idle, .VisibleWhen = isCamera},
-                New BoolSetting("source_no_sound", Localization.T("Только видео, без звука")) With {
-                    .Description = Localization.T("Без этой отметки звук идёт с микрофона."),
+                New ChoiceSetting("source_sound", Localization.T("Звук")) With {
+                    .Description = Localization.T("Какой звук передавать вместе с изображением."),
                     .HelpAnchor = "source-group",
-                    .Read = Function() s.NoSound,
-                    .Write = Sub(v) s.NoSound = v,
+                    .Style = ChoiceStyle.Radio,
+                    .Choices = Function() New ChoiceItem() {
+                        New ChoiceItem("system", Localization.T("Системный звук")) With {.AutomationId = "source_sound_system"},
+                        New ChoiceItem("microphone", Localization.T("Микрофон")) With {.AutomationId = "source_sound_microphone"},
+                        New ChoiceItem("none", Localization.T("Без звука")) With {.AutomationId = "source_sound_none"}},
+                    .Read = Function() VideoAudioId(s.VideoAudio),
+                    .Write = Sub(v) s.VideoAudio = ParseVideoAudio(v),
                     .EnabledWhen = idle, .VisibleWhen = Function() m.IsVideo},
                 New InfoSetting("source_system_note", "") With {
                     .HelpAnchor = "source-group",
                     .Value = Function() Localization.T("Системный звук захватывает всё, что воспроизводит этот ПК, включая саму эту трансляцию, если слушать её на этом же ПК."),
                     .Tone = Function() Tone.Warning,
-                    .VisibleWhen = Function() m.Kind = LiveSessionKind.SystemAudio AndAlso
+                    .VisibleWhen = Function() m.UsesSystemAudio AndAlso
                                               Not WasapiAudioSource.SupportsProcessLoopbackExclusion}}}
     End Function
 
@@ -181,6 +186,22 @@ Friend NotInheritable Class LivePageSource
             Case Else : s.Kind = LiveSessionKind.Microphone
         End Select
     End Sub
+
+    Private Shared Function VideoAudioId(sound As LiveVideoAudioSource) As String
+        Select Case sound
+            Case LiveVideoAudioSource.SystemAudio : Return "system"
+            Case LiveVideoAudioSource.Microphone : Return "microphone"
+            Case Else : Return "none"
+        End Select
+    End Function
+
+    Private Shared Function ParseVideoAudio(id As String) As LiveVideoAudioSource
+        Select Case id
+            Case "system" : Return LiveVideoAudioSource.SystemAudio
+            Case "microphone" : Return LiveVideoAudioSource.Microphone
+            Case Else : Return LiveVideoAudioSource.None
+        End Select
+    End Function
 
     Private Shared Function RefreshCommand(id As String, fill As Func(Of Task)) As KitCommand
         Return New KitCommand(id, Localization.T("Обновить список"),
@@ -245,7 +266,7 @@ Friend NotInheritable Class LivePageSource
         Return New SettingGroup("handover", Localization.T("Передать зрителям")) With {
             .InitiallyOpen = False,
             .OpenWhen = Function() As Boolean?
-                            If m.OnAir Then Return True
+                            If m.OnAir OrElse m.Casting OrElse m.HasAccountBroadcasts Then Return True
                             Return Nothing
                         End Function,
             .Summary = Function() m.HandoverSummary(),
@@ -283,15 +304,15 @@ Friend NotInheritable Class LivePageSource
                             Localization.T("Пароль ссылки сменён: со старым паролем трансляцию больше не открыть, уже идущие просмотры продолжаются. Передайте новый пароль вместе со ссылкой."))) With {
                         .CanRun = Function(c) m.OnAir AndAlso m.CanRotate,
                         .DisabledReason = reason}),
-                Row("handover_cast", Localization.T("Показывает эту трансляцию на другом устройстве вашей учётной записи."),
+                Row("handover_cast", Localization.T("Показывает вашу трансляцию или трансляцию другого устройства учётной записи на выбранном устройстве."),
                     New KitCommand("live_cast", Localization.T("Воспроизвести на другом устройстве.."),
                         Function(c) CastAsync(c, m)) With {
                         .Glyph = "media.play",
                         .LiveCaption = Function() If(m.Casting, Localization.T("Остановить воспроизведение"),
                                                      Localization.T("Воспроизвести на другом устройстве..")),
-                        .CanRun = Function(c) m.OnAir AndAlso m.ExchangeAgent,
-                        .DisabledReason = Function(c) If(Not m.OnAir, Localization.T("Доступно, когда идёт трансляция."),
-                                                        Localization.T("Нужна учётная запись сервера обмена."))})}}
+                        .CanRun = Function(c) m.Casting OrElse (m.ExchangeAgent AndAlso (m.OnAir OrElse m.HasAccountBroadcasts)),
+                        .DisabledReason = Function(c) If(Not m.ExchangeAgent, Localization.T("Нужна учётная запись сервера обмена."),
+                                                        Localization.T("Нет активных трансляций в учётной записи."))})}}
     End Function
 
     ''' <summary>One ActionSetting per hand-out command; the row caption is the command caption (structure 2.4).</summary>
@@ -341,6 +362,20 @@ Friend NotInheritable Class LivePageSource
             Function() LiveBroadcastSession.Current.QrImage()))
     End Function
 
+    Friend Shared Function BroadcastPicker(targets As IReadOnlyList(Of LiveCastTarget)) As PickerDialog
+        Dim list As New ListSpec(Of LiveCastTarget)("live_cast_broadcasts", Function(b) b.BroadcastId,
+                Function(ct As CancellationToken) Task.FromResult(targets)) With {
+            .Columns = New ListColumn(Of LiveCastTarget)() {
+                New ListColumn(Of LiveCastTarget)("title", Localization.T("Название"),
+                    Function(b) b.Title) With {.Required = True, .Weight = 2},
+                New ListColumn(Of LiveCastTarget)("device", Localization.T("Устройство"),
+                    Function(b) b.DeviceName) With {.Weight = 1},
+                New ListColumn(Of LiveCastTarget)("kind", Localization.T("Тип"),
+                    Function(b) LiveCastFlow.ModeDisplayText(b.Mode)) With {.Weight = 1}}}
+        Return New PickerDialog("live_cast_broadcast_pick", Localization.T("Выбрать трансляцию.."), PickerKind.Candidates) With {
+            .Candidates = list}
+    End Function
+
     Friend Shared Function CastPicker(candidates As IReadOnlyList(Of ExchangeDeviceRecord)) As PickerDialog
         Dim list As New ListSpec(Of ExchangeDeviceRecord)("live_cast_candidates", Function(d) d.DeviceId,
                 Function(ct As CancellationToken) Task.FromResult(candidates)) With {
@@ -359,8 +394,26 @@ Friend NotInheritable Class LivePageSource
             Return
         End If
         Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing Then
+            c.Session.Notify(Localization.T("Нужна учётная запись сервера обмена."), Tone.Warning)
+            Return
+        End If
         Dim state As LiveProducerState = LiveBroadcastHost.CurrentState()
-        Dim candidates As List(Of ExchangeDeviceRecord) = If(agent Is Nothing OrElse state Is Nothing, Nothing, LiveCastFlow.Candidates(agent, state))
+        Dim targets As List(Of LiveCastTarget) = LiveCastFlow.AvailableBroadcasts(agent, state)
+        If targets.Count = 0 Then
+            c.Session.Notify(Localization.T("Нет активных трансляций в учётной записи."), Tone.Warning)
+            Return
+        End If
+        Dim chosenBroadcast As LiveCastTarget
+        If targets.Count = 1 AndAlso targets(0).IsOwn Then
+            chosenBroadcast = targets(0)
+        Else
+            Dim pickedBroadcast As DialogOutcome = Await c.Session.ShowAsync(BroadcastPicker(targets))
+            If Not pickedBroadcast.IsAffirmative OrElse String.IsNullOrEmpty(pickedBroadcast.Picked) Then Return
+            chosenBroadcast = targets.FirstOrDefault(Function(b) String.Equals(b.BroadcastId, pickedBroadcast.Picked, StringComparison.Ordinal))
+            If chosenBroadcast Is Nothing Then Return
+        End If
+        Dim candidates As List(Of ExchangeDeviceRecord) = LiveCastFlow.Candidates(agent, chosenBroadcast)
         If candidates Is Nothing OrElse candidates.Count = 0 Then
             c.Session.Notify(Localization.T("Нет доступных устройств для воспроизведения."), Tone.Warning)
             Return
@@ -369,10 +422,15 @@ Friend NotInheritable Class LivePageSource
         If Not picked.IsAffirmative OrElse String.IsNullOrEmpty(picked.Picked) Then Return
         Dim chosen As ExchangeDeviceRecord = candidates.FirstOrDefault(Function(d) d.DeviceId = picked.Picked)
         If chosen Is Nothing Then Return
-        c.Session.Notify(Localization.T("Отправка запроса.."), Tone.Info)
-        Dim result As LiveCastResult = Await LiveCastFlow.StartAsync(state.BroadcastId, chosen.DeviceId,
-                                                                     If(String.IsNullOrEmpty(chosen.DeviceName), chosen.DeviceId, chosen.DeviceName))
-        If Not result.Ok Then c.Session.Notify(result.Sentence, Tone.Warning)
+        Dim receiverName As String = If(String.IsNullOrEmpty(chosen.DeviceName), chosen.DeviceId, chosen.DeviceName)
+        Dim result As LiveCastResult = Nothing
+        Await c.Session.RunInStatusAsync(Localization.T("Отправка запроса.."),
+            Async Function(sink, ct)
+                result = Await LiveCastFlow.StartAsync(chosenBroadcast.BroadcastId, chosen.DeviceId, receiverName, ct)
+            End Function)
+        If result IsNot Nothing AndAlso Not result.Ok AndAlso Not String.IsNullOrEmpty(result.Sentence) Then
+            c.Session.Notify(result.Sentence, Tone.Warning)
+        End If
         Await c.Session.RefreshAsync()
     End Function
 

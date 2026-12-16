@@ -102,7 +102,7 @@
          would - the versioned package Sza.UiKit from the local feed (repository-root
          nuget.config; dist\nuget is packed by scripts/Pack-UiKit.ps1). The Compile include
          below is the program-side host adapter (src/UiKitHost), not kit source. -->
-    <PackageReference Include="Sza.UiKit" Version="0.13.0" />
+    <PackageReference Include="Sza.UiKit" Version="0.14.0" />
     <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
