@@ -122,3 +122,35 @@ func TestTheStatusSaysWhetherTheServerSealsAndNothingMore(t *testing.T) {
 		t.Fatalf("the status carries `sealed` as a boolean: %s", b)
 	}
 }
+
+func TestStatusIncludesVersion(t *testing.T) {
+	o, _ := newOps(t)
+	b, err := json.Marshal(o.Status())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members map[string]any
+	if err := json.Unmarshal(b, &members); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := members["version"]; ok {
+		t.Fatalf("empty version must be omitted from status JSON: %s", b)
+	}
+
+	o.Version = "26.12.15.0100"
+	st := o.Status()
+	if st.Version != "26.12.15.0100" {
+		t.Fatalf("Status().Version = %q, want %q", st.Version, "26.12.15.0100")
+	}
+	b, err = json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members = nil
+	if err := json.Unmarshal(b, &members); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := members["version"].(string); !ok || v != "26.12.15.0100" {
+		t.Fatalf("status JSON must carry version: %s", b)
+	}
+}

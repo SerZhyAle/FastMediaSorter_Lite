@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -182,5 +183,72 @@ func TestTLSImportServesTheCopyAndReplaceGoesBackToAFreshSelfSignedIdentity(t *t
 		if _, err := os.Stat(filepath.Join(filepath.Dir(p), "tls", gone)); err == nil {
 			t.Errorf("%s: the private-key copy of an import must not stay behind", gone)
 		}
+	}
+}
+
+func TestTLSRenewChangesLeafFingerprintWhileKeepingSPKIAndRefusesImported(t *testing.T) {
+	p := cfgPath(t)
+	if code, _, e := execute(t, []string{"inspect", "--init", "--config", p}, ""); code != exitOK {
+		t.Fatal(code, e)
+	}
+	tlsDir := filepath.Join(filepath.Dir(p), "tls")
+	certPath := filepath.Join(tlsDir, "cert.pem")
+	keyPath := filepath.Join(tlsDir, "key.pem")
+	oldLeafFP := inspectOf(t, p)["fingerprint"].(string)
+	oldKeyBytes, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCertPEM, err := os.ReadFile(certPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldBlock, _ := pem.Decode(oldCertPEM)
+	oldCert, err := x509.ParseCertificate(oldBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSPKIFP := tlsid.Fingerprint(oldCert.RawSubjectPublicKeyInfo)
+
+	code, out, e := execute(t, []string{"tls", "renew", "--config", p}, "")
+	if code != exitOK || !strings.HasPrefix(out, "fingerprint SHA256:") {
+		t.Fatalf("renew: %d %q %s", code, out, e)
+	}
+	newLeafFP := strings.TrimSpace(strings.TrimPrefix(out, "fingerprint "))
+	if newLeafFP == oldLeafFP {
+		t.Fatalf("expected leaf fingerprint to change on renew, stayed %s", newLeafFP)
+	}
+	if got := inspectOf(t, p)["fingerprint"].(string); got != newLeafFP {
+		t.Fatalf("inspect fingerprint %q != renew output %q", got, newLeafFP)
+	}
+	newKeyBytes, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(oldKeyBytes, newKeyBytes) {
+		t.Fatal("tls renew must keep the private key untouched")
+	}
+	newCertPEM, err := os.ReadFile(certPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newBlock, _ := pem.Decode(newCertPEM)
+	newCert, err := x509.ParseCertificate(newBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotSPKI := tlsid.Fingerprint(newCert.RawSubjectPublicKeyInfo); gotSPKI != oldSPKIFP {
+		t.Fatalf("SPKI changed on renew: got %s want %s", gotSPKI, oldSPKIFP)
+	}
+
+	src := t.TempDir()
+	now := time.Now()
+	impCert, impKey := writeTestPair(t, src, "ext", now.Add(-time.Hour), now.Add(24*time.Hour))
+	if code, _, e := execute(t, []string{"tls", "import", "--config", p, "--cert", impCert, "--key", impKey}, ""); code != exitOK {
+		t.Fatalf("import setup failed: %d %s", code, e)
+	}
+	code, _, e = execute(t, []string{"tls", "renew", "--config", p}, "")
+	if code != exitUsage || !strings.Contains(e, "self-signed") {
+		t.Fatalf("renew on imported cert: exit %d stderr %q, want usage + self-signed", code, e)
 	}
 }

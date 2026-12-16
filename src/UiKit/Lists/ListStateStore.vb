@@ -172,8 +172,34 @@ Namespace Lists
             RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 
+        ''' <summary>The stored size of the details pane on the given side, in logical units; 0 = automatic.</summary>
+        Friend Function DetailsSizeUnits(beside As Boolean) As Double
+            Return If(beside, _state.DetailsWidthUnits, _state.DetailsHeightUnits)
+        End Function
+
+        ''' <summary>Remembers the size the person gave the details pane; 0 gives the automatic size back. The list
+        ''' itself does not change, so Changed is not raised.</summary>
+        Friend Sub SetDetailsSize(beside As Boolean, units As Double)
+            Dim value = CleanSize(units)
+            If value = DetailsSizeUnits(beside) Then Return
+            If beside Then
+                _state.DetailsWidthUnits = value
+            Else
+                _state.DetailsHeightUnits = value
+            End If
+            Save()
+        End Sub
+
+        Private Shared Function CleanSize(units As Double) As Double
+            Return If(Double.IsNaN(units) OrElse Double.IsInfinity(units) OrElse units <= 0, 0.0, units)
+        End Function
+
+        ' Resets the columns, the sort and the facets; the border beside them has its own way back (the handle).
         Friend Sub Reset()
+            Dim kept = _state
             _state = BuildDefaults()
+            _state.DetailsHeightUnits = kept.DetailsHeightUnits
+            _state.DetailsWidthUnits = kept.DetailsWidthUnits
             Save()
             RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
@@ -188,7 +214,9 @@ Namespace Lists
                 .SortDescending = If(Not String.IsNullOrEmpty(loaded.SortColumn) AndAlso _columnById.ContainsKey(loaded.SortColumn),
                                      loaded.SortDescending, defaults.SortDescending),
                 .Presentation = If(String.IsNullOrEmpty(loaded.Presentation), defaults.Presentation, loaded.Presentation),
-                .Facets = New Dictionary(Of String, String)(StringComparer.Ordinal)
+                .Facets = New Dictionary(Of String, String)(StringComparer.Ordinal),
+                .DetailsHeightUnits = CleanSize(loaded.DetailsHeightUnits),
+                .DetailsWidthUnits = CleanSize(loaded.DetailsWidthUnits)
             }
 
             If loaded.Visible IsNot Nothing AndAlso loaded.Visible.Length > 0 Then

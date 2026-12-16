@@ -55,8 +55,8 @@ unrelated Share Manager companion. The mainline no longer hosts the IE WebBrowse
 | [publishing/msix/AppxManifest.xml](../../publishing/msix/AppxManifest.xml) | Manifest: Identity placeholders, `runFullTrust`, image file associations, visual assets. |
 | [publishing/msix/build-msix.ps1](../../publishing/msix/build-msix.ps1) | MSBuild → **`dotnet publish` the .NET 10 viewer** → version remap → stage offline payload (x86 sibling excluded) → generate logos → fill manifest → `makeappx pack` → optional self-sign. |
 | [publishing/msix/README.md](../../publishing/msix/README.md) | Build/submit instructions. |
-| [tools/Build-ProductIdentity.ps1](../../tools/Build-ProductIdentity.ps1) | Writes the family mark renditions declared by [the identity manifest](../../assets/identity/identity-manifest.json). The MSIX build stages the viewer and Share Manager tiles. Partner Center uses `assets/store/logo-*.png`. |
-| [publishing/store/make-store-screenshots.ps1](../../publishing/store/make-store-screenshots.ps1) | Produces the 13 Store screenshots (1920×1080): a real capture of the built app under a generated caption. |
+| [scripts/Build-ProductIdentity.ps1](../../scripts/Build-ProductIdentity.ps1) | Writes the family mark renditions declared by [the identity manifest](../../assets/identity/identity-manifest.json). The MSIX build stages the viewer and Share Manager tiles. Partner Center uses `assets/store/logo-*.png`. |
+| `publishing/store/make-store-screenshots.ps1` | Produces the 13 Store screenshots (1920×1080): a real capture of the built app under a generated caption. |
 | [docs/privacy.html](../privacy.html) | Privacy-policy page (host on GitHub Pages → URL for the listing). |
 
 **Build gotcha (important, since the .NET 10 build):** **`msbuild` alone no longer produces
@@ -133,7 +133,7 @@ Pitfalls hit in practice:
    instruction that names the product and the package version; a submission created in Partner Center is changed only in
    Partner Center. No account identifier or credential is written into this repository.
 
-   Before the tag, `tools\Release.ps1` (step 7) calls the shared read-only Store preflight of the canon (`WINDOWS-STORE` 0.4
+   Before the tag, `scripts\Release.ps1` (step 7) calls the shared read-only Store preflight of the canon (`WINDOWS-STORE` 0.4
    section D, rules 21 and 23): the release stops with the reason when a Store submission is already pending, when the package
    version is not strictly above the live one, or when the price is not `Free`. With the channel unconfigured, its credential
    expired or its token refused, the release prints one line that the Store step is manual and goes on exactly as without the
@@ -148,7 +148,7 @@ Pitfalls hit in practice:
 | --- | --- | --- |
 | **Privacy policy** | Required (app reads local files, and can make optional network calls) | [docs/privacy.html](../privacy.html) on GitHub Pages → URL |
 | **Screenshots** | At least 1, PNG **≥ 1366×768** | `publishing/store/screenshots/*-1920x1080.png` from `publishing/store/make-store-screenshots.ps1` (real captures of the build, contract `PRODUCT-IDENTITY` rule 7) |
-| **Store logos** | Optional (Store falls back to package logos) | `assets/store/logo-*.png` and the package tiles are renditions of the product master, written by `tools/Build-ProductIdentity.ps1` |
+| **Store logos** | Optional (Store falls back to package logos) | `assets/store/logo-*.png` and the package tiles are renditions of the product master, written by `scripts/Build-ProductIdentity.ps1` |
 | **Description** | Required | template below |
 | **Product features** | Bullet list, each ≤ 200 chars | template below |
 | **Pricing** | "Free" = pick it in the **Retail price** dropdown | - |
@@ -195,13 +195,13 @@ email (1-3 business days).
 
 ## Text templates
 
-> **Bulk-import CSV:** [publishing/store/listingData.csv](../../publishing/store/listingData.csv) is Partner
+> **Bulk-import CSV:** `publishing/store/listingData.csv` is Partner
 > Center's own "Import listing data" CSV format (`Field,ID,Type,default,en-us,ru`), kept in the repo so
 > each release can update it in place instead of rebuilding it from scratch. It carries the same copy as
 > the templates below - Description, ReleaseNotes ("What's new"), ShortDescription, Feature1-20,
 > SearchTerm1-7 - plus every screenshot/logo asset URL and blank field from the last export, untouched.
 > At release time: update Description/ReleaseNotes/features in this doc first (and the search terms in
-> `tools/site-facts.json`), then run `Build-ListingData.ps1` - never mirror the text into the CSV by hand.
+> `scripts/site-facts.json`), then run `Build-ListingData.ps1` - never mirror the text into the CSV by hand.
 > The file's shape is WINDOWS-STORE rule 8: UTF-8 **without** a BOM, **CRLF as the only line break - inside a
 > quoted cell as much as between records** - and no trailing newline; an embedded quote is doubled. A bare LF
 > inside a cell is refused by Partner Center, and the builder writes none. Re-export from Partner Center after
@@ -269,7 +269,7 @@ generated again and the next file starts from a new export (rules 6 and 10).
    was uploaded. `Build-ListingData.ps1` writes one dialect (UTF-8 without a BOM, CRLF), so compare after removing the
    export's BOM and normalising its record break. A BOM in Partner Center's own export is not a reason for the
    refusal and is not on its own a sign of one.
-7. **Fix the source, not the file**: change the text on this page (or `tools/site-facts.json`), run
+7. **Fix the source, not the file**: change the text on this page (or `scripts/site-facts.json`), run
    `Build-ListingData.ps1`, import the result and verify it as in step 6. Record the cause, the files tried and the
    accepted re-export beside the evidence of step 1.
 
@@ -775,8 +775,8 @@ Del использует Корзину там, где она есть, и че�
 > Description / Product features / What's new above, run
 > `pwsh -NoProfile -File .\publishing\store\Build-ListingData.ps1` - it rewrites only the
 > `Description`, `ReleaseNotes`, `Feature1..20` and `SearchTerm1..7` cells of
-> [publishing/store/listingData.csv](../../publishing/store/listingData.csv) (both `en-us` and `ru`;
-> the search terms come from `tools/site-facts.json`), carries every other cell through unchanged, and
+> `publishing/store/listingData.csv` (both `en-us` and `ru`;
+> the search terms come from `scripts/site-facts.json`), carries every other cell through unchanged, and
 > refuses to write if the copy breaks a Partner Center limit (1500 for What's new, 10000 for Description, 20
 > features of 200 chars, 7 search terms; each counted after the line breaks become CRLF, as Partner Center
 > counts them). `-Check` verifies the committed CSV is byte for byte what the builder writes and exits 1 if
@@ -1144,7 +1144,7 @@ and UK, and [the portal hand-off](PORTAL_HONEST_TEXT_234.md) identifies the othe
 > **Microsoft Store has no data-safety form** in the Play sense. Its "answers" are three texts: the
 > privacy-policy URL (docs/privacy.html), the `runFullTrust` justification above and the description.
 > This block is written FROM docs/privacy.html (ticket 037 Ф-5, INSTALL-TRUST rule 6), and the "what the
-> program never does" list of the install-trust page (`tools/trust-copy.json`) says the same thing. Change
+> program never does" list of the install-trust page (`scripts/trust-copy.json`) says the same thing. Change
 > one of the three and change the other two in the same edit.
 
 ```

@@ -125,11 +125,21 @@ Public Class ScheduledFillFreeSpaceTests
     <InlineData("Passed", 1, False, "NotProven")>
     <InlineData("Passed", -1, False, "NotProven")>
     <InlineData("Failed", 1, False, "Failed")>
+    <InlineData("Failed", 20, False, "Failed")>
+    <InlineData("Failed", 21, False, "Failed")>
     <InlineData("Failed", 0, False, "NotProven")>
+    <InlineData("Failed", 22, False, "NotProven")>
+    <InlineData("Failed", 23, False, "NotProven")>
+    <InlineData("Failed", 24, False, "NotProven")>
     <InlineData("Not proven", 2, False, "NotProven")>
     <InlineData("Not proven", 0, False, "NotProven")>
     <InlineData("Not proven", 10, False, "NotProven")>
     <InlineData("Not proven", 15, False, "NotProven")>
+    <InlineData("Not proven", 22, False, "NotProven")>
+    <InlineData("Not proven", 23, False, "NotProven")>
+    <InlineData("Not proven", 24, False, "NotProven")>
+    <InlineData("Not proven", 20, False, "NotProven")>
+    <InlineData("Not proven", 21, False, "NotProven")>
     <InlineData("Stopped", 16, False, "Stopped")>
     <InlineData("Stopped", 0, False, "NotProven")>
     <InlineData("Stopped", 1, False, "NotProven")>
@@ -145,10 +155,28 @@ Public Class ScheduledFillFreeSpaceTests
     <InlineData("Passed", 0, True, "Stopped")>
     <InlineData(Nothing, -1, True, "Stopped")>
     <InlineData("Failed", 1, True, "Failed")>
+    <InlineData("Failed", 20, True, "Failed")>
+    <InlineData("Failed", 21, True, "Failed")>
     <InlineData("Failed", -1, True, "NotProven")>
     Public Sub Judge_follows_the_verdict_table(verdict As String, exitCode As Integer, stopRequested As Boolean, expected As String)
         Dim code As Integer? = If(exitCode < 0, CType(Nothing, Integer?), exitCode)
         Assert.Equal(expected, FillEvents.Parse(Stream(verdict)).Judge(code, stopRequested).ToString())
+    End Sub
+
+    <Fact>
+    Public Sub Exit_helpers_cross_check_unified_container_band_20_to_24()
+        For Each code As Integer In {1, 20, 21}
+            Assert.True(FillEvents.IsFailedExit(code), code.ToString())
+            Assert.False(FillEvents.IsNotProvenExit(code), code.ToString())
+        Next
+        For Each code As Integer In {2, 10, 11, 12, 13, 14, 15, 22, 23, 24}
+            Assert.True(FillEvents.IsNotProvenExit(code), code.ToString())
+            Assert.False(FillEvents.IsFailedExit(code), code.ToString())
+        Next
+        For Each code As Integer In {0, 16, 3, 9, 25}
+            Assert.False(FillEvents.IsFailedExit(code), code.ToString())
+            Assert.False(FillEvents.IsNotProvenExit(code), code.ToString())
+        Next
     End Sub
 
     <Fact>

@@ -134,5 +134,27 @@ Public Class SettingsUiContextTests
         Assert.False(state.Pages.ContainsKey("deleted"))
         Assert.Equal(4096, state.Page("video").AnchorOffsetLogical)
     End Sub
+
+    <Fact>
+    Public Sub V2_context_round_trips_rail_width_units_and_clamps_out_of_range_values()
+        Dim state As New SettingsUiContext With {.LastPageId = "general", .RailWidthUnits = 380}
+        Dim invalid As Boolean
+        Dim restored = SettingsUiContext.Read(state.ToJson(), invalid)
+        Assert.False(invalid)
+        Assert.Equal(2, restored.SchemaVersion)
+        Assert.Equal(380, restored.RailWidthUnits)
+
+        Dim absent = SettingsUiContext.Read("{""SchemaVersion"":2,""LastPageId"":""general"",""Pages"":{}}", invalid)
+        Assert.False(invalid)
+        Assert.Equal(0, absent.RailWidthUnits)
+
+        Dim negative = SettingsUiContext.Read("{""SchemaVersion"":2,""RailWidthUnits"":-50,""Pages"":{}}", invalid)
+        Assert.False(invalid)
+        Assert.Equal(0, negative.RailWidthUnits)
+
+        Dim huge = SettingsUiContext.Read("{""SchemaVersion"":2,""RailWidthUnits"":999999,""Pages"":{}}", invalid)
+        Assert.False(invalid)
+        Assert.Equal(8192, huge.RailWidthUnits)
+    End Sub
 End Class
 #End If

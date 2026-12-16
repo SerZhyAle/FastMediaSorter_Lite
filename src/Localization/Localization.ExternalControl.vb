@@ -803,6 +803,9 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "подключено к {0}", "connected to {0}", "під'єднано до {0}", "verbunden mit {0}",
              "connesso a {0}", "conectado a {0}", "connecté à {0}", "conectado a {0}",
              "متصل بـ {0}", "{0} से जुड़ा है", "{0}-এর সাথে যুক্ত", "{0} سے منسلک", "已连接到 {0}")
+        AddC("ExternalControlPanel", "{0} для часов", "{0} for Watch", "{0} для годинника", "{0} für Uhr",
+             "{0} per orologio", "{0} para reloj", "{0} pour montre", "{0} para relógio",
+             "{0} للساعة", "घड़ी के लिए {0}", "ঘড়ির জন্য {0}", "گھڑی کے لیے {0}", "{0} 手表版")
     End Sub
 End Class
 #End If

@@ -29,7 +29,8 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 $helper = Join-Path $repo 'publishing\installer\install-share-service.ps1'
 if (-not (Test-Path -LiteralPath $helper)) { Exit-Verdict 'ShareServiceHelperLogic' 2 "helper not found ($helper)" }
 
@@ -95,7 +96,7 @@ function New-Sandbox {
     $script:LogLines.Clear(); $script:IcaclsCalls.Clear(); $script:IcaclsFail = { param($c) $false }
     return $dir
 }
-function Remove-Sandbox([string]$dir) { try { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue } catch { } }
+function Remove-Sandbox([string]$dir) { try { Remove-FileDoItem -Path $dir -Permanent -IgnoreErrors } catch { } }
 function Ledger-Path { Join-Path $script:DataDir $LedgerName }
 function Write-Raw([string]$text) { [IO.File]::WriteAllText((Ledger-Path), $text, (New-Object Text.UTF8Encoding($false))) }
 function Entry([string]$path, [string]$rights = 'RX') { [pscustomobject]@{ path = $path; sid = $SidLocalService; rights = $rights; preExisting = $false } }
@@ -273,7 +274,7 @@ try {
 
     # A clean ledger and a clean icacls: the grant is revoked, the ledger goes, no flag.
     $script:RevokeIncomplete = $false; $script:LogLines.Clear(); $script:IcaclsCalls.Clear()
-    Remove-Item -LiteralPath (Ledger-Path) -Force
+    Remove-FileDoItem -Path (Ledger-Path) -Permanent
     Save-Ledger @((Entry $revokeFolder 'M'))
     [void](Throws { Revoke-Roots })
     Check 'revoke: a clean ledger revokes the recorded grant and is then deleted' (
@@ -289,7 +290,7 @@ try {
 
     # A recovery file names grants in no ledger: never deleted, and the revoke is not called complete.
     $script:RevokeIncomplete = $false; $script:LogLines.Clear()
-    Remove-Item -LiteralPath (Ledger-Path) -Force
+    Remove-FileDoItem -Path (Ledger-Path) -Permanent
     $recovery = Join-Path $dir 'granted-roots.recovery-abc.json'
     [IO.File]::WriteAllText($recovery, '[{"path":"C:\\x"}]')
     [void](Throws { Revoke-Roots })
@@ -304,7 +305,7 @@ try {
     $script:LogPath = Join-Path $dir 'state.log'
     Write-Log 'first line' 6>$null
     # The state log becomes unwritable mid-run: a directory takes its place.
-    Remove-Item -LiteralPath $script:LogPath -Force
+    Remove-FileDoItem -Path $script:LogPath -Permanent
     New-Item -ItemType Directory -Path $script:LogPath | Out-Null
     $warn = $null
     Write-Log 'second line' 3>&1 6>$null | ForEach-Object { if ($_ -is [System.Management.Automation.WarningRecord]) { $warn = $_.Message } }
@@ -387,7 +388,7 @@ try {
     $attention = Resolve-StaleGrantIntents @()
     Check 'intent: a record in an unlocked form is kept, flagged and acts on nothing' (
         $attention -and (Test-Path -LiteralPath $foreign) -and $script:IcaclsCalls.Count -eq 0 -and (($script:LogLines -join "`n") -like '*not acted on*'))
-    Remove-Item -LiteralPath $foreign -Force
+    Remove-FileDoItem -Path $foreign -Permanent
     $broken = Join-Path $dir 'granted-roots.intent-broken.json'
     [void](Write-LockedFile $broken ([Text.Encoding]::UTF8.GetBytes('{ not json')))
     $attention = Resolve-StaleGrantIntents @()
@@ -477,7 +478,7 @@ try {
     Check 'account: with filedo.exe in the bundle the holder is LocalSystem' ((Get-WantedServiceAccount) -eq 'LocalSystem') (Get-WantedServiceAccount)
     $script:ExePath = ''; $script:FileDoRoot = ''
     Check 'account: no known installation root never selects LocalSystem' ((Get-WantedServiceAccount) -eq 'NT AUTHORITY\LocalService') (Get-WantedServiceAccount)
-} finally { Remove-Item -LiteralPath $acctRoot -Recurse -Force -ErrorAction SilentlyContinue }
+} finally { Remove-FileDoItem -Path $acctRoot -Permanent -IgnoreErrors }
 
 # ------------------------------------ 11. a stale filedo-state owned by someone else is set aside ----
 # The worker reuses <DataDir>\filedo-state only when the system or an administrator owns it. The

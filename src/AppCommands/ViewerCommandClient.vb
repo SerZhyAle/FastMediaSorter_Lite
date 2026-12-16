@@ -100,7 +100,7 @@ Namespace AppCommands
                     Dim data As New JsonObject()
                     data.Add("version", System.Windows.Forms.Application.ProductVersion)
                     data.Add("cliVersion", manifest.CliVersion)
-                    exitCode = Emit(CommandResponse.Done(requestId, System.Windows.Forms.Application.ProductVersion, data), wantsJson, resultPath)
+                    exitCode = Emit(CommandResponse.Done(requestId, System.Windows.Forms.Application.ProductVersion, data), wantsJson, resultPath, parsed.Spec.Name)
                     Return True
                 Case "stream-catalog build", "stream-catalog check"
                     ' Oneshot (rule 10): runs in this process, never touches the mutex or a window.
@@ -109,19 +109,19 @@ Namespace AppCommands
                 Case "page status"
                     exitCode = Emit(ViewerPageCommands.BuildPageStatusResponse(
                         requestId, ViewerPageCommands.ReadHtmlViewerEnabled(), HtmlRuntimeService.PlatformOutcome(),
-                        Function() HtmlRuntimeService.Detect().Status), wantsJson, resultPath)
+                        Function() HtmlRuntimeService.Detect().Status), wantsJson, resultPath, parsed.Spec.Name)
                     Return True
                 Case "picture info", "picture crop", "picture resize", "picture sheet", "picture compare"
                     ' Oneshot (FMSWIN-0802): runs in this process, never touches the mutex or opens a viewer window.
                     Dim picResponse As CommandResponse = PictureCliRunner.Run(parsed, requestId, Environment.CurrentDirectory)
-                    exitCode = Emit(picResponse, wantsJson, If(picResponse.ExitCode = CommandExit.Done, resultPath, Nothing))
+                    exitCode = Emit(picResponse, wantsJson, If(picResponse.ExitCode = CommandExit.Done, resultPath, Nothing), parsed.Spec.Name)
                     Return True
                 Case "page open"
                     Dim resolvedFolder As String = Nothing
                     If Not ViewerPageCommands.ResolveFolderArgument(Environment.CurrentDirectory, parsed.Value("in"), resolvedFolder) Then
                         exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
                             New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--in"})),
-                            wantsJson, Nothing)
+                            wantsJson, Nothing, parsed.Spec.Name)
                         Return True
                     End If
                 Case "open"
@@ -130,7 +130,7 @@ Namespace AppCommands
                         Dim targetFile As String = SafeFullPath(parsed.Value("target-file"))
                         If targetFile Is Nothing OrElse Not IO.File.Exists(targetFile) Then
                             exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
-                                                                      Localization.T("Файл или папка не найдены.")), wantsJson, Nothing)
+                                                                      Localization.T("Файл или папка не найдены.")), wantsJson, Nothing, parsed.Spec.Name)
                             Return True
                         End If
                         Dim fromFile As String = Nothing
@@ -138,7 +138,7 @@ Namespace AppCommands
                            fromFile.IndexOf(ControlChars.Cr) >= 0 OrElse fromFile.IndexOf(ControlChars.Lf) >= 0 Then
                             exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
                                 New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--target-file"})),
-                                wantsJson, Nothing)
+                                wantsJson, Nothing, parsed.Spec.Name)
                             Return True
                         End If
                         CommandLineParser.InlineFileValue(parsed, "target-file", fromFile.Trim())
@@ -148,7 +148,7 @@ Namespace AppCommands
                        OpenTargets.ResolveAgainst(Environment.CurrentDirectory, parsed.Positionals(0)) Is Nothing Then
                         exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
                             New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "target"})),
-                            wantsJson, Nothing)
+                            wantsJson, Nothing, parsed.Spec.Name)
                         Return True
                     End If
             End Select
@@ -184,29 +184,29 @@ Namespace AppCommands
                         Case "start"
                             ' No instance holds the claim after the start: the command failed (item AC.3).
                             exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
-                                                                      AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath)
+                                                                      AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath, parsed.Spec.Name)
                             Return True
                         Case "oneshot"
                             Select Case parsed.Spec.Name
                                 Case "exchange status"
-                                    exitCode = Emit(ViewerExchangeObserve.ExchangeStatusResponse(requestId, running:=False), wantsJson, resultPath)
+                                    exitCode = Emit(ViewerExchangeObserve.ExchangeStatusResponse(requestId, running:=False), wantsJson, resultPath, parsed.Spec.Name)
                                     Return True
                                 Case "resource list"
                                     If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
                                         exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
-                                                                                  AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing)
+                                                                                  AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing, parsed.Spec.Name)
                                         Return True
                                     End If
-                                    exitCode = Emit(ViewerExchangeObserve.ResourceListResponse(requestId), wantsJson, resultPath)
+                                    exitCode = Emit(ViewerExchangeObserve.ResourceListResponse(requestId), wantsJson, resultPath, parsed.Spec.Name)
                                     Return True
                                 Case Else
                                     ' quit with nothing running is done (rule 17).
-                                    exitCode = Emit(CommandResponse.Done(requestId, Localization.T("Приложение не было запущено.")), wantsJson, resultPath)
+                                    exitCode = Emit(CommandResponse.Done(requestId, Localization.T("Приложение не было запущено.")), wantsJson, resultPath, parsed.Spec.Name)
                                     Return True
                             End Select
                         Case Else
                             exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.NotRunning,
-                                                                      AppCommandsText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath)
+                                                                      AppCommandsText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath, parsed.Spec.Name)
                             Return True
                     End Select
                 Case Delivery.OlderCopy
@@ -214,11 +214,11 @@ Namespace AppCommands
                     If parsed.Spec.Name = "open" Then ForwardLegacyOpen(parsed)
                     exitCode = Emit(New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
                                                               .ExitCode = CommandExit.NotProven, .Reason = CommandReasons.Schema,
-                                                              .Message = AppCommandsText.OlderCopy()}, wantsJson, Nothing)
+                                                              .Message = AppCommandsText.OlderCopy()}, wantsJson, Nothing, parsed.Spec.Name)
                     Return True
                 Case Delivery.NoAnswer
                     exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
-                                                              AppCommandsText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
+                                                              AppCommandsText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
                     Return True
             End Select
 
@@ -227,7 +227,7 @@ Namespace AppCommands
             If response Is Nothing Then
                 response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
             End If
-            exitCode = Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done, request.ResultPath, Nothing))
+            exitCode = Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done, request.ResultPath, Nothing), parsed.Spec.Name)
             Return True
         End Function
 
@@ -242,18 +242,18 @@ Namespace AppCommands
             If ColdStartHandOff.Observe(Main_Form.app_Mutex_Name) = InstanceState.None Then
                 Dim refused As CommandResponse = RefusalWithoutStart(parsed, requestId)
                 If refused IsNot Nothing Then
-                    exitCode = Emit(refused, wantsJson, resultPath)
+                    exitCode = Emit(refused, wantsJson, resultPath, parsed.Spec.Name)
                     Return False
                 End If
             End If
             Select Case ColdStartHandOff.EnsureListening(Main_Form.app_Mutex_Name, startViewer, deadlineMs)
                 Case HandOffResult.TimedOut
                     exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
-                                                              AppCommandsText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
+                                                              AppCommandsText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
                     Return False
                 Case HandOffResult.StartFailed
                     exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
-                                                              AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath)
+                                                              AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath, parsed.Spec.Name)
                     Return False
             End Select
             Return True
@@ -305,7 +305,7 @@ Namespace AppCommands
                 AppFileLogger.LogException("App command: stream-catalog", ex)
                 Return Emit(New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
                                                       .ExitCode = CommandExit.Failed, .Message = Localization.T("Команда не выполнена.")},
-                            wantsJson, Nothing)
+                            wantsJson, Nothing, parsed.Spec.Name)
             End Try
 
             Dim response As CommandResponse
@@ -333,7 +333,7 @@ Namespace AppCommands
                                           Localization.TF("Проверка каталога не пройдена, нарушений: {0}.", run.FailedChecks))}
                     End If
             End Select
-            Return Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done, resultPath, Nothing))
+            Return Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done, resultPath, Nothing), parsed.Spec.Name)
         End Function
 
         Private Function SafeFullPath(path As String) As String
@@ -470,13 +470,16 @@ Namespace AppCommands
 
         ''' <summary>Rule 9: the sentence (or with --json the response line) on standard output, the data into
         ''' --result, and the exit code of the answer.</summary>
-        Private Function Emit(response As CommandResponse, json As Boolean, resultPath As String) As Integer
+        Private Function Emit(response As CommandResponse, json As Boolean, resultPath As String, Optional command As String = Nothing) As Integer
+            If String.IsNullOrEmpty(response.Command) AndAlso Not String.IsNullOrEmpty(command) Then
+                response.Command = command
+            End If
             If resultPath IsNot Nothing Then
                 Try
                     CommandFiles.WriteResult(SafeFullPath(resultPath), response.Data)
                 Catch ex As Exception
-                    response = New CommandResponse With {.RequestId = response.RequestId, .Status = CommandStatus.Failed,
-                                                         .ExitCode = CommandExit.Failed,
+                    response = New CommandResponse With {.RequestId = response.RequestId, .Command = response.Command,
+                                                         .Status = CommandStatus.Failed, .ExitCode = CommandExit.Failed,
                                                          .Message = Localization.T("Не удалось записать файл результата.")}
                 End Try
             End If

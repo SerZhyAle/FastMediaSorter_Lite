@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-    Fixture self-test of tools/Test-UiKitConsumption.ps1: proves a clean consumer tree passes,
+    Fixture self-test of scripts/Test-UiKitConsumption.ps1: proves a clean consumer tree passes,
     planted source references, missing or split package pins, kit source reaching the program
     or the fallback, cleared or unregistered feeds, late or missing pack steps, a fork
     reference, and an InternalsVisibleTo grant to the independent consumer fail, and
     missing inputs or kit-side projects exit 2 (tickets FMSWIN-0577 and FMSWIN-0784).
 
 .DESCRIPTION
-    Writes throw-away repository trees under %TEMP% and runs tools/Test-UiKitConsumption.ps1
+    Writes throw-away repository trees under %TEMP% and runs scripts/Test-UiKitConsumption.ps1
     against each as a child process with -Root. Nothing in the repository is mutated.
 
     Ends in the shared one-line verdict (CHECK-VERDICT): exit 0 PASS / 1 FAIL / 2 COULD NOT VERIFY.
@@ -17,16 +17,17 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
     Exit-Verdict 'UiKitConsumption' 2 'the self-test could not run'
 }
 
-Write-Subject 'UiKitConsumption' 'tools/Test-UiKitConsumption.ps1 against throw-away consumer trees'
+Write-Subject 'UiKitConsumption' 'scripts/Test-UiKitConsumption.ps1 against throw-away consumer trees'
 
-$Check = Join-Path $RepoRoot 'tools\Test-UiKitConsumption.ps1'
+$Check = Join-Path $RepoRoot 'scripts\Test-UiKitConsumption.ps1'
 if (-not (Test-Path -LiteralPath $Check -PathType Leaf)) {
     Exit-Verdict 'UiKitConsumption' 2 "check script missing: $Check"
 }
@@ -91,7 +92,7 @@ $nugetClean = @'
 
 $buildClean = @'
 Write-Host "Packing Sza.UiKit into the local feed..."
-& (Join-Path $SolutionDir "tools\Pack-UiKit.ps1")
+& (Join-Path $SolutionDir "scripts\Pack-UiKit.ps1")
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $nuget = "nuget.exe"
 & $nuget restore $SolutionFile -NonInteractive
@@ -102,7 +103,7 @@ jobs:
   release:
     steps:
       - name: Pack Sza.UiKit into the local feed
-        run: pwsh -NoProfile -File tools/Pack-UiKit.ps1
+        run: pwsh -NoProfile -File scripts/Pack-UiKit.ps1
       - name: Restore NuGet packages
         run: nuget restore FastMediaSorter.sln
 '@
@@ -176,7 +177,7 @@ try {
 Write-Host "Restoring..."
 $nuget = "nuget.exe"
 & $nuget restore $SolutionFile -NonInteractive
-& (Join-Path $SolutionDir "tools\Pack-UiKit.ps1")
+& (Join-Path $SolutionDir "scripts\Pack-UiKit.ps1")
 '@
     $bad['.github/workflows/release.yml'] = @'
 jobs:
@@ -243,7 +244,7 @@ jobs:
         'Test-UiKitConsumption: PASS (4 consumers pin Sza.UiKit 0.1.0 from the local feed'
     ) $pruned
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -gt 0) {

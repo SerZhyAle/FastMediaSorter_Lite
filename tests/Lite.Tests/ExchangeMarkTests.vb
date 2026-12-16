@@ -158,7 +158,7 @@ Public Class ExchangeMarkTests
         Assert.Contains("'-icon', (Join-Path (Split-Path $ModuleDir -Parent) 'assets/exchange-mark/ico/exchange-server.ico')", build, StringComparison.Ordinal)
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(build, "'-icon'").Count)
 
-        Dim staging As String = File.ReadAllText(Path.Combine(root, "tools", "Stage-ExchangePayload.ps1"))
+        Dim staging As String = File.ReadAllText(Path.Combine(root, "scripts", "Stage-ExchangePayload.ps1"))
         Assert.Contains("Copy-Item -LiteralPath $exe, $sha -Destination $dest -Force", staging, StringComparison.Ordinal)
 
         Dim serverSetup As String = File.ReadAllText(Path.Combine(root, "publishing", "installer", "FastMediaSorterServer.iss"))

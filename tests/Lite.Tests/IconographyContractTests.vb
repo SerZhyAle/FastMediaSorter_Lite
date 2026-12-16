@@ -460,7 +460,7 @@ Public Class IconographyContractTests
         ' Spec 044: the kit's text arrows gave way to nav.scroll-top and action.download.
         ' Specification 243 (BUTTONS 2.0): the glyph sits on the two download commands, not on the "All releases"
         ' navigation link; the theme switch draws app.theme.
-        Dim page As String = File.ReadAllText(Path.Combine(FindRepoRoot(), "index.html"))
+        Dim page As String = File.ReadAllText(Path.Combine(FindRepoRoot(), "site", "index.html"))
         Assert.Contains("data-glyph=""nav.scroll-top""", page)
         Assert.Contains("data-glyph=""action.download""", page)
         Assert.DoesNotContain("⤓", page)

@@ -43,7 +43,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('fms-sftp-live-build-' + [Guid]::NewGuid().ToString('N'))
 function Remove-FixtureBuild {
@@ -53,7 +54,7 @@ function Remove-FixtureBuild {
         [IO.Path]::GetFileName($target) -notmatch '^fms-sftp-live-build-[0-9a-f]{32}$') {
         throw 'Refusing cleanup outside the owned fixture build directory'
     }
-    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+    if (Test-Path -LiteralPath $target) { Remove-FileDoItem -Path $target -Permanent }
 }
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -98,7 +99,7 @@ try {
 $rwBuild = Join-Path $work 'rwsftp'
 $rwExe = Join-Path $work 'rwsftp.exe'
 New-Item -ItemType Directory -Force -Path $rwBuild | Out-Null
-foreach ($name in 'main.go', 'go.mod') { Copy-Item (Join-Path $PSScriptRoot "rwsftp\$name") $rwBuild }
+foreach ($name in 'main.go', 'go.mod') { Copy-FileDoItem -Source (Join-Path $PSScriptRoot "rwsftp\$name") -Destination $rwBuild -Replace -Permanent }
 Push-Location $rwBuild
 $savedGo = @{ GOPROXY = $env:GOPROXY; GOFLAGS = $env:GOFLAGS; GOSUMDB = $env:GOSUMDB }
 try {

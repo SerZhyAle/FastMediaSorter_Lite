@@ -199,6 +199,12 @@ Friend Module ScheduledText
             Case "backup-stage" : Return Localization.TF("Не удалось подготовить промежуточную папку на этом компьютере: {0}", shown)
             Case "backup-failed" : Return Localization.TF("FileDO не смог сделать резервную копию: {0}", shown)
             Case "backup-not-proven" : Return Localization.TF("FileDO не подтвердил резервную копию: {0}", shown)
+            Case "backup-container-credential"
+                Return Localization.TF("Не удалось открыть защищённый контейнер: пароль может быть неверным, файл может не быть контейнером, либо его изменили ({0}).", shown)
+            Case "backup-container-damaged"
+                Return Localization.TF("Защищённый контейнер повреждён или неполон ({0}).", shown)
+            Case "backup-container-unsupported"
+                Return Localization.TF("Этот защищённый контейнер создан неподдерживаемой версией формата ({0}).", shown)
             Case Else
                 If code.StartsWith("issue-", StringComparison.Ordinal) Then Return IssueSentence(code, argument)
                 Return Localization.TF("не удалось обработать: {0}", shown)

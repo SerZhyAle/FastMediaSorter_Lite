@@ -132,7 +132,7 @@ func NewEngine(cfg EngineConfig) *Engine {
 		ctlSeq:  map[string]uint64{},
 		streams: map[string]map[*Stream]struct{}{}}
 	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Tickets: cfg.Tickets, Files: cfg.Files, Sealed: cfg.Features.Sealed,
-		Audit: admin.NewAuditTracker(), AuditLog: cfg.Audit}
+		Version: cfg.ServerVersion, Audit: admin.NewAuditTracker(), AuditLog: cfg.Audit}
 	if cfg.Rand != nil {
 		e.tunnels.SetRand(cfg.Rand)
 	}

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fixture self-test of tools/Test-SiteAddresses.ps1 (ticket 150): the gate passes a clean tiny tree
+    Fixture self-test of scripts/Test-SiteAddresses.ps1 (ticket 150): the gate passes a clean tiny tree
     and fails, for the right reason, each way an address can go wrong.
 
 .DESCRIPTION
@@ -15,11 +15,12 @@
 param()
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'SiteAddresses' 2 'the self-test could not run' }
-Write-Subject 'SiteAddresses' 'tools/Test-SiteAddresses.ps1 against a throw-away tree and thirteen broken variants of it'
+Write-Subject 'SiteAddresses' 'scripts/Test-SiteAddresses.ps1 against a throw-away tree and thirteen broken variants of it'
 
-$Gate = Join-Path $RepoRoot 'tools\Test-SiteAddresses.ps1'
+$Gate = Join-Path $RepoRoot 'scripts\Test-SiteAddresses.ps1'
 $pwsh = (Get-Process -Id $PID).Path
 $B = 'https://serzhyale.github.io/FastMediaSorter_Lite/'
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-site-addresses-" + [guid]::NewGuid().ToString('N'))
@@ -31,14 +32,14 @@ function Write-Text([string]$rel, [string]$text) {
 }
 
 function New-Fixture {
-    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
-    Write-Text 'index.html' '<html><body><section id="get"></section></body></html>'
-    Write-Text 'trust.html' '<html></html>'
+    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
+    Write-Text 'site/index.html' '<html><body><section id="get"></section></body></html>'
+    Write-Text 'site/trust.html' '<html></html>'
     Write-Text 'docs/privacy.html' '<html></html>'
-    Write-Text 'lang/ru/index.html' '<html></html>'
-    Write-Text 'lang/ru/trust.html' '<html></html>'
-    Write-Text 'tools/site-copy.json' '{"_comment":"x","en":{},"ru":{}}'
-    Write-Text 'sitemap.xml' ('<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+    Write-Text 'site/lang/ru/index.html' '<html></html>'
+    Write-Text 'site/lang/ru/trust.html' '<html></html>'
+    Write-Text 'scripts/site-copy.json' '{"_comment":"x","en":{},"ru":{}}'
+    Write-Text 'site/sitemap.xml' ('<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
         "<url><loc>$B</loc></url><url><loc>${B}trust.html</loc></url><url><loc>${B}lang/ru/</loc></url><url><loc>${B}lang/ru/trust.html</loc></url></urlset>")
     Write-Text 'README.md' ("See $B and [trust]($($B)trust.html)." + "`n")
     Write-List @(
@@ -51,8 +52,8 @@ function New-Fixture {
         ('{"released":"' + $B + '","with":"v26.7.11.1610","anchors":{"get":"v26.7.11.1610"}}'),
         ('{"released":"' + $B + 'trust.html","with":"v26.10.25.1830"}'))
 }
-function Write-List([string[]]$lines) { Write-Text 'tools/site-addresses.jsonl' (($lines -join "`n") + "`n") }
-function Get-ListLines { @(Get-Content -LiteralPath (Join-Path $work 'tools/site-addresses.jsonl') -Encoding UTF8) }
+function Write-List([string[]]$lines) { Write-Text 'scripts/site-addresses.jsonl' (($lines -join "`n") + "`n") }
+function Get-ListLines { @(Get-Content -LiteralPath (Join-Path $work 'scripts/site-addresses.jsonl') -Encoding UTF8) }
 
 $failures = [Collections.Generic.List[string]]::new()
 function Expect([string]$name, [int]$code, [string]$message) {
@@ -84,22 +85,22 @@ try {
     New-Fixture;  Add-Content (Join-Path $work 'README.md') "and ${B}docs/privacy.html too"
     Expect 'an address held but not listed fails' 1 'does not list for it'
 
-    New-Fixture;  Remove-Item (Join-Path $work 'lang/ru/trust.html')
+    New-Fixture;  Remove-FileDoItem -Path (Join-Path $work 'site/lang/ru/trust.html') -Permanent
     Expect 'a missing locale sibling fails' 1 'the ru sibling has no page'
 
-    New-Fixture;  $sm = Join-Path $work 'sitemap.xml'; [IO.File]::WriteAllText($sm, ([IO.File]::ReadAllText($sm).Replace("<url><loc>${B}trust.html</loc></url>", '')))
+    New-Fixture;  $sm = Join-Path $work 'site/sitemap.xml'; [IO.File]::WriteAllText($sm, ([IO.File]::ReadAllText($sm).Replace("<url><loc>${B}trust.html</loc></url>", '')))
     Expect 'a page the sitemap does not list fails' 1 'sitemap.xml does not list it'
 
-    New-Fixture;  Remove-Item (Join-Path $work 'tools/site-addresses.jsonl')
+    New-Fixture;  Remove-FileDoItem -Path (Join-Path $work 'scripts/site-addresses.jsonl') -Permanent
     Expect 'a missing list is could-not-verify, not a pass' 2 'COULD NOT VERIFY'
 
     # section 8 D: what a release carried stays
-    New-Fixture;  Write-Text 'index.html' '<html><body><section id="top"></section></body></html>'
+    New-Fixture;  Write-Text 'site/index.html' '<html><body><section id="top"></section></body></html>'
     Expect 'a released anchor that was renamed fails' 1 'lost the anchor #get'
 
     New-Fixture
     Write-List ((Get-ListLines | Where-Object { $_ -notmatch '"holder":"Partner Center"' }) + ('{"released":"' + $B + 'docs/privacy.html","with":"v26.7.11.1610"}'))
-    Remove-Item (Join-Path $work 'docs/privacy.html')
+    Remove-FileDoItem -Path (Join-Path $work 'docs/privacy.html') -Permanent
     Expect 'a released page that was removed fails' 1 'no longer answers with a page'
 
     New-Fixture;  Write-List ((Get-ListLines | Where-Object { $_ -notmatch '"released":"[^"]*","with":"v26.10' }) + ('{"released":"' + $B + 'trust.html","with":"v26.10"}'))
@@ -111,7 +112,7 @@ try {
     New-Fixture;  Write-List ((Get-ListLines) + ('{"released":"' + $B + 'trust.html","with":"v26.10.25.1830"}'))
     Expect 'a page recorded twice fails' 1 'is recorded twice'
 } finally {
-    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
 }
 
 if ($failures.Count) { Exit-Verdict 'SiteAddresses' 1 ("$($failures.Count) case(s) wrong: " + ($failures -join '; ')) }

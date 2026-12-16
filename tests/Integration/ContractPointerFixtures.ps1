@@ -1,7 +1,8 @@
 <# Contract pointer gate fixtures. Exit 0 if all expected verdicts occur, otherwise 1. #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$gate = Join-Path $root 'tools/Test-ContractPointers.ps1'
+. (Join-Path $root 'scripts/lib/FileDoCli.ps1')
+$gate = Join-Path $root 'scripts/Test-ContractPointers.ps1'
 $dir = Join-Path $root ('temp/FMSWIN-0428-fixture-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 try {
@@ -46,4 +47,4 @@ try {
     Write-Host 'ContractPointerFixtures: PASS (matching with versionless rows, stale pointer, stale index, missing canon, unreadable cell and canon discovery)'
     exit 0
 } catch { Write-Host "ContractPointerFixtures: FAIL ($($_.Exception.Message))"; exit 1 }
-finally { if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force } }
+finally { if (Test-Path -LiteralPath $dir) { Remove-FileDoItem -Path $dir -Permanent -IgnoreErrors } }

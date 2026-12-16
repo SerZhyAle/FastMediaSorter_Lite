@@ -10,7 +10,7 @@ using System.Text.Json;
 class Probe
 {
     const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-    static string Output = Path.Combine(Environment.CurrentDirectory, "stage", "windows-ui-audit");
+    static string Output = Path.Combine(Environment.CurrentDirectory, "temp", "build", "windows-ui-audit");
     static IEnumerable<Control> Tree(Control c) { yield return c; foreach (Control x in c.Controls) foreach (var y in Tree(x)) yield return y; }
     static object Value(Type t, string name, int depth = 0)
     {

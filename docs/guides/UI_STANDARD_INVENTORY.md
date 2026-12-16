@@ -7,7 +7,7 @@
 > accepted rows into contract proposals and a kit for other projects.
 > **Governance rule (FMSWIN-0523 B-5, FMSWIN-0575):** once a row is accepted by the owner's eye, the form of that
 > accepted control changes only by a new decision of the owner, made in the same place ([UI_STANDARD_ACCEPTANCE](UI_STANDARD_ACCEPTANCE.md)),
-> and this inventory is updated in the same step. The source-scan check `tools/Test-UiStandard.ps1` (`FMSWIN-0536`)
+> and this inventory is updated in the same step. The source-scan check `scripts/Test-UiStandard.ps1` (`FMSWIN-0536`)
 > keeps refusing any private variant of an accepted control.
 > The window-by-row matrix is [UI_STANDARD_MATRIX](UI_STANDARD_MATRIX.md). The behaviour table is [UI_STANDARD_BEHAVIOUR](UI_STANDARD_BEHAVIOUR.md). The acceptance checklist and window walk are [UI_STANDARD_ACCEPTANCE](UI_STANDARD_ACCEPTANCE.md). The contract versions and the size-profile
 > record are in [UNIFIED_UI_CONTRACTS](UNIFIED_UI_CONTRACTS.md). The per-family technical documentation for the other Windows and web projects (stage C-5, `FMSWIN-0580`) lives in the shared contracts catalog, domain `desktop-app-ux`, folder `uikit`: every family with anatomy, measurements, states, behaviour, keyboard and accessibility notes, the right-to-left mirror, themes and icon use, a Windows reading (the `Sza.UiKit` package) and a web reading (the `Sza.UiKit.Web` library), the generated token table and the accepted picture strips. Beside it in the same `uikit` folder sit the starting guide (`STARTING-GUIDE.md`) and per-family conformance checklist (`CONFORMANCE-CHECKLIST.md`) for new and adopting projects (stage C-7, `FMSWIN-0581`).
@@ -103,7 +103,7 @@
 
 | Id | Row | Accepted form | Defined in | Owner acceptance |
 | --- | --- | --- | --- | --- |
-| UI-41 | Glyph set | The vendored glyph set, one single-colour silhouette each, meanings and the mirroring flag recorded in the vocabulary; a meaning the set lacks is never drawn as a stand-in (new meanings ship provisionally under `ICON-SET` section 15 with a filed proposal) | SF 7; ICON_MAP; `Glyphs/GlyphCatalog.vb`, `Glyphs/KitGlyph.vb`, `assets/glyphs/`, `src/Icons/IconMap.vb`, `tools/Sync-IconGlyphs.ps1`; `ICON-SET` (section 15 for a new one) | 2026-12-04, settings/general |
+| UI-41 | Glyph set | The vendored glyph set, one single-colour silhouette each, meanings and the mirroring flag recorded in the vocabulary; a meaning the set lacks is never drawn as a stand-in (new meanings ship provisionally under `ICON-SET` section 15 with a filed proposal) | SF 7; ICON_MAP; `Glyphs/GlyphCatalog.vb`, `Glyphs/KitGlyph.vb`, `assets/glyphs/`, `src/Icons/IconMap.vb`, `scripts/Sync-IconGlyphs.ps1`; `ICON-SET` (section 15 for a new one) | 2026-12-04, settings/general |
 | UI-42 | Glyphs in the tree | Every row has a glyph, 16 units, monochrome in the row's text ink (selection ink on the open row); children too; static headings have none | SF 7; `SETTINGS-NAVIGATION` 2 rule 3; `ICON-RENDER` 25 | 2026-12-04, settings/general |
 | UI-43 | Glyph in a page header | The same glyph at 20 units in the identity ink of the page, one ink per glyph | SF 7, 8.3; `src/SettingsNavIconPalette.vb`; AM-09, AM-10 | 2026-12-04, settings/general |
 | UI-44 | Status glyphs and tones | `status.ok` success, `status.warning` warning, `status.error` danger, `status.locked` muted, `app.info` info, `status.unknown` muted; a tone never stands alone, the shape and a word say the same | SF 7, 9; `Model/Tones.vb`; `ICON-RENDER` | 2026-12-04, settings/q.settings-defaults |

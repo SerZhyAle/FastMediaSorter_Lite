@@ -39,6 +39,11 @@
                   AutomationProperties.AutomationId="{Binding Id}"
                   AutomationProperties.Name="{Binding PlainCaption}"
                   AutomationProperties.HelpText="{Binding EffectiveHelpText}">
+            <ComboBox.ItemContainerStyle>
+                <Style TargetType="{x:Type ComboBoxItem}">
+                    <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                </Style>
+            </ComboBox.ItemContainerStyle>
             <ComboBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type model:ChoiceItem}">
                     <Grid VerticalAlignment="Center">

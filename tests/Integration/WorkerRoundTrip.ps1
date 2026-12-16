@@ -16,7 +16,7 @@
     worker listening). The last line is the verdict, `WorkerRoundTrip: <WORD>`.
 #>
 $ErrorActionPreference = 'Stop'
-. (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'tools\lib\Verdict.ps1')
+. (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\lib\Verdict.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"

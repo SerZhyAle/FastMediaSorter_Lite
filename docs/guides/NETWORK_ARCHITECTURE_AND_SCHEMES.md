@@ -30,7 +30,7 @@ The contracts are cited by id. Their local pointers - what this repository holds
 
 ## 2. Home network - what is true today
 
-This is the way the public guide [publish-folders-android.html](../../publish-folders-android.html) documents.
+This is the way the public guide [site/publish-folders-android.html](../../site/publish-folders-android.html) documents.
 
 - **Who serves.** The Share Manager (the tray program of the full package) drives a bundled Go SFTP worker. Each
   shared folder has a name you give it, read-only or writable, an optional PIN, media-type filters and a
@@ -145,7 +145,7 @@ README, listing, UI string or picture.
 - "Server edition" and "Media Exchange Server" as one thing. The Server edition is the always-on Windows service
   hosting the same share worker (shipped); the Media Exchange Server is the Go exchange program (built, its shipping
   gate shut). Windows-site text names the exchange server as the third component, in the present tense, with no
-  promise marker and no link to a download (specifications 249 and 273; `tools/site-facts.json` `gated` block).
+  promise marker and no link to a download (specifications 249 and 273; `scripts/site-facts.json` `gated` block).
 
 ## 6. Pictures
 

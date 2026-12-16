@@ -19,20 +19,20 @@
       risc - ..with a full uninstall/install cycle instead of an in-place upgrade
 
     Packaging (still local, no tag):
-      bi   - Build the copy-anywhere offline installer setup.exe (tools\Build-Installer.ps1)
+      bi   - Build the copy-anywhere offline installer setup.exe (scripts\Build-Installer.ps1)
       bib  - ..plus the heavy tessdata_best OCR models (Build-Installer -IncludeBest)
-      off  - Mirror the CI packaging flow -> portable ZIP + installer (tools\Build-OfflineRelease.ps1)
+      off  - Mirror the CI packaging flow -> portable ZIP + installer (scripts\Build-OfflineRelease.ps1)
       msix - Build the Microsoft Store MSIX package (publishing\msix\build-msix.ps1)
       mss  - Build a sideload-testable self-signed MSIX (build-msix.ps1 -SelfSign)
 
     Release (PAID - pushes a v* tag -> billable GitHub Actions):
-      rel  - Release DRY-RUN: local check-build, NO tag pushed (tools\Release.ps1)
-      relp - Release for real: create + PUSH the v* tag (tools\Release.ps1 -Push)
+      rel  - Release DRY-RUN: local check-build, NO tag pushed (scripts\Release.ps1)
+      relp - Release for real: create + PUSH the v* tag (scripts\Release.ps1 -Push)
 
     Utilities:
-      t    - Run all unit-test suites (tools\Run-AllTests.ps1)
+      t    - Run all unit-test suites (scripts\Run-AllTests.ps1)
       ti   - ..including integration tests (Run-AllTests -Integration)
-      cl   - Clean stage/dist/bin/temp build artifacts (tools\Clean-Build.ps1)
+      cl   - Clean stage/dist/bin/temp build artifacts (scripts\Clean-Build.ps1)
       c    - git commit -a + push
       cc   - git commit -a (no push)
 .EXAMPLE
@@ -74,17 +74,17 @@ $scripts = @{
     'rin'  = @{ Path = 'reinstall.ps1'; Args = @{ NoLaunch = $true } }
     'ris'  = @{ Path = 'reinstall-server.ps1'; Args = @{} }
     'risc' = @{ Path = 'reinstall-server.ps1'; Args = @{ Clean = $true } }
-    'bi'   = @{ Path = 'tools\Build-Installer.ps1'; Args = @{} }
-    'bib'  = @{ Path = 'tools\Build-Installer.ps1'; Args = @{ IncludeBest = $true } }
-    'off'  = @{ Path = 'tools\Build-OfflineRelease.ps1'; Args = @{} }
+    'bi'   = @{ Path = 'scripts\Build-Installer.ps1'; Args = @{} }
+    'bib'  = @{ Path = 'scripts\Build-Installer.ps1'; Args = @{ IncludeBest = $true } }
+    'off'  = @{ Path = 'scripts\Build-OfflineRelease.ps1'; Args = @{} }
     'msix' = @{ Path = 'publishing\msix\build-msix.ps1'; Args = @{} }
     'mss'  = @{ Path = 'publishing\msix\build-msix.ps1'; Args = @{ SelfSign = $true } }
-    'rel'  = @{ Path = 'tools\Release.ps1'; Args = @{} }
-    'relp' = @{ Path = 'tools\Release.ps1'; Args = @{ Push = $true } }
-    't'    = @{ Path = 'tools\Run-AllTests.ps1'; Args = @{} }
-    'ti'   = @{ Path = 'tools\Run-AllTests.ps1'; Args = @{ Integration = $true } }
-    'cl'   = @{ Path = 'tools\Clean-Build.ps1'; Args = @{} }
-    # No 'ocr' alias: tools\Prepare-OcrOfflinePayload.ps1 fills a packager's stage tree
+    'rel'  = @{ Path = 'scripts\Release.ps1'; Args = @{} }
+    'relp' = @{ Path = 'scripts\Release.ps1'; Args = @{ Push = $true } }
+    't'    = @{ Path = 'scripts\Run-AllTests.ps1'; Args = @{} }
+    'ti'   = @{ Path = 'scripts\Run-AllTests.ps1'; Args = @{ Integration = $true } }
+    'cl'   = @{ Path = 'scripts\Clean-Build.ps1'; Args = @{} }
+    # No 'ocr' alias: scripts\Prepare-OcrOfflinePayload.ps1 fills a packager's stage tree
     # and its -StageDir is mandatory, so a bare alias could only stop at a prompt. The
     # packagers (bi / bib / off / msix) run it themselves.
 }

@@ -233,6 +233,27 @@ Friend Module ShareManagerScheduleCli
         Return Nothing
     End Function
 
+    Private Function ValidateAccessibleFolder(folder As String, isSource As Boolean, requestId As String) As CommandResponse
+        Dim prefix As String = If(isSource, "source", "destination")
+        Try
+            If Not Directory.Exists(folder) Then
+                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                                                 ScheduledText.DescribeDetail(prefix & "-unreachable|" & folder))
+            End If
+            Using enumerator As IEnumerator(Of String) = Directory.EnumerateFileSystemEntries(folder).GetEnumerator()
+                enumerator.MoveNext()
+            End Using
+            Return Nothing
+        Catch ex As UnauthorizedAccessException
+            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                                             ScheduledText.DescribeDetail(prefix & "-denied|" & folder))
+        Catch ex As Exception When TypeOf ex Is DirectoryNotFoundException OrElse TypeOf ex Is IOException OrElse
+                                   TypeOf ex Is NotSupportedException OrElse TypeOf ex Is ArgumentException
+            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                                             ScheduledText.DescribeDetail(prefix & "-unreachable|" & folder))
+        End Try
+    End Function
+
     Friend Function ScheduleAdd(engine As ScheduledEngine, parsed As ParsedCommand, workingDir As String,
                                 requestId As String) As CommandResponse
         Dim actionRaw As String = If(parsed.Value("action"), "")
@@ -279,6 +300,11 @@ Friend Module ShareManagerScheduleCli
             Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("--keep-monthly"))
         End If
         Dim skipLinks As Boolean = parsed.Flag("skip-links")
+
+        Dim sourceCheck As CommandResponse = ValidateAccessibleFolder(sourceFolder, True, requestId)
+        If sourceCheck IsNot Nothing Then Return sourceCheck
+        Dim destinationCheck As CommandResponse = ValidateAccessibleFolder(destinationFolder, False, requestId)
+        If destinationCheck IsNot Nothing Then Return destinationCheck
 
         ' Match the editor / executor requirements for Backup: FileDO must be installed and support the selected options.
         Dim services As ScheduledServices = engine.EngineServices
@@ -572,7 +598,7 @@ Friend Module ShareManagerScheduleCli
             Dim trigger As String = row.GetString("trigger")
             sb.Append(If(String.IsNullOrEmpty(trigger), "-", trigger)).Append(" | ")
             sb.Append(row.GetString("outcome")).Append(" | ")
-            sb.Append("files=").Append(row.GetInt("files", 0).ToString(CultureInfo.InvariantCulture)).Append(" | ")
+            sb.Append("files=").Append(GetLong(row, "files").ToString(CultureInfo.InvariantCulture)).Append(" | ")
             sb.Append("bytes=").Append(GetLong(row, "bytes").ToString(CultureInfo.InvariantCulture))
             Dim genVal As Object = Nothing
             Dim retVal As Object = Nothing

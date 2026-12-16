@@ -895,7 +895,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End If
         ' an injected transport (a test): connect with no pin and report what it showed
         Using conn As ExchangeTlsConnection = Await _ports.Transport.ConnectAsync(address.Host, address.Port, "", ct).ConfigureAwait(False)
-            Return New ExchangeCertificateInfo(conn.Fingerprint, conn.Verdict = ExchangeTrustVerdict.PlatformValid)
+            Return New ExchangeCertificateInfo(conn.Fingerprint, conn.Verdict = ExchangeTrustVerdict.PlatformValid, conn.KeyPin)
         End Using
     End Function
 
@@ -1272,8 +1272,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
 
     ''' <summary>The user replaced the pin after seeing the new fingerprint: the one explicit act that lets a changed certificate in (item D).
     ''' The stream restarts with the new pin.</summary>
-    Public Sub ReplacePinAndRestart(fingerprint As String, platformValid As Boolean)
-        _ports.Accounts.ReplacePin(If(platformValid, "", fingerprint), If(platformValid, ExchangeCertificateKind.CaSigned, ExchangeCertificateKind.Pinned))
+    Public Sub ReplacePinAndRestart(fingerprint As String, platformValid As Boolean, Optional keyPin As String = "")
+        _ports.Accounts.ReplacePin(If(platformValid, "", fingerprint),
+                                   If(platformValid, ExchangeCertificateKind.CaSigned, ExchangeCertificateKind.Pinned),
+                                   If(platformValid, "", keyPin))
         StopSessionOnly()
         Start()
     End Sub

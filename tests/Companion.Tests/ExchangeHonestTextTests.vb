@@ -10,9 +10,9 @@ Public Class ExchangeHonestTextTests
     Public Sub Contract_languages_are_verbatim_in_the_app_and_privacy_page_and_other_languages_are_complete()
         Dim root = ExchangeTestSupport.RepoRoot()
         Dim go = File.ReadAllText(Path.Combine(root, "exchange-server/internal/statement/honest.go"))
-        ' The privacy policy has one page per contract language (ticket L0207 F1/F10/F16): en at docs/, ru and uk under lang/.
+        ' The privacy policy has one page per contract language (ticket L0207 F1/F10/F16): en at docs/, ru and uk under site/lang/.
         Dim privacyPages As New Dictionary(Of String, String) From {
-            {"en", "docs/privacy.html"}, {"ru", "lang/ru/privacy.html"}, {"uk", "lang/uk/privacy.html"}}
+            {"en", "docs/privacy.html"}, {"ru", "site/lang/ru/privacy.html"}, {"uk", "site/lang/uk/privacy.html"}}
         Dim saved = Localization.CurrentCode
         Try
             For Each language In Localization.Codes

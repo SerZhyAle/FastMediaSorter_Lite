@@ -15,21 +15,21 @@ Imports Xunit
 ''' Ticket L0278 T-4, specification sections 5.10 and 7.6 ("Gate guard"): the remote administration client's gate
 ''' (<see cref="ExchangeRemoteAdminFeatures.Offered"/>) held against its evidence file in BOTH directions.
 '''
-''' The file <c>docs\specifications\remote-admin-gate-evidence.md</c> is line-anchored, because a guard that matched negative
+''' The file <c>PLAN\remote-admin-gate-evidence.md</c> is line-anchored, because a guard that matched negative
 ''' sentences ("not passed") was a false green once. Only a line of the form
 ''' <c>EVIDENCE E1 PASS yyyy-mm-dd initials repo-relative-path</c> counts:
 '''   * Offered = True needs exactly one such line for E1 and one for E2, a date that is not in the future and an existing
 '''     evidence path;
 '''   * Offered = False forbids any such line - evidence that says "passed" while the gate is shut is a stale file or a
 '''     forgotten flip.
-''' The same rule, with the same pattern, is read by <c>tools\Test-FeatureGates.ps1</c> for the release preflight, so a gate cannot
+''' The same rule, with the same pattern, is read by <c>scripts\Test-FeatureGates.ps1</c> for the release preflight, so a gate cannot
 ''' be open for the tag and shut for the suite. Nothing opens the gate from the ticket that built the client.
 ''' </summary>
 Public Class RemoteAdminGateGuardTests
 
     Friend Const EvidenceFileName As String = "remote-admin-gate-evidence.md"
 
-    ' One pattern for the whole rule; tools\Test-FeatureGates.ps1 carries the same text.
+    ' One pattern for the whole rule; scripts\Test-FeatureGates.ps1 carries the same text.
     Friend Shared ReadOnly PassLine As New Regex(
         "^EVIDENCE (?<id>E\d+) PASS (?<date>\d{4}-\d{2}-\d{2}) (?<who>\S+) (?<path>\S[^\r\n]*?)[ \t\r]*$",
         RegexOptions.Multiline Or RegexOptions.CultureInvariant)
@@ -39,7 +39,7 @@ Public Class RemoteAdminGateGuardTests
     End Function
 
     Private Shared Function EvidencePath() As String
-        Return Path.Combine(ExchangeTestSupport.RepoRoot(), "docs", "specifications", EvidenceFileName)
+        Return Path.Combine(ExchangeTestSupport.RepoRoot(), "PLAN", EvidenceFileName)
     End Function
 
     ''' <summary>The rule. Returns the defects found in <paramref name="text"/> (the evidence file, Nothing when it does not exist)
@@ -64,7 +64,7 @@ Public Class RemoteAdminGateGuardTests
         End If
 
         If text Is Nothing Then
-            found.Add("Offered is True but docs\specifications\" & EvidenceFileName & " does not exist")
+            found.Add("Offered is True but PLAN\" & EvidenceFileName & " does not exist")
             Return found
         End If
         For Each id As String In New String() {"E1", "E2"}
@@ -113,13 +113,13 @@ Public Class RemoteAdminGateGuardTests
         Dim text As String = If(File.Exists(evidenceFile), File.ReadAllText(evidenceFile), Nothing)
         Dim problems As List(Of String) = Defects(ExchangeRemoteAdminFeatures.Offered, text, ExchangeTestSupport.RepoRoot(), DateTime.UtcNow)
         Assert.True(problems.Count = 0, "ExchangeRemoteAdminFeatures.Offered = " & ExchangeRemoteAdminFeatures.Offered.ToString() &
-                    " disagrees with docs\specifications\" & EvidenceFileName & ": " & String.Join("; ", problems))
+                    " disagrees with PLAN\" & EvidenceFileName & ": " & String.Join("; ", problems))
     End Sub
 
     <Fact>
     Public Sub The_evidence_file_exists_and_documents_the_line_format_of_both_ids()
         Dim evidenceFile As String = EvidencePath()
-        Assert.True(File.Exists(evidenceFile), "docs\specifications\" & EvidenceFileName & " must exist even while the gate is shut: it is where the format is written")
+        Assert.True(File.Exists(evidenceFile), "PLAN\" & EvidenceFileName & " must exist even while the gate is shut: it is where the format is written")
         Dim text As String = File.ReadAllText(evidenceFile)
         Assert.Contains("EVIDENCE E1 PASS 2026-MM-DD", text)
         Assert.Contains("EVIDENCE E2 PASS 2026-MM-DD", text)
@@ -130,7 +130,7 @@ Public Class RemoteAdminGateGuardTests
 
     <Fact>
     Public Sub The_release_preflight_table_names_this_gate_its_source_and_its_evidence_file()
-        Dim script As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "tools", "Test-FeatureGates.ps1"))
+        Dim script As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "scripts", "Test-FeatureGates.ps1"))
         Assert.Contains("ExchangeRemoteAdminFeatures.Offered", script)
         Assert.Contains(EvidenceFileName, script)
         Assert.Contains("src\FastMediaSorterCompanion\Core\RemoteAdmin\ExchangeRemoteAdminFeatures.vb", script)

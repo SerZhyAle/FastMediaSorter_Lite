@@ -114,5 +114,37 @@ Public Class ExchangeEntryTunnelTests
         Dim older As ExchangeAttachDraft = ExchangeAttach.BuildDraft("EBESExQVFhcYGRobHB0eHw", "AAECAwQFBgcICQoLDA0ODw", "Host", "Camera", json, Function() "res:2")
         Assert.Null(older.Descriptor.ExchangeEntryId)
     End Sub
+
+    Private NotInheritable Class ScriptedProbe
+        Implements IExchangeCertificateProbe
+
+        Public Info As ExchangeCertificateInfo
+
+        Public Function ProbeAsync(host As String, port As Integer, ct As CancellationToken) As Task(Of ExchangeCertificateInfo) Implements IExchangeCertificateProbe.ProbeAsync
+            Return Task.FromResult(Info)
+        End Function
+    End Class
+
+    <Fact>
+    Public Async Function An_entry_tunnel_accepts_same_key_renewal_and_refuses_new_key() As Task
+        Dim s As ExchangeEntryStore = Store()
+        Dim leaf1 As String = ExchangeTrust.FingerprintOf(New Byte() {1, 2})
+        Dim leaf2 As String = ExchangeTrust.FingerprintOf(New Byte() {3, 4})
+        Dim keyA As String = ExchangeTrust.FingerprintOf(New Byte() {5, 6})
+        Dim keyB As String = ExchangeTrust.FingerprintOf(New Byte() {7, 8})
+        Dim entry As ExchangeEntry = s.Propose("203.0.113.5:22022", "alice", "", "PC (viewer)").WithPin(leaf1, ExchangeCertificateKind.Pinned, keyA)
+        Assert.True(s.Upsert(entry))
+        Assert.True(s.TokenStoreFor(entry.Id).Save(entry.DeviceId, New String("T"c, 42) & "A"))
+
+        Dim probe As New ScriptedProbe() With {.Info = New ExchangeCertificateInfo(leaf2, False, keyA)}
+        Dim source As New ExchangeEntryTunnelSource("R1", entry.Id, s, New NeverTransport(), probe, "1.0", 0)
+        Dim open As ExchangeTunnelOpen = Await source.OpenAsync(CancellationToken.None)
+        Assert.Equal(ExchangeTunnelFailure.None, open.Failure)
+        Assert.True(open.Lease.Port > 0)
+        open.Lease.Dispose()
+
+        probe.Info = New ExchangeCertificateInfo(leaf2, False, keyB)
+        Assert.Equal(ExchangeTunnelFailure.CertificateChanged, (Await source.OpenAsync(CancellationToken.None)).Failure)
+    End Function
 End Class
 #End If

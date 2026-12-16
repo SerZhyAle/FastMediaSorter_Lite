@@ -97,6 +97,9 @@ Namespace Shell
                 If window.SearchBoxControl IsNot Nothing AndAlso Object.ReferenceEquals(cur, window.SearchBoxControl) Then
                     Return ShellRegion.Tree
                 End If
+                If TypeOf cur Is RailHandle Then
+                    Return ShellRegion.Tree
+                End If
                 If window.StatusBandControl IsNot Nothing AndAlso Object.ReferenceEquals(cur, window.StatusBandControl) Then
                     Return ShellRegion.Status
                 End If

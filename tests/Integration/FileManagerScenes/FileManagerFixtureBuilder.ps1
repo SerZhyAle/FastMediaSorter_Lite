@@ -17,6 +17,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$repoRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+
 if (-not (Test-Path -LiteralPath $FixtureRoot)) {
     [void](New-Item -ItemType Directory -Path $FixtureRoot -Force)
 }
@@ -119,7 +122,7 @@ $hiddenFile = Join-Path $FixtureRoot 'g3_local/folder_a/hidden_child.txt'
 
 # Write a valid small zip file using .NET ZipArchive
 $safeZipPath = Join-Path $FixtureRoot 'g5_archive/safe_sample.zip'
-if (Test-Path -LiteralPath $safeZipPath) { Remove-Item -LiteralPath $safeZipPath -Force }
+if (Test-Path -LiteralPath $safeZipPath) { Remove-FileDoItem -Path $safeZipPath -Permanent }
 $zipStream = [System.IO.File]::Create($safeZipPath)
 try {
     $archive = [System.IO.Compression.ZipArchive]::new($zipStream, [System.IO.Compression.ZipArchiveMode]::Create)

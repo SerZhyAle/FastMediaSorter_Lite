@@ -35,7 +35,7 @@ Imports System.Threading.Tasks
 '      and prints its SHA-256 and length;
 '   7. prints one verdict line and exits: PASS 0, FAIL 1, COULD NOT VERIFY 2.
 '
-' Run by hand only (tools\check-placement.jsonl, class hand-run):
+' Run by hand only (scripts\check-placement.jsonl, class hand-run):
 '   dotnet run --project tests/Integration/DriveAppDataProbe/DriveAppDataProbe.vbproj -- [--read <name>] [--write]
 '              [--answer y|n|c]
 ' The "--" hands everything after it to the probe; without --write the run only reads, so the reverse direction

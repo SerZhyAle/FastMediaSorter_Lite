@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Fixture self-test of tools/Test-KitThemeKeys.ps1: proves clean VB/XAML trees pass,
+    Fixture self-test of scripts/Test-KitThemeKeys.ps1: proves clean VB/XAML trees pass,
     planted unknown, wrong-case, invalid-suffix and composed keys fail across kit and UI roots, and missing,
     unparseable, or zero-reference inputs exit 2 (ticket FMSWIN-0609).
 
 .DESCRIPTION
-    Writes throw-away repository trees under %TEMP% and runs tools/Test-KitThemeKeys.ps1 against
+    Writes throw-away repository trees under %TEMP% and runs scripts/Test-KitThemeKeys.ps1 against
     each as a child process with -Root. Nothing in the repository is mutated.
 
     Ends in the shared one-line verdict (CHECK-VERDICT): exit 0 PASS / 1 FAIL / 2 COULD NOT VERIFY.
@@ -15,16 +15,17 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
     Exit-Verdict 'KitThemeKeys' 2 'the self-test could not run'
 }
 
-Write-Subject 'KitThemeKeys' 'tools/Test-KitThemeKeys.ps1 against throw-away kit and UI trees'
+Write-Subject 'KitThemeKeys' 'scripts/Test-KitThemeKeys.ps1 against throw-away kit and UI trees'
 
-$Check = Join-Path $RepoRoot 'tools\Test-KitThemeKeys.ps1'
+$Check = Join-Path $RepoRoot 'scripts\Test-KitThemeKeys.ps1'
 if (-not (Test-Path -LiteralPath $Check -PathType Leaf)) {
     Exit-Verdict 'KitThemeKeys' 2 "check script missing: $Check"
 }
@@ -266,7 +267,7 @@ End Class
         'src/UiKit/Theme/ThemeResources.vb' = $roleVb.Replace('    End Class', '        Private badKey As String = "Theme." & tone.ToString()' + "`n    End Class")
     }
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -gt 0) {

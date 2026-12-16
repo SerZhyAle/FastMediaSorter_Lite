@@ -6,7 +6,8 @@
                     xmlns:rows="clr-namespace:Sza.UiKit.Rows"
                     xmlns:probe="clr-namespace:Sza.UiKit.Probe"
                     xmlns:controls="clr-namespace:Sza.UiKit.Controls"
-                    xmlns:host="clr-namespace:Sza.UiKit.Host">
+                    xmlns:host="clr-namespace:Sza.UiKit.Host"
+                    xmlns:lists="clr-namespace:Sza.UiKit.Lists">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/Sza.UiKit;component/Templates/Rows.xaml" />
         <ResourceDictionary Source="/Sza.UiKit;component/Templates/Lists.xaml" />
@@ -61,6 +62,41 @@
         </Setter>
     </Style>
 
+    <Style TargetType="{x:Type shell:RailHandle}">
+        <Setter Property="Focusable" Value="True" />
+        <Setter Property="IsTabStop" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Cursor" Value="SizeWE" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="{DynamicResource Metric.Sp3}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type shell:RailHandle}">
+                    <Border Background="{TemplateBinding Background}">
+                        <Border x:Name="PART_Cue"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Stretch"
+                                Width="{DynamicResource Metric.Hair2}"
+                                Background="{DynamicResource Theme.Accent}"
+                                Visibility="Collapsed" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_Cue" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="PART_Cue" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="PART_Cue" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="{x:Type shell:ShellView}">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -82,7 +118,61 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
+                            <Border x:Name="PART_DrawerBackdrop"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="2"
+                                    Panel.ZIndex="10"
+                                    Background="{DynamicResource Theme.SurfaceSunken}"
+                                    Opacity="0.45"
+                                    Visibility="Collapsed" />
+
+                            <!-- Panel.ZIndex reorders the visual children, and Tab follows that order, not the declaration:
+                                 the three panes say their Tab order themselves - rail, handle, content. -->
+                            <Border x:Name="PART_TreePane"
+                                    KeyboardNavigation.TabNavigation="Local"
+                                    KeyboardNavigation.TabIndex="0"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Left"
+                                    Panel.ZIndex="20"
+                                    Width="{TemplateBinding RailWidth}"
+                                    Background="{DynamicResource Theme.SurfaceRaised}"
+                                    BorderBrush="{DynamicResource Theme.Hairline}"
+                                    BorderThickness="{DynamicResource Metric.BorderThickness.Right}">
+                                <DockPanel LastChildFill="True">
+                                    <Border x:Name="PART_SearchBand"
+                                            DockPanel.Dock="Top"
+                                            MinHeight="{DynamicResource Metric.HeadHeight}"
+                                            BorderBrush="{DynamicResource Theme.Hairline}"
+                                            BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
+                                            Visibility="{TemplateBinding Search, Converter={StaticResource Shell.NullToVisibility}}">
+                                        <ContentPresenter x:Name="PART_Search"
+                                                          VerticalAlignment="Center">
+                                            <ContentPresenter.Content>
+                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Search" />
+                                            </ContentPresenter.Content>
+                                        </ContentPresenter>
+                                    </Border>
+                                    <ContentPresenter x:Name="PART_Rail">
+                                        <ContentPresenter.Content>
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Rail" />
+                                        </ContentPresenter.Content>
+                                    </ContentPresenter>
+                                </DockPanel>
+                            </Border>
+
+                            <shell:RailHandle x:Name="PART_RailHandle"
+                                              KeyboardNavigation.TabIndex="1"
+                                              Grid.Column="0"
+                                              HorizontalAlignment="Right"
+                                              VerticalAlignment="Stretch"
+                                              Panel.ZIndex="25"
+                                              AutomationProperties.AutomationId="rail-handle"
+                                              AutomationProperties.Name="{TemplateBinding RailHandleName}"
+                                              probe:ProbeHint.Allow="SmallTarget, Overlap, OffGrid" />
+
                             <DockPanel x:Name="PART_ContentPane"
+                                       KeyboardNavigation.TabNavigation="Local"
+                                       KeyboardNavigation.TabIndex="2"
                                        Grid.Column="1"
                                        LastChildFill="True"
                                        Background="{DynamicResource Theme.SurfaceWindow}">
@@ -120,44 +210,6 @@
                                     </ContentPresenter.Content>
                                 </ContentPresenter>
                             </DockPanel>
-
-                            <Border x:Name="PART_DrawerBackdrop"
-                                    Grid.Column="0"
-                                    Grid.ColumnSpan="2"
-                                    Panel.ZIndex="10"
-                                    Background="{DynamicResource Theme.SurfaceSunken}"
-                                    Opacity="0.45"
-                                    Visibility="Collapsed" />
-
-                            <Border x:Name="PART_TreePane"
-                                    Grid.Column="0"
-                                    HorizontalAlignment="Left"
-                                    Panel.ZIndex="20"
-                                    Width="{TemplateBinding RailWidth}"
-                                    Background="{DynamicResource Theme.SurfaceRaised}"
-                                    BorderBrush="{DynamicResource Theme.Hairline}"
-                                    BorderThickness="{DynamicResource Metric.BorderThickness.Right}">
-                                <DockPanel LastChildFill="True">
-                                    <Border x:Name="PART_SearchBand"
-                                            DockPanel.Dock="Top"
-                                            MinHeight="{DynamicResource Metric.HeadHeight}"
-                                            BorderBrush="{DynamicResource Theme.Hairline}"
-                                            BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
-                                            Visibility="{TemplateBinding Search, Converter={StaticResource Shell.NullToVisibility}}">
-                                        <ContentPresenter x:Name="PART_Search"
-                                                          VerticalAlignment="Center">
-                                            <ContentPresenter.Content>
-                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Search" />
-                                            </ContentPresenter.Content>
-                                        </ContentPresenter>
-                                    </Border>
-                                    <ContentPresenter x:Name="PART_Rail">
-                                        <ContentPresenter.Content>
-                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Rail" />
-                                        </ContentPresenter.Content>
-                                    </ContentPresenter>
-                                </DockPanel>
-                            </Border>
                         </Grid>
 
                         <!-- The strip follows the band's content: a window with no status line and no notice has no
@@ -183,6 +235,7 @@
                             <Setter TargetName="PART_HeaderBand" Property="Visibility" Value="Visible" />
                             <Setter TargetName="PART_DrawerToggle" Property="Visibility" Value="Visible" />
                             <Setter TargetName="PART_TreePane" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_RailHandle" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -194,11 +247,16 @@
                         </MultiTrigger>
                         <Trigger Property="Kind" Value="{x:Static model:WindowKind.SinglePage}">
                             <Setter TargetName="PART_TreePane" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_RailHandle" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="Kind" Value="{x:Static model:WindowKind.Canvas}">
                             <Setter TargetName="PART_TreePane" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_RailHandle" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="PART_HeaderBand" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="PART_Header" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Rail" Value="{x:Null}">
+                            <Setter TargetName="PART_RailHandle" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -2793,6 +2851,52 @@
         <Setter Property="Template" Value="{StaticResource Kit.SplitTemplate}" />
     </Style>
     <!-- 04-N end: KitSplit -->
+    <!-- The border between a list and its details pane: the cue shows on hover, drag and keyboard focus. -->
+    <Style TargetType="{x:Type lists:DetailsHandle}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Height" Value="{DynamicResource Metric.Sp3}" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type lists:DetailsHandle}">
+                    <Border Background="Transparent">
+                        <Border x:Name="PART_Cue"
+                                VerticalAlignment="Center"
+                                Height="{DynamicResource Metric.Hair2}"
+                                Background="{DynamicResource Theme.Accent}"
+                                Visibility="Hidden" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsBeside" Value="True">
+                            <Setter TargetName="PART_Cue" Property="Height" Value="Auto" />
+                            <Setter TargetName="PART_Cue" Property="Width" Value="{DynamicResource Metric.Hair2}" />
+                            <Setter TargetName="PART_Cue" Property="VerticalAlignment" Value="Stretch" />
+                            <Setter TargetName="PART_Cue" Property="HorizontalAlignment" Value="Center" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_Cue" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="PART_Cue" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="PART_Cue" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsBeside" Value="True">
+                <Setter Property="Height" Value="Auto" />
+                <Setter Property="Width" Value="{DynamicResource Metric.Sp3}" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
 
     <!-- ToolTip (STYLE_FINAL 8.13, UI-33) -->
     <host:ToolTipContentSelector x:Key="Kit.ToolTipContentSelector">

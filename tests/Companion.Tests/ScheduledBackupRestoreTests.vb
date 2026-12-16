@@ -304,6 +304,37 @@ Public Class ScheduledBackupRestoreTests
     End Sub
 
     <Fact, Trait("Kind", "Unit")>
+    Public Sub Classify_maps_container_band_20_to_24_and_keeps_20_21_22_distinct()
+        Dim failedEvents As FillEvents = FillEvents.Parse("{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Failed""}}" & vbLf)
+        Assert.Equal(BackupRestoreFailureCode.ContainerCredentialOrTamper, BackupRestoreCommandLine.Classify(failedEvents, 20, False))
+        Assert.Equal(BackupRestoreFailureCode.ContainerCredentialOrTamper, BackupRestoreCommandLine.Classify(failedEvents, 20, True))
+        Assert.Equal(BackupRestoreFailureCode.ArchiveDamaged, BackupRestoreCommandLine.Classify(failedEvents, 21, False))
+        Assert.Equal(BackupRestoreFailureCode.ArchiveDamaged, BackupRestoreCommandLine.Classify(failedEvents, 21, True))
+        Assert.Equal(BackupRestoreFailureCode.RestoreNotProven, BackupRestoreCommandLine.Classify(failedEvents, 22, False))
+        Assert.Equal(BackupRestoreFailureCode.RestoreNotProven, BackupRestoreCommandLine.Classify(failedEvents, 23, False))
+        Assert.Equal(BackupRestoreFailureCode.RestoreNotProven, BackupRestoreCommandLine.Classify(failedEvents, 24, False))
+
+        Dim notProven As FillEvents = FillEvents.Parse("{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Not proven""}}" & vbLf)
+        Assert.Equal(BackupRestoreFailureCode.ContainerUnsupported, BackupRestoreCommandLine.Classify(notProven, 22, False))
+        For Each code As Integer In {2, 12, 14, 15, 20, 21, 23, 24}
+            Assert.Equal(BackupRestoreFailureCode.RestoreNotProven, BackupRestoreCommandLine.Classify(notProven, code, False))
+        Next
+
+        Dim stoppedEvents As FillEvents = FillEvents.Parse("{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Stopped""}}" & vbLf)
+        Assert.Equal(BackupRestoreFailureCode.RestoreNotProven, BackupRestoreCommandLine.Classify(stoppedEvents, 0, True))
+
+        Assert.False(New BackupRestoreRunResult With {.Code = BackupRestoreFailureCode.ContainerCredentialOrTamper}.CanRetry)
+        Assert.False(New BackupRestoreRunResult With {.Code = BackupRestoreFailureCode.ArchiveDamaged}.CanRetry)
+        Assert.False(New BackupRestoreRunResult With {.Code = BackupRestoreFailureCode.ContainerUnsupported}.CanRetry)
+        Assert.True(New BackupRestoreRunResult With {.Code = BackupRestoreFailureCode.RestoreNotProven}.CanRetry)
+
+        Dim credMsg As String = ScheduledBackupRestoreText.FailureMessage(BackupRestoreFailureCode.ContainerCredentialOrTamper, "D:\Target", "Photos_001.fd-sec")
+        Dim dmgMsg As String = ScheduledBackupRestoreText.FailureMessage(BackupRestoreFailureCode.ArchiveDamaged, "D:\Target", "Photos_001.fd-sec")
+        Dim unsupMsg As String = ScheduledBackupRestoreText.FailureMessage(BackupRestoreFailureCode.ContainerUnsupported, "D:\Target", "Photos_001.fd-sec")
+        Assert.Equal(3, New HashSet(Of String) From {credMsg, dmgMsg, unsupMsg}.Count)
+    End Sub
+
+    <Fact, Trait("Kind", "Unit")>
     Public Sub Failure_messages_exist_for_every_failure_code()
         For Each code As BackupRestoreFailureCode In [Enum].GetValues(GetType(BackupRestoreFailureCode))
             If code = BackupRestoreFailureCode.None Then Continue For

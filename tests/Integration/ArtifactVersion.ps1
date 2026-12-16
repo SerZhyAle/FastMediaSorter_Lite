@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fixture self-test of tools/Test-ArtifactVersion.ps1 (specification 183 section 1): the check passes a
+    Fixture self-test of scripts/Test-ArtifactVersion.ps1 (specification 183 section 1): the check passes a
     right version and fails, for the right reason, each way an artifact can carry the wrong one.
 
 .DESCRIPTION
@@ -18,11 +18,12 @@
 param()
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'ArtifactVersion' 2 'the self-test could not run' }
-Write-Subject 'ArtifactVersion' 'tools/Test-ArtifactVersion.ps1 against throw-away executables and MSIX-shaped archives'
+Write-Subject 'ArtifactVersion' 'scripts/Test-ArtifactVersion.ps1 against throw-away executables and MSIX-shaped archives'
 
-$Check = Join-Path $RepoRoot 'tools\Test-ArtifactVersion.ps1'
+$Check = Join-Path $RepoRoot 'scripts\Test-ArtifactVersion.ps1'
 $pwsh = (Get-Process -Id $PID).Path
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { Exit-Verdict 'ArtifactVersion' 2 'the .NET Framework C# compiler (csc.exe) was not found' }
@@ -125,7 +126,7 @@ try {
     Expect '-Run fails an answer without a version' 1 'without status done and a four-part data.version' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersEmpty)
     Expect '-Run with -Msix is could-not-verify' 2 'cannot judge an MSIX package' @('-Expect', '26.7.30.0108', '-Run', '-Msix', '-Path', $msixOk)
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -gt 0) {

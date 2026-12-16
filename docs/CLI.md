@@ -1,6 +1,6 @@
 # Command line of FastMediaSorter_LITE.exe
 
-<!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
+<!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
 Fast Media Sorter & Sharing, command set 1.13, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
@@ -1609,7 +1609,7 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 ## Command line of FastMediaSorterCompanion.exe
 
-<!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
+<!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
 Share Manager - Fast Media Sorter & Sharing, command set 1.22, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 

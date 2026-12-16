@@ -210,9 +210,13 @@ Friend NotInheritable Class ExchangeAccountStore
             End Sub)
     End Function
 
-    Public Sub ReplacePin(pin As String, kind As ExchangeCertificateKind)
+    Public Sub ReplacePin(pin As String, kind As ExchangeCertificateKind, Optional keyPin As String = "")
         _port.SetValue(PinName, pin)
-        _port.DeleteValue(KeyPinName)
+        If kind = ExchangeCertificateKind.Pinned AndAlso ExchangeTrust.IsFingerprint(keyPin) Then
+            _port.SetValue(KeyPinName, keyPin)
+        Else
+            _port.DeleteValue(KeyPinName)
+        End If
         _port.SetValue(CertificateName, If(kind = ExchangeCertificateKind.CaSigned, "ca-signed", If(kind = ExchangeCertificateKind.Pinned, "pinned", "")))
     End Sub
 

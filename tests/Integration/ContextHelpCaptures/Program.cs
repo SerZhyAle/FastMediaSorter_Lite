@@ -195,6 +195,6 @@ static partial class Topics
         Core().Concat(ViewerA()).ToList();
 
     // All three Core rows were retired WinForms windows, deleted in FMSWIN-0475/FMSWIN-0485; FMSWIN-0673 removed
-    // them. The kit windows are captured by tools/Capture-UiWindow.ps1 -Shown.
+    // them. The kit windows are captured by scripts/Capture-UiWindow.ps1 -Shown.
     static IEnumerable<Topic> Core() => Array.Empty<Topic>();
 }

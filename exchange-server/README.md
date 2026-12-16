@@ -52,12 +52,12 @@ never the protocol core).
 
 ```powershell
 .\exchange-server\build.ps1 [-Version 26.10.6.1630] [-OutDir <dir>] [-Linux]   # exe + .sha256, exit 0 / 1 / 2 (2 = no 64-bit Go)
-.\tools\Run-AllTests.ps1 -SkipGo                                               # includes the exchange-go row
+.\scripts\Run-AllTests.ps1 -SkipGo                                               # includes the exchange-go row
 ```
 
 `build.ps1` resolves a **64-bit** Go (the `go` first on PATH can be 32-bit), pins `GOARCH=amd64`,
 stamps the exe with the version twice (`-X main.version` and a PE version resource from goversioninfo
-v1.4.1, so `tools\Test-ArtifactVersion.ps1` can judge it), checks the PE machine type and writes the
+v1.4.1, so `scripts\Test-ArtifactVersion.ps1` can judge it), checks the PE machine type and writes the
 `.sha256` sidecar. The same stamp builds the same bytes.
 
 Module tests alone:
@@ -71,7 +71,7 @@ go test -count=1 ./...
 ### The race detector
 
 It needs cgo and a C compiler. On Windows install MinGW-w64 (`winget install
-BrechtSanders.WinLibs.POSIX.UCRT`); `tools\Run-AllTests.ps1` finds it (on `PATH` or in the WinGet package
+BrechtSanders.WinLibs.POSIX.UCRT`); `scripts\Run-AllTests.ps1` finds it (on `PATH` or in the WinGet package
 folder) and adds a `-race` step to the `exchange-go` row, and says `race not run (no C compiler)` on a
 machine without one - it is never silently absent. By hand:
 
@@ -174,7 +174,7 @@ port comes from the TCP table). A probe that cannot answer (no SCM access) never
 it prints a warning and the listen decides. The probe is `deploy.Probe`, replaceable in tests.
 ## Conformance evidence (ticket 205)
 
-`tools/Test-ExchangeConformance.ps1` regenerates the three JSON corpora and checks their provenance,
+`scripts/Test-ExchangeConformance.ps1` regenerates the three JSON corpora and checks their provenance,
 then builds and probes a fresh server on loopback. The generated files and `PROVENANCE.txt` are vendored
 into `tests/Lite.Tests/TestData/exchange-vectors/`; `ExchangeVectorReplayTests` and
 `ExchangeRecordReplayTests` run in both modern viewer and Share Manager test assemblies. Missing, changed
@@ -194,7 +194,7 @@ remain pending. Developer tools are not installed; the feature gates remain shut
 The production `fms-exchange-server` leaves `Faults` nil and carries no fault-injection flags. For Android emulator and cross-client acceptance sweeps (`fms-a:S4891`), start the separate disposable fixture tool:
 
 ```powershell
-pwsh -NoProfile -File .\tools\Start-ExchangeFaultFixture.ps1
+pwsh -NoProfile -File .\scripts\Start-ExchangeFaultFixture.ps1
 ```
 
 It prints one startup JSON object (connection string, fingerprint, generated account and admin passwords, `10.0.2.2` emulator endpoint, peer device id, and built-in media ports) and serves a loopback-only HTTP JSON control plane (`http://127.0.0.1:22023` by default):

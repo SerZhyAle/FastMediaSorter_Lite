@@ -162,6 +162,10 @@ Public NotInheritable Class RowFrameFacts
                 Assert.True(colHeader.Focusable)
                 Assert.True(KeyboardNavigation.GetIsTabStop(colHeader))
 
+                Dim blockPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(blocks(0))
+                Assert.NotNull(blockPeer)
+                Assert.Equal("group:g_col", blockPeer.GetAutomationId())
+
                 Dim peer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(colHeader)
                 Assert.NotNull(peer)
                 Assert.IsType(Of GroupHeaderAutomationPeer)(peer)
@@ -265,6 +269,28 @@ Public NotInheritable Class RowFrameFacts
                 groupModel.Reevaluate()
                 Assert.False(destModel.IsShown)
                 Assert.Equal("2", groupModel.RowCountText)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Group_dynamic_caption_updates_on_reevaluate()
+        Sta.Run(
+            Sub()
+                Dim count As Integer = 1
+                Dim grp As New SettingGroup("not-allowed-there", "Not allowed") With {
+                    .DynamicCaption = Function() "Not allowed: " & count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    .Rows = New SettingBase() {
+                        New InfoSetting("item", String.Empty) With {.Value = Function() "x"}
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Dim groupModel = bench.Groups(0)
+                Assert.Equal("Not allowed: 1", groupModel.Caption)
+
+                count = 3
+                groupModel.Reevaluate()
+                Assert.Equal("Not allowed: 3", groupModel.Caption)
             End Sub)
     End Sub
 

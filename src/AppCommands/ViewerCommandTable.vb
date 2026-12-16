@@ -4,7 +4,7 @@ Option Explicit On
 Imports System.Collections.Generic
 
 ' The viewer's command table (APP-COMMANDS rules 17 and 18): the ONE place the viewer's verbs are
-' declared. docs/cli-commands.json, docs/CLI.md (tools/Build-CliDocs.ps1) and the output of
+' declared. docs/cli-commands.json, docs/CLI.md (scripts/Build-CliDocs.ps1) and the output of
 ' "commands --json" are all rendered from Build(); AppCommandsDocsTests fails when a document
 ' disagrees with it. Pure - linked into Lite.Tests and compiled by the generator on its own.
 Namespace AppCommands

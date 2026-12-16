@@ -192,6 +192,8 @@ Friend Enum BackupRestoreFailureCode
     RestoreFailed = 17
     RestoreNotProven = 18
     Cancelled = 19
+    ContainerCredentialOrTamper = 20
+    ContainerUnsupported = 21
 End Enum
 
 Friend Structure BackupRestoreValidationResult
@@ -403,12 +405,16 @@ Friend Module BackupRestoreCommandLine
         Dim code As Integer = If(exitCode.HasValue, exitCode.Value, -1)
         Select Case events.Verdict
             Case "Failed"
-                Return If(code = 1, BackupRestoreFailureCode.ArchiveDamaged, BackupRestoreFailureCode.RestoreNotProven)
+                Select Case code
+                    Case 1, FillEvents.ContainerDamagedExit : Return BackupRestoreFailureCode.ArchiveDamaged
+                    Case FillEvents.ContainerCredentialOrTamperExit : Return BackupRestoreFailureCode.ContainerCredentialOrTamper
+                    Case Else : Return BackupRestoreFailureCode.RestoreNotProven
+                End Select
             Case "Done", "Passed"
                 If stopRequested Then Return BackupRestoreFailureCode.Cancelled
                 Return If(code = 0, BackupRestoreFailureCode.None, BackupRestoreFailureCode.RestoreNotProven)
             Case "Stopped"
-                Return If(stopRequested AndAlso (code = FillEvents.StoppedExit OrElse code = 0),
+                Return If(stopRequested AndAlso code = FillEvents.StoppedExit,
                           BackupRestoreFailureCode.Cancelled,
                           BackupRestoreFailureCode.RestoreNotProven)
             Case "Not proven"
@@ -417,6 +423,9 @@ Friend Module BackupRestoreCommandLine
                     Case 13 : Return BackupRestoreFailureCode.DiskFull
                     Case 10 : Return BackupRestoreFailureCode.RestoreRefused
                     Case 11 : Return BackupRestoreFailureCode.ArchiveMissing
+                    Case FillEvents.ContainerUnsupportedExit : Return BackupRestoreFailureCode.ContainerUnsupported
+                    Case 2, 12, 14, 15, FillEvents.ContainerTransportUnavailableExit, FillEvents.ContainerBusyExit
+                        Return BackupRestoreFailureCode.RestoreNotProven
                     Case Else : Return BackupRestoreFailureCode.RestoreNotProven
                 End Select
             Case Else
@@ -749,6 +758,10 @@ Friend Module ScheduledBackupRestoreText
                 Return Localization.TF("FileDO не подтвердил успешное завершение восстановления {0}. Проверьте содержимое папки назначения.", archiveShown)
             Case BackupRestoreFailureCode.Cancelled
                 Return Localization.T("Восстановление прервано. Резервная копия и исходная папка не изменены.")
+            Case BackupRestoreFailureCode.ContainerCredentialOrTamper
+                Return Localization.TF("Не удалось открыть защищённую резервную копию {0}: пароль может быть неверным, файл может не быть контейнером, либо его изменили. Существующие файлы не затронуты.", archiveShown)
+            Case BackupRestoreFailureCode.ContainerUnsupported
+                Return Localization.TF("Формат защищённой резервной копии {0} не поддерживается этой версией FileDO. Существующие файлы не затронуты.", archiveShown)
             Case Else
                 Return Localization.T("Не удалось восстановить резервную копию.")
         End Select

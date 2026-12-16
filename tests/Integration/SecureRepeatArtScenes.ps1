@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Closes the proof 092 owes: replaying a secure container's video for "Repeat" must keep
     the LibVLC art-cache watch, so no cover is re-extracted to disk.
@@ -60,7 +60,11 @@
 [CmdletBinding()]
 param(
     [string]$WorkDir = (Join-Path $env:TEMP 'fms-sec-art-scenes'),
-    [string]$Ffmpeg = ''
+    [string]$Ffmpeg = '',
+    [string]$ExePath = '',
+    [string]$SealToolExe = '',
+    [switch]$PrepareOnly,
+    [switch]$UsePreparedScenes
 )
 
 Set-StrictMode -Version Latest
@@ -96,10 +100,14 @@ public static extern uint GetWindowThreadProcessId(System.IntPtr hWnd, out uint 
 
                        # ..\Integration -> ..\tests -> the repository root
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$exe      = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe'
+$callerPwd = (Get-Location).ProviderPath
+$WorkDir  = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
+$exe      = if ($ExePath) { [IO.Path]::GetFullPath($ExePath, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
+if ($SealToolExe) { $SealToolExe = [IO.Path]::GetFullPath($SealToolExe, $callerPwd) }
 $regPath  = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 
 # An unexpected terminating error must not surface as exit 1, which reads as a failed check.
 # The finally blocks below still run first.
@@ -166,37 +174,66 @@ function Get-TreeListing([string]$Root) {
 
 # --- the viewer is mine alone -------------------------------------------------
 
-if (-not (Test-Path -LiteralPath $exe)) {
-    Exit-Verdict 'SecureRepeatArtScenes' 2 "no modern viewer at $exe - run build.ps1 first"
-}
-$ffmpeg = Find-Ffmpeg
-if (-not $ffmpeg) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no ffmpeg.exe found - pass -Ffmpeg' }
-$dotnet = Find-Dotnet
-if (-not $dotnet) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no dotnet SDK found - the seal tool needs one' }
-
-# A locked workstation runs LogonUI in the user's session: the screen then shows the lock
-# screen, the mouse cannot reach any window and a frame sample is a picture of the lock
-# screen's wallpaper - every step after this would be theatre (it was: a "moving picture"
-# on a locked machine was the desktop wallpaper, not the video). Say so up front.
-$mySession = (Get-Process -Id $PID).SessionId
-if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $mySession }) {
-    Exit-Verdict 'SecureRepeatArtScenes' 2 'the workstation is locked (LogonUI is running in this session) - unlock it and leave the desktop alone while the scenes run'
+if ($PrepareOnly) {
+    $ffmpeg = Find-Ffmpeg
+    if (-not $ffmpeg) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no ffmpeg.exe found - pass -Ffmpeg' }
+    $dotnet = ''
+    if ($SealToolExe) {
+        if (-not (Test-Path -LiteralPath $SealToolExe -PathType Leaf)) {
+            Exit-Verdict 'SecureRepeatArtScenes' 2 "seal tool exe not found: $SealToolExe"
+        }
+    } else {
+        $dotnet = Find-Dotnet
+        if (-not $dotnet) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no dotnet SDK found - the seal tool needs one' }
+    }
+    Write-Subject 'SecureRepeatArtScenes' "prepare scenes only in $WorkDir (ffmpeg $ffmpeg)"
 }
 
-$running = Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue
-if ($running) {
-    Exit-Verdict 'SecureRepeatArtScenes' 2 'a viewer is already running - stop it first, or its settings and environment win'
-}
-try {
-    $probe = [System.Threading.Mutex]::OpenExisting('FastMediaSorterSingleInstanceMutex')
-    $probe.Dispose()
-    Exit-Verdict 'SecureRepeatArtScenes' 2 'the viewer single-instance mutex exists while no process matches - a foreign or elevated instance is alive'
-} catch [System.Threading.WaitHandleCannotBeOpenedException] {
-    # nothing holds it - the run owns the viewer
-}
+if (-not $PrepareOnly) {
+    if (-not (Test-Path -LiteralPath $exe)) {
+        Exit-Verdict 'SecureRepeatArtScenes' 2 "no modern viewer at $exe - run build.ps1 first"
+    }
+    if (-not $UsePreparedScenes) {
+        $ffmpeg = Find-Ffmpeg
+        if (-not $ffmpeg) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no ffmpeg.exe found - pass -Ffmpeg' }
+        if ($SealToolExe) {
+            if (-not (Test-Path -LiteralPath $SealToolExe -PathType Leaf)) {
+                Exit-Verdict 'SecureRepeatArtScenes' 2 "seal tool exe not found: $SealToolExe"
+            }
+            $dotnet = ''
+        } else {
+            $dotnet = Find-Dotnet
+            if (-not $dotnet) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no dotnet SDK found - the seal tool needs one' }
+        }
+    } else {
+        $ffmpeg = ''
+        $dotnet = ''
+    }
 
-$exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
-Write-Subject 'SecureRepeatArtScenes' "$exe ($exeVersion), ffmpeg $ffmpeg, scenes in $WorkDir"
+    # A locked workstation runs LogonUI in the user's session: the screen then shows the lock
+    # screen, the mouse cannot reach any window and a frame sample is a picture of the lock
+    # screen's wallpaper - every step after this would be theatre (it was: a "moving picture"
+    # on a locked machine was the desktop wallpaper, not the video). Say so up front.
+    $mySession = (Get-Process -Id $PID).SessionId
+    if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $mySession }) {
+        Exit-Verdict 'SecureRepeatArtScenes' 2 'the workstation is locked (LogonUI is running in this session) - unlock it and leave the desktop alone while the scenes run'
+    }
+
+    $running = @(@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86'))
+    if ($running.Count -gt 0) {
+        Exit-Verdict 'SecureRepeatArtScenes' 2 'a viewer is already running - stop it first, or its settings and environment win'
+    }
+    try {
+        $probe = [System.Threading.Mutex]::OpenExisting('FastMediaSorterSingleInstanceMutex')
+        $probe.Dispose()
+        Exit-Verdict 'SecureRepeatArtScenes' 2 'the viewer single-instance mutex exists while no process matches - a foreign or elevated instance is alive'
+    } catch [System.Threading.WaitHandleCannotBeOpenedException] {
+        # nothing holds it - the run owns the viewer
+    }
+
+    $exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+    Write-Subject 'SecureRepeatArtScenes' "$exe ($exeVersion), $(if ($UsePreparedScenes) { 'prepared scenes' } else { "ffmpeg $ffmpeg" }), scenes in $WorkDir"
+}
 
 # --- scenes -------------------------------------------------------------------
 
@@ -244,7 +281,7 @@ function New-Scenes {
         -metadata "artist=$artist" -metadata "album=$album" `
         $plainMp4.Replace('.mp4', '.cover.mp4')
     if ($LASTEXITCODE -ne 0) { throw "ffmpeg failed attaching the cover (exit $LASTEXITCODE)" }
-    Move-Item -Force ($plainMp4.Replace('.mp4', '.cover.mp4')) $plainMp4
+    Move-FileDoItem -Source ($plainMp4.Replace('.mp4', '.cover.mp4')) -Destination $plainMp4 -Replace -Permanent
 }
 
 # --- the seal tool -------------------------------------------------------------
@@ -253,7 +290,7 @@ $sealToolDir = Join-Path $WorkDir 'seal-tool'
 
 function New-SealTool {
     New-Item -ItemType Directory -Force -Path $sealToolDir | Out-Null
-    Copy-Item (Join-Path $repoRoot 'tests\Lite.Tests\FdSecTestContainer.vb') $sealToolDir -Force
+    Copy-FileDoItem -Source (Join-Path $repoRoot 'tests\Lite.Tests\FdSecTestContainer.vb') -Destination $sealToolDir -Replace -Permanent
 
     # The same sources Lite.Tests links for src/Secure, by absolute path: the tool is
     # written into the work directory and compiles the repo's own bytes.
@@ -302,8 +339,12 @@ End Module
 
 function Invoke-Seal {
     New-Item -ItemType Directory -Force -Path $sealedDir | Out-Null
-    $env:DOTNET_ROOT = Split-Path -Parent $dotnet
-    & $dotnet run --project $sealToolDir -c Release -- $plainMp4 'cover-video.mp4' $credential $sealedFd
+    if ($SealToolExe) {
+        & $SealToolExe $plainMp4 'cover-video.mp4' $credential $sealedFd
+    } else {
+        $env:DOTNET_ROOT = Split-Path -Parent $dotnet
+        & $dotnet run --project $sealToolDir -c Release -- $plainMp4 'cover-video.mp4' $credential $sealedFd
+    }
     if ($LASTEXITCODE -ne 0) { throw "the seal tool failed (exit $LASTEXITCODE)" }
     if (-not (Test-Path -LiteralPath $sealedFd) -or (Get-Item -LiteralPath $sealedFd).Length -lt 1KB) {
         throw 'the sealed container came out empty'
@@ -323,8 +364,8 @@ function Wait-True([int]$Seconds, [scriptblock]$Condition) {
 
 function Get-PidWindows([int]$ProcId) {
     $pids = @($ProcId)
-    $procs = Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue
-    if ($procs) { $pids += ($procs | ForEach-Object { $_.Id }) }
+    $procs = @(@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86'))
+    if ($procs.Count -gt 0) { $pids += ($procs | ForEach-Object { [int]$_.pid }) }
     $pids = $pids | Select-Object -Unique
 
     $allWins = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll(
@@ -380,7 +421,7 @@ function Find-VlcSupportPrompt([int]$ProcId) {
 # target and refuses (COULD NOT VERIFY) when it does not.
 
 function Get-ViewerPidSet {
-    @(Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+    @((@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86')) | ForEach-Object { [int]$_.pid })
 }
 
 function Test-ViewerOwnsPoint([int]$X, [int]$Y) {
@@ -584,7 +625,7 @@ function Start-Viewer([string]$File) {
 function Stop-Viewer([System.Diagnostics.Process]$Proc) {
     Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue | Stop-Process -Force
     if ($Proc -and -not $Proc.HasExited) { try { $Proc.Kill() } catch { } }
-    Wait-True 8 { -not (Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue) } | Out-Null
+    Wait-True 8 { -not ((Test-FileDoProcessRunning -Name 'FastMediaSorter_LITE') -or (Test-FileDoProcessRunning -Name 'FastMediaSorter_x86')) } | Out-Null
     Start-Sleep -Seconds 2
 }
 
@@ -726,9 +767,22 @@ function Restore-Registry {
 # --- run -----------------------------------------------------------------------
 
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
-if (-not (Test-Path -LiteralPath $plainMp4) -or -not (Test-Path -LiteralPath $coverJpg)) { New-Scenes }
-New-SealTool
-Invoke-Seal
+if ($PrepareOnly) {
+    if (-not (Test-Path -LiteralPath $plainMp4) -or -not (Test-Path -LiteralPath $coverJpg)) { New-Scenes }
+    if (-not $SealToolExe) { New-SealTool }
+    Invoke-Seal
+    Exit-NotApplicable 'SecureRepeatArtScenes' "prepared scenes in $WorkDir ($plainMp4, $sealedFd)"
+}
+
+if ($UsePreparedScenes) {
+    if (-not (Test-Path -LiteralPath $plainMp4) -or -not (Test-Path -LiteralPath $sealedFd)) {
+        Exit-Verdict 'SecureRepeatArtScenes' 2 "prepared scenes missing in $WorkDir - run with -PrepareOnly first"
+    }
+} else {
+    if (-not (Test-Path -LiteralPath $plainMp4) -or -not (Test-Path -LiteralPath $coverJpg)) { New-Scenes }
+    if (-not $SealToolExe) { New-SealTool }
+    Invoke-Seal
+}
 
 $appdataBefore = Get-TreeListing $appdataVlc
 $portableExistedBefore = Test-Path -LiteralPath $portableDir
@@ -767,7 +821,7 @@ try {
 
     # back to a clean slate for the sealed scene
     if (Test-Path -LiteralPath (Join-Path $portableDir 'art')) {
-        Remove-Item -LiteralPath (Join-Path $portableDir 'art') -Recurse -Force
+        Remove-FileDoItem -Path (Join-Path $portableDir 'art') -Permanent
     }
     $diffA = @(Compare-Object $appdataBefore (Get-TreeListing $appdataVlc))
     if ($diffA.Count -gt 0) {
@@ -938,7 +992,7 @@ try {
     Stop-Viewer $viewer
     Restore-Registry
     if (-not $portableExistedBefore -and (Test-Path -LiteralPath $portableDir)) {
-        Remove-Item -LiteralPath $portableDir -Recurse -Force
+        Remove-FileDoItem -Path $portableDir -Permanent
     }
 }
 

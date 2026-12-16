@@ -7,9 +7,9 @@ Imports System.Linq
 Imports System.Text.Json
 
 ''' <summary>
-''' tools/site-addresses.jsonl (ticket 150) read for the tests that compare a program constant with the list.
+''' scripts/site-addresses.jsonl (ticket 150) read for the tests that compare a program constant with the list.
 ''' Linked into Companion.Tests, which holds the Share Manager's constants. The gate that resolves the
-''' addresses against the page set is tools/Test-SiteAddresses.ps1; this reads the same file from the
+''' addresses against the page set is scripts/Test-SiteAddresses.ps1; this reads the same file from the
 ''' other side, so a constant edited without its line in the list fails here.
 ''' </summary>
 Friend NotInheritable Class SiteAddressList
@@ -28,7 +28,7 @@ Friend NotInheritable Class SiteAddressList
 
     Friend Shared Function Entries() As IReadOnlyList(Of Entry)
         Dim result As New List(Of Entry)
-        For Each line As String In File.ReadAllLines(Path.Combine(RepoRoot(), "tools", "site-addresses.jsonl"))
+        For Each line As String In File.ReadAllLines(Path.Combine(RepoRoot(), "scripts", "site-addresses.jsonl"))
             If String.IsNullOrWhiteSpace(line) Then Continue For
             Using doc As JsonDocument = JsonDocument.Parse(line)
                 Dim e As JsonElement = doc.RootElement
@@ -52,7 +52,7 @@ Friend NotInheritable Class SiteAddressList
 
     ''' <summary>The locale-sibling form of a page group ("lang/&lt;code&gt;/trust.html"), or Nothing when it has none.</summary>
     Friend Shared Function LocaleForm(group As String) As String
-        For Each line As String In File.ReadAllLines(Path.Combine(RepoRoot(), "tools", "site-addresses.jsonl"))
+        For Each line As String In File.ReadAllLines(Path.Combine(RepoRoot(), "scripts", "site-addresses.jsonl"))
             If String.IsNullOrWhiteSpace(line) Then Continue For
             Using doc As JsonDocument = JsonDocument.Parse(line)
                 Dim e As JsonElement = doc.RootElement
@@ -63,7 +63,7 @@ Friend NotInheritable Class SiteAddressList
                 End If
             End Using
         Next
-        Throw New InvalidOperationException("tools/site-addresses.jsonl declares no group '" & group & "'")
+        Throw New InvalidOperationException("scripts/site-addresses.jsonl declares no group '" & group & "'")
     End Function
 
     Private Shared Function Text(e As JsonElement, name As String, fallback As String) As String

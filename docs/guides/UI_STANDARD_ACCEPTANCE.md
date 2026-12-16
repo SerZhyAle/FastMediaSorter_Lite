@@ -1,20 +1,20 @@
 # UI standard owner acceptance - family checklist and window walk
 
 > Status: **stage B of FMSWIN-0523 (criterion B-5, ticket `FMSWIN-0575`). Owner acceptance sitting held 2026-12-04: all nine families (UI-01..UI-54) and the live window walk accepted; no rejection, no assumption overruled (see Recorded outcome below).**
-> Once a row is accepted here and recorded in [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md), the form of that control changes only by a new owner decision made in this same place, and the inventory is updated in the same step. The source-scan check `tools/Test-UiStandard.ps1` (`FMSWIN-0536`, `Invoke-Tests.ps1 -Fast -Area ui`) refuses any private variant of an accepted control.
+> Once a row is accepted here and recorded in [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md), the form of that control changes only by a new owner decision made in this same place, and the inventory is updated in the same step. The source-scan check `scripts/Test-UiStandard.ps1` (`FMSWIN-0536`, `Invoke-Tests.ps1 -Fast -Area ui`) refuses any private variant of an accepted control.
 > Companion guides: [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md) (54 rows `UI-01`..`UI-54`), [UI_STANDARD_MATRIX](UI_STANDARD_MATRIX.md) (window coverage and findings), [UI_STANDARD_BEHAVIOUR](UI_STANDARD_BEHAVIOUR.md) (interaction trials and B-4 open items), and [UNIFIED_UI_CONTRACTS](UNIFIED_UI_CONTRACTS.md) (contracts and size-profile record). Study findings live in ticket `FMSWIN-0573` (`findings.md`).
 
 ## How to run the acceptance sitting
 
 Acceptance runs in two parts (owner decision `Q523-4`, 2026-12-02: family by family from one reference gallery, then a live walk through each window):
 
-1. **Open the built-program reference gallery** (generated from `tools/ui-standard-gallery.json`, build `26.12.3.1718`, kept locally on this machine and never committed):
+1. **Open the built-program reference gallery** (generated from `scripts/ui-standard-gallery.json`, build `26.12.3.1718`, kept locally on this machine and never committed):
    - Primary gallery (`FMSWIN-0597`, 207 pictures, 50 of 54 inventory rows, includes `viewer/floating-chrome`, `settings/recipients`, `share-main/mounted-disk`, `settings/resources` open menu, `settings/general` tooltip, and `exchange.account.add` error state):
      `temp\FMSWIN-0597\gallery\index.html`
    - Complete 24-target gallery (`FMSWIN-0572`, 192 pictures, 47 of 54 inventory rows, includes `settings/q.send-logs` which is absent from the 207-picture set):
      `temp\FMSWIN-0572\gallery2\index.html`
    - Rebuild either page from its folder at any time with:
-     `pwsh -NoProfile -File .\tools\Build-UiGallery.ps1 -ReferenceManifest .\tools\ui-standard-gallery.json -Dir <gallery-folder>`
+     `pwsh -NoProfile -File .\scripts\Build-UiGallery.ps1 -ReferenceManifest .\scripts\ui-standard-gallery.json -Dir <gallery-folder>`
 2. **Walk Part A (families 1..9, rows `UI-01`..`UI-54`)**: inspect each family in the gallery, note any open defects already queued (column 4) and any `assumed (owner may overrule)` exceptions so they can be confirmed or overruled in the same sitting, and mark `[x] Accept` or `[x] Reject` with date and accepted screenshot name.
 3. **Walk Part B (live window walk)**: launch each window of the built program (`bin\Release\FastMediaSorter_LITE.exe` and `bin\Release\FastMediaSorterCompanion.exe`) via the `APP-COMMANDS` lines in Part B below, checking especially the 3 live-only rows with no gallery picture (`UI-05`, `UI-29`, `UI-36`), the `files` and `editor` windows, floating chrome/menus/transport bar, and the Share Manager tray menus.
 4. **Record the outcome (Part C)**: copy each accepted date and screenshot name into the `Owner acceptance` column of [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md), and file one `bugfix-` ticket with the owner's rejection words verbatim for every rejected family (leaving its row `-` until a re-shown capture is accepted).
@@ -29,7 +29,7 @@ Coverage summary on build `26.12.3.1718`:
 
 ## Part A - Family-by-family acceptance (`UI-01`..`UI-54`)
 
-Every row matches [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md) in family order. Picture labels use `<window>/<entry>[<state>]` matching `tools/ui-standard-gallery.json` (`0572` = `temp\FMSWIN-0572\gallery2`, `0597` = `temp\FMSWIN-0597\gallery`). Defects already filed as `Draft` or `Partial` are listed so they are not filed twice; defects already `Implemented` after build `26.12.3.1718` (`FMSWIN-0584`, `0588`, `0589`, `0590`, `0592`, `0594`, `0598`) are visible on the current `bin\Release` build in Part B.
+Every row matches [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md) in family order. Picture labels use `<window>/<entry>[<state>]` matching `scripts/ui-standard-gallery.json` (`0572` = `temp\FMSWIN-0572\gallery2`, `0597` = `temp\FMSWIN-0597\gallery`). Defects already filed as `Draft` or `Partial` are listed so they are not filed twice; defects already `Implemented` after build `26.12.3.1718` (`FMSWIN-0584`, `0588`, `0589`, `0590`, `0592`, `0594`, `0598`) are visible on the current `bin\Release` build in Part B.
 
 ## 1. Window and navigation
 
@@ -223,7 +223,7 @@ Check: right-click the Share Manager tray icon in light and dark themes (`UI-23`
 1. **Accepted rows**: write `<yyyy-MM-dd>, <accepted-screenshot-name>` (or `<yyyy-MM-dd>, live build <version>` for `UI-05`, `UI-29`, `UI-36`; `<yyyy-MM-dd>, N/A (no user)` for `UI-34`) into the `Owner acceptance` column of [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md), and update its header status from awaiting acceptance to accepted.
 2. **Rejected families or rows**: for each rejected family, file a `bugfix-` Draft ticket against that family carrying the owner's rejection words verbatim; keep its row `-` in [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md) until a re-shown capture is accepted.
 3. **Overruled assumptions**: record any overruled `assumed (owner may overrule)` item beside its row and file a follow-up ticket for the change.
-4. **Governance after acceptance**: once accepted, the form of an accepted control changes only by a new decision of the owner recorded in this guide and in [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md) in the same step; `tools/Test-UiStandard.ps1` (`FMSWIN-0536`) continues to refuse any private variant of an accepted control.
+4. **Governance after acceptance**: once accepted, the form of an accepted control changes only by a new decision of the owner recorded in this guide and in [UI_STANDARD_INVENTORY](UI_STANDARD_INVENTORY.md) in the same step; `scripts/Test-UiStandard.ps1` (`FMSWIN-0536`) continues to refuse any private variant of an accepted control.
 5. **Stage C gate**: Stage C tickets (`FMSWIN-0576`..`0581`: kit packaging, web component library, contract proposals, technical documentation and starting guide) begin only after `FMSWIN-0575` records owner acceptance.
 
 ---

@@ -50,7 +50,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repo   = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 $helper = Join-Path $repo 'publishing\installer\install-share-service.ps1'
 $worker = Join-Path $repo 'payload\companion\fms-share-worker.exe'
 $shell  = if ($HelperShell) { $HelperShell } else { (Get-Process -Id $PID).Path }
@@ -92,7 +93,7 @@ function Test-CanWrite([int]$rights) {
 # returns its exit code and the log it wrote into the data directory.
 function Invoke-Helper([string]$dataDir, [string[]]$helperArgs) {
     $log = Join-Path $dataDir 'install-share-service.log'
-    if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -Force }
+    if (Test-Path -LiteralPath $log) { Remove-FileDoItem -Path $log -Permanent }
     $out = & $shell -NoProfile -ExecutionPolicy Bypass -File $helper @helperArgs -DataDir $dataDir -ManageSid $me 2>&1
     $code = $LASTEXITCODE
     $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { ($out | Out-String) }
@@ -175,7 +176,7 @@ try {
         # write access) must re-grant nothing - not even what it names.
         & icacls.exe $approved /remove:g '*S-1-5-19' | Out-Null
         $ledgerPath = Join-Path $DataDir 'granted-roots.json'
-        Remove-Item -LiteralPath $ledgerPath -Force
+        Remove-FileDoItem -Path $ledgerPath -Permanent
         Set-Content -LiteralPath $ledgerPath -Encoding UTF8 -Value (ConvertTo-Json -InputObject @(
             [pscustomobject]@{ path = $approved; sid = 'S-1-5-19'; rights = 'M'; preExisting = $false },
             [pscustomobject]@{ path = $listedOnly; sid = 'S-1-5-19'; rights = 'M'; preExisting = $false }))
@@ -196,7 +197,7 @@ try {
         $text = Get-Content -LiteralPath (Join-Path $dataDir 'granted-roots.json') -Raw
         return @($text | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { $_.path })
     }
-    function Get-ByteHash([string]$file) { return (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
+    function Get-ByteHash([string]$file) { return (Get-FileDoSha256 -Path $file -Upper) }
     function New-Share([string]$name) {
         $d = Join-Path $root $name
         New-Item -ItemType Directory -Path $d | Out-Null
@@ -252,7 +253,12 @@ try {
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Action', 'grant-roots',
             '-Roots', "`"$folder`"", '-ReadOnlyRoots', '"|"', '-DataDir', "`"$dRace`"", '-ManageSid', $me)
     }
-    $procs | Wait-Process -Timeout 120
+    foreach ($p in $procs) {
+        if (-not (Wait-FileDoPid -ProcessId $p.Id -Timeout '120s')) {
+            throw "Concurrent helper pid $($p.Id) did not exit within 120s"
+        }
+        $null = $p.WaitForExit(1000)
+    }
     $codes = @($procs | ForEach-Object { $_.ExitCode })
     $racePaths = Read-LedgerPaths $dRace
     $missingFromLedger = @($race | Where-Object { $racePaths -notcontains $_ })
@@ -304,7 +310,7 @@ try {
     }
 } finally {
     foreach ($d in $touched) { if (Test-Path -LiteralPath $d) { & icacls.exe $d /remove:g "*$SidLocalService" | Out-Null } }
-    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $root -Permanent -IgnoreErrors
 }
 
 $failed = @($results | Where-Object { $_.Passed -eq $false })

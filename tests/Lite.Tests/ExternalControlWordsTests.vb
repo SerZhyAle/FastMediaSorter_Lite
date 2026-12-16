@@ -515,5 +515,44 @@ Public Class ExternalControlWordsTests
                                          End Sub)
     End Sub
 
+    <Fact>
+    Public Sub ProgramDisplayName_maps_known_slugs_localizes_watch_variants_and_keeps_unknown_values()
+        InEachLanguage({"en", "ru", "uk"}, Sub(code)
+                                             Assert.Equal("Fast Media Sorter & Organizer for Android", ExternalControlWords.ProgramDisplayName("fms-android"))
+                                             Assert.Equal(ProductNames.Full, ExternalControlWords.ProgramDisplayName("fms-windows"))
+                                             Assert.Equal("FastMediaSorter for Web", ExternalControlWords.ProgramDisplayName("fms-web"))
+                                             Assert.Equal("StreamsPlayer for Android", ExternalControlWords.ProgramDisplayName("streamsplayer-android"))
+                                             Assert.Equal("StreamsPlayer for Windows", ExternalControlWords.ProgramDisplayName("streamsplayer-windows"))
+                                             Assert.Equal("CyrFlip for Windows", ExternalControlWords.ProgramDisplayName("cyrflip-windows"))
+                                             Assert.Equal("Fast Media Sorter & Organizer for Android", ExternalControlWords.ProgramDisplayName("  FMS-ANDROID  "))
+                                             Assert.Equal(String.Empty, ExternalControlWords.ProgramDisplayName(Nothing))
+                                             Assert.Equal(String.Empty, ExternalControlWords.ProgramDisplayName("   "))
+                                             Assert.Equal("CustomApp", ExternalControlWords.ProgramDisplayName("  CustomApp  "))
+                                             If code = "en" Then
+                                                 Assert.Equal("Fast Media Sorter & Organizer for Watch", ExternalControlWords.ProgramDisplayName("fms-wear"))
+                                                 Assert.Equal("StreamsPlayer for Watch", ExternalControlWords.ProgramDisplayName("streamsplayer-wear"))
+                                             ElseIf code = "ru" Then
+                                                 Assert.Equal("Fast Media Sorter & Organizer для часов", ExternalControlWords.ProgramDisplayName("fms-wear"))
+                                                 Assert.Equal("StreamsPlayer для часов", ExternalControlWords.ProgramDisplayName("streamsplayer-wear"))
+                                             ElseIf code = "uk" Then
+                                                 Assert.Equal("Fast Media Sorter & Organizer для годинника", ExternalControlWords.ProgramDisplayName("fms-wear"))
+                                                 Assert.Equal("StreamsPlayer для годинника", ExternalControlWords.ProgramDisplayName("streamsplayer-wear"))
+                                             End If
+                                         End Sub)
+        InEachLanguage(Localization.Codes, Sub(code)
+                                               Dim cyrillicAllowed As Boolean = (code = "ru" OrElse code = "uk")
+                                               Dim fmsWear As String = ExternalControlWords.ProgramDisplayName("fms-wear")
+                                               Dim spWear As String = ExternalControlWords.ProgramDisplayName("streamsplayer-wear")
+                                               Assert.Contains("Fast Media Sorter & Organizer", fmsWear)
+                                               Assert.Contains("StreamsPlayer", spWear)
+                                               Assert.DoesNotContain("{0}", fmsWear)
+                                               Assert.DoesNotContain("{0}", spWear)
+                                               If Not cyrillicAllowed Then
+                                                   Assert.DoesNotMatch(Cyrillic, fmsWear)
+                                                   Assert.DoesNotMatch(Cyrillic, spWear)
+                                               End If
+                                           End Sub)
+    End Sub
+
 End Class
 #End If

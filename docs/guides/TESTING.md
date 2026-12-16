@@ -43,13 +43,13 @@ exe»: набор вьювера теперь **мультитаргетный**
 и своя тестовая система. Один оркестратор запускает всё сразу:
 
 ```powershell
-.\tools\Run-AllTests.ps1              # все три набора (unit/логика), быстро, без сети/телефона
-.\tools\Run-AllTests.ps1 -Integration # + живой round-trip по пайпу к запущенному воркеру
-.\tools\Run-AllTests.ps1 -OcrScenes   # + стенд OCR-сцен на собранном вьювере (минуты, окно на экране)
-.\tools\Run-AllTests.ps1 -SkipGo      # без Go-набора (если репозиторий воркера не склонирован)
+.\scripts\Run-AllTests.ps1              # все три набора (unit/логика), быстро, без сети/телефона
+.\scripts\Run-AllTests.ps1 -Integration # + живой round-trip по пайпу к запущенному воркеру
+.\scripts\Run-AllTests.ps1 -OcrScenes   # + стенд OCR-сцен на собранном вьювере (минуты, окно на экране)
+.\scripts\Run-AllTests.ps1 -SkipGo      # без Go-набора (если репозиторий воркера не склонирован)
 ```
 
-Коды возврата - по контракту `CHECK-VERDICT` (общий помощник [tools/lib/Verdict.ps1](../../tools/lib/Verdict.ps1)):
+Коды возврата - по контракту `CHECK-VERDICT` (общий помощник [scripts/lib/Verdict.ps1](../../scripts/lib/Verdict.ps1)):
 **0** - всё, что запускалось, прошло; **1** - набор запустился и упал; **2** - не удалось проверить
 (нет проекта, `dotnet`, `go.exe`, репозитория воркера, живого воркера) и при этом ничего не упало.
 «Не смог проверить» никогда не считается проходом. Набор, выключенный `-SkipGo`, в таблице и в строке
@@ -58,8 +58,8 @@ exe»: набор вьювера теперь **мультитаргетный**
 Репозиторий воркера по умолчанию ищется рядом с этим (`..\fms_companion`); другой путь - `-WorkerRepo`
 или переменная `FMS_WORKER_REPO`.
 
-Какой раннер владеет какой проверкой, записано в [tools/check-placement.jsonl](../../tools/check-placement.jsonl)
-(контракт `CHECK-PLACEMENT`), и `tools/Test-CheckPlacement.ps1` в каждом прогоне сверяет реестр с кодом
+Какой раннер владеет какой проверкой, записано в [scripts/check-placement.jsonl](../../scripts/check-placement.jsonl)
+(контракт `CHECK-PLACEMENT`), и `scripts/Test-CheckPlacement.ps1` в каждом прогоне сверяет реестр с кодом
 раннеров в обе стороны.
 
 | # | Программа | Рантайм | Проект/набор | Команда |
@@ -67,7 +67,7 @@ exe»: набор вьювера теперь **мультитаргетный**
 | 1 | Сортировщик (просмотрщик) | net48 (x86-собрат) | `tests/Lite.Tests` (xUnit) | `dotnet test` |
 | 2 | Менеджер воркера / Share Manager | net10.0-windows | `tests/Companion.Tests` (xUnit) | `dotnet test` |
 | 3 | SFTP-воркер | Go | `P:\windows\fms_companion` | `go test ./...` |
-| + | Реестр размещения проверок | PowerShell | `tools/Test-CheckPlacement.ps1` | всегда |
+| + | Реестр размещения проверок | PowerShell | `scripts/Test-CheckPlacement.ps1` | всегда |
 | + | Живой протокол (интеграция) | PowerShell | `tests/Integration/WorkerRoundTrip.ps1` | `-Integration` |
 | + | OCR-сцены на собранном вьювере | PowerShell | `tests/Integration/OcrOverlayScenes.ps1` | `-OcrScenes` |
 | + | Логика помощника службы (реестр выдач, блокировка, лог), без прав администратора | PowerShell 5.1 и 7 | `tests/Integration/ShareServiceHelperLogic.ps1` | `-Integration`, §5 |

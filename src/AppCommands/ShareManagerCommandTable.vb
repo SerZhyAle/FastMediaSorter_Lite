@@ -5,7 +5,7 @@ Imports System.Collections.Generic
 
 ' The Share Manager's command table (APP-COMMANDS rules 17, 18 and 20): the ONE place its verbs are
 ' declared. docs/cli-commands.share-manager.json, the Share Manager section of docs/CLI.md
-' (tools/Build-CliDocs.ps1) and the output of "commands --json" are all rendered from Build();
+' (scripts/Build-CliDocs.ps1) and the output of "commands --json" are all rendered from Build();
 ' AppCommandsDocsTests fails when a document disagrees with it. Pure - linked into Lite.Tests and
 ' compiled by the generator on its own, never reading a window or the registry.
 '

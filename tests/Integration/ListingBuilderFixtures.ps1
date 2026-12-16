@@ -29,7 +29,8 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 $check = 'ListingBuilderFixtures'
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -38,7 +39,7 @@ trap {
 
 $builder = Join-Path $repo 'publishing\store\Build-ListingData.ps1'
 $doc     = Join-Path $repo 'docs\guides\STORE_PUBLISHING.md'
-$facts   = Join-Path $repo 'tools\site-facts.json'
+$facts   = Join-Path $repo 'scripts\site-facts.json'
 $csv     = Join-Path $repo 'publishing\store\listingData.csv'
 foreach ($f in @($builder, $doc, $facts, $csv)) {
     if (-not (Test-Path -LiteralPath $f)) { Exit-Verdict $check 2 "input not found: $f" }
@@ -63,7 +64,7 @@ try {
     $utf8NoBom  = New-Object Text.UTF8Encoding($false)
     $docCopy    = New-ScratchFile 'STORE_PUBLISHING.md' $docBytes
 
-    function Get-Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
+    function Get-Hash([string]$Path) { Get-FileDoSha256 -Path $Path -Upper }
 
     # Runs the real builder in its own process; returns its exit code and everything it printed.
     function Invoke-Builder([string]$FactsFile, [string]$CsvFile) {
@@ -121,8 +122,7 @@ try {
     elseif ((Get-Hash $csv5) -ne (Get-Hash $csv)) { $findings.Add('case 5: the output of a BOM export differs from the committed CSV beyond the BOM') }
 }
 finally {
-    foreach ($p in $scratchFiles) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
-    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Force }
+    if (Test-Path -LiteralPath $work) { Remove-FileDoItem -Path $work -Permanent -IgnoreErrors }
 }
 
 if ($findings.Count -gt 0) {

@@ -8,7 +8,7 @@ using Manager = FastMediaSorterCompanion;
 // profile; none of them starts playback, a download, a worker, a network connection or the clipboard.
 static partial class Topics
 {
-    // All 7 ViewerA WinForms windows retired from mainline in FMSWIN-0485; kit captures use tools/Capture-UiWindow.ps1 -Shown.
+    // All 7 ViewerA WinForms windows retired from mainline in FMSWIN-0485; kit captures use scripts/Capture-UiWindow.ps1 -Shown.
     static IEnumerable<Topic> ViewerA() => Array.Empty<Topic>();
 }
 

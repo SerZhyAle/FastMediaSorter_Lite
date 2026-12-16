@@ -90,7 +90,7 @@ func withRunner(paths config.Paths, stderr io.Writer, f func(opRunner) int) int 
 			printf(stderr, "cannot open the file transfers: %v\n", err)
 			return exitConfig
 		}
-		ops := &admin.Ops{Accounts: store, Dir: dir, SaveLimits: saveLimitsTo(paths.Config), Settings: standards, Notes: noteStore, Tickets: ticketStore, Files: fileStore}
+		ops := &admin.Ops{Accounts: store, Dir: dir, SaveLimits: saveLimitsTo(paths.Config), Settings: standards, Notes: noteStore, Tickets: ticketStore, Files: fileStore, Version: version}
 		if err := ops.ResumeAccountRemovals(); err != nil {
 			printf(stderr, "cannot finish account removal: %v\n", err)
 			return exitConfig

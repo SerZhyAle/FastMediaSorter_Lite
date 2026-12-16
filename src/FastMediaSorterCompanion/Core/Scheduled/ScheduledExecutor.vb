@@ -1151,6 +1151,21 @@ Friend NotInheritable Class ScheduledExecutor
             Case BackupEnding.DefinitionRefused, BackupEnding.Obstacle
                 Journal(op, "backup", sourceText, destinationText, If(ending = BackupEnding.DefinitionRefused, "refused", "wall"))
                 HitWall(result, BackupCommandLine.WallDetail(ending, events, outcome.ExitCode, sourceText, destinationText, Directory.Exists(source)))
+            Case BackupEnding.ContainerCredentialOrTamper
+                Journal(op, "backup", sourceText, destinationText, "container-credential-or-tamper")
+                result.Outcome = ScheduledRunOutcome.Failed
+                result.Failed = 1
+                result.FirstError = ScheduledFailure.Coded("backup-container-credential", sourceText)
+            Case BackupEnding.ContainerDamaged
+                Journal(op, "backup", sourceText, destinationText, "container-damaged")
+                result.Outcome = ScheduledRunOutcome.Failed
+                result.Failed = 1
+                result.FirstError = ScheduledFailure.Coded("backup-container-damaged", sourceText)
+            Case BackupEnding.ContainerUnsupported
+                Journal(op, "backup", sourceText, destinationText, "container-unsupported")
+                result.Outcome = ScheduledRunOutcome.Failed
+                result.Failed = 1
+                result.FirstError = ScheduledFailure.Coded("backup-container-unsupported", sourceText)
             Case Else
                 Journal(op, "backup", sourceText, destinationText, If(ending = BackupEnding.Failed, "failed", "not-proven"))
                 result.Outcome = ScheduledRunOutcome.Failed

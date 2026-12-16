@@ -84,7 +84,8 @@ $exe      = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe'
 $viewerLog = Join-Path $repoRoot 'bin\Release\current.log'
 $dumpDir  = Join-Path $env:LOCALAPPDATA 'CrashDumps'
 
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -98,7 +99,7 @@ Write-Subject 'LibvlcPlaylistCrashStress' "the built modern viewer ${exe} - rapi
 $WM_KEYDOWN = 0x0100; $WM_KEYUP = 0x0101
 $VK_SPACE = 0x20; $VK_B = 0x42
 
-function Get-ViewerProcesses { return ,@(Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue) }
+function Get-ViewerProcesses { return ,(@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86')) }
 
 function Wait-True([int]$Seconds, [scriptblock]$Condition) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
@@ -169,10 +170,10 @@ if (-not (Test-Path -LiteralPath $Source)) { Exit-Verdict 'LibvlcPlaylistCrashSt
 
 $music = Join-Path $WorkDir 'music'
 New-Item -ItemType Directory -Force -Path $music | Out-Null
-Get-ChildItem -LiteralPath $music -File -ErrorAction SilentlyContinue | Remove-Item -Force
+foreach ($mf in @(Get-ChildItem -LiteralPath $music -File -ErrorAction SilentlyContinue)) { Remove-FileDoItem -Path $mf.FullName -Permanent }
 $picked = @(Get-ChildItem -LiteralPath $Source -Filter *.mp3 -File | Sort-Object Name | Select-Object -First $Files)
 if ($picked.Count -lt 4) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "fewer than 4 MP3 files in $Source" }
-foreach ($f in $picked) { Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $music ("{0:D2}_{1}" -f ([array]::IndexOf($picked, $f)), ($f.Name -replace '[^\w\.\- ]', '_'))) }
+foreach ($f in $picked) { Copy-FileDoItem -Source $f.FullName -Destination (Join-Path $music ("{0:D2}_{1}" -f ([array]::IndexOf($picked, $f)), ($f.Name -replace '[^\w\.\- ]', '_'))) -Replace -Permanent }
 $localFiles = @(Get-ChildItem -LiteralPath $music -Filter *.mp3 -File | Sort-Object Name)
 
 $netFiles = @()
@@ -273,11 +274,11 @@ try {
         Write-Host "  $line" -ForegroundColor $(if ($r.Outcome -eq 'CLEAN') { 'Green' } else { 'Red' })
         $line | Add-Content -LiteralPath $transcript
         if ($r.Dumps.Count -gt 0) { "   dump: $($r.Dumps -join ', ')" | Add-Content -LiteralPath $transcript }
-        Get-ViewerProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+        Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
         Start-Sleep -Milliseconds 700
     }
 } finally {
-    Get-ViewerProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
     Restore-Registry
 }
 

@@ -18,10 +18,10 @@
     then a force-kill of any survivors.
 
     This never creates or pushes a v* tag - it is a LOCAL "сборка", not a release.
-    For the real offline installer, use tools\Build-Installer.ps1.
+    For the real offline installer, use scripts\Build-Installer.ps1.
 
 .PARAMETER NoClean
-    Passed through to build.ps1 (skip tools\Clean-Build.ps1 housekeeping).
+    Passed through to build.ps1 (skip scripts\Clean-Build.ps1 housekeeping).
 
 .PARAMETER SkipCompanion
     Passed through to build.ps1 (build the viewer only; Share Manager is not rebuilt).
@@ -54,6 +54,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+. (Join-Path $root 'scripts\lib\FileDoCli.ps1')
 
 # --- 1. silently stop any running instances --------------------------------------
 
@@ -61,7 +62,7 @@ $root = $PSScriptRoot
 # build.ps1 Stop-ShareWorker): lets it release the SFTP server + UPnP port map before
 # we kill it. Ignored if no worker is up or the pipe refuses.
 try {
-    if (Get-Process -Name 'fms-share-worker' -ErrorAction SilentlyContinue) {
+    if (Test-FileDoProcessRunning -Name 'fms-share-worker') {
         Write-Host "Asking the Android-share worker to stop cleanly.." -ForegroundColor DarkCyan
         $pipe = New-Object System.IO.Pipes.NamedPipeClientStream('.', 'fms-companion', [System.IO.Pipes.PipeDirection]::InOut)
         $pipe.Connect(1000)
@@ -74,9 +75,10 @@ try {
 
 # Force-kill (no prompts). $_.Kill() avoids the Stop-Process confirmation dialog.
 function Stop-Quiet([string]$procName) {
+    if (-not (Test-FileDoProcessRunning -Name $procName)) { return }
     Get-Process -Name $procName -ErrorAction SilentlyContinue | ForEach-Object {
         Write-Host "  killing $($_.ProcessName) (pid $($_.Id)).." -ForegroundColor DarkGray
-        try { $_.Kill(); $_.WaitForExit(3000) } catch { }
+        try { $_.Kill(); [void](Wait-FileDoPid -ProcessId $_.Id -Timeout '3s') } catch { }
     }
 }
 

@@ -18,10 +18,10 @@ Reproduce from the repository root:
 
 ```powershell
 dotnet run --project tests/Integration/WindowsUiAudit/WindowsUiAudit.csproj
-.\tools\Run-AllTests.ps1 -SkipGo
+.\scripts\Run-AllTests.ps1 -SkipGo
 ```
 
-Generated evidence goes to `stage/windows-ui-audit/surface-inventory.json` and adjacent Light/Dark PNGs.
+Generated evidence goes to `temp/build/windows-ui-audit/surface-inventory.json` and adjacent Light/Dark PNGs.
 The probe verdict is limited to the scope named in that JSON; it is not a whole-contract accessibility
 or rendered-state verdict. Main viewer/server hosts are constructed, not started. No listening server,
 elevation, file operation, export, download or menu action is executed. The probe must remain hand-run.

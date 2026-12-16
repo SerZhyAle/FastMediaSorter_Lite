@@ -90,17 +90,17 @@ What the script packages (order matters - see [BUILD_AND_RELEASE.md](../../docs/
    **only** step that produces the mainline `FastMediaSorter_LITE.exe` the manifest points at.
    MSBuild alone never yields it, so a `-NoBuild` run still publishes the viewer.
 3. `dotnet publish` of the Companion, plus the committed Go SFTP worker into `companion\`. The stage
-   is then judged by `tools/Test-ImageBackendArtifacts.ps1` (specification 270): no ImageSharp in
+   is then judged by `scripts/Test-ImageBackendArtifacts.ps1` (specification 270): no ImageSharp in
    any staged program or bundle, `Magick.Native-Q8-x64.dll` beside the viewer and inside the
    Companion's single-file bundle, notices naming Magick.NET. A finding stops the build.
 4. `Prepare-OcrOfflinePayload.ps1` (the OCR models, pinned and hash-checked against
-   `tools/tessdata.sha256`), logos, manifest, `makeappx`.
+   `scripts/tessdata.sha256`), logos, manifest, `makeappx`.
 5. **Read-back, before the package is signed or offered** (WINDOWS-STORE rung 3, `BUILD-EVIDENCE` rule 2):
-   `tools/Test-ArtifactVersion.ps1 -Msix` reads the Identity Version out of the packed archive and compares it
-   numerically with the remap of the release stamp, and `tools/Test-WindowsStoreConformance.ps1` holds
+   `scripts/Test-ArtifactVersion.ps1 -Msix` reads the Identity Version out of the packed archive and compares it
+   numerically with the remap of the release stamp, and `scripts/Test-WindowsStoreConformance.ps1` holds
    rules 1-5 and 17 (identity, no `AppxSignature.p7x`, notices, the container declarations, `runFullTrust`).
    Either one failing deletes the package and stops the build. Run them by hand on any package with
-   `pwsh -File tools/Test-ArtifactVersion.ps1 -Expect <YY.M.D.HHmm> -Msix -Path <msix>`.
+   `pwsh -File scripts/Test-ArtifactVersion.ps1 -Expect <YY.M.D.HHmm> -Msix -Path <msix>`.
 
 Output: `publishing/msix/dist/FastMediaSorter_LITE-<version>-x64.msix`, **unsigned** - that's correct, upload it
 as-is. The package version is read from **the published mainline exe** (not the MSBuild output): its
@@ -123,7 +123,7 @@ CLI shows the live state read-only: `msstore apps list`, `msstore submission sta
 CLI (publish, update, delete, rollout) is made only on the owner's instruction that names the product and the package
 version, and a submission created in Partner Center is changed only in Partner Center.
 
-Before the tag, `tools\Release.ps1` (step 7) calls the shared read-only Store preflight of the canon (`WINDOWS-STORE` 0.4
+Before the tag, `scripts\Release.ps1` (step 7) calls the shared read-only Store preflight of the canon (`WINDOWS-STORE` 0.4
 section D, rules 21 and 23): the release stops with the reason when a Store submission is already pending, when the package
 version (the tag's version in the Store's four-part form) is not strictly above the live one, or when the price is not `Free`. With the
 channel unconfigured, its credential expired or its token refused, the release prints one line that the Store step is manual

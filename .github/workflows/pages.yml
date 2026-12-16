@@ -1,15 +1,16 @@
 name: Pages
 
 # Deploys the product site to GitHub Pages from an ARTIFACT that holds only the site files (ticket L0207,
-# findings F4, F6, F81). It replaces the branch deploy, which served the whole repository root and so
-# published product executables, internal notes and vendored trees.
+# findings F4, F6, F81; site/ layout migration FMSWIN-0864). Site landing/locale pages live under site/
+# alongside shared docs/ and assets/. It replaces the old branch deploy, which served the whole repository
+# root and so published product executables, internal notes and vendored trees.
 #
 # REQUIRES the repository's Pages source to be "GitHub Actions" (Settings > Pages > Build and deployment >
 # Source). While the source is still "Deploy from a branch" the branch deploy keeps serving the root and
 # the deploy job below fails at its last step; switch the source first, then push. The owner does that
 # switch himself at the publish (docs/guides/BUILD_AND_RELEASE.md, the site step of the checklist).
 #
-# The served set is declared in tools/site-served.json. tools/Build-SiteArtifact.ps1 copies exactly that set
+# The served set is declared in scripts/site-served.json. scripts/Build-SiteArtifact.ps1 copies exactly that set
 # into _site and fails the run when a copied page refers to a file outside it, so a missing asset stops the
 # deploy instead of becoming a 404 on the site.
 #
@@ -42,7 +43,7 @@ jobs:
           persist-credentials: false
 
       - name: Assemble the site artifact and check its references
-        run: pwsh -NoProfile -File ./tools/Build-SiteArtifact.ps1 -OutDir _site
+        run: pwsh -NoProfile -File ./scripts/Build-SiteArtifact.ps1 -OutDir _site
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

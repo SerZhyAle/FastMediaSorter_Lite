@@ -1,12 +1,28 @@
 ﻿<# Exercises the actual Main_Form without reading/saving user settings.
    The subclass suppresses Load, Shown and FormClosing. Evidence stays in WorkDir. #>
-param([string]$WorkDir = (Join-Path $env:TEMP 'fms-modern-chrome-scenes'))
+param(
+    [string]$WorkDir = (Join-Path $env:TEMP 'fms-modern-chrome-scenes'),
+    [switch]$BuildOnly,
+    [string]$HarnessExe = ''
+)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools/lib/Verdict.ps1')
+$callerPwd = (Get-Location).ProviderPath
+$WorkDir = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
+if ($HarnessExe) { $HarnessExe = [IO.Path]::GetFullPath($HarnessExe, $callerPwd) }
+. (Join-Path $repo 'scripts/lib/Verdict.ps1')
 trap { Exit-Verdict 'ModernChromeScenes' 2 $_.Exception.Message }
 Write-Subject 'ModernChromeScenes' 'the floating chrome of the actual Main_Form of the modern viewer, user settings neither read nor saved'
 New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
+
+if ($HarnessExe) {
+    if (-not (Test-Path -LiteralPath $HarnessExe -PathType Leaf)) {
+        Exit-Verdict 'ModernChromeScenes' 2 "harness exe not found: $HarnessExe"
+    }
+    & $HarnessExe $WorkDir
+    Exit-Verdict 'ModernChromeScenes' $LASTEXITCODE "evidence: $WorkDir"
+}
+
 $project = [System.Security.SecurityElement]::Escape((Join-Path $repo 'src/Modern/FastMediaSorter.Modern.vbproj'))
 @"
 <Project Sdk="Microsoft.NET.Sdk">
@@ -329,5 +345,9 @@ static class Scenes {
 '@ | Set-Content -LiteralPath (Join-Path $WorkDir 'ChromeScenes.cs') -Encoding utf8
 & dotnet build (Join-Path $WorkDir 'ChromeScenes.csproj') -v:q
 if ($LASTEXITCODE -ne 0) { Exit-Verdict 'ModernChromeScenes' 2 'scene harness could not build' }
-& (Join-Path $WorkDir 'bin/Debug/net10.0-windows/ChromeScenes.exe') $WorkDir
+$builtExe = Join-Path $WorkDir 'bin/Debug/net10.0-windows/ChromeScenes.exe'
+if ($BuildOnly) {
+    Exit-NotApplicable 'ModernChromeScenes' "build-only harness: $builtExe"
+}
+& $builtExe $WorkDir
 Exit-Verdict 'ModernChromeScenes' $LASTEXITCODE "evidence: $WorkDir"

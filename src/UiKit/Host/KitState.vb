@@ -4,6 +4,8 @@ Namespace Host
         Public Property LastPageId As String
         Public Property Pages As Dictionary(Of String, PageState)
         Public Property Sections As Dictionary(Of String, Boolean)
+        ''' <summary>User-chosen rail width in logical units; 0 means the kit's derived width.</summary>
+        Public Property RailWidthUnits As Integer
     End Class
 
     Public NotInheritable Class PageState
@@ -22,6 +24,10 @@ Namespace Host
         Public Property Widths As Dictionary(Of String, Double)
         Public Property Presentation As String
         Public Property Facets As Dictionary(Of String, String)
+        ''' <summary>User-chosen height of the details pane below the list, in logical units; 0 = automatic.</summary>
+        Public Property DetailsHeightUnits As Double
+        ''' <summary>User-chosen width of the details pane beside the list, in logical units; 0 = the kit's width.</summary>
+        Public Property DetailsWidthUnits As Double
     End Class
 
     ''' <summary>A window rectangle in device pixels, already validated against the present monitors.</summary>

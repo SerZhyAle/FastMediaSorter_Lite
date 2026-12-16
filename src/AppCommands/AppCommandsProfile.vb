@@ -312,7 +312,7 @@ Namespace AppCommands
         End Function
     End Module
 
-    ''' <summary>Exit codes of rule 11 (the portfolio table, CLI-EVENT-STREAM rule 11).</summary>
+    ''' <summary>Exit codes of rule 11 (the portfolio table, CLI-EVENT-STREAM 0.19 rule 11).</summary>
     Friend Module CommandExit
         Friend Const Done As Integer = 0
         Friend Const Failed As Integer = 1
@@ -324,9 +324,16 @@ Namespace AppCommands
         Friend Const Hardware As Integer = 14
         Friend Const Network As Integer = 15
         Friend Const Stopped As Integer = 16
+        Friend Const ContainerCredentialOrTamper As Integer = 20
+        Friend Const ContainerDamaged As Integer = 21
+        Friend Const ContainerUnsupported As Integer = 22
+        Friend Const ContainerTransportUnavailable As Integer = 23
+        Friend Const ContainerBusy As Integer = 24
 
         Friend Function IsKnown(code As Integer) As Boolean
-            Return code = 0 OrElse code = 1 OrElse code = 2 OrElse (code >= 10 AndAlso code <= 16)
+            Return code = 0 OrElse code = 1 OrElse code = 2 OrElse
+                   (code >= 10 AndAlso code <= 16) OrElse
+                   (code >= 20 AndAlso code <= 24)
         End Function
     End Module
 
@@ -1223,7 +1230,12 @@ Namespace AppCommands
     Friend NotInheritable Class CommandResponse
         Friend Property SchemaVersion As Integer = 1
         Friend Property RequestId As String
+        ''' <summary>APP-COMMANDS 0.6 rule 7: optional canonical verb name identifying the executed command.</summary>
+        Friend Property Command As String
         Friend Property Status As String
+        ''' <summary>APP-COMMANDS 0.6 rule 7: optional CLI-EVENT-STREAM rule 10 verdict word; derived from
+        ''' <see cref="Status"/> and <see cref="ExitCode"/> when Nothing.</summary>
+        Friend Property Verdict As String
         Friend Property ExitCode As Integer
         Friend Property Reason As String
         Friend Property Message As String
@@ -1248,11 +1260,35 @@ Namespace AppCommands
                                              .ExitCode = CommandReasons.ExitOf(reason), .Reason = reason, .Message = message}
         End Function
 
+        ''' <summary>APP-COMMANDS 0.6 rule 7: maps <paramref name="status"/> and <paramref name="exitCode"/> to the
+        ''' CLI-EVENT-STREAM rule 10 verdict word.</summary>
+        Friend Shared Function VerdictFor(status As String, exitCode As Integer) As String
+            Select Case status
+                Case CommandStatus.Done, CommandStatus.Accepted
+                    Return "Done"
+                Case CommandStatus.Refused, CommandStatus.Busy
+                    Return If(exitCode = CommandExit.Stopped, "Stopped", "Not proven")
+                Case CommandStatus.Failed
+                    If exitCode = CommandExit.Stopped Then Return "Stopped"
+                    If exitCode = CommandExit.Failed OrElse
+                       exitCode = CommandExit.ContainerCredentialOrTamper OrElse
+                       exitCode = CommandExit.ContainerDamaged Then
+                        Return "Failed"
+                    End If
+                    Return "Not proven"
+                Case Else
+                    Return Nothing
+            End Select
+        End Function
+
         Friend Function ToJson() As JsonObject
             Dim o As New JsonObject()
             o.Add("schemaVersion", SchemaVersion)
             o.Add("requestId", RequestId)
+            If Not String.IsNullOrEmpty(Command) Then o.Add("command", Command)
             o.Add("status", Status)
+            Dim resolvedVerdict As String = If(Not String.IsNullOrEmpty(Verdict), Verdict, VerdictFor(Status, ExitCode))
+            If Not String.IsNullOrEmpty(resolvedVerdict) Then o.Add("verdict", resolvedVerdict)
             o.Add("exitCode", ExitCode)
             If Reason IsNot Nothing AndAlso Status <> CommandStatus.Done AndAlso Status <> CommandStatus.Accepted Then o.Add("reason", Reason)
             If Message IsNot Nothing Then o.Add("message", Message)
@@ -1271,7 +1307,9 @@ Namespace AppCommands
         Friend Function ToBoundedLine(tooLargeMessage As String) As String
             Dim line As String = ToLine()
             If Encoding.UTF8.GetByteCount(line) <= CommandBounds.MaxResponseBytes Then Return line
-            Return ForReason(RequestId, CommandReasons.ResponseTooLarge, tooLargeMessage).ToLine()
+            Dim overflow As CommandResponse = ForReason(RequestId, CommandReasons.ResponseTooLarge, tooLargeMessage)
+            overflow.Command = Command
+            Return overflow.ToLine()
         End Function
 
         ''' <summary>Item I.3: the answer belongs to the request when its <c>requestId</c> is the request's own. An empty
@@ -1289,7 +1327,9 @@ Namespace AppCommands
             Dim r As New CommandResponse()
             r.SchemaVersion = o.GetInt("schemaVersion", 0)
             r.RequestId = o.GetString("requestId")
+            r.Command = o.GetString("command")
             r.Status = o.GetString("status")
+            r.Verdict = o.GetString("verdict")
             r.ExitCode = o.GetInt("exitCode", CommandExit.Failed)
             r.Reason = o.GetString("reason")
             r.Message = o.GetString("message")
@@ -1582,7 +1622,7 @@ Namespace AppCommands
             Dim h1 As String = New String("#"c, 1 + extraLevel)
             Dim h2 As String = New String("#"c, 2 + extraLevel)
             sb.Append(h1).Append(" Command line of ").Append(manifest.Exe).Append(lf).Append(lf)
-            sb.Append("<!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->").Append(lf).Append(lf)
+            sb.Append("<!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->").Append(lf).Append(lf)
             sb.Append(manifest.Product).Append(", command set ").Append(manifest.CliVersion)
             sb.Append(", contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `")
             sb.Append(manifest.Exe).Append(" commands --json`.").Append(lf).Append(lf)

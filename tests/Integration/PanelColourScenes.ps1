@@ -6,7 +6,8 @@
    composed as the eye gets them) and every visible text caption box is probed: the ink and backdrop
    luminance clusters and their contrast; per scene the lowest and the P05 contrast are written to a CSV.
 
-   pwsh -NoProfile -File tests/Integration/PanelColourScenes.ps1 -Matrix <scenes.csv> -OutDir <new dir> [-Filter <SceneId wildcard>]
+   pwsh -NoProfile -File tests/Integration/PanelColourScenes.ps1 -Matrix <scenes.csv> -OutDir <new dir> [-Filter <SceneId wildcard>] [-HarnessExe <exe>]
+   pwsh -NoProfile -File tests/Integration/PanelColourScenes.ps1 -BuildOnly -BuildDir <dir>
    pwsh -NoProfile -File tests/Integration/PanelColourScenes.ps1 -SelfTest   (the probe only, about 2 s)
 
    Exit 0: scenes written or self-test passed; 1: a scene or the self-test failed; 2: could not verify. #>
@@ -15,10 +16,14 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Run')] [string] $Matrix,
     [Parameter(Mandatory, ParameterSetName = 'Run')] [string] $OutDir,
     [Parameter(ParameterSetName = 'Run')] [string] $Filter = '*',
+    [Parameter(ParameterSetName = 'Run')] [string] $HarnessExe = '',
+    [Parameter(Mandatory, ParameterSetName = 'BuildOnly')] [switch] $BuildOnly,
+    [Parameter(Mandatory, ParameterSetName = 'BuildOnly')] [string] $BuildDir,
     [Parameter(Mandatory, ParameterSetName = 'SelfTest')] [switch] $SelfTest
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 $probeSource = Join-Path $PSScriptRoot 'PanelColourProbe.cs'
 
 function Invoke-ProbeSelfTest {
@@ -58,8 +63,8 @@ function Invoke-ProbeSelfTest {
     try { Assert-RunInputs $csv (Join-Path $root 'out') } catch { $refused++ }
     try { Assert-RunInputs $csv $root } catch { $refused++ }
     if ($refused -ne 3) { throw "Input refusals: expected 3, got $refused." }
-    Remove-Item -LiteralPath $csv
-    Remove-Item -LiteralPath $root
+    Remove-FileDoItem -Path $csv -Permanent
+    Remove-FileDoItem -Path $root -Permanent
     'PanelColourScenes self-test: PASS (stroke and swapped boxes at {0:0.00}:1, uniform and outside boxes refused, P05, input refusals)' -f $expected
 }
 
@@ -76,23 +81,20 @@ if ($SelfTest) {
     try { Invoke-ProbeSelfTest; exit 0 } catch { "PanelColourScenes self-test: FAIL - $($_.Exception.Message)"; exit 1 }
 }
 
-. (Join-Path $repo 'tools/lib/Verdict.ps1')
+. (Join-Path $repo 'scripts/lib/Verdict.ps1')
 trap { Exit-Verdict 'PanelColourScenes' 2 $_.Exception.Message }
-Write-Subject 'PanelColourScenes' 'the panel colours of the actual Main_Form of the modern viewer on screen, user settings neither read nor saved'
-$Matrix = [IO.Path]::GetFullPath($Matrix); $OutDir = [IO.Path]::GetFullPath($OutDir)
-Assert-RunInputs $Matrix $OutDir
-New-Item -ItemType Directory -Path $OutDir | Out-Null
-$work = Join-Path $OutDir 'harness'
-New-Item -ItemType Directory -Path $work | Out-Null
-$project = [System.Security.SecurityElement]::Escape((Join-Path $repo 'src/Modern/FastMediaSorter.Modern.vbproj'))
-$probeItem = [System.Security.SecurityElement]::Escape($probeSource)
-@"
+
+function Build-ColourScenesHarness([string] $work) {
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+    $project = [System.Security.SecurityElement]::Escape((Join-Path $repo 'src/Modern/FastMediaSorter.Modern.vbproj'))
+    $probeItem = [System.Security.SecurityElement]::Escape($probeSource)
+    @"
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><PlatformTarget>x64</PlatformTarget><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
  <ItemGroup><Compile Include="ColourScenes.cs"/><Compile Include="$probeItem"/><ProjectReference Include="$project" /></ItemGroup>
 </Project>
 "@ | Set-Content -LiteralPath (Join-Path $work 'ColourScenes.csproj') -Encoding utf8
-@'
+    @'
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -232,7 +234,32 @@ static class Scenes {
  }
 }
 '@ | Set-Content -LiteralPath (Join-Path $work 'ColourScenes.cs') -Encoding utf8
-& dotnet build (Join-Path $work 'ColourScenes.csproj') -v:q
-if ($LASTEXITCODE -ne 0) { Exit-Verdict 'PanelColourScenes' 2 'scene harness could not build' }
-& (Join-Path $work 'bin/Debug/net10.0-windows/ColourScenes.exe') $Matrix $OutDir $Filter
+    & dotnet build (Join-Path $work 'ColourScenes.csproj') -v:q
+    if ($LASTEXITCODE -ne 0) { Exit-Verdict 'PanelColourScenes' 2 'scene harness could not build' }
+    return (Join-Path $work 'bin/Debug/net10.0-windows/ColourScenes.exe')
+}
+
+if ($BuildOnly) {
+    $BuildDir = [IO.Path]::GetFullPath($BuildDir, (Get-Location).ProviderPath)
+    Write-Subject 'PanelColourScenes' "build-only harness in $BuildDir"
+    $builtExe = Build-ColourScenesHarness $BuildDir
+    Exit-NotApplicable 'PanelColourScenes' "build-only harness: $builtExe"
+}
+
+Write-Subject 'PanelColourScenes' 'the panel colours of the actual Main_Form of the modern viewer on screen, user settings neither read nor saved'
+$callerPwd = (Get-Location).ProviderPath
+$Matrix = [IO.Path]::GetFullPath($Matrix, $callerPwd); $OutDir = [IO.Path]::GetFullPath($OutDir, $callerPwd)
+Assert-RunInputs $Matrix $OutDir
+$exeToRun = ''
+if ($HarnessExe) {
+    $exeToRun = [IO.Path]::GetFullPath($HarnessExe, $callerPwd)
+    if (-not (Test-Path -LiteralPath $exeToRun -PathType Leaf)) {
+        Exit-Verdict 'PanelColourScenes' 2 "harness exe not found: $exeToRun"
+    }
+}
+New-Item -ItemType Directory -Path $OutDir | Out-Null
+if (-not $exeToRun) {
+    $exeToRun = Build-ColourScenesHarness (Join-Path $OutDir 'harness')
+}
+& $exeToRun $Matrix $OutDir $Filter
 Exit-Verdict 'PanelColourScenes' $LASTEXITCODE "evidence: $OutDir"

@@ -5,8 +5,8 @@ Imports FastMediaSorterCompanion
 Imports Xunit
 
 ''' <summary>
-''' The Share Manager's site constants against tools/site-addresses.jsonl (ticket 150, T-1): each constant
-''' stays a constant, and the list - which tools/Test-SiteAddresses.ps1 resolves against the page set -
+''' The Share Manager's site constants against scripts/site-addresses.jsonl (ticket 150, T-1): each constant
+''' stays a constant, and the list - which scripts/Test-SiteAddresses.ps1 resolves against the page set -
 ''' names it for the file that holds it. The viewer's half is Lite.Tests' SiteAddressListTests.
 ''' </summary>
 Public Class SiteAddressConstantsTests

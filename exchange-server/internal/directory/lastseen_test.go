@@ -11,7 +11,7 @@ import (
 func lastSeenOf(t *testing.T, e *env, id string) string {
 	t.Helper()
 	_, ds, _, _ := e.d.Snapshot(alice)
-	for _, d := range ds {
+	for _, d := range recordsOf(ds) {
 		if got, _ := d.Str("deviceId"); got == id {
 			s, _ := d.Str("lastSeen")
 			return s

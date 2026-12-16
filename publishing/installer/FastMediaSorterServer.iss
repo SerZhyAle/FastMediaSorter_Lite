@@ -1,5 +1,5 @@
 ; Fast Media Sorter & Sharing: Folder Share Server - Inno Setup script (the SERVER edition)
-; Built by CI / tools\Build-ServerInstaller.ps1; invoke with:
+; Built by CI / scripts\Build-ServerInstaller.ps1; invoke with:
 ;   ISCC.exe /DVersion=<x.y.z.w> /DSourceDir=<staged-tree> /O<output-dir> FastMediaSorterServer.iss
 ;
 ; See docs/specifications/done/SPECIFICATION_SHARE_SYSTEM_SERVICE.md.
@@ -30,12 +30,12 @@
 
 ; The wording of the offline support payloads, shared with the User setup (L0307). The packagers
 ; pass /DNoOcrModels when the PAIR was built without OCR models and /DOcrBest when the best models
-; are bundled too (tools\lib\InstallerPayloadSelection.ps1, from the User stage's payload manifest).
+; are bundled too (scripts\lib\InstallerPayloadSelection.ps1, from the User stage's payload manifest).
 #include "OfflineSupportText.isi"
 
 ; The OPTIONAL viewer component (ticket 132, Q132-1): the server leads and the viewer rides
 ; along, unchecked. Its payload is staged under <SourceDir>\viewer\ by
-; tools\Stage-ServerViewerPayload.ps1 - the same files the User installer's `core` installs
+; scripts\Stage-ServerViewerPayload.ps1 - the same files the User installer's `core` installs
 ; (both viewer exes and their libraries) - and its offline support under
 ; <SourceDir>\viewer-support\ (libvlc\, pdfium.dll, tessdata\, tessdata-best\): the same
 ; trees the User installer's codecs, pdf and ocr items install. A stage without them fails
@@ -46,10 +46,10 @@
   #error The same-version User viewer stage is required; run the User installer packager first.
 #endif
 #if !FileExists(AddBackslash(SourceDir) + "viewer-support\libvlc\win-x64\libvlc.dll")
-  #error The viewer's VLC codecs are missing from the stage (viewer-support\libvlc); the Server stage must be derived from the same-version User stage by tools\Stage-ServerViewerPayload.ps1.
+  #error The viewer's VLC codecs are missing from the stage (viewer-support\libvlc); the Server stage must be derived from the same-version User stage by scripts\Stage-ServerViewerPayload.ps1.
 #endif
 #if !FileExists(AddBackslash(SourceDir) + "viewer-support\pdfium.dll")
-  #error The viewer's PDFium is missing from the stage (viewer-support\pdfium.dll); the Server stage must be derived from the same-version User stage by tools\Stage-ServerViewerPayload.ps1.
+  #error The viewer's PDFium is missing from the stage (viewer-support\pdfium.dll); the Server stage must be derived from the same-version User stage by scripts\Stage-ServerViewerPayload.ps1.
 #endif
 ; The rows of the viewer's support items in [Components] (codecs, pdf and, unless /DNoOcrModels, ocr):
 ; InitializeWizard disables them together with the viewer row when a User edition is installed.
@@ -280,7 +280,7 @@ Source: "{#SourceDir}\filedo\*"; DestDir: "{app}\filedo"; Flags: recursesubdirs 
 ; viewer's "Share this folder" finds FastMediaSorterCompanion.exe beside itself.
 Source: "{#SourceDir}\viewer\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: viewer
 ; The viewer's offline support, laid down exactly as the User edition's codecs, pdf and ocr items do
-; (L0307). Staged under viewer-support\ by tools\Stage-ServerViewerPayload.ps1 from the same-version User
+; (L0307). Staged under viewer-support\ by scripts\Stage-ServerViewerPayload.ps1 from the same-version User
 ; stage. No skipifsourcedoesntexist: a setup that offers an item carries it, and a missing payload fails
 ; the compile. The OCR models are an explicit choice of the pair (/DNoOcrModels), never a silent omission.
 Source: "{#SourceDir}\viewer-support\libvlc\*"; DestDir: "{app}\libvlc"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: viewer\codecs
@@ -704,13 +704,24 @@ procedure LaunchShareManager;
 var
   ResultCode: Integer;
   Exe: String;
+  Launched: Boolean;
 begin
   Exe := ExpandConstant('{app}\{#CompanionExe}');
   if not FileExists(Exe) then
     exit;
   { --show: a bare launch obeys the Manager's own "open the window at startup" option
-    (off by default). Here the user explicitly asked to configure the roots now. }
-  ShellExec('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+    (off by default). Here the user explicitly asked to configure the roots now.
+    Use ShellExecAsOriginalUser so an elevated or /ALLUSERS Setup launches the Share
+    Manager unelevated (TokenElevation = 0); fall back to ShellExec only when Setup
+    itself is not running elevated. }
+  Launched := False;
+  try
+    Launched := ShellExecAsOriginalUser('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+  except
+    Log('ShellExecAsOriginalUser failed for Share Manager: ' + GetExceptionMessage);
+  end;
+  if (not Launched) and (not IsAdmin) then
+    ShellExec('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

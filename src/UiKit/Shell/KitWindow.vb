@@ -44,6 +44,9 @@ Namespace Shell
         Private _ownerClosing As Boolean    ' the Close in progress comes from a closing owner
         Private _hiddenToTray As Boolean
         Private _closed As Boolean
+        Private _derivedRailWidth As Double
+        Private _userRailWidthUnits As Integer
+        Private _dragStartRailWidth As Double
 
         Public Sub New(spec As WindowSpec, host As IKitHost)
             If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
@@ -78,16 +81,26 @@ Namespace Shell
 
             If _hasShell Then
                 Title = ShellRules.ComposeTitle(spec.Kind, Nothing, Nothing, If(spec.Title IsNot Nothing, spec.Title.Invoke(), ""))
+                _derivedRailWidth = host.Metrics().RailDefaultWidth
                 _view = New ShellView With {
                     .Kind = spec.Kind,
-                    .RailWidth = host.Metrics().RailDefaultWidth,
+                    .RailWidth = _derivedRailWidth,
                     .NarrowBreakpoint = host.Metrics().DrawerBreakpoint,
-                    .DrawerToggleName = If(host.Strings IsNot Nothing, host.Strings.NavigationName, "Navigation")
+                    .DrawerToggleName = If(host.Strings IsNot Nothing, host.Strings.NavigationName, "Navigation"),
+                    .RailHandleName = ResolveRailHandleName(host.Strings)
                 }
+                AddHandler _view.ViewportWidthChanged, AddressOf OnViewViewportWidthChanged
+                AddHandler _view.RailDragStarted, AddressOf OnRailDragStarted
+                AddHandler _view.RailDragDelta, AddressOf OnRailDragDelta
+                AddHandler _view.RailDragCompleted, AddressOf OnRailDragCompleted
+                AddHandler _view.RailNudgeRequested, AddressOf OnRailNudgeRequested
+                AddHandler _view.RailResetRequested, AddressOf OnRailResetRequested
                 Content = _view
 
                 _memory = New NavMemory(host, spec.ContextKey)
                 AddHandler _memory.SaveDue, AddressOf OnMemorySaveDue
+                _userRailWidthUnits = _memory.RailWidthUnits
+                ApplyEffectiveRailWidth()
 
                 _pages = New PageHost(Me, host, _sessionImpl)
                 AddHandler _pages.Leaving, AddressOf OnPageLeaving
@@ -183,6 +196,18 @@ Namespace Shell
         Friend ReadOnly Property Rail As NavRail
             Get
                 Return _rail
+            End Get
+        End Property
+
+        Friend ReadOnly Property DerivedRailWidth As Double
+            Get
+                Return _derivedRailWidth
+            End Get
+        End Property
+
+        Friend ReadOnly Property UserRailWidthUnits As Integer
+            Get
+                Return _userRailWidthUnits
             End Get
         End Property
 
@@ -332,7 +357,7 @@ Namespace Shell
                 _rail.SetRows(built)
                 _rail.OpenPageId = _currentPageId
                 If measureWidth Then
-                    _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(allExpanded), _host.Metrics())
+                    UpdateDerivedRailWidth(ShellRules.RailWidth(_rail.MeasureWidest(allExpanded), _host.Metrics()))
                 End If
             End If
 
@@ -398,6 +423,7 @@ Namespace Shell
             If Not _hasShell Then Return
             If _view IsNot Nothing Then
                 _view.NarrowBreakpoint = _host.Metrics().DrawerBreakpoint
+                ApplyEffectiveRailWidth()
             End If
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
                                    New Action(Sub()
@@ -405,7 +431,7 @@ Namespace Shell
                                                       Dim widthRows As IReadOnlyList(Of NavRailRow) = If(_currentTree IsNot Nothing,
                                                                                                          NavRailBuilder.Build(_currentTree, _host.Parts, _host.Strings, KitApp.Catalog, expandAll:=True),
                                                                                                          _rail.Rows)
-                                                      _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(widthRows), _host.Metrics())
+                                                      UpdateDerivedRailWidth(ShellRules.RailWidth(_rail.MeasureWidest(widthRows), _host.Metrics()))
                                                   End If
                                                   _placer.ClampToWorkArea()
                                               End Sub))
@@ -423,6 +449,7 @@ Namespace Shell
             ApplySearchBoxStrings()
             If _view IsNot Nothing AndAlso _host.Strings IsNot Nothing Then
                 _view.DrawerToggleName = _host.Strings.NavigationName
+                _view.RailHandleName = ResolveRailHandleName(_host.Strings)
             End If
             If _rail IsNot Nothing AndAlso _host.Strings IsNot Nothing Then
                 AutomationProperties.SetName(_rail, _host.Strings.NavigationName)
@@ -571,7 +598,7 @@ Namespace Shell
                 Dim widthRows As IReadOnlyList(Of NavRailRow) = If(_currentTree IsNot Nothing,
                                                                    NavRailBuilder.Build(_currentTree, _host.Parts, _host.Strings, KitApp.Catalog, expandAll:=True),
                                                                    _rail.Rows)
-                _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(widthRows), _host.Metrics())
+                UpdateDerivedRailWidth(ShellRules.RailWidth(_rail.MeasureWidest(widthRows), _host.Metrics()))
             End If
         End Sub
 
@@ -989,6 +1016,74 @@ Namespace Shell
         Private Sub OnMemorySaveDue(sender As Object, e As EventArgs)
             If Not String.IsNullOrEmpty(_currentPageId) AndAlso _pages IsNot Nothing AndAlso _pages.CurrentBody IsNot Nothing Then
                 _memory.Capture(_currentPageId, _pages.CurrentBody.CaptureState())
+            End If
+        End Sub
+
+        Private Shared Function ResolveRailHandleName(strings As IKitStrings) As String
+            Dim railStrings As IKitRailStrings = TryCast(strings, IKitRailStrings)
+            If railStrings IsNot Nothing AndAlso Not String.IsNullOrEmpty(railStrings.RailResizeName) Then
+                Return railStrings.RailResizeName
+            End If
+            If strings IsNot Nothing AndAlso Not String.IsNullOrEmpty(strings.NavigationName) Then
+                Return strings.NavigationName
+            End If
+            Return "Width of the section list"
+        End Function
+
+        Private Sub UpdateDerivedRailWidth(derived As Double)
+            _derivedRailWidth = derived
+            ApplyEffectiveRailWidth()
+        End Sub
+
+        Private Sub ApplyEffectiveRailWidth()
+            If _view Is Nothing OrElse _spec.Kind <> WindowKind.Shell Then Return
+            Dim target As Double = ShellRules.EffectiveRailWidth(_userRailWidthUnits, _derivedRailWidth, _view.ActualWidth, _host.Metrics())
+            If Math.Abs(_view.RailWidth - target) > 0.01 Then
+                _view.RailWidth = target
+            End If
+        End Sub
+
+        Private Sub OnViewViewportWidthChanged(sender As Object, e As EventArgs)
+            ApplyEffectiveRailWidth()
+        End Sub
+
+        Private Sub OnRailDragStarted(sender As Object, e As EventArgs)
+            If _view Is Nothing Then Return
+            _dragStartRailWidth = _view.RailWidth
+        End Sub
+
+        Private Sub OnRailDragDelta(sender As Object, e As RailDragEventArgs)
+            If _view Is Nothing OrElse e Is Nothing OrElse _view.IsNarrowMode Then Return
+            Dim target As Double = _dragStartRailWidth + e.TotalDelta
+            _userRailWidthUnits = ShellRules.RailWidthToUnits(target, _view.ActualWidth, _host.Metrics())
+            ApplyEffectiveRailWidth()
+        End Sub
+
+        Private Sub OnRailDragCompleted(sender As Object, e As RailDragCompletedEventArgs)
+            If e Is Nothing OrElse Not e.Moved Then Return
+            If _memory IsNot Nothing Then
+                _memory.RailWidthUnits = _userRailWidthUnits
+            End If
+        End Sub
+
+        Private Sub OnRailNudgeRequested(sender As Object, e As RailNudgeEventArgs)
+            If _view Is Nothing OrElse e Is Nothing OrElse _view.IsNarrowMode Then Return
+            Dim m As KitMetrics = _host.Metrics()
+            Dim f As Double = Math.Max(0.5, m.Factor)
+            Dim target As Double = _view.RailWidth + e.DeltaUnits * f
+            _userRailWidthUnits = ShellRules.RailWidthToUnits(target, _view.ActualWidth, m)
+            ApplyEffectiveRailWidth()
+            If _memory IsNot Nothing Then
+                _memory.RailWidthUnits = _userRailWidthUnits
+            End If
+        End Sub
+
+        Private Sub OnRailResetRequested(sender As Object, e As EventArgs)
+            If _view Is Nothing OrElse _view.IsNarrowMode Then Return
+            _userRailWidthUnits = 0
+            ApplyEffectiveRailWidth()
+            If _memory IsNot Nothing Then
+                _memory.RailWidthUnits = 0
             End If
         End Sub
 

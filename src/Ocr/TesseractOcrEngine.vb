@@ -79,7 +79,7 @@ Public Class TesseractOcrEngine
     Private Const DownloadTimeoutMs As Integer = 60000
 
     ' FMSWIN-0629 (OCR-OVERLAY 1.5 A.3): the pack source is PINNED to the exact recorded
-    ' revisions of the two data repositories (OcrPackPins, captured by tools\Build-OcrPackPins.ps1
+    ' revisions of the two data repositories (OcrPackPins, captured by scripts\Build-OcrPackPins.ps1
     ' at pin time) - never a moving branch reference - and a delivered pack is verified against
     ' its recorded digest and opened with the engine before it is promoted. The old
     ' github.com/.../raw/main/ URLs are gone on purpose: what a user downloads today must be

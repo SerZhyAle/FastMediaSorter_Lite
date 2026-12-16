@@ -1,6 +1,6 @@
-<#
+﻿<#
 .SYNOPSIS
-    Fixture self-test of tools/Test-SitePositioning.ps1 (tickets 155, 249 and 273): the gate passes a clean tiny tree
+    Fixture self-test of scripts/Test-SitePositioning.ps1 (tickets 155, 249 and 273): the gate passes a clean tiny tree
     and fails, for the right reason, each way the positioning, the components, the availability matrix, the gated
     component, the capability register, a retired phrase, a planned claim, the editions or a typed fact can drift.
 
@@ -17,11 +17,12 @@
 param()
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'SitePositioning' 2 'the self-test could not run' }
-Write-Subject 'SitePositioning' 'tools/Test-SitePositioning.ps1 against a throw-away tree and the broken variants of it'
+Write-Subject 'SitePositioning' 'scripts/Test-SitePositioning.ps1 against a throw-away tree and the broken variants of it'
 
-$Gate = Join-Path $RepoRoot 'tools\Test-SitePositioning.ps1'
+$Gate = Join-Path $RepoRoot 'scripts\Test-SitePositioning.ps1'
 $pwsh = (Get-Process -Id $PID).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-site-positioning-" + [guid]::NewGuid().ToString('N'))
 
@@ -38,14 +39,14 @@ function Edit-Work([string]$rel, [string]$old, [string]$new) {
 }
 
 function Edit-Facts([scriptblock]$change) {
-    $f = Read-Work 'tools/site-facts.json' | ConvertFrom-Json
+    $f = Read-Work 'scripts/site-facts.json' | ConvertFrom-Json
     & $change $f
-    Write-Text 'tools/site-facts.json' ($f | ConvertTo-Json -Depth 14)
+    Write-Text 'scripts/site-facts.json' ($f | ConvertTo-Json -Depth 14)
 }
 function Edit-SiteCopy([scriptblock]$change) {
-    $c = Read-Work 'tools/site-copy.json' | ConvertFrom-Json
+    $c = Read-Work 'scripts/site-copy.json' | ConvertFrom-Json
     & $change $c
-    Write-Text 'tools/site-copy.json' ($c | ConvertTo-Json -Depth 8)
+    Write-Text 'scripts/site-copy.json' ($c | ConvertTo-Json -Depth 8)
 }
 
 $Lead = 'Three optional parts: a media and file manager that sorts photos and videos with one key, a local sharing and scheduling service that shares folders over SFTP and runs file operations on a schedule, and a Media Exchange Server that you run yourself.'
@@ -64,7 +65,7 @@ function New-MatrixLabels([string]$lang) {
 }
 
 function New-Fixture {
-    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
     $facts = [ordered]@{
         positioning = [ordered]@{
             source = 'docs/guides/POSITIONING.md'; lead = $Lead
@@ -79,7 +80,7 @@ function New-Fixture {
             classes = [ordered]@{ A = 'source'; B = 'internal'; C = 'code'; D = 'help'; E = 'site'; F = 'listings'; G = 'canon'; H = 'siblings' }
             coverage = [ordered]@{
                 readmes = @([ordered]@{ file = 'README.md'; lang = 'en' })
-                landing = @([ordered]@{ file = 'index.html'; lang = 'en' })
+                landing = @([ordered]@{ file = 'site/index.html'; lang = 'en' })
             }
             plannedAllow = @([ordered]@{ path = 'README.md'; context = '(?i)Android'; reason = 'the Android app is another product' })
             items = @(
@@ -96,8 +97,8 @@ function New-Fixture {
                     evidence = @('.github/workflows/release.yml'); surfaces = @('A', 'E', 'F') })
         }
         retiredPhrases = [ordered]@{
-            scan = @('*.html', 'lang/*/*.html', 'README.md', 'publishing/store/listingData.csv', 'tools/site-copy.json')
-            allow = @([ordered]@{ path = 'whats-new.html'; reason = 'history' })
+            scan = @('site/*.html', 'site/lang/*/*.html', 'README.md', 'publishing/store/listingData.csv', 'scripts/site-copy.json')
+            allow = @([ordered]@{ path = '*whats-new.html'; reason = 'history' })
             phrases = @(
                 [ordered]@{ text = 'core of every package'; lang = 'en'; ground = 'specification 249' },
                 [ordered]@{ text = 'media viewer and sorter'; lang = 'en'; ground = 'specification 273' },
@@ -106,12 +107,12 @@ function New-Fixture {
                 [ordered]@{ text = 'у розробці'; lang = 'uk'; ground = 'canon invariant 17' })
         }
         profiles = @(
-            [ordered]@{ id = 'viewer-first'; entry = 'index.html'; leadsWith = 'viewer'; channels = @('full-installer', 'store')
+            [ordered]@{ id = 'viewer-first'; entry = 'site/index.html'; leadsWith = 'viewer'; channels = @('full-installer', 'store')
                 installs = @('viewer'); optional = @('share'); alternative = 'server-first'
-                crossLinks = @([ordered]@{ file = 'index.html'; pattern = 'href="server\.html"'; what = 'the landing links the Server edition page' }) },
-            [ordered]@{ id = 'server-first'; entry = 'server.html'; leadsWith = 'share'; channels = @('server-edition')
+                crossLinks = @([ordered]@{ file = 'site/index.html'; pattern = 'href="server\.html"'; what = 'the landing links the Server edition page' }) },
+            [ordered]@{ id = 'server-first'; entry = 'site/server.html'; leadsWith = 'share'; channels = @('server-edition')
                 installs = @('share'); optional = @('viewer', 'filedo'); alternative = 'viewer-first'
-                crossLinks = @([ordered]@{ file = 'server.html'; pattern = 'href="\./"'; what = 'the Server edition page links the landing' }) })
+                crossLinks = @([ordered]@{ file = 'site/server.html'; pattern = 'href="\./"'; what = 'the Server edition page links the landing' }) })
         editions = @(
             [ordered]@{ id = 'full'; public = $true; name = $FullName },
             [ordered]@{ id = 'server'; public = $true; name = $ServerName; nameSuffix = 'Folder Share Server' })
@@ -137,7 +138,7 @@ function New-Fixture {
         gated = [ordered]@{
             component = 'exchange'; mentionPattern = 'Media Exchange Server'
             downloadLink = '(?i)(?:releases/download|/releases(?:/|\b)|winget(?:\s|%20)install|apps\.microsoft\.com|\.exe\b|-setup\b|#get\b|(?:^|/)server\.html\b)'
-            scan = @('*.html', 'lang/*/*.html', 'README.md', 'publishing/store/listingData.csv', 'tools/site-copy.json')
+            scan = @('site/*.html', 'site/lang/*/*.html', 'README.md', 'publishing/store/listingData.csv', 'scripts/site-copy.json')
             storeListing = [ordered]@{
                 file = 'publishing/store/listingData.csv'
                 mustSay = @('not part of the Store version'); mustNotSay = @('(?i)media exchange')
@@ -147,7 +148,7 @@ function New-Fixture {
         }
         facts = [ordered]@{
             sources = [ordered]@{
-                localization = 'src/Localization/Localization.vb'; siteCopy = 'tools/site-copy.json'
+                localization = 'src/Localization/Localization.vb'; siteCopy = 'scripts/site-copy.json'
                 installer = 'publishing/installer/FastMediaSorter.iss'; serverInstaller = 'publishing/installer/FastMediaSorterServer.iss'
                 serverWinget = 'publishing/winget/server/Server.installer.yaml'; msix = 'publishing/msix/AppxManifest.xml'
                 naming = 'docs/guides/PRODUCT_NAMING.md'
@@ -159,7 +160,7 @@ function New-Fixture {
                 store = [ordered]@{ os = 'Windows 10'; version = '1809'; build = 17763 }
                 schemaOperatingSystem = 'Windows 10, Windows 11'
             }
-            scan = @('*.html', 'lang/*/*.html', 'README.md')
+            scan = @('site/*.html', 'site/lang/*/*.html', 'README.md')
         }
         discoverability = [ordered]@{
             source = 'docs/guides/POSITIONING.md'; category = 'media sorter'; synonyms = @('viewer')
@@ -173,18 +174,18 @@ function New-Fixture {
             forbiddenWords = @('lite', 'lean')
             competitorTermsSource = 'docs/guides/RESEARCH.md'
             competitorPhrases = @('alternative to')
-            competitorScan = @('*.html', 'lang/*/*.html', 'README.md')
+            competitorScan = @('site/*.html', 'site/lang/*/*.html', 'README.md')
             socialCard = [ordered]@{ lines = @('Line one'); alt = 'A card'; sizes = @() }
             applied = @('site-titles')
         }
         surfaces = @(
             [ordered]@{
-                file = 'index.html'; names = 3; why = 'landing family sentence'
+                file = 'site/index.html'; names = 3; why = 'landing family sentence'
                 scopes = @('(?s)<p class="family">(?<region>.*?)</p>')
                 anchors = [ordered]@{ viewer = 'media and file manager'; share = 'sharing and scheduling service'; exchange = 'Media Exchange Server' }
             },
             [ordered]@{
-                file = 'index.html'; names = 3; why = 'landing doors: the manager first, the server first, then the exchange server'
+                file = 'site/index.html'; names = 3; why = 'landing doors: the manager first, the server first, then the exchange server'
                 scopes = @('(?s)id="doors".*?</section>')
                 anchors = [ordered]@{ viewer = 'id="door-1"'; share = 'id="door-2"'; exchange = 'id="door-3"' }
             },
@@ -194,7 +195,7 @@ function New-Fixture {
                 anchors = [ordered]@{ viewer = '\*\*Media and file manager\*\*'; share = '\*\*Local sharing and scheduling\*\*'; exchange = '\*\*Media Exchange Server\*\*' }
             })
     }
-    Write-Text 'tools/site-facts.json' ($facts | ConvertTo-Json -Depth 14)
+    Write-Text 'scripts/site-facts.json' ($facts | ConvertTo-Json -Depth 14)
     Write-Text 'docs/guides/POSITIONING.md' ("# Positioning`n`n> $Lead`n`n| # | Component |`n| --- | --- |`n| 1 | **Media and file manager** |`n| 2 | **Local sharing and scheduling** |`n| 3 | **Media Exchange Server** |`n`nFileDO virtual disks are a capability of sharing.`n`n``$FullName`` and ``$ServerName```n")
     Write-Text 'docs/guides/PRODUCT_NAMING.md' ("``$FullName`` ``$ServerName`` Media Exchange Server`n")
     Write-Text 'CHANGELOG.md' "# Changelog`n`n## [Unreleased]`n`n## [1.0.0] - 2026-01-01`n`n- First release.`n"
@@ -208,7 +209,7 @@ function New-Fixture {
         uk = [ordered]@{ dir = 'ltr'; pageTitle = 'Sorting UK'; ogAlt = 'a' }
         _matrix = [ordered]@{ en = New-MatrixLabels 'en'; ru = New-MatrixLabels 'ru'; uk = New-MatrixLabels 'uk' }
     }
-    Write-Text 'tools/site-copy.json' ($copy | ConvertTo-Json -Depth 8)
+    Write-Text 'scripts/site-copy.json' ($copy | ConvertTo-Json -Depth 8)
     $fence = '`' * 3
     Write-Text 'docs/guides/RESEARCH.md' ("# Research`n`n${fence}gate-terms`nAcmeViewer`n${fence}`n")
     Write-Text 'src/Localization/Localization.vb' "#If NETFRAMEWORK Then`n    Public Shared ReadOnly Codes As String() = {`"ru`", `"en`"}`n#Else`n    Public Shared ReadOnly Codes As String() = {`n        `"ru`", `"en`", `"uk`"}`n#End If`n"
@@ -218,13 +219,13 @@ function New-Fixture {
     Write-Text 'publishing/msix/AppxManifest.xml' '<Package><Applications><Application Id="Viewer" /></Applications><Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" /></Dependencies></Package>'
     Write-Text '.github/workflows/release.yml' "env:`n  INCLUDE_EXCHANGE: 'false'`n"
     Write-Text 'publishing/store/listingData.csv' "Description,2,Text,,`"Sort your media. The always-on Server edition runs as a Windows service; it is not part of the Store version.`"`n"
-    Write-Text 'index.html' ('<html><head><link rel="canonical" href="https://example.test/site/"><script type="application/ld+json">{"operatingSystem": "Windows 10, Windows 11"}</script></head><body>' +
+    Write-Text 'site/index.html' ('<html><head><link rel="canonical" href="https://example.test/site/"><script type="application/ld+json">{"operatingSystem": "Windows 10, Windows 11"}</script></head><body>' +
         "<p class=`"family`">$Lead</p><p>3 languages; needs Windows 10 1607+. The other two languages have pages.</p><p>$ServerName is the Server edition. <a href=`"server.html`">Server edition page</a></p>" +
         '<section id="doors"><article id="door-1">Manager</article><article id="door-2">Share</article><article id="door-3"><p>Media Exchange Server: your devices reach each other through it.</p></article></section></body></html>')
-    Write-Text 'server.html' '<html><head><title>Server</title></head><body><p>Folder sharing as a service. <a href="./">Start with the manager</a></p></body></html>'
-    Write-Text 'whats-new.html' '<html><body><p>Version 0.9: the exchange server was in development.</p></body></html>'
-    Write-Text 'lang/ru/index.html' '<html><head><title>Sorting RU | Fast Media Sorter &amp; Sharing</title></head><body><p>ru</p></body></html>'
-    Write-Text 'lang/uk/index.html' '<html><head><title>Sorting UK | Fast Media Sorter &amp; Sharing</title></head><body><p>uk</p></body></html>'
+    Write-Text 'site/server.html' '<html><head><title>Server</title></head><body><p>Folder sharing as a service. <a href="./">Start with the manager</a></p></body></html>'
+    Write-Text 'site/whats-new.html' '<html><body><p>Version 0.9: the exchange server was in development.</p></body></html>'
+    Write-Text 'site/lang/ru/index.html' '<html><head><title>Sorting RU | Fast Media Sorter &amp; Sharing</title></head><body><p>ru</p></body></html>'
+    Write-Text 'site/lang/uk/index.html' '<html><head><title>Sorting UK | Fast Media Sorter &amp; Sharing</title></head><body><p>uk</p></body></html>'
     Write-Text 'README.md' "# Readme`n`n**Three optional parts.** A media and file manager that sorts with one key, a local sharing and scheduling service, and a Media Exchange Server.`n`n| Part | You want |`n| --- | --- |`n| **Media and file manager** | view |`n| **Local sharing and scheduling** | share |`n| **Media Exchange Server** | a server you run yourself |`n`nThe Android app, a separate product, has an e-book reader.`n`nThe end.`n"
 }
 
@@ -244,13 +245,13 @@ try {
     New-Fixture;  Expect 'a clean tree passes (with a planned claim in an allowed context and a retired phrase in allow-listed history)' 0 'PASS'
 
     # --- the components on the surfaces ---
-    New-Fixture;  Edit-Work 'index.html' "<p class=`"family`">$Lead</p>" '<p class="family">A Media Exchange Server is separate; there is also a local sharing and scheduling service and a media and file manager with one key.</p>'
+    New-Fixture;  Edit-Work 'site/index.html' "<p class=`"family`">$Lead</p>" '<p class="family">A Media Exchange Server is separate; there is also a local sharing and scheduling service and a media and file manager with one key.</p>'
     Expect 'a family sentence that lists the components out of order fails' 1 'before it is done with'
 
-    New-Fixture;  Edit-Work 'index.html' "<p class=`"family`">$Lead</p>" '<p class="family">A media and file manager with one key and a local sharing and scheduling service.</p>'
+    New-Fixture;  Edit-Work 'site/index.html' "<p class=`"family`">$Lead</p>" '<p class="family">A media and file manager with one key and a local sharing and scheduling service.</p>'
     Expect 'a surface that drops the third component fails' 1 "does not name the component 'exchange'"
 
-    New-Fixture;  Edit-Work 'index.html' 'class="family"' 'class="intro"'
+    New-Fixture;  Edit-Work 'site/index.html' 'class="family"' 'class="intro"'
     Expect 'a surface whose region is gone fails' 1 'is not found'
 
     New-Fixture;  Edit-Work 'README.md' "| **Media and file manager** | view |`n| **Local sharing and scheduling** | share |" "| **Local sharing and scheduling** | share |`n| **Media and file manager** | view |"
@@ -259,7 +260,7 @@ try {
     New-Fixture;  Edit-Work 'docs/guides/POSITIONING.md' "> $Lead" '> A different sentence.'
     Expect 'a positioning source that lost the family sentence fails' 1 'does not quote the family sentence'
 
-    New-Fixture;  Edit-Work 'index.html' '<p>3 languages;' '<p>Get Fast Media Sorter &amp; Sharing: Home Edition today. 3 languages;'
+    New-Fixture;  Edit-Work 'site/index.html' '<p>3 languages;' '<p>Get Fast Media Sorter &amp; Sharing: Home Edition today. 3 languages;'
     Expect 'an edition the data file does not declare fails' 1 'does not declare as public'
 
     New-Fixture;  Edit-Facts { param($f) $f.positioning.components[2].state = 'in-development' }
@@ -273,29 +274,29 @@ try {
     Expect 'a family sentence that names FileDO fails' 1 'the family sentence names FileDO'
 
     # --- the retired phrases (specification 273 T-1 check b): EN, RU, UK, and the allow-list ---
-    New-Fixture;  Edit-Work 'index.html' 'Manager</article>' 'Manager: the core of every package</article>'
+    New-Fixture;  Edit-Work 'site/index.html' 'Manager</article>' 'Manager: the core of every package</article>'
     Expect 'a phrase of a retired model fails' 1 "says 'core of every package', a retired phrase"
 
     New-Fixture;  Edit-Work 'README.md' 'The end.' 'A media viewer and sorter.'
     Expect 'the retired definition in English fails' 1 "says 'media viewer and sorter', a retired phrase"
 
-    New-Fixture;  Edit-Work 'lang/ru/index.html' '<p>ru</p>' '<p>Media Exchange Server в разработке.</p>'
+    New-Fixture;  Edit-Work 'site/lang/ru/index.html' '<p>ru</p>' '<p>Media Exchange Server в разработке.</p>'
     Expect 'a promise marker in Russian fails' 1 "says 'в разработке', a retired phrase"
 
-    New-Fixture;  Edit-Work 'lang/uk/index.html' '<p>uk</p>' '<p>Media Exchange Server у розробці.</p>'
+    New-Fixture;  Edit-Work 'site/lang/uk/index.html' '<p>uk</p>' '<p>Media Exchange Server у розробці.</p>'
     Expect 'a promise marker in Ukrainian fails' 1 "says 'у розробці', a retired phrase"
 
     New-Fixture;  Edit-SiteCopy { param($c) $c.en.doors[2][2] = 'In development and in no package.' }
     Expect 'a promise marker on the door of the gated component fails' 1 "says 'in development', a retired phrase"
 
     # --- the planned claims (check c): EN, RU, UK; an allowed context passes (the clean tree) ---
-    New-Fixture;  Edit-Work 'index.html' '<p>3 languages;' '<p>Now with an e-book reader. 3 languages;'
+    New-Fixture;  Edit-Work 'site/index.html' '<p>3 languages;' '<p>Now with an e-book reader. 3 languages;'
     Expect 'a planned claim in English fails' 1 "a claim of the planned capability 'reading'"
 
-    New-Fixture;  Edit-Work 'lang/ru/index.html' '<p>ru</p>' '<p>Встроенная читалка.</p>'
+    New-Fixture;  Edit-Work 'site/lang/ru/index.html' '<p>ru</p>' '<p>Встроенная читалка.</p>'
     Expect 'a planned claim in Russian fails' 1 "a claim of the planned capability 'reading'"
 
-    New-Fixture;  Edit-Work 'lang/uk/index.html' '<p>uk</p>' '<p>Вбудована читалка.</p>'
+    New-Fixture;  Edit-Work 'site/lang/uk/index.html' '<p>uk</p>' '<p>Вбудована читалка.</p>'
     Expect 'a planned claim in Ukrainian fails' 1 "a claim of the planned capability 'reading'"
 
     New-Fixture;  Edit-Work 'README.md' 'The Android app, a separate product, has an e-book reader.' 'This program has an e-book reader.'
@@ -327,13 +328,13 @@ try {
     Expect 'a released capability of the gated component fails' 1 'no package carries a capability of a gated component'
 
     # --- the gated component: named, never linked to a download, never sold ---
-    New-Fixture;  Write-Text 'about.html' '<html><body><p><a href="https://example.test/releases/latest">Media Exchange Server</a></p></body></html>'
+    New-Fixture;  Write-Text 'site/about.html' '<html><body><p><a href="https://example.test/releases/latest">Media Exchange Server</a></p></body></html>'
     Expect 'the gated component inside a download link fails' 1 'inside a link to a download'
 
-    New-Fixture;  Write-Text 'about.html' '<html><body><p>Media Exchange Server, due 2027.</p></body></html>'
+    New-Fixture;  Write-Text 'site/about.html' '<html><body><p>Media Exchange Server, due 2027.</p></body></html>'
     Expect 'a date next to the gated component fails' 1 'gives a date next to'
 
-    New-Fixture;  Write-Text 'about.html' '<html><body><p>Download the Media Exchange Server.</p></body></html>'
+    New-Fixture;  Write-Text 'site/about.html' '<html><body><p>Download the Media Exchange Server.</p></body></html>'
     Expect 'an invitation to get the gated component fails' 1 "tells the reader to 'Download the Media Exchange Server'"
 
     New-Fixture;  Edit-SiteCopy { param($c) $c.en.doors[2][3] = 'Get it' }
@@ -362,7 +363,7 @@ try {
     New-Fixture;  Edit-Facts { param($f) $f.availability.cells.viewer.store = @('sometimes', 'e-msix') }
     Expect 'an unknown matrix state fails' 1 "has the unknown state 'sometimes'"
 
-    New-Fixture;  Edit-Work 'server.html' 'href="./"' 'href="x.html"'
+    New-Fixture;  Edit-Work 'site/server.html' 'href="./"' 'href="x.html"'
     Expect 'an install profile that lost its cross-link fails' 1 'lost its cross-link'
 
     New-Fixture;  Edit-Facts { param($f) $f.profiles = @($f.profiles[0]) }
@@ -372,10 +373,10 @@ try {
     Expect 'a matrix label missing in a language fails' 1 'is out of step with _matrix.en'
 
     # --- the typed facts ---
-    New-Fixture;  Edit-Work 'index.html' '<p>3 languages;' '<p>12 languages;'
+    New-Fixture;  Edit-Work 'site/index.html' '<p>3 languages;' '<p>12 languages;'
     Expect 'a wrong language count fails' 1 "says '12 languages'"
 
-    New-Fixture;  Edit-Work 'index.html' 'Windows 10 1607+' 'Windows 10 1703+'
+    New-Fixture;  Edit-Work 'site/index.html' 'Windows 10 1607+' 'Windows 10 1703+'
     Expect 'a wrong platform floor fails' 1 "says 'Windows 10 1703'"
 
     New-Fixture;  Edit-Work 'src/Localization/Localization.vb' '"ru", "en", "uk"}' '"ru", "en", "uk", "de"}'
@@ -400,20 +401,20 @@ try {
     New-Fixture;  Edit-Facts { param($f) $f.discoverability.topics = @('media-sorter', 'acmeviewer'); $f.discoverability.wingetTags = @('media-sorter') }
     Expect 'a competitor name among the topics fails' 1 'names a competitor (D-7)'
 
-    New-Fixture;  Edit-Work 'index.html' "<p>$ServerName is the Server edition." "<p>$ServerName is the Server edition, like AcmeViewer."
+    New-Fixture;  Edit-Work 'site/index.html' "<p>$ServerName is the Server edition." "<p>$ServerName is the Server edition, like AcmeViewer."
     Expect 'a competitor name on a page fails' 1 'names a competitor product'
 
     New-Fixture;  Edit-Work 'README.md' 'The end.' 'An alternative to something.'
     Expect 'an "alternative to" phrase on a surface fails' 1 'names no alternative to a product'
 
-    New-Fixture;  Edit-Work 'lang/ru/index.html' '<title>Sorting RU |' '<title>Something else |'
+    New-Fixture;  Edit-Work 'site/lang/ru/index.html' '<title>Sorting RU |' '<title>Something else |'
     Expect 'a locale page title that is not the derived one fails' 1 'the worksheet derives'
 
     New-Fixture;  Write-Text 'docs/guides/RESEARCH.md' "# Research`n"
     Expect 'a research guide without its gate-terms block fails' 1 'no fenced gate-terms block'
 }
 finally {
-    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
 }
 
 if ($failures.Count) { Exit-Verdict 'SitePositioning' 1 "$($failures.Count) of $cases cases wrong: $($failures -join '; ')" }

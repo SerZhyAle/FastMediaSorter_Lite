@@ -23,7 +23,7 @@
     NOT VERIFY.
 
 .PARAMETER Configuration
-    Which Lite.Tests build to load (Debug is what tools/Invoke-Tests.ps1 builds). Default Debug.
+    Which Lite.Tests build to load (Debug is what scripts/Invoke-Tests.ps1 builds). Default Debug.
 
 .OUTPUTS
     Exit codes (CHECK-VERDICT): 0 PASS, 1 FAIL, 2 COULD NOT VERIFY (no build, a control did
@@ -39,12 +39,13 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 $check = 'MagickMalformedProbes'
 
 $assembly = Join-Path $repo "tests\Lite.Tests\bin\$Configuration\net10.0-windows\Lite.Tests.dll"
 if (-not (Test-Path $assembly)) {
-    Exit-Verdict $check 2 "no build at $assembly - run tools/Invoke-Tests.ps1 -Suite lite first"
+    Exit-Verdict $check 2 "no build at $assembly - run scripts/Invoke-Tests.ps1 -Suite lite first"
 }
 $pwshExe = (Get-Process -Id $PID).Path
 if (-not $WorkDir) { $WorkDir = Join-Path ([IO.Path]::GetTempPath()) ("fms-270-malformed-" + [Guid]::NewGuid().ToString('N').Substring(0, 8)) }
@@ -182,11 +183,15 @@ $cases['bigtiff-65535-squared.tif'] = @{ Kind = 'budget'; Bytes = (New-Tiff -Big
 
 # ------------------------------------------------------------------------- runs ----
 
+foreach ($name in $cases.Keys) {
+    [IO.File]::WriteAllBytes((Join-Path $WorkDir $name), $cases[$name].Bytes)
+}
+$caseHashes = Get-FileDoDirSha256Map -Path $WorkDir -Upper
+
 $results = @()
 foreach ($name in $cases.Keys) {
     $case = $cases[$name]
     $path = Join-Path $WorkDir $name
-    [IO.File]::WriteAllBytes($path, $case.Bytes)
 
     $info = [Diagnostics.ProcessStartInfo]::new($pwshExe)
     foreach ($a in '-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'MagickMalformedProbeChild.ps1'), '-Assembly', $assembly, '-File', $path) { $info.ArgumentList.Add($a) }
@@ -215,7 +220,8 @@ foreach ($name in $cases.Keys) {
 
     $summary = ($entries.Keys | ForEach-Object { "$_=$($entries[$_])" }) -join ' '
     Write-Host ("{0,-40} {1,6} ms  peak {2,5} MB  {3}{4}" -f $name, $elapsed, $peakMb, $summary, $(if ($problem) { "  <-- $problem" } else { '' }))
-    $results += [pscustomobject]@{ Name = $name; Kind = $case.Kind; Problem = $problem; Sha256 = (Get-FileHash $path -Algorithm SHA256).Hash }
+    $sha = if ($caseHashes.ContainsKey($name)) { $caseHashes[$name] } else { Get-FileDoSha256 -Path $path -Upper }
+    $results += [pscustomobject]@{ Name = $name; Kind = $case.Kind; Problem = $problem; Sha256 = $sha }
 }
 
 $failed = @($results | Where-Object { $_.Problem -and $_.Kind -ne 'control' })
@@ -223,5 +229,5 @@ $controls = @($results | Where-Object { $_.Problem -and $_.Kind -eq 'control' })
 $detail = "$($results.Count) files, child limit $TimeoutSeconds s / $PeakLimitMB MB"
 if ($failed.Count) { Exit-Verdict $check 1 ("$($failed.Count) failed: " + (($failed | ForEach-Object { "$($_.Name) $($_.Problem)" }) -join '; ')) }
 if ($controls.Count) { Exit-Verdict $check 2 ("control did not decode: " + (($controls | ForEach-Object { $_.Name }) -join ', ')) }
-Remove-Item -LiteralPath $WorkDir -Recurse -Force
+Remove-FileDoItem -Path $WorkDir -Permanent
 Exit-Verdict $check 0 $detail

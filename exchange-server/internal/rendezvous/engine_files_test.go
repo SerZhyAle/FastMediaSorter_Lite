@@ -36,12 +36,38 @@ func ftTagOf(id string) string {
 
 func ftReceiver(t *testing.T, env *testkit.Env, login string) (*testkit.Device, *testkit.Control) {
 	t.Helper()
-	return ntDeviceRoles(t, env, login, []string{wire.RoleFileInbox})
+	d := env.NewDevice(login)
+	d.Roles = []string{wire.RoleFileInbox}
+	d.E2EKey = newE2EKey(t)
+	mustEnroll(t, d)
+	ctl, err := d.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d, ctl
 }
 
 func ftInt64Ptr(v int64) *int64 { return &v }
 
-func ftExpect[T wire.Envelope](t *testing.T, c *testkit.Conn) T {
+func ftExpect[T wire.Envelope](t *testing.T, c *testkit.Control) T {
+	t.Helper()
+	for {
+		e, err := c.Await(5 * time.Second)
+		if err != nil {
+			t.Fatalf("recv: %v", err)
+		}
+		if _, ok := e.(*wire.Changed); ok {
+			continue
+		}
+		v, ok := e.(T)
+		if !ok {
+			t.Fatalf("want %T, got %s", *new(T), ntDescribe(e))
+		}
+		return v
+	}
+}
+
+func ftExpectConn[T wire.Envelope](t *testing.T, c *testkit.Conn) T {
 	t.Helper()
 	for {
 		e, err := c.Recv(5 * time.Second)
@@ -121,7 +147,7 @@ func TestFileTransferRoundTripZeroByteRetryAndLogging(t *testing.T) {
 	if _, ok := ans.(*wire.FileStored); !ok {
 		t.Fatalf("want file-stored, got %s", ntDescribe(ans))
 	}
-	arr := ftExpect[*wire.FileArrived](t, rc.Conn)
+	arr := ftExpect[*wire.FileArrived](t, rc)
 	if arr.Count != 1 {
 		t.Fatalf("file-arrived count %d, want 1", arr.Count)
 	}
@@ -132,7 +158,7 @@ func TestFileTransferRoundTripZeroByteRetryAndLogging(t *testing.T) {
 	if _, ok := ans.(*wire.FileStored); !ok {
 		t.Fatalf("retry want file-stored, got %s", ntDescribe(ans))
 	}
-	_ = ftExpect[*wire.FileArrived](t, rc.Conn)
+	_ = ftExpect[*wire.FileArrived](t, rc)
 
 	// Short stream leaves prior committed transfer intact.
 	shortConn, shortAns := ftPutOpen(t, sender, ftID1, receiver.ID, 64, box)
@@ -144,18 +170,18 @@ func TestFileTransferRoundTripZeroByteRetryAndLogging(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 
 	// List incoming and outgoing.
-	if err := rc.Conn.Send(&wire.FileList{Since: ftInt64Ptr(0)}); err != nil {
+	if err := rc.Send(&wire.FileList{Since: ftInt64Ptr(0)}); err != nil {
 		t.Fatal(err)
 	}
-	q := ftExpect[*wire.FileQueue](t, rc.Conn)
+	q := ftExpect[*wire.FileQueue](t, rc)
 	if len(q.Records) != 1 || q.Records[0].TransferID != ftID1 || q.Records[0].Size != int64(len(retryData)) {
 		t.Fatalf("unexpected file-queue: %+v", q)
 	}
 
-	if err := sc.Conn.Send(&wire.FileOutgoing{Since: ftInt64Ptr(0)}); err != nil {
+	if err := sc.Send(&wire.FileOutgoing{Since: ftInt64Ptr(0)}); err != nil {
 		t.Fatal(err)
 	}
-	og := ftExpect[*wire.FileOutgoingList](t, sc.Conn)
+	og := ftExpect[*wire.FileOutgoingList](t, sc)
 	if len(og.Records) != 1 || og.Records[0].Stage != wire.FileStageStored {
 		t.Fatalf("unexpected file-outgoing-list: %+v", og)
 	}
@@ -169,7 +195,7 @@ func TestFileTransferRoundTripZeroByteRetryAndLogging(t *testing.T) {
 	if err := gc.Send(&wire.FileGet{TransferID: ftID1}); err != nil {
 		t.Fatal(err)
 	}
-	fd := ftExpect[*wire.FileData](t, gc)
+	fd := ftExpectConn[*wire.FileData](t, gc)
 	if fd.Size != int64(len(retryData)) {
 		t.Fatalf("file-data size %d, want %d", fd.Size, len(retryData))
 	}
@@ -182,27 +208,27 @@ func TestFileTransferRoundTripZeroByteRetryAndLogging(t *testing.T) {
 	}
 
 	// Ack -> file-ok + file-status(delivered) pushed to sender + idempotent retry.
-	if err := rc.Conn.Send(&wire.FileAck{TransferID: ftID1}); err != nil {
+	if err := rc.Send(&wire.FileAck{TransferID: ftID1}); err != nil {
 		t.Fatal(err)
 	}
-	okAck := ftExpect[*wire.FileOK](t, rc.Conn)
+	okAck := ftExpect[*wire.FileOK](t, rc)
 	if okAck.TransferID != ftID1 {
 		t.Fatalf("file-ok id mismatch: %+v", okAck)
 	}
-	stPush := ftExpect[*wire.FileStatus](t, sc.Conn)
+	stPush := ftExpect[*wire.FileStatus](t, sc)
 	if stPush.TransferID != ftID1 || stPush.Stage != wire.FileStageDelivered {
 		t.Fatalf("file-status mismatch: %+v", stPush)
 	}
-	if err := rc.Conn.Send(&wire.FileAck{TransferID: ftID1}); err != nil {
+	if err := rc.Send(&wire.FileAck{TransferID: ftID1}); err != nil {
 		t.Fatal(err)
 	}
-	_ = ftExpect[*wire.FileOK](t, rc.Conn)
+	_ = ftExpect[*wire.FileOK](t, rc)
 
 	// Cancel after delivered -> unavailable.
-	if err := sc.Conn.Send(&wire.FileCancel{TransferID: ftID1}); err != nil {
+	if err := sc.Send(&wire.FileCancel{TransferID: ftID1}); err != nil {
 		t.Fatal(err)
 	}
-	ref := ftExpect[*wire.Refused](t, sc.Conn)
+	ref := ftExpect[*wire.Refused](t, sc)
 	if ref.Reason != string(wire.ReasonUnavailable) {
 		t.Fatalf("cancel delivered want unavailable, got %s", ref.Reason)
 	}
@@ -220,7 +246,7 @@ func TestFileTransferRoundTripZeroByteRetryAndLogging(t *testing.T) {
 func TestFileTransferCheckOrderCancelAndStates(t *testing.T) {
 	o := ftOpts("alice", "bob")
 	env := testkit.StartServer(t, o)
-	if _, err := env.Ops.SetAccountKind("bob", accounts.KindGuest); err != nil {
+	if _, err := env.Ops.SetKind("bob", accounts.KindGuest); err != nil {
 		t.Fatal(err)
 	}
 	guest, _ := ntDeviceRoles(t, env, "bob", nil)
@@ -247,10 +273,10 @@ func TestFileTransferCheckOrderCancelAndStates(t *testing.T) {
 		t.Fatalf("non-inbox target want no-receiver, got %s", ntDescribe(r))
 	}
 	// Non-receiver file-list refused not-permitted.
-	if err := nc.Conn.Send(&wire.FileList{Since: ftInt64Ptr(0)}); err != nil {
+	if err := nc.Send(&wire.FileList{Since: ftInt64Ptr(0)}); err != nil {
 		t.Fatal(err)
 	}
-	if ref := ftExpect[*wire.Refused](t, nc.Conn); ref.Reason != string(wire.ReasonNotPermitted) {
+	if ref := ftExpect[*wire.Refused](t, nc); ref.Reason != string(wire.ReasonNotPermitted) {
 		t.Fatalf("non-receiver file-list want not-permitted, got %s", ref.Reason)
 	}
 
@@ -258,34 +284,34 @@ func TestFileTransferCheckOrderCancelAndStates(t *testing.T) {
 	if s := ftPut(t, sender, ftID2, receiver.ID, box, []byte("hello-file")); !isType[*wire.FileStored](s) {
 		t.Fatalf("want stored, got %s", ntDescribe(s))
 	}
-	_ = ftExpect[*wire.FileArrived](t, rc.Conn)
+	_ = ftExpect[*wire.FileArrived](t, rc)
 
 	// Other device cannot cancel.
-	if err := nc.Conn.Send(&wire.FileCancel{TransferID: ftID2}); err != nil {
+	if err := nc.Send(&wire.FileCancel{TransferID: ftID2}); err != nil {
 		t.Fatal(err)
 	}
-	if ref := ftExpect[*wire.Refused](t, nc.Conn); ref.Reason != string(wire.ReasonNotPermitted) {
+	if ref := ftExpect[*wire.Refused](t, nc); ref.Reason != string(wire.ReasonNotPermitted) {
 		t.Fatalf("other device cancel want not-permitted, got %s", ref.Reason)
 	}
 
 	// Sender cancels ftID2.
-	if err := sc.Conn.Send(&wire.FileCancel{TransferID: ftID2}); err != nil {
+	if err := sc.Send(&wire.FileCancel{TransferID: ftID2}); err != nil {
 		t.Fatal(err)
 	}
-	_ = ftExpect[*wire.FileOK](t, sc.Conn)
-	_ = ftExpect[*wire.FileStatus](t, sc.Conn)
+	_ = ftExpect[*wire.FileOK](t, sc)
+	_ = ftExpect[*wire.FileStatus](t, sc)
 
 	// Idempotent cancel.
-	if err := sc.Conn.Send(&wire.FileCancel{TransferID: ftID2}); err != nil {
+	if err := sc.Send(&wire.FileCancel{TransferID: ftID2}); err != nil {
 		t.Fatal(err)
 	}
-	_ = ftExpect[*wire.FileOK](t, sc.Conn)
+	_ = ftExpect[*wire.FileOK](t, sc)
 
 	// Ack after cancel -> unavailable.
-	if err := rc.Conn.Send(&wire.FileAck{TransferID: ftID2}); err != nil {
+	if err := rc.Send(&wire.FileAck{TransferID: ftID2}); err != nil {
 		t.Fatal(err)
 	}
-	if ref := ftExpect[*wire.Refused](t, rc.Conn); ref.Reason != string(wire.ReasonUnavailable) {
+	if ref := ftExpect[*wire.Refused](t, rc); ref.Reason != string(wire.ReasonUnavailable) {
 		t.Fatalf("ack cancelled want unavailable, got %s", ref.Reason)
 	}
 
@@ -295,10 +321,10 @@ func TestFileTransferCheckOrderCancelAndStates(t *testing.T) {
 	}
 
 	// file-state preserves order, deduplicates, omits absent/other-sender.
-	if err := sc.Conn.Send(&wire.FileState{TransferIDs: []string{ftID3, ftID2, ftID2}}); err != nil {
+	if err := sc.Send(&wire.FileState{TransferIDs: []string{ftID3, ftID2, ftID2}}); err != nil {
 		t.Fatal(err)
 	}
-	st := ftExpect[*wire.FileStates](t, sc.Conn)
+	st := ftExpect[*wire.FileStates](t, sc)
 	if len(st.Records) != 1 || st.Records[0].TransferID != ftID2 || st.Records[0].Stage != wire.FileStageCancelled {
 		t.Fatalf("unexpected file-states: %+v", st)
 	}

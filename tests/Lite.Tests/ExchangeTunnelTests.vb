@@ -449,8 +449,8 @@ Public Class ExchangeTunnelTests
             Credentials = New ExchangeCredentialStore(Folder, New XorCipher())
         End Sub
 
-        Public Sub SignIn(Optional pin As String = "", Optional kind As ExchangeCertificateKind = ExchangeCertificateKind.CaSigned, Optional withToken As Boolean = True)
-            Accounts.Save(New ExchangeAccount("exchange.example.net:22022", "alice", pin, kind, Did, "This PC"))
+        Public Sub SignIn(Optional pin As String = "", Optional kind As ExchangeCertificateKind = ExchangeCertificateKind.CaSigned, Optional withToken As Boolean = True, Optional keyPin As String = "")
+            Accounts.Save(New ExchangeAccount("exchange.example.net:22022", "alice", pin, kind, Did, "This PC", keyPin))
             If withToken Then Assert.True(Credentials.Save(Did, Token))
         End Sub
 
@@ -530,6 +530,24 @@ Public Class ExchangeTunnelTests
             Assert.Equal(ExchangeTunnelFailure.None, open.Failure)
             open.Lease.Dispose()
             probe.Info = New ExchangeCertificateInfo(Fp2, True)
+            Assert.Equal(ExchangeTunnelFailure.CertificateChanged, (Await AccountSource(stores, probe).OpenAsync(CancellationToken.None)).Failure)
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function The_account_tunnel_accepts_same_key_renewal_and_refuses_new_key() As Task
+        Using stores As New Stores()
+            Dim keyA As String = ExchangeTrust.FingerprintOf(New Byte() {10, 20})
+            Dim keyB As String = ExchangeTrust.FingerprintOf(New Byte() {30, 40})
+            stores.SignIn(pin:=Fp, kind:=ExchangeCertificateKind.Pinned, keyPin:=keyA)
+            Dim probe As New FakeProbe()
+            probe.Info = New ExchangeCertificateInfo(Fp2, False, keyA)
+            Dim open As ExchangeTunnelOpen = Await AccountSource(stores, probe).OpenAsync(CancellationToken.None)
+            Assert.Equal(ExchangeTunnelFailure.None, open.Failure)
+            Assert.True(open.Lease.Port > 0)
+            open.Lease.Dispose()
+
+            probe.Info = New ExchangeCertificateInfo(Fp2, False, keyB)
             Assert.Equal(ExchangeTunnelFailure.CertificateChanged, (Await AccountSource(stores, probe).OpenAsync(CancellationToken.None)).Failure)
         End Using
     End Function

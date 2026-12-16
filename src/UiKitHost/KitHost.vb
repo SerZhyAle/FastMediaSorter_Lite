@@ -154,6 +154,7 @@ Friend MustInherit Class KitHost
         Dim invalid As Boolean = False
         Dim ctx As SettingsUiContext = SettingsUiContext.Read(ReadStoredText(contextKey), invalid)
         result.LastPageId = ctx.LastPageId
+        result.RailWidthUnits = Math.Max(0, ctx.RailWidthUnits)
         If ctx.NavSections IsNot Nothing Then
             For Each kv As KeyValuePair(Of String, Boolean) In ctx.NavSections
                 If Not String.IsNullOrEmpty(kv.Key) Then
@@ -187,7 +188,10 @@ Friend MustInherit Class KitHost
         If String.IsNullOrWhiteSpace(contextKey) OrElse state Is Nothing Then Return
         Dim invalid As Boolean = False
         Dim existing As SettingsUiContext = SettingsUiContext.Read(ReadStoredText(contextKey), invalid)
-        Dim outCtx As New SettingsUiContext With {.LastPageId = If(state.LastPageId, "")}
+        Dim outCtx As New SettingsUiContext With {
+            .LastPageId = If(state.LastPageId, ""),
+            .RailWidthUnits = Math.Max(0, state.RailWidthUnits)
+        }
         ' Mapping point 1: keep unvisited pages from existing stored context.
         For Each kv As KeyValuePair(Of String, SettingsPageContext) In existing.Pages
             outCtx.Pages(kv.Key) = kv.Value

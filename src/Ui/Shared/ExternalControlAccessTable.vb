@@ -74,7 +74,7 @@ Friend NotInheritable Class ExternalControlAccessTable
         If Not isSwitchOn Then
             state.UndoPlan = Nothing
             Return New SettingBase() {
-                New InfoSetting(ExternalControlKeys.T3Off, W(ExternalControlKeys.T3)) With {
+                New InfoSetting(ExternalControlKeys.T3Off, String.Empty) With {
                     .Value = Function() W(ExternalControlKeys.T3Off)}}
         End If
 
@@ -83,7 +83,7 @@ Friend NotInheritable Class ExternalControlAccessTable
             state.UndoPlan = Nothing
             Dim emptyKey As String = ExternalControlKeys.T3EmptyKey(supportsDrive)
             Return New SettingBase() {
-                New InfoSetting(emptyKey, W(ExternalControlKeys.T3)) With {
+                New InfoSetting(emptyKey, String.Empty) With {
                     .Value = Function() W(emptyKey)}}
         End If
 
@@ -92,6 +92,7 @@ Friend NotInheritable Class ExternalControlAccessTable
         Dim rows As New List(Of SettingBase)()
 
         rows.Add(New ChoiceSetting(ExternalControlKeys.T3For, W(ExternalControlKeys.T3For)) With {
+            .Style = ChoiceStyle.Radio,
             .Choices = Function() PickerChoices(readSnapshot.Invoke()),
             .Read = Function()
                         Dim s As ExternalControlAccessSnapshot = readSnapshot.Invoke()
@@ -256,10 +257,11 @@ Friend NotInheritable Class ExternalControlAccessTable
 
         Return New ChoiceTableData With {
             .CaptionHeading = W(ExternalControlKeys.ColCommand),
+            .CaptionHeadingAutomationId = ExternalControlKeys.ColCommand,
             .Columns = New ChoiceTableColumn() {
-                New ChoiceTableColumn(ExternalControlAccessModel.ColNoneId, W(ExternalControlKeys.ColNone), W(ExternalControlKeys.NoAccess)),
-                New ChoiceTableColumn(ExternalControlAccessModel.ColAskId, W(ExternalControlKeys.ColAsk), W(ExternalControlKeys.Ask)),
-                New ChoiceTableColumn(ExternalControlAccessModel.ColAlwaysId, W(ExternalControlKeys.ColAlways), W(ExternalControlKeys.Always))},
+                New ChoiceTableColumn(ExternalControlAccessModel.ColNoneId, W(ExternalControlKeys.ColNone), W(ExternalControlKeys.NoAccess)) With {.AutomationId = ExternalControlKeys.ColNone},
+                New ChoiceTableColumn(ExternalControlAccessModel.ColAskId, W(ExternalControlKeys.ColAsk), W(ExternalControlKeys.Ask)) With {.AutomationId = ExternalControlKeys.ColAsk},
+                New ChoiceTableColumn(ExternalControlAccessModel.ColAlwaysId, W(ExternalControlKeys.ColAlways), W(ExternalControlKeys.Always)) With {.AutomationId = ExternalControlKeys.ColAlways}},
             .Groups = tableGroups.ToArray()}
     End Function
 

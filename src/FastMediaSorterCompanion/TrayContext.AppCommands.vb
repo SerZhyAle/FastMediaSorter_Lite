@@ -48,6 +48,7 @@ Partial Friend NotInheritable Class TrayContext
                                                  ShareManagerCommandText.ForReason(CommandReasons.OperationFailed))
         End Try
 
+        If String.IsNullOrEmpty(response.Command) AndAlso request IsNot Nothing Then response.Command = request.Command
         AppFileLogger.WriteLine(CommandDispatch.DescribeForLog(request, response))
         Try
             CommandFiles.WriteWholeText(request.ReplyPath,

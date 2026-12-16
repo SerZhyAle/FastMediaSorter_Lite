@@ -26,7 +26,8 @@ Namespace Shell
             _state = New NavState With {
                 .LastPageId = If(loaded IsNot Nothing, loaded.LastPageId, Nothing),
                 .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal),
-                .Sections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+                .Sections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal),
+                .RailWidthUnits = If(loaded IsNot Nothing AndAlso loaded.RailWidthUnits > 0, loaded.RailWidthUnits, 0)
             }
             If loaded IsNot Nothing AndAlso loaded.Pages IsNot Nothing Then
                 For Each kv As KeyValuePair(Of String, PageState) In loaded.Pages
@@ -60,6 +61,18 @@ Namespace Shell
             Set(value As String)
                 If String.Equals(_state.LastPageId, value, StringComparison.Ordinal) Then Return
                 _state.LastPageId = value
+                Touch()
+            End Set
+        End Property
+
+        Friend Property RailWidthUnits As Integer
+            Get
+                Return _state.RailWidthUnits
+            End Get
+            Set(value As Integer)
+                Dim normalized As Integer = If(value > 0, value, 0)
+                If _state.RailWidthUnits = normalized Then Return
+                _state.RailWidthUnits = normalized
                 Touch()
             End Set
         End Property
@@ -126,7 +139,8 @@ Namespace Shell
             Dim snapshot As New NavState With {
                 .LastPageId = _state.LastPageId,
                 .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal),
-                .Sections = CopyCappedSections(_state.Sections)
+                .Sections = CopyCappedSections(_state.Sections),
+                .RailWidthUnits = _state.RailWidthUnits
             }
             For Each kv As KeyValuePair(Of String, PageState) In _state.Pages
                 snapshot.Pages(kv.Key) = CopyCapped(kv.Value)

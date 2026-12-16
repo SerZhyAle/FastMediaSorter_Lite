@@ -96,7 +96,8 @@ Partial Public Class Main_Form
             Dim parsed As ParsedCommand = Nothing
             Dim refusal As ParseRefusal = CommandLineParser.Parse(words, _manifest, parsed)
             If refusal IsNot Nothing Then Return Task.FromResult(RemoteCommandAnswers.FromReason(refusal.Reason))
-            Return Task.FromResult(BuildCommandsAnswer(parsed.Value("lang"), accessOf))
+            Return Task.FromResult(BuildCommandsAnswer(parsed.Value("lang"),
+                                                       RemoteCommandAnswers.ApplyElevationPolicy(accessOf, SingleInstanceProtocol.IsProcessElevated())))
         End Function
 
         Private Function BuildCommandsAnswer(langTag As String, accessOf As Func(Of String, String)) As RemoteControlAnswer

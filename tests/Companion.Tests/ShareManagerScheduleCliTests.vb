@@ -204,6 +204,33 @@ Public Class ShareManagerScheduleCliTests
         End Using
     End Sub
 
+    <Fact>
+    Public Sub Schedule_add_refuses_missing_source_or_destination_without_saving()
+        Using kit As New Kit(New DateTime(2026, 11, 17, 10, 0, 0))
+            kit.Engine.Start()
+            Dim src As String = kit.Tree.Dir("src", "ProjA")
+            Dim dst As String = kit.Tree.Dir("dst", "Backups")
+            Dim missingSrc As String = Path.Combine(kit.Tree.Root, "no-such-src")
+            Dim missingDst As String = Path.Combine(kit.Tree.Root, "no-such-dst")
+
+            Dim badSrc As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
+                kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", missingSrc, "--destination", dst, "--daily", "13:00"),
+                kit.Tree.Root, "req-nosrc")
+            Assert.Equal(CommandExit.NotReady, badSrc.ExitCode)
+            Assert.Equal(CommandReasons.TargetMissing, badSrc.Reason)
+            Assert.Contains(missingSrc, badSrc.Message)
+            Assert.Empty(kit.Engine.Snapshot())
+
+            Dim badDst As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
+                kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", missingDst, "--daily", "13:00"),
+                kit.Tree.Root, "req-nodst")
+            Assert.Equal(CommandExit.NotReady, badDst.ExitCode)
+            Assert.Equal(CommandReasons.TargetMissing, badDst.Reason)
+            Assert.Contains(missingDst, badDst.Message)
+            Assert.Empty(kit.Engine.Snapshot())
+        End Using
+    End Sub
+
     ' --- schedule remove -----------------------------------------------------------------------------------
 
     <Fact>
@@ -351,6 +378,7 @@ Public Class ShareManagerScheduleCliTests
             Assert.Equal("ProjA", secondRow.GetString("operation"))
             Assert.Equal(8, secondRow.GetInt("generation", -1))
             Assert.Equal(1, secondRow.GetInt("retiredGeneration", -1))
+            Assert.Contains("files=10 | bytes=2048", allResp.Message)
             Assert.Contains("gen=8 retired=1", allResp.Message)
 
             Dim filtered As CommandResponse = ShareManagerScheduleCli.ScheduleHistoryResponse(
@@ -358,6 +386,7 @@ Public Class ShareManagerScheduleCliTests
             Dim fRows As List(Of Object) = DirectCast(filtered.Data.First(Function(p) p.Key = "entries").Value, List(Of Object))
             Assert.Single(fRows)
             Assert.Equal("ProjA", DirectCast(fRows(0), JsonObject).GetString("operation"))
+            Assert.Contains("files=10 | bytes=2048", filtered.Message)
 
             Dim badLast As CommandResponse = ShareManagerScheduleCli.ScheduleHistoryResponse(
                 kit.Journal, kit.Store, ParseOk("schedule", "history", "--last", "0"), FixedZone, "h-3")

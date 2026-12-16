@@ -154,7 +154,9 @@ Friend NotInheritable Class RemoteCommandRunner
         Dim parsed As ParsedCommand = Nothing
         Dim refusal As ParseRefusal = CommandLineParser.Parse(words, manifest, parsed)
         If refusal IsNot Nothing Then Return Task.FromResult(RemoteCommandAnswers.FromReason(refusal.Reason))
-        Return Task.FromResult(BuildCommandsAnswer(manifest, parsed.Value("lang"), accessOf))
+        Dim host As IRemoteCommandHost = If(_hostSource Is Nothing, Nothing, _hostSource.Invoke())
+        Dim elevated As Boolean = host IsNot Nothing AndAlso host.IsElevated()
+        Return Task.FromResult(BuildCommandsAnswer(manifest, parsed.Value("lang"), RemoteCommandAnswers.ApplyElevationPolicy(accessOf, elevated)))
     End Function
 
     Private Shared Function BuildCommandsAnswer(manifest As CommandManifest, langTag As String, accessOf As Func(Of String, String)) As RemoteControlAnswer
@@ -198,6 +200,12 @@ Friend NotInheritable Class RemoteCommandRunner
                 ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19): a `device *` verb runs through the shared runner off the UI
                 ' thread (a power verb waits out its rule 22 countdown there); the controller's name asks the power title.
                 If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
+                    If RemoteCommandAnswers.IsBlockedWhenElevated(parsed.Spec.Name) Then
+                        Dim execHost As IRemoteCommandHost = If(_hostSource Is Nothing, Nothing, _hostSource.Invoke())
+                        If execHost IsNot Nothing AndAlso execHost.IsElevated() Then
+                            Return RemoteCommandAnswers.FromReason(CommandReasons.Elevation)
+                        End If
+                    End If
                     Dim deviceResponse As CommandResponse = Await DeviceVerbs.RunAsync(parsed, "remote", controller.DeviceName, ct, stillPermitted).ConfigureAwait(False)
                     Return RemoteCommandAnswers.FromResponse(deviceResponse)
                 End If

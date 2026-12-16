@@ -28,7 +28,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools/lib/Verdict.ps1')
+. (Join-Path $repo 'scripts/lib/Verdict.ps1')
+. (Join-Path $repo 'scripts/lib/FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -151,7 +152,7 @@ $builderScript = Join-Path $PSScriptRoot 'FileManagerScenes/FileManagerFixtureBu
 
 $manifestSrc = Join-Path $opChild 'fixture-manifest.json'
 if (Test-Path -LiteralPath $manifestSrc) {
-    Copy-Item -LiteralPath $manifestSrc -Destination (Join-Path $OutDir 'fixture-manifest.json') -Force
+    Copy-FileDoItem -Source $manifestSrc -Destination (Join-Path $OutDir 'fixture-manifest.json') -Replace -Permanent
 }
 
 $prevFixtureEnv = $env:FMS262_FIXTURE_ROOT
@@ -181,7 +182,7 @@ if ($goPath -and (Test-Path -LiteralPath (Join-Path $workerRepo 'cmd\devserve\ma
     $rwBuild = Join-Path $liveDir 'rwsftp_src'
     [void](New-Item -ItemType Directory -Path $rwBuild -Force)
     foreach ($name in 'main.go', 'go.mod') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot "rwsftp\$name") -Destination $rwBuild -Force
+        Copy-FileDoItem -Source (Join-Path $PSScriptRoot "rwsftp\$name") -Destination $rwBuild -Replace -Permanent
     }
     Push-Location $rwBuild
     $savedGo = @{ GOPROXY = $env:GOPROXY; GOFLAGS = $env:GOFLAGS; GOSUMDB = $env:GOSUMDB }
@@ -598,14 +599,14 @@ try {
         Run-GateTest 'G8' 'FullyQualifiedName~ManagerSettingsTests|FullyQualifiedName~FmsConfigExportTests|FullyQualifiedName~FmsImportRulesTests|FullyQualifiedName~ManagerCombinedAcceptanceTests.G8_' 'Preferences, imported presentation, dialog RTL/theme layout, and profile persistence'
         Run-GateTest 'G8-net48' 'FullyQualifiedName~FmsImportRulesTests' 'Legacy .NET Framework 4.8 compilation and compatibility check' 'net48'
         # WinForms UI scenes retired with Image_Panel_Form/ManagerArchiveForm/ManagerDestinationForm/Table_Form in FMSWIN-0485;
-        # kit window layout is verified by tools/Test-UiLayout.ps1 -Window files,settings.
+        # kit window layout is verified by scripts/Test-UiLayout.ps1 -Window files,settings.
     }
     if ($Gate -eq 'All' -or $Gate -eq 'G9') {
         Write-Host "Running G9: Documentation, Context Help, Product Naming & Check-Placement gates..." -ForegroundColor Cyan
         $g9Log = Join-Path $OutDir 'G9.log'
         $g9Exit = 0
         $g9Lines = [System.Collections.Generic.List[string]]::new()
-        foreach ($scriptRel in @('tools/Test-ContextHelp.ps1', 'tools/Test-DocRegistry.ps1', 'tools/Test-ProductNaming.ps1', 'tools/Test-CheckPlacement.ps1')) {
+        foreach ($scriptRel in @('scripts/Test-ContextHelp.ps1', 'scripts/Test-DocRegistry.ps1', 'scripts/Test-ProductNaming.ps1', 'scripts/Test-CheckPlacement.ps1')) {
             $scriptPath = Join-Path $repo $scriptRel
             $out = & pwsh -NoProfile -File $scriptPath 2>&1
             $code = $LASTEXITCODE
@@ -661,7 +662,7 @@ try {
     # Cleanup Operation-Owned Fixture Folder
     try {
         if (Test-Path -LiteralPath $opChild) {
-            Remove-Item -LiteralPath $opChild -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-FileDoItem -Path $opChild -Permanent -IgnoreErrors
         }
     } catch {
         # Ignore cleanup errors in temp

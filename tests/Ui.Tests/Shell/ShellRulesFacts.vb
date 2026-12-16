@@ -78,6 +78,39 @@ Public NotInheritable Class ShellRulesFacts
     End Sub
 
     <Fact>
+    Public Sub EffectiveRailWidth_RespectsFloorHalfWindowPageMinAndDrawer()
+        Dim m As KitMetrics = KitMetrics.ForProfile(KitProfile.Compact, 1.0)
+        ' 0 units -> derived width
+        Assert.Equal(216.0, ShellRules.EffectiveRailWidth(0, 216.0, 1000.0, m))
+        ' User choice may exceed RailMaxWidth (320) up to min(window - 480, window / 2)
+        Assert.Equal(420.0, ShellRules.EffectiveRailWidth(420, 216.0, 1000.0, m))
+        ' Never over half the window
+        Assert.Equal(500.0, ShellRules.EffectiveRailWidth(700, 216.0, 1000.0, m))
+        ' Never leaves page narrower than 480 units
+        Assert.Equal(320.0, ShellRules.EffectiveRailWidth(420, 216.0, 800.0, m))
+        ' Never under RailMinWidth
+        Assert.Equal(176.0, ShellRules.EffectiveRailWidth(100, 216.0, 1000.0, m))
+        ' Narrow drawer keeps derived width
+        Assert.Equal(216.0, ShellRules.EffectiveRailWidth(420, 216.0, 700.0, m))
+        ' Unmeasured window (0) keeps choice above RailMinWidth until first layout
+        Assert.Equal(420.0, ShellRules.EffectiveRailWidth(420, 216.0, 0.0, m))
+        Assert.Equal(176.0, ShellRules.EffectiveRailWidth(100, 216.0, 0.0, m))
+    End Sub
+
+    <Fact>
+    Public Sub EffectiveRailWidth_ScalesLogicalUnitsAndConvertsBack()
+        Dim m150 As KitMetrics = KitMetrics.ForProfile(KitProfile.Compact, 1.5)
+        ' 300 logical units * 1.5 = 450, fits inside 1400 (max = min(1400 - 720 = 680, 700) = 680)
+        Assert.Equal(450.0, ShellRules.EffectiveRailWidth(300, 324.0, 1400.0, m150))
+        ' Narrow drawer at 150% (breakpoint 1080) keeps derived width
+        Assert.Equal(324.0, ShellRules.EffectiveRailWidth(300, 324.0, 1000.0, m150))
+        ' Round-trip back to logical units clamps to limits
+        Assert.Equal(300, ShellRules.RailWidthToUnits(450.0, 1400.0, m150))
+        Assert.Equal(176, ShellRules.RailWidthToUnits(50.0, 1400.0, m150))
+        Assert.Equal(453, ShellRules.RailWidthToUnits(9999.0, 1400.0, m150))
+    End Sub
+
+    <Fact>
     Public Sub DefaultSize_ClampsToWorkArea()
         Dim spec As New WindowSpec("test", Function() "Test", Nothing) With {
             .DefaultWidth = 980,

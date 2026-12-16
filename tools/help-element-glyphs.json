@@ -1,5 +1,0 @@
-{
-  "$comment": "CONTEXT-HELP 0.6 section 11 item R, PRODUCT-IDENTITY rule 8 (ticket FMSWIN-0371): the ICON-SET glyph an element entry of a help page shows before its name. One row per entry (the section id of tools/settings-help-copy.json) that names a control carrying a glyph: the glyphs of the controls it names, in the order the title names them. A plain id is a glyph the window's own code assigns (a literal in the source of `window`); `iconmap:<control>` is a row of src/Icons/IconMap.vb, whose glyph is taken from there. An entry that names no glyph-carrying control has no row and shows none (never a stand-in). tools/Build-ContextHelp.ps1 renders it; tools/Test-ContextHelp.ps1 refuses a glyph the window does not draw, an unknown section or a missing glyph file.",
-  "schemaVersion": 1,
-  "topics": {}
-}

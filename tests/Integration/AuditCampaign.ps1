@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Fixture-driven self-test of the audit-campaign tools of ticket 057: tools/Audit-Partition.ps1,
-    tools/Audit-FanOut.ps1 and tools/Audit-Status.ps1 (spec 057 section 9).
+    Fixture-driven self-test of the audit-campaign tools of ticket 057: scripts/Audit-Partition.ps1,
+    scripts/Audit-FanOut.ps1 and scripts/Audit-Status.ps1 (spec 057 section 9).
 
 .DESCRIPTION
     Builds a small fixture tree in %TEMP% - its own concern map, class A files, a Designer file, a
@@ -25,16 +25,17 @@ param([switch]$Keep)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
     Exit-Verdict 'AuditCampaign' 2 'the check itself failed'
 }
 
-$tools = Join-Path $repo 'tools'
+$tools = Join-Path $repo 'scripts'
 foreach ($t in 'Audit-Partition.ps1', 'Audit-FanOut.ps1', 'Audit-Status.ps1', 'audit-slice-template.md') {
-    if (-not (Test-Path -LiteralPath (Join-Path $tools $t))) { Exit-Verdict 'AuditCampaign' 2 "tools/$t not found" }
+    if (-not (Test-Path -LiteralPath (Join-Path $tools $t))) { Exit-Verdict 'AuditCampaign' 2 "scripts/$t not found" }
 }
 Write-Subject 'AuditCampaign' "the audit-campaign tools in $(Get-TreeLabel $repo), against a fixture tree"
 
@@ -61,7 +62,7 @@ function Run([string]$Tool, [string[]]$ToolArgs) {
 
 try {
     # --- the fixture -----------------------------------------------------------
-    Put 'tools/audit-concerns.json' @(
+    Put 'scripts/audit-concerns.json' @(
         '{',
         '  "roots": [ "src/**/*.vb" ],',
         '  "classBRoots": [ "tests/**/*.vb" ],',
@@ -186,7 +187,7 @@ try {
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 1 -and $r.Out -match 'open slice: ' -and $r.Out -match 'uncovered: src/Orphan\.vb') 'status: open slices and the unmapped file -> exit 1, each named'
 
-    Remove-Item -LiteralPath (Join-Path $fx 'src\Orphan.vb')
+    Remove-FileDoItem -Path (Join-Path $fx 'src\Orphan.vb') -Permanent
     $done = "## Last Audit`n`n2026-02-02; all files read; no finding.`n"
     foreach ($f in $sliceFiles) {
         $t = [System.IO.File]::ReadAllText($f.FullName)
@@ -195,7 +196,7 @@ try {
         [System.IO.File]::WriteAllText($f.FullName, $t)
     }
     # A closed slice ticket moves to done/ like any other; status still finds it.
-    Move-Item -LiteralPath $sliceFiles[0].FullName -Destination (Join-Path $specDir 'done')
+    Move-FileDoItem -Source $sliceFiles[0].FullName -Destination (Join-Path (Join-Path $specDir 'done') $sliceFiles[0].Name) -Replace -Permanent
     $sliceFiles = @(Get-SliceTickets | Sort-Object Name)
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 0 -and $r.Out -match 'Audit-Status: PASS') "status: every slice done, nothing uncovered -> exit 0 (got $($r.Code))"
@@ -223,11 +224,11 @@ try {
     [System.IO.File]::WriteAllText($victim, $orig)
 
     $inline = $orig.Replace('## Last Audit', "| 057.S01-1 | P1 | Confirmed | both | src/Big/A.vb:1 | loses a file | unit test | inline |`n`n## Last Audit")
-    $deferred = "## Last Audit`n`nSTATIC: rg pattern file, exit 0`nRELEASE: tools/Release.ps1 (Build-OfflineRelease.ps1)`nRELEASE: tools/Release.ps1 (Run-AllTests.ps1)`n"
+    $deferred = "## Last Audit`n`nSTATIC: rg pattern file, exit 0`nRELEASE: scripts/Release.ps1 (Build-OfflineRelease.ps1)`nRELEASE: scripts/Release.ps1 (Run-AllTests.ps1)`n"
     [System.IO.File]::WriteAllText($victim, [regex]::Replace($inline, '(?ms)^## Last Audit\s*\n.*\z', $deferred))
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 0) 'status: inline fix with static evidence and both release items -> exit 0'
-    [System.IO.File]::WriteAllText($victim, [regex]::Replace($inline, '(?ms)^## Last Audit\s*\n.*\z', $deferred.Replace("RELEASE: tools/Release.ps1 (Run-AllTests.ps1)`n", '')))
+    [System.IO.File]::WriteAllText($victim, [regex]::Replace($inline, '(?ms)^## Last Audit\s*\n.*\z', $deferred.Replace("RELEASE: scripts/Release.ps1 (Run-AllTests.ps1)`n", '')))
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 1 -and $r.Out -match 'inline fixes need') 'status: missing deferred suite -> exit 1'
     [System.IO.File]::WriteAllText($victim, $orig)
@@ -239,7 +240,7 @@ try {
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 1 -and $r.Out -match 'doubled: ') 'status: a file in two slices -> exit 1, named'
 } finally {
-    if (-not $Keep -and (Test-Path -LiteralPath $fx)) { Remove-Item -LiteralPath $fx -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not $Keep -and (Test-Path -LiteralPath $fx)) { Remove-FileDoItem -Path $fx -Permanent -IgnoreErrors }
     elseif ($Keep) { Write-Host "  fixture kept: $fx" }
 }
 

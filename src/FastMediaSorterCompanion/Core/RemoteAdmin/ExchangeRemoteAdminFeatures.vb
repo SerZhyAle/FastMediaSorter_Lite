@@ -12,7 +12,7 @@ Option Compare Binary
 '
 ' <see cref="Offered"/> is a compile-time constant and it is FALSE. Nothing opens it from the ticket that built the client. The
 ' guard RemoteAdminGateGuardTests holds it in both directions against docs\specifications\remote-admin-gate-evidence.md (a True
-' needs one PASS line for E1 and one for E2; a False forbids any PASS line), tools\Test-FeatureGates.ps1 holds the same rule for
+' needs one PASS line for E1 and one for E2; a False forbids any PASS line), scripts\Test-FeatureGates.ps1 holds the same rule for
 ' the release preflight, and RemoteAdminSeparationTests holds the files of the remote layer apart from the local server module.
 ' Opening the gate is the owner's word plus a few edits made together: this constant, the two PASS lines of the evidence file and
 ' the open-gates table of DualModeGateGuardTests (which refuses any True it does not list); the evidence file lists them.

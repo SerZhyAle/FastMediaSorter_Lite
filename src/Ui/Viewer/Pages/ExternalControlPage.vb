@@ -228,7 +228,7 @@ Friend NotInheritable Class ExternalControlPage
                                Dim c As ExternalControlStateChoice = choice()
                                Dim actionCmd As KitCommand = StateActionOf(c, signIn, openExchange, ctx.Host.IsExchangeEnabled())
                                Return New SettingBase() {
-                                   New InfoSetting(c.StateKey, Localization.T("Состояние")) With {
+                                   New InfoSetting(c.StateKey, String.Empty) With {
                                        .Value = Function() W(c.StateKey),
                                        .Tone = Function() StateTone(c.State),
                                        .Command = actionCmd}}

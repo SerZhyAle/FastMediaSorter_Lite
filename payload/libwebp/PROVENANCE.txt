@@ -1,5 +1,5 @@
 libwebp 1.6.0 decoder library (libwebpdecoder.dll) for the x86 fallback viewer - specification 270 R9.
-Built by tools/Build-LibWebpDecoder.ps1; do not replace these files by hand.
+Built by scripts/Build-LibWebpDecoder.ps1; do not replace these files by hand.
 
 Source:     https://github.com/webmproject/libwebp/archive/refs/tags/v1.6.0.tar.gz
 Tag commit: 4fa21912338357f89e4fd51cf2368325b59e9bd9

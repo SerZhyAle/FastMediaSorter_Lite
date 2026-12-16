@@ -141,6 +141,7 @@ Partial Public Class Main_Form
 
     ''' <summary>The one place a reply is logged (verb, origin, caller, outcome - never a value, rule 16) and written.</summary>
     Private Sub FinishAppCommand(request As CommandRequest, response As CommandResponse)
+        If String.IsNullOrEmpty(response.Command) AndAlso request IsNot Nothing Then response.Command = request.Command
         AppFileLogger.WriteLine(CommandDispatch.DescribeForLog(request, response))
         Try
             CommandFiles.WriteWholeText(request.ReplyPath,

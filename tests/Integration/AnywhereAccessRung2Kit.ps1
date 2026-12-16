@@ -50,7 +50,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\Rung2EvidenceLib.ps1')
 
 $check = 'AnywhereAccessRung2Kit'
@@ -84,10 +85,10 @@ $script:bootstrapCreated = $false
 trap {
     Stop-ExchangeServerProcess -ExePath $script:resolvedServerExe -ConfigPath $script:configPath -Proc $script:serverProc
     if ($script:bootstrapCreated -and $BootstrapFile -and (Test-Path -LiteralPath $BootstrapFile)) {
-        try { Remove-Item -LiteralPath $BootstrapFile -Force -ErrorAction SilentlyContinue } catch {}
+        try { Remove-FileDoItem -Path $BootstrapFile -Permanent -IgnoreErrors } catch {}
     }
     if (-not $KeepWorkDir -and $script:workDir -and (Test-Path -LiteralPath $script:workDir)) {
-        try { Remove-Item -LiteralPath $script:workDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+        try { Remove-FileDoItem -Path $script:workDir -Permanent -IgnoreErrors } catch {}
     }
     Write-Host "  $($_.Exception.Message)"
     Write-Host "  at $($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())" -ForegroundColor DarkGray
@@ -653,7 +654,7 @@ function Invoke-SelfTestSuite {
         Stop-ExchangeServerProcess -ExePath $srvExe -ConfigPath $srv.ConfigPath -Proc $srv.Process
         $script:serverProc = $null
         if (-not $KeepWorkDir -and (Test-Path -LiteralPath $script:workDir)) {
-            Remove-Item -LiteralPath $script:workDir -Recurse -Force
+            Remove-FileDoItem -Path $script:workDir -Permanent
         }
     }
 
@@ -898,8 +899,8 @@ function Invoke-PairedLiveRun {
             }
             $propDir = Join-Path $catRoot "anywhere-access\proposed-vectors\rung2-$dateStr"
             New-Item -ItemType Directory -Force -Path $propDir | Out-Null
-            Copy-Item -LiteralPath $art.VectorsPath -Destination (Join-Path $propDir 'joint-vectors-rung2.json') -Force
-            Copy-Item -LiteralPath $art.ProvenancePath -Destination (Join-Path $propDir 'PROVENANCE.txt') -Force
+            Copy-FileDoItem -Source $art.VectorsPath -Destination (Join-Path $propDir 'joint-vectors-rung2.json') -Replace -Permanent
+            Copy-FileDoItem -Source $art.ProvenancePath -Destination (Join-Path $propDir 'PROVENANCE.txt') -Replace -Permanent
 
             $regPath = Join-Path $catRoot '_meta\REGISTRY.md'
             $null = Update-ContractRegistryFile -RegistryPath $regPath -ProductPrefix 'fms-lite' -ContractId 'ANYWHERE-ACCESS' -EvidenceNote $art.Notes.AnywhereAccess -NewDate $dateStr
@@ -927,10 +928,10 @@ function Invoke-PairedLiveRun {
         Stop-ExchangeServerProcess -ExePath $srvExe -ConfigPath $srv.ConfigPath -Proc $srv.Process
         $script:serverProc = $null
         if ($script:bootstrapCreated -and $BootstrapFile -and (Test-Path -LiteralPath $BootstrapFile)) {
-            Remove-Item -LiteralPath $BootstrapFile -Force -ErrorAction SilentlyContinue
+            Remove-FileDoItem -Path $BootstrapFile -Permanent -IgnoreErrors
         }
         if (-not $KeepWorkDir -and (Test-Path -LiteralPath $script:workDir)) {
-            Remove-Item -LiteralPath $script:workDir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-FileDoItem -Path $script:workDir -Permanent -IgnoreErrors
         }
     }
 }

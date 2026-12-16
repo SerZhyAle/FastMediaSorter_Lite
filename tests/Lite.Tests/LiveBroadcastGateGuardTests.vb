@@ -13,7 +13,7 @@ Imports Xunit
 ''' <c>DualModeGateGuardTests</c>). The gate is 199 section 6 rule 6: <c>LiveBroadcastFeatures.Offered</c>,
 ''' false until the owner opens it, SEPARATE from the exchange's gate (Q199-5) - the [CONTRACT] audio shape
 ''' may be opened before the exchange, the [PROPOSED] video shape binds nobody - and 206 section 2 puts it in
-''' the table of gates the release preflight reads (<c>tools\Test-FeatureGates.ps1</c>).
+''' the table of gates the release preflight reads (<c>scripts\Test-FeatureGates.ps1</c>).
 '''
 ''' The surface-reachability cases of "no surface is reachable while the gate is false" landed with
 ''' ticket 199's first surfaces (the Share Manager's tray item, window and host): they are
@@ -43,9 +43,9 @@ Public Class LiveBroadcastGateGuardTests
         Assert.Equal(offered, LiveBroadcastFeatures.Offered)
         If Not offered Then Return
 
-        Dim evidence As String = Path.Combine(RepoRoot(), "docs", "specifications", "live-broadcast-gate-evidence.md")
+        Dim evidence As String = Path.Combine(RepoRoot(), "PLAN", "live-broadcast-gate-evidence.md")
         Assert.True(File.Exists(evidence),
-                    "LiveBroadcastFeatures.Offered is True but docs\specifications\live-broadcast-gate-evidence.md does not exist. Opening the gate " &
+                    "LiveBroadcastFeatures.Offered is True but PLAN\live-broadcast-gate-evidence.md does not exist. Opening the gate " &
                     "needs the owner's word and an evidence file naming the rung or phase it was opened at (204 section 3 item 3; 199 section 6 keeps " &
                     "the [PROPOSED] video shape closed until the owner flips it).")
         Dim text As String = File.ReadAllText(evidence)

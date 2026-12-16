@@ -1,6 +1,6 @@
 /* BUTTONS 2.0 and COLLAPSIBLE-GROUP 1.1 adapter - the identified adapter that PAGE-STYLE 3.1 (sections 4.4, 5 and 12) asks a
    consumer to keep after the byte-identical kit. Load order on every page: sza-kit.css, fms-site.css, THEN this file; a page
-   that loads fms-site.css without this file keeps the kit's pills and glow, and tools/Build-SitePages.ps1 -Check ("Button
+   that loads fms-site.css without this file keeps the kit's pills and glow, and scripts/Build-SitePages.ps1 -Check ("Button
    adapter") fails it. The kit file is never edited; every rule below overrides it from here.
 
    What it does, by contract id (BUTTONS 2.0 section 3 and 4, COLLAPSIBLE-GROUP 1.1 section 3 and 4, UI-SIZING 1.1 section 2;
@@ -106,7 +106,7 @@
    Every link that opens in a new tab carries the same vector marker after its caption. It is drawn from the glyph as a mask,
    so it takes the link's own ink (currentColor, and the system colours in high contrast), and it is decoration: the words
    that name the behaviour are the link's own screen-reader text (`<span class="sr-only"> (opens in a new tab)</span>`, from
-   `externalLabel` in tools/site-copy.json), which Test-SiteQuality rule 14 requires on every target="_blank" link. A typed
+   `externalLabel` in scripts/site-copy.json), which Test-SiteQuality rule 14 requires on every target="_blank" link. A typed
    arrow in a caption is not a marker. The glyph mirrors with the reading direction. */
 a[target="_blank"]::after{
   content:"";display:inline-block;flex:none;width:.85em;height:.85em;margin-inline-start:.3em;vertical-align:-.1em;

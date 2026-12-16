@@ -21,7 +21,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools/lib/Verdict.ps1')
+. (Join-Path $repo 'scripts/lib/Verdict.ps1')
 trap { Write-Host $_.Exception.Message; Exit-Verdict 'ManagerExchangeLive' 2 'the harness could not verify the supplied root' }
 Write-Subject 'ManagerExchangeLive' "manager transfers; producer=$Producer route=$Route access=$Access"
 if (-not $ResourceId -or -not $TestRoot -or -not $Producer) {

@@ -3,6 +3,8 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
+Imports System.Security.Cryptography
+Imports System.Security.Cryptography.X509Certificates
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
@@ -131,6 +133,45 @@ Public Class ExchangeConnectFlowTests
             Dim changedMessage As String = ExchangeEntryText.PinMismatch(acc.Address, changed.Expected, changed.Seen, isNotNamed:=False)
             Assert.StartsWith(ConnectionDiagnosisLocalization.GetMessageText("certificate-changed", "en"), changedMessage)
             Assert.Equal(acc.Fingerprint, ports.Entries.Find(first.Entry.Id).Pin)
+        End Using
+    End Function
+
+    Private Shared Function SelfSignedWithKey(rsa As RSA) As X509Certificate2
+        Dim request As New CertificateRequest("CN=connect-flow-renewal", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        Using cert As X509Certificate2 = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(5))
+            Return X509CertificateLoader.LoadPkcs12(cert.Export(X509ContentType.Pfx), Nothing)
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Signing_in_again_accepts_same_key_renewal_and_updates_leaf_pin() As Task
+        Using rsa As RSA = RSA.Create(2048)
+            Using firstCert As X509Certificate2 = SelfSignedWithKey(rsa), renewedCert As X509Certificate2 = SelfSignedWithKey(rsa)
+                Using acc As New ExchangeStubAccount(firstCert)
+                    Dim ports As ExchangeConsumerPorts = MakePorts()
+                    Dim first As ExchangeConnectResult = Await ExchangeConnectFlow.RunAsync(StringOf(acc), "alice", ExchangeStubAccount.Password, "", "", ports,
+                                                                                           Function(h, f) True, CancellationToken.None)
+                    Assert.Equal(ExchangeConnectResultKind.Added, first.Kind)
+                    Dim originalKey As String = first.Entry.KeyPin
+                    Assert.NotEmpty(originalKey)
+
+                    acc.Server.Certificate = renewedCert
+                    Dim noQuestion As Func(Of String, String, Boolean) = Function(h, f) As Boolean
+                                                                             Throw New InvalidOperationException("no question expected")
+                                                                         End Function
+                    Dim renewed As ExchangeConnectResult = Await ExchangeConnectFlow.RunAsync(acc.Address, "alice", ExchangeStubAccount.Password, first.Entry.Pin, "", ports,
+                                                                                             noQuestion, CancellationToken.None)
+                    Assert.Equal(ExchangeConnectResultKind.Added, renewed.Kind)
+                    Assert.Equal(acc.Fingerprint, renewed.Entry.Pin)
+                    Assert.Equal(originalKey, renewed.Entry.KeyPin)
+                    Assert.Equal(acc.Fingerprint, ports.Entries.Find(first.Entry.Id).Pin)
+
+                    acc.Server.Certificate = ExchangeWireTestKit.NewSelfSignedCertificate()
+                    Dim replaced As ExchangeConnectResult = Await ExchangeConnectFlow.RunAsync(acc.Address, "alice", ExchangeStubAccount.Password, renewed.Entry.Pin, "", ports,
+                                                                                              noQuestion, CancellationToken.None)
+                    Assert.Equal(ExchangeConnectResultKind.PinMismatch, replaced.Kind)
+                End Using
+            End Using
         End Using
     End Function
 

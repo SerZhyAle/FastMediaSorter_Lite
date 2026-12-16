@@ -22,7 +22,7 @@ Imports Xunit
 ''' What is asserted and why that number: the section, its held ancestors and its body each lay out AT MOST ONCE (they are
 ''' resumed once, by the code under test); a control inside the body at most TWICE (it is arranged once by its parent and
 ''' may be sized again by it - never a pass per sibling). The bounds are read from the code of <c>Expanded</c>; this check
-''' belongs to the per-form run (<c>tools\Test-UiForms.ps1 -Forms CollapsibleSection</c>), never to the release.
+''' belongs to the per-form run (<c>scripts\Test-UiForms.ps1 -Forms CollapsibleSection</c>), never to the release.
 ''' </summary>
 <Collection(UiLanguageCollection.Name), Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
 Public Class CollapsibleSectionToggleTests

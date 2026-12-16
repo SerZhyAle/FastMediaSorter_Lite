@@ -1,6 +1,6 @@
 ﻿param(
-    # Skip the pre-build housekeeping (tools\Clean-Build.ps1) that prunes
-    # superseded stage\ trees and orphaned bin\ folders.
+    # Skip the pre-build housekeeping (scripts\Clean-Build.ps1) that prunes
+    # superseded temp\build\stage\ trees and orphaned bin\ folders.
     [switch]$NoClean,
     # Skip building the .NET 10 Companion (the Share Manager). By
     # default this script now builds BOTH exes so you can build everything locally.
@@ -10,7 +10,7 @@
     # `exchange` component in either setup. The exchange server is IN by default, so a plain
     # .\build.ps1 builds and packages everything; a machine without a 64-bit Go then stops here
     # rather than quietly packaging setups without it.
-    # This switch is NOT the shipping gate. tools\Build-OfflineRelease.ps1 (Release.ps1) and
+    # This switch is NOT the shipping gate. scripts\Build-OfflineRelease.ps1 (Release.ps1) and
     # release.yml keep INCLUDE_EXCHANGE off until rung 2 freezes the wire (specification 133
     # section 8, ticket 141). A local build never creates a tag or uploads anything.
     [switch]$SkipExchange,
@@ -20,12 +20,12 @@
     [switch]$SkipModern,
     # Skip opening the freshly built modern viewer for manual testing.
     [switch]$SkipLaunch,
-    # Skip the final packaging step (tools\Build-Installer.ps1). By default a local
+    # Skip the final packaging step (scripts\Build-Installer.ps1). By default a local
     # build ends by packaging the copy-anywhere offline installer into dist\, so the
     # thing you hand to someone else is never older than the exes you just tested.
     # Still a "сборка", never a "релиз": no v* tag is created or pushed.
     [switch]$SkipInstaller,
-    # Skip the SERVER edition installer (tools\Build-ServerInstaller.ps1) - the
+    # Skip the SERVER edition installer (scripts\Build-ServerInstaller.ps1) - the
     # always-on Folder Share Server, hosted by a Windows service
     # (docs/specifications/done/SPECIFICATION_SHARE_SYSTEM_SERVICE.md). It is a SEPARATE
     # product entry, not a mode of the one above: its own AppId, ARP name, install
@@ -34,9 +34,9 @@
     # earlier build is exactly how a stale worker gets handed to a server.
     # Cheap: it reuses the Companion published above and carries no VLC codecs and no
     # OCR models; the viewer rides along as an optional, unticked component staged
-    # from the User installer step above (tools\Stage-ServerViewerPayload.ps1).
+    # from the User installer step above (scripts\Stage-ServerViewerPayload.ps1).
     [switch]$SkipServerInstaller,
-    # Installer payload, forwarded to tools\Build-Installer.ps1. Default: the lighter
+    # Installer payload, forwarded to scripts\Build-Installer.ps1. Default: the lighter
     # fast OCR models (offline OCR out of the box). -InstallerIncludeBest also bundles
     # the heavy tessdata_best models; -InstallerSkipOcr bundles none of them (smallest
     # and quickest package - the models download on first OCR use instead).
@@ -48,11 +48,12 @@
     # Debug.WriteLine trace reaches current.log, and FMS_DEBUG_LOGGING: a load sample a minute, a line
     # per worker exchange, 64 MB log caps); the exchange server gets a load sample a minute. The x86
     # fallback viewer is built as always. FMS_LOAD_SAMPLE_SECONDS changes or stops the sampling on any
-    # build. tools\Release.ps1, Build-OfflineRelease.ps1 and release.yml never pass it.
+    # build. scripts\Release.ps1, Build-OfflineRelease.ps1 and release.yml never pass it.
     [switch]$DebugLogging
 )
 
 $SolutionDir = $PSScriptRoot
+. (Join-Path $SolutionDir "scripts\lib\FileDoCli.ps1")
 # Derived, not a switch: every local build carries the exchange server unless -SkipExchange leaves it out.
 $IncludeExchange = -not $SkipExchange
 $SolutionFile = Join-Path $SolutionDir "FastMediaSorter.sln"
@@ -110,7 +111,7 @@ function Copy-PublishOutput([string]$PublishDir, [string]$TargetDir) {
     Get-ChildItem $PublishDir -File |
         Where-Object { $_.Extension -notin ".pdb", ".xml" } |
         ForEach-Object {
-            Copy-Item -Path $_.FullName -Destination (Join-Path $TargetDir $_.Name) -Force
+            Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $TargetDir $_.Name) -Replace -Permanent
             if ($_.Extension -ne ".exe") { Write-Host "  loose publish asset -> $($_.Name)" }
         }
     # Specification 275 section 9.2: the WebView2 loader lives in its own subfolder, never in the
@@ -119,7 +120,7 @@ function Copy-PublishOutput([string]$PublishDir, [string]$TargetDir) {
     if (-not (Test-Path -LiteralPath $loader)) { throw "The publish output has no webview2\win-x64\WebView2Loader.dll ($PublishDir)." }
     $loaderDir = Join-Path $TargetDir "webview2\win-x64"
     New-Item -ItemType Directory -Path $loaderDir -Force | Out-Null
-    Copy-Item -LiteralPath $loader -Destination $loaderDir -Force
+    Copy-FileDoItem -Source $loader -Destination $loaderDir -Replace -Permanent
     Write-Host "  loose publish asset -> webview2\win-x64\WebView2Loader.dll"
 }
 
@@ -133,12 +134,12 @@ function Deploy-Companion([string]$TargetDir) {
     }
     $dest = Join-Path $TargetDir "companion"
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
-    Copy-Item -Path (Join-Path $PayloadCompanionDir "*") -Destination $dest -Recurse -Force
-    & (Join-Path $SolutionDir "tools\Stage-FileDoPayload.ps1") -Destination $TargetDir
+    Copy-FileDoItem -Source $PayloadCompanionDir -Destination $dest -Replace -Permanent
+    & (Join-Path $SolutionDir "scripts\Stage-FileDoPayload.ps1") -Destination $TargetDir
     Write-Host "Deployed companion payload -> $dest"
 }
 
-# Directories this build WRITES: the repo (bin\, stage\ ..) and the deploy targets.
+# Directories this build WRITES: the repo (bin\, temp\build\stage\ ..) and the deploy targets.
 # A process running from anywhere else - the user's installed copy under Program
 # Files or %LOCALAPPDATA%\Programs - is not ours to close: this build never touches
 # its files, so killing it buys nothing and takes away something the user was using.
@@ -164,6 +165,7 @@ function Test-RunsFromOwnedDir([System.Diagnostics.Process]$Process) {
 # local build. The pipe is shared by whichever worker is up, so StopServer is sent
 # only when every running worker is one of ours.
 function Stop-ShareWorker {
+    if (-not (Test-FileDoProcessRunning -Name "fms-share-worker")) { return }
     $workers = @(Get-Process -Name "fms-share-worker" -ErrorAction SilentlyContinue)
     if ($workers.Count -eq 0) { return }
 
@@ -210,6 +212,7 @@ function Stop-ShareWorker {
 # and the worker: only a copy running from a directory this build writes - the
 # installed tray app is left alone.
 function Stop-Companion {
+    if (-not (Test-FileDoProcessRunning -Name "FastMediaSorterCompanion")) { return }
     $procs = @(Get-Process -Name "FastMediaSorterCompanion" -ErrorAction SilentlyContinue)
     if ($procs.Count -eq 0) { return }
     foreach ($p in $procs) {
@@ -232,7 +235,7 @@ function Deploy-CompanionExe([string]$TargetDir) {
         return
     }
     $dest = Join-Path $TargetDir $CompanionExeName
-    Copy-Item -Path $CompanionExe -Destination $dest -Force
+    Copy-FileDoItem -Source $CompanionExe -Destination $dest -Replace -Permanent
     Write-Host "Deployed Companion exe -> $dest"
 }
 
@@ -241,6 +244,7 @@ function Deploy-CompanionExe([string]$TargetDir) {
 # writes. An installed copy under Program Files - and the Server edition's Windows service,
 # which runs from its own install directory - is not ours to stop.
 function Stop-Exchange {
+    if (-not (Test-FileDoProcessRunning -Name "fms-exchange-server")) { return }
     $procs = @(Get-Process -Name "fms-exchange-server" -ErrorAction SilentlyContinue)
     if ($procs.Count -eq 0) { return }
     foreach ($p in $procs) {
@@ -267,15 +271,15 @@ function Deploy-Exchange([string]$TargetDir) {
     if (-not $ExchangeBuilt) { return }
     $dest = Join-Path $TargetDir "exchange"
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
-    Copy-Item -Path $ExchangeExe -Destination $dest -Force
-    Copy-Item -Path "$ExchangeExe.sha256" -Destination $dest -Force
+    Copy-FileDoItem -Source $ExchangeExe -Destination $dest -Replace -Permanent
+    Copy-FileDoItem -Source "$ExchangeExe.sha256" -Destination $dest -Replace -Permanent
     $packageDir = Join-Path $SolutionDir "exchange-server\package"
     if (Test-Path -LiteralPath $packageDir) {
-        Copy-Item -Path (Join-Path $packageDir "*") -Destination $dest -Recurse -Force
+        Copy-FileDoItem -Source $packageDir -Destination $dest -Replace -Permanent
     }
     foreach ($helper in @("enable-exchange-server.ps1", "install-exchange-service.ps1")) {
         $helperPath = Join-Path $SolutionDir ("publishing\installer\" + $helper)
-        if (Test-Path -LiteralPath $helperPath) { Copy-Item -Path $helperPath -Destination $dest -Force }
+        if (Test-Path -LiteralPath $helperPath) { Copy-FileDoItem -Source $helperPath -Destination $dest -Replace -Permanent }
     }
     Write-Host "Deployed exchange server -> $dest"
 }
@@ -296,11 +300,11 @@ if (-not $msbuild -or -not (Test-Path $msbuild)) {
 
 Write-Host "Using MSBuild: $msbuild"
 
-# Housekeeping: drop superseded stage\ trees, orphaned bin\ experiment folders
+# Housekeeping: drop superseded temp\build\stage\ trees, orphaned bin\ experiment folders
 # and temp scratch so they do not accumulate. Leaves dist\ alone - the installer
 # step at the end runs its own pass that prunes dist\ while keeping this version.
 if (-not $NoClean) {
-    & (Join-Path $SolutionDir "tools\Clean-Build.ps1") -Stage -Bin
+    & (Join-Path $SolutionDir "scripts\Clean-Build.ps1") -Stage -Bin
 }
 
 # Pack the Sza.UiKit package into the local feed (FMSWIN-0577): the solution build below
@@ -310,7 +314,7 @@ if (-not $NoClean) {
 # by the one pack script (FMSWIN-0576), which also refreshes the token file and licence the
 # kit project packs from the feed folder and builds the gallery exe beside the package.
 Write-Host "Packing Sza.UiKit into the local feed..."
-& (Join-Path $SolutionDir "tools\Pack-UiKit.ps1")
+& (Join-Path $SolutionDir "scripts\Pack-UiKit.ps1")
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Pack-UiKit failed (exit code $LASTEXITCODE) - the program consumes the kit as the package Sza.UiKit from dist\nuget, so without the pack the restore below cannot resolve it."
     exit $LASTEXITCODE
@@ -318,8 +322,8 @@ if ($LASTEXITCODE -ne 0) {
 
 # Restore NuGet packages (packages.config). Needed for a fresh clone; a no-op when
 # packages are already present. Uses nuget.exe from PATH, else the PINNED copy in
-# tools\ (downloaded and hash-checked on first use - tools\Get-PinnedNuGet.ps1).
-$nuget = & (Join-Path $SolutionDir "tools\Get-PinnedNuGet.ps1")
+# scripts\ (downloaded and hash-checked on first use - scripts\Get-PinnedNuGet.ps1).
+$nuget = & (Join-Path $SolutionDir "scripts\Get-PinnedNuGet.ps1")
 Write-Host "Restoring NuGet packages..."
 & $nuget restore $SolutionFile -NonInteractive
 if ($LASTEXITCODE -ne 0) {
@@ -360,7 +364,7 @@ if (-not (Test-Path $LegacyExePath)) {
 # assemblies inside and unpacks the native runtime to %LOCALAPPDATA% on first start.
 New-Item -ItemType Directory -Path $SingleFileDir -Force | Out-Null
 $SingleFileExe = Join-Path $SingleFileDir $LegacyExeName
-Copy-Item -Path $LegacyExePath -Destination $SingleFileExe -Force
+Copy-FileDoItem -Source $LegacyExePath -Destination $SingleFileExe -Replace -Permanent
 Write-Host "Single-file x86 viewer staged at: $SingleFileExe"
 
 # Build the .NET 10 Companion (Share Manager) as a self-contained single-file exe
@@ -371,7 +375,7 @@ if (-not $SkipCompanion) {
     if (-not $dotnet) { $dotnet = "dotnet" }
     Write-Host "Publishing Companion (net10, self-contained single-file).."
     Stop-Companion   # release a lock on the previous exe under bin\CompanionPublish
-    Remove-Item $CompanionPublishDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $CompanionPublishDir -Permanent -IgnoreErrors
     & $dotnet publish $CompanionProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion @FlavourArgs -o $CompanionPublishDir -v minimal --nologo
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Companion publish failed (exit code $LASTEXITCODE)."
@@ -392,7 +396,7 @@ if (-not $SkipCompanion) {
 if (-not $SkipExchange) {
     Write-Host "Building the exchange server (Go, windows/amd64).."
     Stop-Exchange   # release a lock on the previous exe under bin\ExchangePublish
-    Remove-Item $ExchangePublishDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $ExchangePublishDir -Permanent -IgnoreErrors
     & $ExchangeBuildScript -Version $BuildVersion -OutDir $ExchangePublishDir -DebugLogging:$DebugLogging
     switch ($LASTEXITCODE) {
         0 { $ExchangeBuilt = $true }
@@ -418,7 +422,7 @@ if (-not $SkipModern) {
     $dotnet = (Get-Command dotnet.exe -ErrorAction SilentlyContinue).Source
     if (-not $dotnet) { $dotnet = "dotnet" }
     Write-Host "Publishing modern viewer (net10 x64, self-contained single-file).."
-    Remove-Item $ModernPublishDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $ModernPublishDir -Permanent -IgnoreErrors
     & $dotnet publish $ModernProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion @FlavourArgs -o $ModernPublishDir -v minimal --nologo
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Modern publish failed (exit code $LASTEXITCODE)."
@@ -454,7 +458,7 @@ $builtExes = @($SingleFileExe)
 if (-not $SkipModern)    { $builtExes += $ModernExe }
 if (-not $SkipCompanion) { $builtExes += $CompanionExe }
 if ($ExchangeBuilt)      { $builtExes += $ExchangeExe }   # judged by its PE version resource
-& (Join-Path $SolutionDir "tools\Test-ArtifactVersion.ps1") -Expect $BuildVersion -Path $builtExes
+& (Join-Path $SolutionDir "scripts\Test-ArtifactVersion.ps1") -Expect $BuildVersion -Path $builtExes
 if ($LASTEXITCODE -ne 0) {
     Write-Host "The built exes do not all carry $BuildVersion - nothing was deployed." -ForegroundColor Red
     exit $LASTEXITCODE
@@ -480,6 +484,7 @@ function Deploy-ModernExe([string]$TargetDir) {
 function Stop-Viewers {
     $ownedDirs = @($SolutionDir) + @($Destinations)
     foreach ($name in @("FastMediaSorter_LITE", "FastMediaSorter_x86")) {
+        if (-not (Test-FileDoProcessRunning -Name $name)) { continue }
         foreach ($p in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
             $path = $null
             try { $path = $p.Path } catch { }   # a process we may not query is not ours
@@ -524,10 +529,10 @@ Deploy-Exchange $SingleFileDir
 # would judge as if it were new, so it runs only when this run built all three programs.
 foreach ($retired in 'SixLabors.ImageSharp.dll', 'SixLabors.ImageSharp.xml') {
     $stale = Join-Path $OutputDir $retired
-    if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force; Write-Host "Removed the retired $retired from bin\Release" }
+    if (Test-Path -LiteralPath $stale) { Remove-FileDoItem -Path $stale -Permanent; Write-Host "Removed the retired $retired from bin\Release" }
 }
 if (-not $SkipModern -and -not $SkipCompanion) {
-    & (Join-Path $SolutionDir "tools\Test-ImageBackendArtifacts.ps1") -Path $OutputDir -AllowRollbackCopies
+    & (Join-Path $SolutionDir "scripts\Test-ImageBackendArtifacts.ps1") -Path $OutputDir -AllowRollbackCopies
     if ($LASTEXITCODE -ne 0) {
         Write-Host "bin\Release does not hold the image backend specification 270 requires - nothing was deployed." -ForegroundColor Red
         exit $LASTEXITCODE
@@ -537,7 +542,7 @@ if (-not $SkipModern -and -not $SkipCompanion) {
 }
 # Specification 275 section 9.2: the one x64 WebView2 loader in webview2\win-x64, from the pinned SDK.
 if (-not $SkipModern) {
-    & (Join-Path $SolutionDir "tools\Test-HtmlHostArtifacts.ps1") -Path $OutputDir
+    & (Join-Path $SolutionDir "scripts\Test-HtmlHostArtifacts.ps1") -Path $OutputDir
     if ($LASTEXITCODE -ne 0) {
         Write-Host "bin\Release does not hold the WebView2 host specification 275 requires - nothing was deployed." -ForegroundColor Red
         exit $LASTEXITCODE
@@ -553,7 +558,7 @@ foreach ($Destination in $Destinations) {
     # Both viewers land side by side, exactly as they ship: the x64 mainline and
     # the lean x86 fallback, sharing whatever adjacent libraries are installed.
     $Target = Join-Path $Destination $LegacyExeName
-    Copy-Item -Path $SingleFileExe -Destination $Target -Force
+    Copy-FileDoItem -Source $SingleFileExe -Destination $Target -Replace -Permanent
     Write-Host "Deployed x86 viewer -> $Target"
 
     Deploy-ModernExe $Destination      # FastMediaSorter_LITE.exe (x64) -> <dest>\
@@ -576,7 +581,7 @@ foreach ($Destination in $Destinations) {
 
 # --- installer package ------------------------------------------------------
 # The distributable end of a local build: bin\Release is already the distribution
-# shape, so tools\Build-Installer.ps1 runs with -SkipBuild and only re-stages that
+# shape, so scripts\Build-Installer.ps1 runs with -SkipBuild and only re-stages that
 # tree, bundles the OCR payload and compiles dist\..-setup.exe. It still does its
 # own `dotnet publish` of the modern viewer and the Companion, because the staged
 # tree must carry exes stamped with the version passed below.
@@ -602,8 +607,8 @@ if (-not $SkipInstaller) {
     Write-Host ""
     Write-Host "Packaging the offline installer (version $installerVersion).."
     try {
-        & (Join-Path $SolutionDir "tools\Build-Installer.ps1") @installerArgs
-        if ($LASTEXITCODE -ne 0) { throw "tools\Build-Installer.ps1 exited with code $LASTEXITCODE." }
+        & (Join-Path $SolutionDir "scripts\Build-Installer.ps1") @installerArgs
+        if ($LASTEXITCODE -ne 0) { throw "scripts\Build-Installer.ps1 exited with code $LASTEXITCODE." }
     } catch {
         # Loud, not a warning: a skipped packaging step leaves a stale dist\ setup.exe
         # sitting next to a fresh build, which is exactly how an old package gets shipped.
@@ -644,8 +649,8 @@ if (-not $SkipServerInstaller) {
         $serverArgs = @{ Version = $serverVersion }
         if (-not ($SkipCompanion -and $SkipInstaller)) { $serverArgs.SkipBuild = $true }
         if ($IncludeExchange) { $serverArgs.IncludeExchange = $true }   # in by default; -SkipExchange leaves it out
-        & (Join-Path $SolutionDir "tools\Build-ServerInstaller.ps1") @serverArgs
-        if ($LASTEXITCODE -ne 0) { throw "tools\Build-ServerInstaller.ps1 exited with code $LASTEXITCODE." }
+        & (Join-Path $SolutionDir "scripts\Build-ServerInstaller.ps1") @serverArgs
+        if ($LASTEXITCODE -ne 0) { throw "scripts\Build-ServerInstaller.ps1 exited with code $LASTEXITCODE." }
     } catch {
         Write-Error "Server installer packaging failed: $($_.Exception.Message)"
         exit 1
@@ -672,6 +677,6 @@ if (-not $SkipLaunch -and -not $SkipModern) {
     Write-Host "Skipping viewer launch (-SkipLaunch or -SkipModern)."
 }
 
-. (Join-Path $SolutionDir "tools\lib\ReleaseLedgerHook.ps1")
+. (Join-Path $SolutionDir "scripts\lib\ReleaseLedgerHook.ps1")
 $ledgerArtifact = if (-not $SkipModern -and (Test-Path -LiteralPath (Join-Path $OutputDir $ExeName))) { Join-Path $OutputDir $ExeName } else { $SingleFileExe }
 Invoke-ReleaseLedgerBuild -RepoRoot $SolutionDir -Package 'user' -Flavor 'local' -Kind 'test' -Version $BuildVersion -Artifact $ledgerArtifact

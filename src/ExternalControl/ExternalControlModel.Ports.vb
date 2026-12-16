@@ -32,7 +32,8 @@ Partial Public NotInheritable Class ExternalControlModel
     ''' <summary>The header of a device row: its name, its program name, its presence (online, or offline since the last time it was seen) and, when known, its transport.</summary>
     Friend Shared Function DeviceCaption(controller As ExternalControlController) As String
         Dim parts As New List(Of String) From {DeviceDisplayName(controller)}
-        If controller.Program.Length > 0 Then parts.Add(controller.Program)
+        Dim programLabel As String = ExternalControlWords.ProgramDisplayName(controller.Program)
+        If programLabel.Length > 0 Then parts.Add(programLabel)
         Dim presence As ExternalControlPresence = PresenceOf(controller.IsOnline, controller.LastSeen)
         If presence.IsOnline Then
             parts.Add(ExternalControlWords.Text(ExternalControlKeys.Online))
@@ -61,7 +62,8 @@ Partial Public NotInheritable Class ExternalControlModel
         If device Is Nothing Then Return String.Empty
         Dim parts As New List(Of String) From {
             If(String.IsNullOrWhiteSpace(device.DeviceName), CutWithDots(device.DeviceId, 8), device.DeviceName)}
-        If device.ProgramName.Length > 0 Then parts.Add(device.ProgramName)
+        Dim programLabel As String = ExternalControlWords.ProgramDisplayName(device.ProgramName)
+        If programLabel.Length > 0 Then parts.Add(programLabel)
         Dim presence As ExternalControlPresence = PresenceOf(device.IsOnline, device.LastSeen)
         If presence.IsOnline Then
             parts.Add(ExternalControlWords.Text(ExternalControlKeys.Online))

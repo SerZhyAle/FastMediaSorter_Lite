@@ -76,7 +76,7 @@ Moniker: fastmediasorter
 # where the SmartScreen page lives. Ships with the next manifest version bump.
 InstallationNotes: "This package is unsigned - Windows may show a SmartScreen warning on first run. What to expect and click: https://serzhyale.github.io/FastMediaSorter_Lite/trust.html"
 # Ticket 207 T-8: the Tags are the worksheet's (docs/guides/POSITIONING.md section 7; the machine form is
-# `discoverability.wingetTags` in tools/site-facts.json, held by tools/Test-SitePositioning.ps1). No tag is a
+# `discoverability.wingetTags` in scripts/site-facts.json, held by scripts/Test-SitePositioning.ps1). No tag is a
 # competitor's name, and none repeats a retired runtime word.
 Tags:
 - media-manager

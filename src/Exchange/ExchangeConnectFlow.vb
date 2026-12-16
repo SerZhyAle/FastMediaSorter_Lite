@@ -109,6 +109,12 @@ Friend NotInheritable Class ExchangeConnectFlow
         End If
         request.TrustedFingerprint = trust.Pin
         request.PlatformValid = trust.PlatformValid
+        If Not input.HasPin AndAlso Not String.IsNullOrEmpty(pinOfEntry) AndAlso ports IsNot Nothing AndAlso ports.Entries IsNot Nothing Then
+            Dim held As ExchangeEntry = ports.Entries.FindByIdentity(endpoint, request.Login)
+            If held IsNot Nothing AndAlso String.Equals(held.Pin, pinOfEntry, StringComparison.Ordinal) AndAlso ExchangeTrust.IsFingerprint(held.KeyPin) Then
+                request.TrustedKeyPin = held.KeyPin
+            End If
+        End If
 
         Dim result As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(request, ports, ct).ConfigureAwait(False)
         Return Finished(input, result, trust.Pin, hasHeldServerEntry)

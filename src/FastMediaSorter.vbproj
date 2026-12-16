@@ -1161,7 +1161,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- Specification 270 R9: the static-WEBP decoder this 32-bit exe loads by full path
-         from x86\ (LegacyLibWebp.vb); built and pinned by tools/Build-LibWebpDecoder.ps1. -->
+         from x86\ (LegacyLibWebp.vb); built and pinned by scripts/Build-LibWebpDecoder.ps1. -->
     <Content Include="..\payload\libwebp\x86\libwebpdecoder.dll">
       <Link>x86\libwebpdecoder.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

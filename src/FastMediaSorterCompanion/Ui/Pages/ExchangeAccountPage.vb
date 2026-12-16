@@ -353,7 +353,7 @@ Friend NotInheritable Class ExchangeAccountPage
             Return
         End Try
         Dim answer = Await c.Session.ShowAsync(AcceptCertQuestion(s.Fingerprint, probe.Fingerprint))
-        If answer.IsAffirmative Then agent.ReplacePinAndRestart(probe.Fingerprint, probe.PlatformValid)
+        If answer.IsAffirmative Then agent.ReplacePinAndRestart(probe.Fingerprint, probe.PlatformValid, probe.KeyPin)
     End Function
 
     Private Shared Async Function DisconnectAsync(c As CommandContext, ctx As ManagerPageContext) As Task

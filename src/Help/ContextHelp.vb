@@ -42,7 +42,7 @@ Public NotInheritable Class ContextHelp
 
     ''' <summary>One control and the section of the help page that explains it: <c>control</c> is <c>Control.Name</c> (in a row with
     ''' <c>window</c>, the id or the help anchor of a kit row), <c>anchor</c> the id of a section of the topic named by the row's
-    ''' <c>help</c> (a section id of tools/settings-help-copy.json).</summary>
+    ''' <c>help</c> (a section id of scripts/settings-help-copy.json).</summary>
     Public Class ElementEntry
         Public Property control As String = ""
         Public Property anchor As String = ""

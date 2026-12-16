@@ -102,7 +102,7 @@ jobs:
       # also refreshes the token file and the licence the kit project packs from the feed
       # folder and builds the gallery exe beside the package.
       - name: Pack Sza.UiKit into the local feed
-        run: pwsh -NoProfile -File tools/Pack-UiKit.ps1
+        run: pwsh -NoProfile -File scripts/Pack-UiKit.ps1
 
       - name: Restore NuGet packages
         run: nuget restore FastMediaSorter.sln
@@ -144,9 +144,9 @@ jobs:
           FMS_DRIVE_CLIENT_ID: ${{ secrets.FMS_DRIVE_CLIENT_ID }}
           FMS_DRIVE_CLIENT_SECRET: ${{ secrets.FMS_DRIVE_CLIENT_SECRET }}
         run: |
-          pwsh -NoProfile -File tools/Test-DriveClientArtifact.ps1 -Path companion-publish/FastMediaSorterCompanion.exe -Expect Configured -CompareEnvironment
+          pwsh -NoProfile -File scripts/Test-DriveClientArtifact.ps1 -Path companion-publish/FastMediaSorterCompanion.exe -Expect Configured -CompareEnvironment
           if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::The Share Manager of this release carries no usable Google Drive client. Set both repository secrets FMS_DRIVE_CLIENT_ID and FMS_DRIVE_CLIENT_SECRET (tools/Set-DriveClientSecrets.ps1, specification L0306), then run the release for this tag again."
+            Write-Host "::error::The Share Manager of this release carries no usable Google Drive client. Set both repository secrets FMS_DRIVE_CLIENT_ID and FMS_DRIVE_CLIENT_SECRET (scripts/Set-DriveClientSecrets.ps1, specification L0306), then run the release for this tag again."
             exit 1
           }
 
@@ -179,7 +179,7 @@ jobs:
         id: stage
         run: |
           $version = '${{ steps.ver.outputs.version }}'
-          $stage = "stage/FastMediaSorter-$version-windows-x64"
+          $stage = "temp/build/stage/FastMediaSorter-$version-windows-x64"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
           function Get-RelativePath {
@@ -255,12 +255,12 @@ jobs:
           # filedo\ tree next to companion\. The `share\filedo` component of the installer
           # and the portable ZIP both carry it; the helper takes the freshest FileDO
           # release, so a clean checkout needs no local FileDO build.
-          .\tools\Stage-FileDoPayload.ps1 -Destination $stage
+          .\scripts\Stage-FileDoPayload.ps1 -Destination $stage
 
           # The exchange server tree - ONLY with the gate open (INCLUDE_EXCHANGE). The helper
           # throws when the exe, its sidecar, either helper or the README is missing.
           if ($env:INCLUDE_EXCHANGE -eq 'true') {
-            .\tools\Stage-ExchangePayload.ps1 -Source 'exchange-publish' -Destination $stage
+            .\scripts\Stage-ExchangePayload.ps1 -Source 'exchange-publish' -Destination $stage
           } elseif (Test-Path (Join-Path $stage 'exchange')) {
             throw "The stage carries an exchange\ folder but INCLUDE_EXCHANGE is not 'true'."
           }
@@ -269,7 +269,7 @@ jobs:
           Get-ChildItem $stage -Recurse | Format-Table -AutoSize
 
       # The downloaded tessdata models (fast + best, 33 languages). The script keeps
-      # them in tools/ocr-cache/<fast|best> and copies them into the stage from there,
+      # them in scripts/ocr-cache/<fast|best> and copies them into the stage from there,
       # so THAT is the directory to cache - a fixed path. The stage path carries the
       # version, which changes every release, and actions/cache derives the cache
       # version from the path list, so caching the stage copy could never hit.
@@ -279,11 +279,11 @@ jobs:
       - name: Cache OCR tessdata
         uses: actions/cache@v4
         with:
-          path: tools/ocr-cache
-          key: tessdata-${{ hashFiles('tools/Prepare-OcrOfflinePayload.ps1', 'tools/tessdata.sha256') }}-v2
+          path: scripts/ocr-cache
+          key: tessdata-${{ hashFiles('scripts/Prepare-OcrOfflinePayload.ps1', 'scripts/tessdata.sha256') }}-v2
 
       - name: Add offline OCR payload
-        run: .\tools\Prepare-OcrOfflinePayload.ps1 -StageDir '${{ steps.stage.outputs.stage }}' -IncludeBest
+        run: .\scripts\Prepare-OcrOfflinePayload.ps1 -StageDir '${{ steps.stage.outputs.stage }}' -IncludeBest
 
       # Judge and record the stage (L0307). The release carries the best OCR models, the VLC codecs
       # and PDFium, and the exchange tree only while the gate is open; a stage that lacks a payload
@@ -292,7 +292,7 @@ jobs:
       # stage is derived from it, so the pair cannot differ.
       - name: Record the payload manifest
         run: |
-          . .\tools\lib\InstallerPayloadSelection.ps1
+          . .\scripts\lib\InstallerPayloadSelection.ps1
           [void](New-InstallerPayloadManifest -Stage '${{ steps.stage.outputs.stage }}' -Version '${{ steps.ver.outputs.version }}' -OcrModels best -Exchange ($env:INCLUDE_EXCHANGE -eq 'true'))
 
       - name: Show staged layout
@@ -343,7 +343,7 @@ jobs:
           if ($env:INCLUDE_EXCHANGE -ne 'true') { $exchangeArgs = @('/DNoExchange') }
 
           # The pair's other recorded options (OCR models), from the stage's payload manifest.
-          . .\tools\lib\InstallerPayloadSelection.ps1
+          . .\scripts\lib\InstallerPayloadSelection.ps1
           $manifest = Read-InstallerPayloadManifest -Stage $stage -Version $version
           if ([bool]$manifest.exchange -ne ($env:INCLUDE_EXCHANGE -eq 'true')) { throw "The payload manifest records another exchange gate than INCLUDE_EXCHANGE." }
           $ocrArgs = @([string[]](Get-InstallerIsccDefines -Manifest $manifest) | Where-Object { $_ -ne '/DNoExchange' })
@@ -376,7 +376,7 @@ jobs:
         id: serversetup
         run: |
           $version = '${{ steps.ver.outputs.version }}'
-          $stage   = "stage/FastMediaSorter-$version-windows-x64-server"
+          $stage   = "temp/build/stage/FastMediaSorter-$version-windows-x64-server"
           $iscc    = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
 
@@ -386,18 +386,18 @@ jobs:
           if (Test-Path THIRD-PARTY-NOTICES.txt) { Copy-Item THIRD-PARTY-NOTICES.txt $stage }
 
           # Copy the exact sharing payload already selected for the User package.
-          .\tools\Stage-ServerSharePayload.ps1 -UserStage '${{ steps.stage.outputs.stage }}' -Destination $stage
+          .\scripts\Stage-ServerSharePayload.ps1 -UserStage '${{ steps.stage.outputs.stage }}' -Destination $stage
 
           # The optional, unticked viewer component (ticket 132) and its offline support (VLC
           # codecs, PDFium, OCR models): the SAME files the User installer installs, taken from
           # the stage above through its payload manifest. -Require: a release never ships a
           # Server installer that silently lacks the component.
-          .\tools\Stage-ServerViewerPayload.ps1 -UserStage '${{ steps.stage.outputs.stage }}' -Destination $stage -Version $version -Require
+          .\scripts\Stage-ServerViewerPayload.ps1 -UserStage '${{ steps.stage.outputs.stage }}' -Destination $stage -Version $version -Require
 
           # The exchange tree, the SAME binary as the User stage - only with the gate open.
           $exchangeArgs = @()
           if ($env:INCLUDE_EXCHANGE -eq 'true') {
-            .\tools\Stage-ExchangePayload.ps1 -Source (Join-Path '${{ steps.stage.outputs.stage }}' 'exchange') -Destination $stage -Server
+            .\scripts\Stage-ExchangePayload.ps1 -Source (Join-Path '${{ steps.stage.outputs.stage }}' 'exchange') -Destination $stage -Server
           } else {
             if (Test-Path (Join-Path $stage 'exchange')) { throw "The Server stage carries an exchange\ folder but INCLUDE_EXCHANGE is not 'true'." }
             $exchangeArgs = @('/DNoExchange')
@@ -408,7 +408,7 @@ jobs:
 
           # The same recorded options as the User setup (OCR models) - the Server stage above was
           # derived from that manifest, so the two setups offer the same set.
-          . .\tools\lib\InstallerPayloadSelection.ps1
+          . .\scripts\lib\InstallerPayloadSelection.ps1
           $manifest = Read-InstallerPayloadManifest -Stage '${{ steps.stage.outputs.stage }}' -Version $version
           if ([bool]$manifest.exchange -ne ($env:INCLUDE_EXCHANGE -eq 'true')) { throw "The payload manifest records another exchange gate than INCLUDE_EXCHANGE." }
           $ocrArgs = @([string[]](Get-InstallerIsccDefines -Manifest $manifest) | Where-Object { $_ -ne '/DNoExchange' })
@@ -422,7 +422,7 @@ jobs:
           # Specification L0308 section 2.1: every package of the release carries the SAME Google Drive pair - the
           # portable ZIP, the User stage the User setup was compiled from, and this Server stage. A compressed
           # setup.exe cannot be read, so its stage stands for it.
-          pwsh -NoProfile -File tools/Test-DriveClientArtifact.ps1 -Path "dist/${{ steps.pkg.outputs.name }},${{ steps.stage.outputs.stage }},$stage" -Expect Configured
+          pwsh -NoProfile -File scripts/Test-DriveClientArtifact.ps1 -Path "dist/${{ steps.pkg.outputs.name }},${{ steps.stage.outputs.stage }},$stage" -Expect Configured
           if ($LASTEXITCODE -ne 0) { throw "A package of this release carries no Google Drive client or another one than the Share Manager publish: the check's lines above name the package. Re-run the release; no package is published." }
 
           $hash = (Get-FileHash -Algorithm SHA256 $setupPath).Hash
@@ -443,7 +443,7 @@ jobs:
         run: |
           $version = '${{ steps.ver.outputs.version }}'
           $stage   = '${{ steps.stage.outputs.stage }}'
-          $server  = "stage/FastMediaSorter-$version-windows-x64-server"
+          $server  = "temp/build/stage/FastMediaSorter-$version-windows-x64-server"
           $built = @(
             "$stage/FastMediaSorter_LITE.exe",
             "$stage/FastMediaSorter_x86.exe",
@@ -451,13 +451,13 @@ jobs:
             "$server/FastMediaSorterCompanion.exe",
             'dist/${{ steps.setup.outputs.name }}',
             'dist/${{ steps.serversetup.outputs.name }}')
-          pwsh -NoProfile -File tools/Test-ArtifactVersion.ps1 -Expect $version -Path ($built -join ',')
+          pwsh -NoProfile -File scripts/Test-ArtifactVersion.ps1 -Expect $version -Path ($built -join ',')
           if ($LASTEXITCODE -ne 0) { throw "A rebuilt artifact does not carry $version; no release is published." }
           $programs = @(
             "$stage/FastMediaSorter_LITE.exe",
             "$stage/FastMediaSorterCompanion.exe",
             "$server/FastMediaSorterCompanion.exe")
-          pwsh -NoProfile -File tools/Test-ArtifactVersion.ps1 -Expect $version -Run -Path ($programs -join ',')
+          pwsh -NoProfile -File scripts/Test-ArtifactVersion.ps1 -Expect $version -Run -Path ($programs -join ',')
           if ($LASTEXITCODE -ne 0) { throw "A rebuilt program does not start and report $version; no release is published." }
 
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3

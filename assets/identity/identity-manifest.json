@@ -10,7 +10,7 @@
     "background": "#EFF6FF",
     "sha256": "469b9b65dc270a2bb19d6e4240371e5e830baaf36cc0c959e9570b93082a96fe"
   },
-  "generator": "pwsh -NoProfile -File tools/Build-ProductIdentity.ps1",
+  "generator": "pwsh -NoProfile -File scripts/Build-ProductIdentity.ps1",
   "renditions": [
     {
       "surface": "app.exe-ico",

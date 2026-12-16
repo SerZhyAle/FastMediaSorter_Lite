@@ -43,8 +43,8 @@ GitHub Actions, а **релиз** не должен ничего забыть.
 >
 > **Любой скрипт или шаг, который зовёт msbuild, а потом ищет `FastMediaSorter_LITE.exe` - сломан.**
 > Поэтому каждый упаковщик ([build.ps1](../../build.ps1),
-> [tools/Build-Installer.ps1](../../tools/Build-Installer.ps1),
-> [tools/Build-OfflineRelease.ps1](../../tools/Build-OfflineRelease.ps1),
+> [scripts/Build-Installer.ps1](../../scripts/Build-Installer.ps1),
+> [scripts/Build-OfflineRelease.ps1](../../scripts/Build-OfflineRelease.ps1),
 > [release.yml](../../.github/workflows/release.yml), [publishing/msix/build-msix.ps1](../../publishing/msix/build-msix.ps1))
 > делает **свой** `dotnet publish` модерн-проекта и кладёт в пакет **оба** exe.
 
@@ -64,8 +64,8 @@ GitHub Actions, а **релиз** не должен ничего забыть.
 **Шлюз поставки сервера обмена (тикет 141; правило владельца, 133 §8: до рунга 2, пока не заморожен
 протокол, ничто из этого модуля не попадает в РЕЛИЗНЫЙ пакет).** Это отдельный шлюз, и `build.ps1` его не
 трогает. Упаковщики включают дерево **по умолчанию выключенным** одним явным ключом:
-- `-IncludeExchange` у `tools\Build-Installer.ps1`, `tools\Build-ServerInstaller.ps1` и
-  `tools\Build-OfflineRelease.ps1` (корневой `build.ps1` передаёт его в обе сборки установщиков сам,
+- `-IncludeExchange` у `scripts\Build-Installer.ps1`, `scripts\Build-ServerInstaller.ps1` и
+  `scripts\Build-OfflineRelease.ps1` (корневой `build.ps1` передаёт его в обе сборки установщиков сам,
   пока не указан `-SkipExchange`; без Go сборка **падает**, а не пропускает);
 - `INCLUDE_EXCHANGE: 'false'` в самом верху [release.yml](../../.github/workflows/release.yml) - переворот
   в одну строку; он же включает шаги `actions/setup-go` (закреплён на SHA коммита v6.5.0,
@@ -78,7 +78,7 @@ GitHub Actions, а **релиз** не должен ничего забыть.
 `fms-exchange-server.exe` или `.sha256` (пакет, обещающий компонент без бинарника, хуже упавшей сборки),
 а дерево `exchange\` из пяти файлов (exe, `.sha256`, `enable-exchange-server.ps1`,
 `install-exchange-service.ps1`, `README.txt`) кладёт один скрипт -
-[tools/Stage-ExchangePayload.ps1](../../tools/Stage-ExchangePayload.ps1). Два исключения действуют **всегда**,
+[scripts/Stage-ExchangePayload.ps1](../../scripts/Stage-ExchangePayload.ps1). Два исключения действуют **всегда**,
 независимо от шлюза: `exchange\*` в `Excludes` подстановочного (wildcard) копирования `core` в `FastMediaSorter.iss`
 (иначе "неотмеченный" компонент ставился бы самим `core`) и пропуск `exchange\*` в общих циклах копирования
 `bin\Release` (дерево попадает в стейдж только через скрипт). MSIX дерево не получает **никогда**
@@ -100,7 +100,7 @@ GitHub Actions, а **релиз** не должен ничего забыть.
 (видео-кодеки VLC), `viewer\pdf` (PDFium) и `viewer\ocr` (модели OCR). Набор возможностей у двух
 установщиков общий, различаются только выбор по умолчанию, права и служба (L0307). У него **свои**
 `AppId`, ARP-имя, папка установки, имя ассета и пакет winget - иначе `winget upgrade` перепутал бы две
-редакции. Собирается [tools/Build-ServerInstaller.ps1](../../tools/Build-ServerInstaller.ps1) (и внутри
+редакции. Собирается [scripts/Build-ServerInstaller.ps1](../../scripts/Build-ServerInstaller.ps1) (и внутри
 `build.ps1`), а на релизе - тем же `.iss` из [release.yml](../../.github/workflows/release.yml).
 Полностью: [SERVER_EDITION_BUILD_AND_TEST.md](SERVER_EDITION_BUILD_AND_TEST.md).
 
@@ -109,18 +109,18 @@ GitHub Actions, а **релиз** не должен ничего забыть.
 `release.yml` пишут рядом со стейджем манифест `<стейдж>.payload.json` (версия, режим моделей OCR
 `none` / `fast` / `best`, состояние шлюза обмена, размер и SHA-256 каждого файла) и отказываются его писать,
 если стейдж не полон для выбранных опций (нет libvlc, PDFium, моделей, Share Manager, FileDO или версии
-exe не совпадают). Серверный стейдж выводится из него: `tools\Stage-ServerViewerPayload.ps1` кладёт
+exe не совпадают). Серверный стейдж выводится из него: `scripts\Stage-ServerViewerPayload.ps1` кладёт
 файлы вьюера в `viewer\`, а оффлайн-поддержку (libvlc, PDFium, модели) - в `viewer-support\`; отсутствие
 манифеста, чужая версия, изменённый, удалённый или добавленный после записи файл останавливают сборку с
 понятным сообщением. Параметры обоих `.iss` берутся из манифеста: `/DNoExchange` (шлюз закрыт),
 `/DNoOcrModels` (`-SkipOcr`: пара собрана без моделей - явный выбор обоих установщиков, мастер тогда
 говорит, что модели скачаются при первом использовании OCR) и `/DOcrBest`. В `[Files]` нет
 `skipifsourcedoesntexist` у оффлайн-поддержки: отсутствующая нагрузка роняет компиляцию, а не даёт
-меньший, на вид полный установщик. Карта компонентов и путей - `tools\installer-components.json`; её
+меньший, на вид полный установщик. Карта компонентов и путей - `scripts\installer-components.json`; её
 держит `tests\Integration\InstallerComponentParity.ps1` (без реальной установки: установка, обновление и
 соседство - ручной прогон на отдельной машине).
 
-**Оффлайн-payload** ([tools/Prepare-OcrOfflinePayload.ps1](../../tools/Prepare-OcrOfflinePayload.ps1))
+**Оффлайн-payload** ([scripts/Prepare-OcrOfflinePayload.ps1](../../scripts/Prepare-OcrOfflinePayload.ps1))
 по умолчанию **вырезает** 32-битные нативы (~100 МБ): x86-вьюер догрузит их сам при первом запуске.
 Нужен полностью оффлайновый x86 - зовите с `-KeepX86`.
 
@@ -144,7 +144,7 @@ exe не совпадают). Серверный стейдж выводится
 2. `dotnet publish` модерн-проекта -> `bin\ModernPublish\`, затем кладёт мейнлайн-exe рядом
    с x86-собратом в `bin\Release\`.
 3. `dotnet publish` Companion -> `bin\CompanionPublish\FastMediaSorterCompanion.exe`.
-   Затем [tools/Test-ArtifactVersion.ps1](../../tools/Test-ArtifactVersion.ps1) читает ресурс версии
+   Затем [scripts/Test-ArtifactVersion.ps1](../../scripts/Test-ArtifactVersion.ps1) читает ресурс версии
    каждого exe, собранного **в этом прогоне**, и сверяет с единым штампом сборки; если хоть один
    несёт другую версию (или `1.0.0.0` - publish без версии), сборка останавливается **до** раскладки.
    Между ними (после Companion) [exchange-server/build.ps1](../../exchange-server/build.ps1) собирает
@@ -157,11 +157,11 @@ exe не совпадают). Серверный стейдж выводится
    Установщики дерево `exchange\` берут **только с ключом `-IncludeExchange`**: `build.ps1` передаёт его
    по умолчанию (`-SkipExchange` снимает), а упаковщики сами по себе - нет. Из `core` оно исключено всегда,
    а неотмеченный компонент `exchange` приходит лишь вместе с ключом.
-5. Пакует оффлайновый инсталлятор: зовёт [tools/Build-Installer.ps1](../../tools/Build-Installer.ps1)
+5. Пакует оффлайновый инсталлятор: зовёт [scripts/Build-Installer.ps1](../../scripts/Build-Installer.ps1)
    с `-SkipBuild` (пересборки нет - берётся уже собранный `bin\Release`) и с версией,
    которую только что проставил билд, -> `dist\FastMediaSorter-<версия>-windows-x64-setup.exe` + `.sha256`.
    Нужен Inno Setup 6; если его нет - шаг падает с подсказкой `winget install JRSoftware.InnoSetup`.
-6. Пакует инсталлятор **серверной редакции** ([tools/Build-ServerInstaller.ps1](../../tools/Build-ServerInstaller.ps1),
+6. Пакует инсталлятор **серверной редакции** ([scripts/Build-ServerInstaller.ps1](../../scripts/Build-ServerInstaller.ps1),
    тоже `-SkipBuild`) -> `dist\FastMediaSorter-<версия>-windows-x64-server-setup.exe` + `.sha256`.
    Собирается из той же версии и того же воркера, что и обычный пакет: серверный пакет из
    позапрошлой сборки - это ровно тот способ, которым на машину уезжает устаревший воркер.
@@ -218,65 +218,65 @@ exe не совпадают). Серверный стейдж выводится
 
 **Что это:** обновить документацию и сайт, собрать на GitHub, опубликовать в winget и Microsoft Store.
 
-**Оркестратор:** [tools/Release.ps1](../../tools/Release.ps1) - прогоняет пре-флайт (тесты, проверки
+**Оркестратор:** [scripts/Release.ps1](../../scripts/Release.ps1) - прогоняет пре-флайт (тесты, проверки
 сайта и глифов, локальная контрольная сборка, версия внутри собранного - чтобы НЕ платить за заведомо
 падающий CI), создаёт и пушит тег, печатает чек-лист публикаций.
 
 ```powershell
 # 1) Сухой прогон - весь пре-флайт (тесты, сайт, глифы, сборка всех трёх ассетов, их версия). БЕЗ push (бесплатно):
-.\tools\Release.ps1
+.\scripts\Release.ps1
 
 # 2) Реальный релиз - то же самое, но в конце пушит тег и запускает GitHub Actions:
-.\tools\Release.ps1 -Push
+.\scripts\Release.ps1 -Push
 ```
 
-The preflight has eleven numbered local steps in the order implemented by `tools/Release.ps1`; step 7, the Store
+The preflight has eleven numbered local steps in the order implemented by `scripts/Release.ps1`; step 7, the Store
 channel, adds a verdict row only when the channel answers. Each child reports through
 `CHECK-VERDICT` (0 - прошло, 1 - дефект, 2 - не удалось проверить), а кто какую проверку запускает,
-записано в [tools/check-placement.jsonl](../../tools/check-placement.jsonl):
+записано в [scripts/check-placement.jsonl](../../scripts/check-placement.jsonl):
 
-1. **Тесты** ([tools/Run-AllTests.ps1](../../tools/Run-AllTests.ps1)): вьюер (net48 + net10),
+1. **Тесты** ([scripts/Run-AllTests.ps1](../../scripts/Run-AllTests.ps1)): вьюер (net48 + net10),
    Share Manager, Go-воркер в его собственном репозитории и сверка реестра размещения. Красный
    результат останавливает релиз - `release.yml` тестов **не гоняет**, так что другой возможности
    их увидеть до публикации нет. Отключается `-SkipTests`. Пересобранные там артефакты проверяются
    перед публикацией только по версии: она читается из ресурсов всех программ и обоих `setup.exe`, а
    вьюер .NET 10 и оба Share Manager запускаются и сами отвечают на `version --json`
-   (`tools/Test-ArtifactVersion.ps1 -Run`, `BUILD-EVIDENCE` rule 8).
-2. **Страницы сайта** (`tools/Build-SitePages.ps1 -Check`): сгенерированные языковые страницы, страницы
+   (`scripts/Test-ArtifactVersion.ps1 -Run`, `BUILD-EVIDENCE` rule 8).
+2. **Страницы сайта** (`scripts/Build-SitePages.ps1 -Check`): сгенерированные языковые страницы, страницы
    доверия, `robots.txt` и `sitemap.xml` совпадают со своими источниками.
-3. **Published site quality** (`tools/Test-SiteQuality.ps1`): generated and authored pages satisfy the
+3. **Published site quality** (`scripts/Test-SiteQuality.ps1`): generated and authored pages satisfy the
    documentation quality gates. This is a separate step from checking source/render agreement.
-4. **Glyphs** (`tools/Sync-IconGlyphs.ps1 -Check`): vendored glyphs match the catalog.
-5. **Exchange mark** (`tools/Sync-ExchangeMark.ps1 -Check`): artwork and provenance match the catalog.
-6. **Ворота обменного сервера и живой трансляции** (`tools/Test-FeatureGates.ps1`): каждое открытое
+4. **Glyphs** (`scripts/Sync-IconGlyphs.ps1 -Check`): vendored glyphs match the catalog.
+5. **Exchange mark** (`scripts/Sync-ExchangeMark.ps1 -Check`): artwork and provenance match the catalog.
+6. **Ворота обменного сервера и живой трансляции** (`scripts/Test-FeatureGates.ps1`): каждое открытое
    `INCLUDE_EXCHANGE`, `ExchangeFeatures.Offered` и `LiveBroadcastFeatures.Offered` обязано называть
    в зафиксированном файле доказательств (`docs/specifications/exchange-gate-evidence.md`,
    `docs/specifications/live-broadcast-gate-evidence.md`) ранг и дату открытия (177 раздел 3 пункт 3);
    выключатель без ворота в таблице - дефект. Релиз никогда не открывает ворота сам.
-7. **Microsoft Store channel, read-only** (`tools/lib/StoreChannel.ps1`, the canon's shared Store preflight,
+7. **Microsoft Store channel, read-only** (`scripts/lib/StoreChannel.ps1`, the canon's shared Store preflight,
    `WINDOWS-STORE` 0.4 section D rules 21 and 23; L0305): stops the release when a Store submission is already
    pending, when the package version is not above the live one or when the price is not Free. With the channel
    unconfigured, expired or refused it prints one line that the Store step is manual and adds no row to the
    verdict, so an absent channel never fails a release. The Store upload itself stays a manual step.
-8. **Контрольная сборка** ([tools/Build-OfflineRelease.ps1](../../tools/Build-OfflineRelease.ps1)):
+8. **Контрольная сборка** ([scripts/Build-OfflineRelease.ps1](../../scripts/Build-OfflineRelease.ps1)):
    собирает ровно то же, что и CI, - ZIP, обычный `setup.exe` и **серверный** `server-setup.exe`.
    Ассет, который собирает workflow, но не собирает пре-флайт, впервые проверяется уже на
    платном красном job'е. Отключается `-SkipLocalCheck`. Без Inno Setup пре-флайт **падает** до
    сборки (раньше он собирал один ZIP, пропускал оба установщика и всё равно был зелёным).
    Запускается, только если шаги 1-7 прошли: заведомо заблокированному релизу не нужна ещё и долгая
    сборка, чтобы это сообщить.
-9. **Версия внутри артефактов** (`tools/Test-ArtifactVersion.ps1`): три exe из stage, Share Manager
+9. **Версия внутри артефактов** (`scripts/Test-ArtifactVersion.ps1`): три exe из stage, Share Manager
    серверной редакции и оба `setup.exe` несут именно ту версию, которую ставит тег. Читается ресурс
    версии самого файла, а не исходники - устаревший exe согласен с любой проверкой по исходникам.
-10. **Image backend in the artifacts** (`tools/Test-ImageBackendArtifacts.ps1`, specification 270): no
+10. **Image backend in the artifacts** (`scripts/Test-ImageBackendArtifacts.ps1`, specification 270): no
    ImageSharp in any staged program, single-file bundle or the x86 exe's embedded payload, no rollback
    `*.previous-*.exe` copy in a stage, `Magick.Native` beside the mainline and inside the Share Manager,
    `x86\libwebpdecoder.dll` beside the x86 exe, and notices that name what ships. Read from the
    built bytes, for the User stage, the Server stage and the Server setup's optional viewer.
-11. **WebView2 host in the artifacts** (`tools/Test-HtmlHostArtifacts.ps1`, specification 275): one x64
+11. **WebView2 host in the artifacts** (`scripts/Test-HtmlHostArtifacts.ps1`, specification 275): one x64
    WebView2 loader from the pinned SDK in `webview2\win-x64` beside each staged viewer, none in the
    Manager-only Server root. Read from the same three stages as step 10.
-12. **No conformance verb in the artifacts** (`tools/Test-RemoteConformanceAbsent.ps1`, REMOTE-CONTROL 0.6
+12. **No conformance verb in the artifacts** (`scripts/Test-RemoteConformanceAbsent.ps1`, REMOTE-CONTROL 0.6
    rule 17 and case R13, ticket FMSWIN-0373): neither test verb of the conformance build is in any file of
    the same three stages, as ASCII or UTF-16 (the exe, its single-file bundle and the text files alike).
    The compile constant that builds those verbs is defined in no project, script or workflow.
@@ -313,37 +313,37 @@ build. No file of the repository holds a value (`DriveClientDeliveryTests`); acc
 leave the user's DPAPI file. The Google Cloud side (project, Drive API, consent screen with the one
 `drive.appdata` scope, the Desktop-app client) and the acceptance rows are specification L0306. A secret reference in the workflow
 proves nothing about the exe it produced, so judge the artifact itself, printing no value:
-`pwsh -NoProfile -File tools\Test-DriveClientArtifact.ps1 -Path <exe, folder, .zip or .msix>[,..]` (`-Expect
+`pwsh -NoProfile -File scripts\Test-DriveClientArtifact.ps1 -Path <exe, folder, .zip or .msix>[,..]` (`-Expect
 Unconfigured` for a build without the client, `-CompareEnvironment` to require the pair of the owner's shell;
 an Inno setup is compressed - install it and name the installed folder). For a local diagnostic run without a
-configured build, `pwsh -NoProfile -File tools\Start-ShareManagerWithDriveClient.ps1` asks for both values
+configured build, `pwsh -NoProfile -File scripts\Start-ShareManagerWithDriveClient.ps1` asks for both values
 without echo and starts one fresh Share Manager with them in its own environment only; it refuses while
 another Share Manager runs, the tray one included, because a new launch would hand over to it.
 
 ### Чек-лист релиза (что нельзя забыть)
 
 **A. Документация и сайт (до тега):**
-- [ ] **Release ledger (`RELEASE-LEDGER` 0.1):** run `pwsh -NoProfile -File tools/harness.ps1 releases/release-ledger probe` and `... show` to confirm the candidate version is strictly newer than every live or in-flight version across `github`, `winget`, `installer`, `msstore`, `winget-server`, and `installer-server`.
+- [ ] **Release ledger (`RELEASE-LEDGER` 0.1):** run `pwsh -NoProfile -File scripts/harness.ps1 releases/release-ledger probe` and `... show` to confirm the candidate version is strictly newer than every live or in-flight version across `github`, `winget`, `installer`, `msstore`, `winget-server`, and `installer-server`.
 - [ ] **Contracts first (L0323, owner order 2026-11-15):** before the version is cut, repeat the contract catch-up for the registry rows of the repository key `fms-lite` (`contract-lag.ps1 -Product fms-lite`); the steps and the done condition are in local `.claude/rules/build-release.md` "Contract catch-up". The release is not cut on a `behind`, `partial`, `pending` or `unparsed` row without a dated reason in the row.
 - [ ] Обновлены `README.md`, `README_RU.md`, `README_UK.md` если менялись фичи.
-- [ ] Обновлён сайт [index.html](../../index.html) / [docs/privacy.html](../privacy.html) по контенту.
-      Версию руками НЕ править: её, ссылки на ассеты, `.sha256` и дату рисует `tools/Set-ReleaseManifest.ps1`
+- [ ] Обновлён сайт [site/index.html](../../site/index.html) / [docs/privacy.html](../privacy.html) по контенту.
+      Версию руками НЕ править: её, ссылки на ассеты, `.sha256` и дату рисует `scripts/Set-ReleaseManifest.ps1`
       после публикации релиза (пункт B); рядом с каждой версионной ссылкой остаётся `/releases/latest`.
 - [ ] `CLAUDE.md` отражает изменения архитектуры (если были).
-- [ ] A page, asset or screenshot that a served page refers to is declared in `tools/site-served.json`: run
-      `pwsh -NoProfile -File tools/Build-SiteArtifact.ps1 -OutDir temp/site-artifact -Clean` (about 4 s; exit 0 means
+- [ ] A page, asset or screenshot that a served page refers to is declared in `scripts/site-served.json`: run
+      `pwsh -NoProfile -File scripts/Build-SiteArtifact.ps1 -OutDir temp/site-artifact -Clean` (about 4 s; exit 0 means
       every local reference resolves inside the artifact; `-ReportUnreferenced` lists served files nothing refers to).
 - [ ] **One-time, the owner, at the first publish after ticket L0207:** switch the repository's Pages source to
       "GitHub Actions" (Settings > Pages > Build and deployment > Source) BEFORE the push of `main` below. The site is
       no longer the repository root: `.github/workflows/pages.yml` deploys the artifact that
-      `tools/Build-SiteArtifact.ps1` assembles from `tools/site-served.json`, so no executable, `payload/`,
+      `scripts/Build-SiteArtifact.ps1` assembles from `scripts/site-served.json`, so no executable, `payload/`,
       `exchange-server/`, `.scratchpad/`, `.claude/` or vendored `lua/` page is published. Until the switch the branch
       deploy keeps serving the root and the deploy job of that workflow fails after its build job. After the push,
       check that the "Pages" run is green and that `/exchange-server/fms-exchange-server.exe` answers 404 on the site.
 - [ ] Всё закоммичено и запушено в `main` (бесплатно).
 
 **B. Сборка и публикация на GitHub (тег):**
-- [ ] `.\tools\Release.ps1 -Push` - создаёт тег `vYY.M.D.HHmm` и пушит его.
+- [ ] `.\scripts\Release.ps1 -Push` - создаёт тег `vYY.M.D.HHmm` и пушит его.
 - [ ] Workflow сам ставит .NET 10 SDK (`setup-dotnet`), собирает msbuild-ом x86-вьюер и делает
       **свои** `dotnet publish` мейнлайна и Companion, после чего стейджит в пакет **оба** exe.
       Версия из тега пробрасывается в publish через `-p:ReleaseVersion=`.
@@ -352,10 +352,10 @@ another Share Manager runs, the tray one included, because a new launch would ha
 - [ ] GitHub Actions собрал Release и приложил **6 ассетов**: `setup.exe`, `.zip`,
       `server-setup.exe` и три `.sha256`.
       Следить: https://github.com/SerZhyAle/FastMediaSorter_Lite/actions
-- [ ] Сайт: `pwsh -NoProfile -File tools/Set-ReleaseManifest.ps1 -Version <версия>` - пишет
-      `tools/release-manifest.json` из опубликованного релиза (черновик и релиз без любого из шести ассетов
-      отклоняются), фиксирует `github` как `live` в `docs/releases/` и перерисовывает страницы; затем коммит и пуш сайта в `main`. Пропущенный шаг ловит
-      `tools/Build-SitePages.ps1 -Check`, проверка 6, когда манифест отстаёт от CHANGELOG на два раздела. После деплоя сайта прогнать `pwsh -NoProfile -File tools/harness.ps1 releases/release-ledger probe`, чтобы зафиксировать `installer` и `installer-server` как `live`.
+- [ ] Сайт: `pwsh -NoProfile -File scripts/Set-ReleaseManifest.ps1 -Version <версия>` - пишет
+      `scripts/release-manifest.json` из опубликованного релиза (черновик и релиз без любого из шести ассетов
+      отклоняются), фиксирует `github` как `live` в `dev/releases/` и перерисовывает страницы; затем коммит и пуш сайта в `main`. Пропущенный шаг ловит
+      `scripts/Build-SitePages.ps1 -Check`, проверка 6, когда манифест отстаёт от CHANGELOG на два раздела. После деплоя сайта прогнать `pwsh -NoProfile -File scripts/harness.ps1 releases/release-ledger probe`, чтобы зафиксировать `installer` и `installer-server` как `live`.
 
 **C. winget (после того как GitHub release готов) - два независимых пакета:**
 - [ ] Манифест указывает на Inno **`setup.exe`** напрямую (`InstallerType: inno`), без зависимостей,
@@ -366,7 +366,7 @@ another Share Manager runs, the tray one included, because a new launch would ha
       Здесь `Scope: machine` и `MinimumOSVersion` **объявлены** - в обычном пакете их быть не должно,
       причины у обоих отличий разные и расписаны в комментариях манифеста.
 - [ ] Описание обоих PR заполнено через `gh pr edit` - пустое описание не оставляем.
-- [ ] Release ledger: record `winget` (`publish -Key winget -Version <версия> -State submitted -Ref PR#<n> -Url <pr-url>`) and `winget-server` (`-Key winget-server ...`), then confirm `live` via `tools/harness.ps1 releases/release-ledger probe` after merge.
+- [ ] Release ledger: record `winget` (`publish -Key winget -Version <версия> -State submitted -Ref PR#<n> -Url <pr-url>`) and `winget-server` (`-Key winget-server ...`), then confirm `live` via `scripts/harness.ps1 releases/release-ledger probe` after merge.
 
 **D. Microsoft Store (MSIX, опционально, не блокирует A-C):**
 - [ ] `cd publishing\msix; .\build-msix.ps1 -ReleaseVersion <тег без v> -IdentityName "<имя из Partner Center>"`
@@ -375,18 +375,18 @@ another Share Manager runs, the tray one included, because a new launch would ha
       Пакет **только x64 и только мейнлайн**: скрипт сам публикует модерн-проект, а
       `FastMediaSorter_x86.exe` из стейджа исключается.
 - [ ] Сборка сама читает упакованный архив обратно - до подписи и до того, как файл предложен:
-      [tools/Test-ArtifactVersion.ps1](../../tools/Test-ArtifactVersion.ps1) `-Msix` (версия Identity против
-      ремапа штампа, числом) и [tools/Test-WindowsStoreConformance.ps1](../../tools/Test-WindowsStoreConformance.ps1)
+      [scripts/Test-ArtifactVersion.ps1](../../scripts/Test-ArtifactVersion.ps1) `-Msix` (версия Identity против
+      ремапа штампа, числом) и [scripts/Test-WindowsStoreConformance.ps1](../../scripts/Test-WindowsStoreConformance.ps1)
       (правила 1-5 и 17 `WINDOWS-STORE`: идентичность, нет `AppxSignature.p7x`, уведомления, декларации
       контейнера, `runFullTrust`). Если любая из проверок красная, пакет удаляется и сборка останавливается:
       красного пакета в `dist\` не остаётся.
-- [ ] Загрузить unsigned `.msix` в Partner Center (Microsoft подпишет сам) и записать `pwsh -NoProfile -File tools/harness.ps1 releases/release-ledger publish -Key msstore -Version <msix-version> -State submitted` (затем перевести в `live` через `probe` после сертификации).
+- [ ] Загрузить unsigned `.msix` в Partner Center (Microsoft подпишет сам) и записать `pwsh -NoProfile -File scripts/harness.ps1 releases/release-ledger publish -Key msstore -Version <msix-version> -State submitted` (затем перевести в `live` через `probe` после сертификации).
 - [ ] Store - **только пользовательская редакция**. Серверную туда не грузим никогда: она регистрирует
       службу, а установка службы из пакета Store запрещена политикой и инвариантом самой фичи.
       Текст листинга это и говорит - источник правки один,
-      [publishing/store/listingData.csv](../../publishing/store/listingData.csv).
+      `publishing/store/listingData.csv`.
 - [ ] Полный плейбук: [STORE_PUBLISHING.md](STORE_PUBLISHING.md), [publishing/msix/README.md](../../publishing/msix/README.md),
-      промпт-памятка [publishing/store/STORE_PUBLISHING_PROMPT.md](../../publishing/store/STORE_PUBLISHING_PROMPT.md).
+      промпт-памятка `publishing/store/STORE_PUBLISHING_PROMPT.md`.
 
 **E. Серверная редакция - проверка на живой машине (до тега, в изолированной VM):**
 - [ ] Матрица из девяти пунктов в
@@ -417,7 +417,7 @@ another Share Manager runs, the tray one included, because a new launch would ha
 | | Сборка | Релиз |
 | --- | --- | --- |
 | Где | локально | GitHub + winget + Store |
-| Команда | `.\build.ps1` | `.\tools\Release.ps1 -Push` |
+| Команда | `.\build.ps1` | `.\scripts\Release.ps1 -Push` |
 | Что на выходе | оба вьюера в `bin\Release` + Companion + `dist\` с обоими setup.exe | setup.exe + zip + server-setup.exe + три `.sha256` в GitHub Release |
 | Тег `v*` | нет | да (это и есть триггер) |
 | Стоимость Actions | **$0** | платные минуты (~1 Windows-job на тег) |

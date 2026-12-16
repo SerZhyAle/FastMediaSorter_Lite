@@ -77,6 +77,6 @@ requests does not make the Runtime itself silent.
 - Every host goes through `HtmlRuntimeService.PrepareLoader()`: the loader folder can be set once
   per process, so the EPUB host and this one share it and the per-profile environments.
 - Packaging: one x64 `WebView2Loader.dll` in `webview2\win-x64\`, held by
-  `tools/Test-HtmlHostArtifacts.ps1` wherever a package is staged (build rules: `build-release.md`).
+  `scripts/Test-HtmlHostArtifacts.ps1` wherever a package is staged (build rules: `build-release.md`).
 - Tests: `Invoke-Tests.ps1 -Suite lite -Filter Html`; the on-screen scenes are opt-in and never part
   of a default run.

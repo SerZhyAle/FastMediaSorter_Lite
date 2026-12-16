@@ -1,5 +1,5 @@
 {
-  "generator": "tools/Build-FormScaleVectors.ps1",
+  "generator": "scripts/Build-FormScaleVectors.ps1",
   "rules": "WINDOWS-SCALE 0.1 rules S1-S4 (specification L0361 section 5)",
   "font": [
     {"kind":"pixel","logical":9,"M":0.75,"c":96,"S":96,"D":96,"expectAssigned":6.75,"expectOnScreenAtD":6.75},

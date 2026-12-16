@@ -27,8 +27,8 @@ Public NotInheritable Class ReferenceGalleryFacts
     }
 
     Private Shared Function LoadManifest() As JsonDocument
-        Dim path As String = RepoRoot.Combine("tools", "ui-standard-gallery.json")
-        Assert.True(File.Exists(path), "missing tools/ui-standard-gallery.json")
+        Dim path As String = RepoRoot.Combine("scripts", "ui-standard-gallery.json")
+        Assert.True(File.Exists(path), "missing scripts/ui-standard-gallery.json")
         Return JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8))
     End Function
 
@@ -252,7 +252,7 @@ Public NotInheritable Class ReferenceGalleryFacts
     End Sub
 
     Private Shared Function RunGalleryScript(dir As String, useReference As Boolean) As (ExitCode As Integer, Output As String)
-        Dim scriptPath As String = RepoRoot.Combine("tools", "Build-UiGallery.ps1")
+        Dim scriptPath As String = RepoRoot.Combine("scripts", "Build-UiGallery.ps1")
         Dim psi As New ProcessStartInfo("pwsh") With {
             .UseShellExecute = False,
             .RedirectStandardOutput = True,
@@ -267,7 +267,7 @@ Public NotInheritable Class ReferenceGalleryFacts
         psi.ArgumentList.Add(dir)
         If useReference Then
             psi.ArgumentList.Add("-ReferenceManifest")
-            psi.ArgumentList.Add(RepoRoot.Combine("tools", "ui-standard-gallery.json"))
+            psi.ArgumentList.Add(RepoRoot.Combine("scripts", "ui-standard-gallery.json"))
         End If
         Using proc As Process = Process.Start(psi)
             Dim stdout As String = proc.StandardOutput.ReadToEnd()

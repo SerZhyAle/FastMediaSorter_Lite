@@ -58,7 +58,7 @@
 .OUTPUTS
     CHECK-VERDICT: 0 PASS (Compare: nothing beyond the baseline / Capture: every program captured),
     1 FAIL (Compare found a difference), 2 COULD NOT VERIFY (nothing could be run, or a program refused).
-    The last line is `ExchangeBaseline: <WORD> (..)`. Hand-run (tools\check-placement.jsonl).
+    The last line is `ExchangeBaseline: <WORD> (..)`. Hand-run (scripts\check-placement.jsonl).
 #>
 [CmdletBinding()]
 param(
@@ -76,7 +76,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 $check = 'ExchangeBaseline'
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -111,7 +112,13 @@ $blockedBy = @{
 }
 
 function Get-RunningOf([string[]]$Names) {
-    return ,@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $Names -contains $_.ProcessName })
+    $found = New-Object System.Collections.Generic.List[object]
+    foreach ($n in $Names) {
+        foreach ($p in @(Get-FileDoProcesses -Name $n)) {
+            [void]$found.Add($p)
+        }
+    }
+    return ,@($found.ToArray())
 }
 
 # ---- registry -----------------------------------------------------------------------------
@@ -136,7 +143,7 @@ function Get-ValueNames([string]$PsPath) {
 }
 
 function Export-Hive([string]$File) {
-    if (Test-Path -LiteralPath $File) { Remove-Item -LiteralPath $File -Force }
+    if (Test-Path -LiteralPath $File) { Remove-FileDoItem -Path $File -Permanent }
     & reg.exe export $hiveReg $File /y 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { return $false }
     return (Test-Path -LiteralPath $File) -and ((Get-Item -LiteralPath $File).Length -gt 0)
@@ -212,7 +219,7 @@ function Build-Scratch([string]$Project, [string]$Name, [string]$ExeName) {
 function Invoke-Capture([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bool]$CloseWindow) {
     $running = Get-RunningOf $blockedBy[$Name]
     if ($running.Count -gt 0) {
-        $who = ($running | ForEach-Object { "$($_.ProcessName) (pid $($_.Id))" }) -join ', '
+        $who = ($running | ForEach-Object { "$([IO.Path]::GetFileNameWithoutExtension([string]$_.name)) (pid $($_.pid))" }) -join ', '
         return [ordered]@{
             program = $Name; captured = $false
             reason  = "$who is already running: its single-instance mutex is machine-session wide (a second copy would forward its launch to it and exit) and the settings key is shared"
@@ -349,8 +356,10 @@ function Write-Provenance([string]$Dir) {
         '# reference-share files), then tests\Integration\ExchangeBaseline.ps1 -Mode Provenance (this file).',
         "# written: $([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC",
         '# FILE<TAB>SHA-256')
+    $hashMap = Get-FileDoDirSha256Map -Path $Dir
     foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File | Where-Object { $_.Name -ne 'PROVENANCE.txt' } | Sort-Object Name)) {
-        $lines += "$($f.Name)`t$((Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash.ToLowerInvariant())"
+        $h = if ($hashMap.ContainsKey($f.FullName)) { $hashMap[$f.FullName] } else { Get-FileDoSha256 -Path $f.FullName }
+        $lines += "$($f.Name)`t$h"
     }
     [IO.File]::WriteAllText((Join-Path $Dir 'PROVENANCE.txt'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
     Write-Host "  wrote PROVENANCE.txt ($(@($lines | Where-Object { $_ -notmatch '^#' }).Count) file hash(es))" -ForegroundColor Green

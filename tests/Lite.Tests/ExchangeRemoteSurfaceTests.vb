@@ -89,6 +89,48 @@ Public Class ExchangeRemoteSurfaceTests
         Assert.False(RemoteCommandAnswers.TryArgWords("[1,2]", shareManifest.Find("broadcast stop"), words))
     End Sub
 
+    <Fact>
+    Public Sub ApplyElevationPolicy_aligns_advertised_access_with_elevation_refusals_across_manifests()
+        For Each kept As String In {"commands", "version", "device status", "device volume-get", "device lock"}
+            Assert.False(RemoteCommandAnswers.IsBlockedWhenElevated(kept), kept)
+        Next
+        For Each blocked As String In {"status", "exchange status", "show", "quit", "open", "file current", "resource list", "share list", "broadcast list", "schedule list", "device exec"}
+            Assert.True(RemoteCommandAnswers.IsBlockedWhenElevated(blocked), blocked)
+        Next
+
+        Dim grantLookup As Func(Of String, String) = Function(v) If(v = "share list", "ask", If(v = "quit", "no-access", "always"))
+        Dim nonElevatedLookup As Func(Of String, String) = RemoteCommandAnswers.ApplyElevationPolicy(grantLookup, isElevated:=False)
+        Assert.Equal("always", nonElevatedLookup("status"))
+        Assert.Equal("ask", nonElevatedLookup("share list"))
+        Assert.Equal("no-access", nonElevatedLookup("quit"))
+
+        Dim shareElevated As CommandManifest = RemoteVerbCatalogue.RemoteManifest(
+            ShareManagerCommandTable.Build(),
+            accessOf:=RemoteCommandAnswers.ApplyElevationPolicy(Function(v) "always", isElevated:=True))
+        For Each spec As CommandSpec In shareElevated.Commands
+            Dim expected As String = If(RemoteCommandAnswers.IsBlockedWhenElevated(spec.Name), "no-access", "always")
+            Assert.Equal(expected, spec.Remote.Access)
+        Next
+        Assert.Equal("no-access", shareElevated.Find("status").Remote.Access)
+        Assert.Equal("no-access", shareElevated.Find("exchange status").Remote.Access)
+        Assert.Equal("no-access", shareElevated.Find("device exec").Remote.Access)
+        Assert.Equal("always", shareElevated.Find("commands").Remote.Access)
+        Assert.Equal("always", shareElevated.Find("version").Remote.Access)
+        Assert.Equal("always", shareElevated.Find("device status").Remote.Access)
+
+        Dim viewerElevated As CommandManifest = RemoteVerbCatalogue.RemoteManifest(
+            ViewerCommandTable.Build(),
+            accessOf:=RemoteCommandAnswers.ApplyElevationPolicy(Function(v) "always", isElevated:=True))
+        For Each spec As CommandSpec In viewerElevated.Commands
+            Dim expected As String = If(RemoteCommandAnswers.IsBlockedWhenElevated(spec.Name), "no-access", "always")
+            Assert.Equal(expected, spec.Remote.Access)
+        Next
+        Assert.Equal("no-access", viewerElevated.Find("status").Remote.Access)
+        Assert.Equal("no-access", viewerElevated.Find("open").Remote.Access)
+        Assert.Equal("no-access", viewerElevated.Find("resource list").Remote.Access)
+        Assert.Equal("always", viewerElevated.Find("device status").Remote.Access)
+    End Sub
+
     ' --- ViewerExchangeObserve safe observation payloads ---------------------------------------------
 
     <Fact>

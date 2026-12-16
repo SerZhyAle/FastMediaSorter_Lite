@@ -75,7 +75,7 @@
     beside it show none of section 2), 1 FAIL (the probe failed, or an unconfigured program showed
     an exchange row), 2 COULD NOT VERIFY (the server or the probe could not be built or started, or
     a program could not be run - its mutex held, no dotnet, no exe). The last line is
-    `ExchangeFixture: <WORD> (..)`. Hand-run (tools\check-placement.jsonl).
+    `ExchangeFixture: <WORD> (..)`. Hand-run (scripts\check-placement.jsonl).
 #>
 [CmdletBinding()]
 param(
@@ -95,7 +95,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 $check = 'ExchangeFixture'
 
 # The scratch root of the CLIENT half must not contain the word "exchange": the client's own log names
@@ -318,7 +319,7 @@ function Get-ValueNames([string]$PsPath) {
 }
 
 function Export-Hive([string]$File) {
-    if (Test-Path -LiteralPath $File) { Remove-Item -LiteralPath $File -Force }
+    if (Test-Path -LiteralPath $File) { Remove-FileDoItem -Path $File -Permanent }
     & reg.exe export $hiveReg $File /y 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { return $false }
     return (Test-Path -LiteralPath $File) -and ((Get-Item -LiteralPath $File).Length -gt 0)
@@ -358,9 +359,9 @@ function Get-Endpoints([int]$ProcId) {
 
 # One program on a clean profile: the scriptable rows of 204 section 2, observed - not trusted.
 function Invoke-UnconfiguredRun([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bool]$CloseWindow) {
-    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $blockedNames -contains $_.ProcessName })
+    $running = @($blockedNames | ForEach-Object { Get-FileDoProcesses -Name $_ })
     if ($running.Count -gt 0) {
-        $who = ($running | ForEach-Object { "$($_.ProcessName) (pid $($_.Id))" }) -join ', '
+        $who = ($running | ForEach-Object { "$([IO.Path]::GetFileNameWithoutExtension([string]$_.name)) (pid $($_.pid))" }) -join ', '
         return [ordered]@{ program = $Name; ran = $false; reason = "$who is already running - the clean profile would empty the settings key it uses" }
     }
     if (-not (Test-Path -LiteralPath $Exe)) {
@@ -569,5 +570,5 @@ if ($notRun.Count -gt 0) {
 }
 
 # everything passed: remove what this run created (nothing else)
-try { Remove-Item -LiteralPath $dataDir -Recurse -Force -ErrorAction Stop } catch { Write-Host "  the data directory could not be removed: $dataDir" -ForegroundColor Yellow }
+try { Remove-FileDoItem -Path $dataDir -Permanent } catch { Write-Host "  the data directory could not be removed: $dataDir" -ForegroundColor Yellow }
 Exit-Verdict $check 0 "the configured deployment answers the whole wire (probe PASS, fingerprint $($inspect.fingerprint)) and the unconfigured $(@($programs.Keys) -join ' and ') beside it shows none of section 2"

@@ -391,7 +391,7 @@ Namespace Lite.Tests
             Return Assert.Single(M3uPlaylistReader.ReadPath(path).Rows)
         End Function
 
-        ''' <summary>The rows <c>tools/Export-StreamFacetTables.ps1</c> makes of a vendored file: no comment, no header, padded
+        ''' <summary>The rows <c>scripts/Export-StreamFacetTables.ps1</c> makes of a vendored file: no comment, no header, padded
         ''' to the column count, fields joined by a bar.</summary>
         Private Shared Function SourceRows(fileName As String, columns As Integer, header As String) As String()
             Dim rows As New List(Of String)()

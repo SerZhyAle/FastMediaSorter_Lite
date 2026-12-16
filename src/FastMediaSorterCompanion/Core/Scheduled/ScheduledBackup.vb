@@ -10,22 +10,29 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Text.RegularExpressions
 
-' Backup of a folder (tickets L0298, L0346): FileDO's `backup` verb with numbered generation sets (`CLI-EVENT-STREAM` 0.17)
-' or dated retention + monthly-first preservation (`CLI-EVENT-STREAM` 0.18, `keep-days` / `keep-monthly` / `skip-links`).
+' Backup of a folder (tickets L0298, L0346, FMSWIN-0845): FileDO's `backup` verb with numbered generation sets
+' (`CLI-EVENT-STREAM` 0.17) or dated retention + monthly-first preservation (`CLI-EVENT-STREAM` 0.18) and unified
+' container exit codes (`CLI-EVENT-STREAM` 0.19, `FDSEC-BEHAVIOUR` 2.0).
 
-''' <summary>How one backup run ended, read from the `result` event, the exit class and the reason tokens (0.17 item F).</summary>
+''' <summary>How one backup run ended, read from the `result` event, the exit class and the reason tokens (0.19 rule 11, item F).</summary>
 Friend Enum BackupEnding
     Done = 0
     ''' <summary>The run stopped because this run asked it to; nothing was retired (item D3).</summary>
     Stopped = 1
     ''' <summary>Class 10: the definition is refused however often it is tried. The operation is parked until edited.</summary>
     DefinitionRefused = 2
-    ''' <summary>Class 11, 13, 15, or 2 with `file-in-use`: an obstacle that may pass. The operation waits at a wall.</summary>
+    ''' <summary>Class 11, 13, 15, 24 (`container-busy`), or 2 with `file-in-use`: an obstacle that may pass. The operation waits at a wall.</summary>
     Obstacle = 3
     ''' <summary>`Failed`, exit 1: a defect was proven.</summary>
     Failed = 4
     ''' <summary>Anything else: no result, a refused carrier, a verdict its code contradicts, or a class of neither kind.</summary>
     NotProven = 5
+    ''' <summary>`Failed`, exit 20 (`FDSEC-BEHAVIOUR` 2.0): wrong credential, not a container, or tampering.</summary>
+    ContainerCredentialOrTamper = 6
+    ''' <summary>`Failed`, exit 21 (`FDSEC-BEHAVIOUR` 2.0): damaged, truncated, or structurally impossible container.</summary>
+    ContainerDamaged = 7
+    ''' <summary>`Not proven`, exit 22 (`FDSEC-BEHAVIOUR` 2.0): unsupported container version, suite, flag, slot kind, or build capability.</summary>
+    ContainerUnsupported = 8
 End Enum
 
 Friend Module BackupCommandLine
@@ -123,7 +130,7 @@ Friend Module BackupCommandLine
         Return found
     End Function
 
-    ''' <summary>Item F, cross-checked with rule 11 and the exit table of the amendment of 2026-11-10.</summary>
+    ''' <summary>Item F, cross-checked with CLI-EVENT-STREAM 0.19 rule 11 and FDSEC-BEHAVIOUR 2.0.</summary>
     Friend Function Classify(events As FillEvents, exitCode As Integer?, stopRequested As Boolean) As BackupEnding
         If events Is Nothing OrElse events.Refused OrElse Not events.HasResult Then
             Return If(stopRequested, BackupEnding.Stopped, BackupEnding.NotProven)
@@ -132,18 +139,25 @@ Friend Module BackupCommandLine
         Select Case events.Verdict
             Case "Failed"
                 ' A proven defect outranks a stop (rule 15).
-                Return If(code = 1, BackupEnding.Failed, BackupEnding.NotProven)
+                Select Case code
+                    Case 1 : Return BackupEnding.Failed
+                    Case FillEvents.ContainerCredentialOrTamperExit : Return BackupEnding.ContainerCredentialOrTamper
+                    Case FillEvents.ContainerDamagedExit : Return BackupEnding.ContainerDamaged
+                    Case Else : Return BackupEnding.NotProven
+                End Select
             Case "Done", "Passed"
                 If stopRequested Then Return BackupEnding.Stopped
                 Return If(code = 0, BackupEnding.Done, BackupEnding.NotProven)
             Case "Stopped"
-                Return If(stopRequested AndAlso (code = 16 OrElse code = 0), BackupEnding.Stopped, BackupEnding.NotProven)
+                Return If(stopRequested AndAlso code = FillEvents.StoppedExit, BackupEnding.Stopped, BackupEnding.NotProven)
             Case "Not proven"
                 If stopRequested Then Return BackupEnding.Stopped
                 Select Case code
                     Case 10 : Return BackupEnding.DefinitionRefused
-                    Case 11, 13, 15 : Return BackupEnding.Obstacle
+                    Case 11, 13, 15, FillEvents.ContainerBusyExit : Return BackupEnding.Obstacle
                     Case 2 : Return If(events.Reasons.Contains("file-in-use"), BackupEnding.Obstacle, BackupEnding.NotProven)
+                    Case FillEvents.ContainerUnsupportedExit : Return BackupEnding.ContainerUnsupported
+                    Case 12, 14, FillEvents.ContainerTransportUnavailableExit : Return BackupEnding.NotProven
                     Case Else : Return BackupEnding.NotProven
                 End Select
         End Select
@@ -162,6 +176,7 @@ Friend Module BackupCommandLine
             Case 13 : Return "disk-full|" & destination
             Case 15 : Return "transport|" & If(sourceExists, destination, source)
             Case 2 : Return "locked|" & source
+            Case FillEvents.ContainerBusyExit : Return "locked|" & destination
             Case Else : Return If(sourceExists, "destination-unreachable|" & destination, "source-unreachable|" & source)
         End Select
     End Function

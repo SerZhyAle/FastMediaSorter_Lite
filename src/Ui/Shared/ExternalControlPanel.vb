@@ -76,7 +76,7 @@ Friend NotInheritable Class ExternalControlPanel
         Dim ordered As IReadOnlyList(Of ExternalControlTargetItem) = ExternalControlPanelModel.OrderTargets(runtime.DevicesNow())
         If ordered.Count = 0 Then
             Return New SettingBase() {
-                New InfoSetting(ExternalControlKeys.C1Empty, W(ExternalControlKeys.C1)) With {
+                New InfoSetting(ExternalControlKeys.C1Empty, String.Empty) With {
                     .Value = Function() W(ExternalControlKeys.C1Empty)}}
         End If
 
@@ -93,6 +93,7 @@ Friend NotInheritable Class ExternalControlPanel
 
         If reachable.Count > 0 Then
             rows.Add(New ChoiceSetting("c1-picker", W(ExternalControlKeys.C1)) With {
+                .Style = ChoiceStyle.Radio,
                 .Choices = Function() reachable.Select(
                     Function(item, idx) New ChoiceItem(item.Device.DeviceId, ExternalControlModel.TargetDeviceCaption(item.Device)) With {
                         .AutomationId = ExternalControlElementIds.Device(idx + 1)}).ToArray(),
@@ -410,10 +411,10 @@ Friend NotInheritable Class ExternalControlPanel
     Friend Shared Function BuildDisallowedGroup(ports As ExternalControlPorts, viewState As ExternalControlViewUiState) As SettingGroup
         Dim runtime As ExternalControlControllerHost = ports.Controller
         Return New SettingGroup(ExternalControlKeys.NotAllowedThere, ExternalControlWords.NotAllowedGroupTitle()) With {
+            .DynamicCaption = Function() ExternalControlWords.TextF(ExternalControlKeys.NotAllowedThere, DisallowedVerbs(runtime).Count),
             .InitiallyOpen = False,
             .VisibleWhen = Function() viewState.ActiveView = ExternalControlView.ControlOthers AndAlso
                                       DisallowedVerbs(runtime).Count > 0,
-            .Summary = Function() ExternalControlWords.TextF(ExternalControlKeys.NotAllowedThere, DisallowedVerbs(runtime).Count),
             .DynamicRows = Function() BuildDisallowedRows(runtime)}
     End Function
 
@@ -483,9 +484,12 @@ Friend NotInheritable Class ExternalControlPanel
     Private Shared Function CurrentPlan(runtime As ExternalControlControllerHost,
                                         chosen As RemoteControlTargetDevice,
                                         manifest As RemoteControlOfferedManifest) As ExternalControlPanelPlan
+        Dim rawProgram As String = If(Not String.IsNullOrWhiteSpace(chosen.ProgramName),
+                                      chosen.ProgramName,
+                                      If(manifest IsNot Nothing, manifest.Product, String.Empty))
         Return ExternalControlPanelModel.BuildPanel(
             manifest,
-            chosen.ProgramName,
+            ExternalControlWords.ProgramDisplayName(rawProgram),
             runtime.IsPowerCountdownActive(chosen.DeviceId),
             PanelText())
     End Function

@@ -84,7 +84,7 @@ Public Class AppCommandsTests
     Public Sub Docs_cli_commands_json_equals_the_table_in_code()
         Dim onDisk As String = Normalized(Path.Combine(RepoRoot(), "docs", "cli-commands.json"))
         Assert.True(String.Equals(ViewerCommandTable.Build().ToJsonText(), onDisk, StringComparison.Ordinal),
-                    "docs/cli-commands.json is stale: run pwsh -NoProfile -File tools/Build-CliDocs.ps1")
+                    "docs/cli-commands.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
     End Sub
 
     <Fact>
@@ -92,14 +92,14 @@ Public Class AppCommandsTests
         ' L0316: the file holds the viewer's document, then the Share Manager's section - both from their tables.
         Dim onDisk As String = Normalized(Path.Combine(RepoRoot(), "docs", "CLI.md"))
         Assert.True(String.Equals(CliDocument.Markdown(), onDisk, StringComparison.Ordinal),
-                    "docs/CLI.md is stale: run pwsh -NoProfile -File tools/Build-CliDocs.ps1")
+                    "docs/CLI.md is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
     End Sub
 
     <Fact>
     Public Sub Docs_share_manager_json_equals_the_table_in_code()
         Dim onDisk As String = Normalized(Path.Combine(RepoRoot(), "docs", "cli-commands.share-manager.json"))
         Assert.True(String.Equals(ShareManagerCommandTable.Build().ToJsonText(), onDisk, StringComparison.Ordinal),
-                    "docs/cli-commands.share-manager.json is stale: run pwsh -NoProfile -File tools/Build-CliDocs.ps1")
+                    "docs/cli-commands.share-manager.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
     End Sub
 
     <Fact>
@@ -589,6 +589,60 @@ Public Class AppCommandsTests
         Dim back As CommandResponse = Nothing
         Assert.True(CommandResponse.TryParse("{""schemaVersion"":1,""requestId"":""x"",""status"":""failed"",""exitCode"":99}", back))
         Assert.Equal(CommandExit.Failed, back.ExitCode)
+    End Sub
+
+    <Fact>
+    Public Sub App_commands_0_6_recognizes_container_exit_band_20_to_24_and_optional_command_verdict()
+        For Each code As Integer In {0, 1, 2, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24}
+            Assert.True(CommandExit.IsKnown(code), code.ToString())
+        Next
+        For Each code As Integer In {3, 9, 17, 19, 25, 99}
+            Assert.False(CommandExit.IsKnown(code), code.ToString())
+        Next
+
+        Assert.Equal("Done", CommandResponse.VerdictFor(CommandStatus.Done, CommandExit.Done))
+        Assert.Equal("Done", CommandResponse.VerdictFor(CommandStatus.Accepted, CommandExit.Done))
+        Assert.Equal("Failed", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Failed))
+        Assert.Equal("Failed", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerCredentialOrTamper))
+        Assert.Equal("Failed", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerDamaged))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.NotProven))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Usage))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Network))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerUnsupported))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerTransportUnavailable))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerBusy))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Refused, CommandExit.Usage))
+        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Busy, CommandExit.NotReady))
+        Assert.Equal("Stopped", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Stopped))
+
+        Dim resp As CommandResponse = CommandResponse.Done("id-06", "Ready.")
+        resp.Command = "status"
+        Dim line As String = resp.ToLine()
+        Assert.Contains("""command"":""status""", line)
+        Assert.Contains("""verdict"":""Done""", line)
+        Dim parsed As CommandResponse = Nothing
+        Assert.True(CommandResponse.TryParse(line, parsed))
+        Assert.Equal("status", parsed.Command)
+        Assert.Equal("Done", parsed.Verdict)
+
+        Dim withoutCmd As CommandResponse = CommandResponse.ForReason("id-06b", CommandReasons.BadArgument, "Bad.")
+        Dim noCmdLine As String = withoutCmd.ToLine()
+        Assert.DoesNotContain("""command""", noCmdLine)
+        Assert.Contains("""verdict"":""Not proven""", noCmdLine)
+
+        Dim data As New JsonObject()
+        data.Add("blob", New String("x"c, CommandBounds.MaxResponseBytes))
+        Dim big As CommandResponse = CommandResponse.Done("id-06c", "ok", data)
+        big.Command = "share list"
+        Dim boundedLine As String = big.ToBoundedLine("too large")
+        Assert.Contains("""command"":""share list""", boundedLine)
+        Assert.Contains("""verdict"":""Failed""", boundedLine)
+
+        Dim containerResp As CommandResponse = Nothing
+        Assert.True(CommandResponse.TryParse("{""schemaVersion"":1,""requestId"":""c"",""command"":""fdsec"",""status"":""failed"",""verdict"":""Not proven"",""exitCode"":22}", containerResp))
+        Assert.Equal(22, containerResp.ExitCode)
+        Assert.Equal("fdsec", containerResp.Command)
+        Assert.Equal("Not proven", containerResp.Verdict)
     End Sub
 
     ' --- files: the reply folder, rule 9, rule 14, rule 5 --------------------------------------------

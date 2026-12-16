@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fixture self-test of tools/Test-DriveClientArtifact.ps1 (specification L0306 section 4.4): the check finds a
+    Fixture self-test of scripts/Test-DriveClientArtifact.ps1 (specification L0306 section 4.4): the check finds a
     real AssemblyMetadata client pair, passes the expected state, fails each broken delivery for its own reason,
     and never prints a value.
 
@@ -12,7 +12,7 @@
     MSIX-shaped archive. Runs the check against them as a child process and expects an exit code and a message
     per case; every child's output must hold neither fake value. The fake values are generated at run time.
     Nothing in the repository is read or written. About fifteen child processes: run it after a change to the
-    check, not at every closure (tools\check-placement.jsonl).
+    check, not at every closure (scripts\check-placement.jsonl).
 
     Ends in the shared one-line verdict (CHECK-VERDICT).
 #>
@@ -20,12 +20,13 @@
 param()
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 $name = 'DriveClientArtifact'
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict $name 2 'the self-test could not run' }
-Write-Subject $name 'tools/Test-DriveClientArtifact.ps1 against throw-away executables and archives'
+Write-Subject $name 'scripts/Test-DriveClientArtifact.ps1 against throw-away executables and archives'
 
-$Check = Join-Path $RepoRoot 'tools\Test-DriveClientArtifact.ps1'
+$Check = Join-Path $RepoRoot 'scripts\Test-DriveClientArtifact.ps1'
 $pwsh = (Get-Process -Id $PID).Path
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { Exit-Verdict $name 2 'the .NET Framework C# compiler (csc.exe) was not found' }
@@ -57,7 +58,7 @@ function New-Exe([string]$folder, [object[]]$pairs, [bool]$marker = $true) {
     $exe = Join-Path $dir 'FastMediaSorterCompanion.exe'
     $out = & $csc /nologo /target:exe "/out:$exe" $src 2>&1
     if ($LASTEXITCODE -ne 0) { throw "csc failed for ${folder}: $out" }
-    Remove-Item -LiteralPath $src
+    Remove-FileDoItem -Path $src -Permanent
     $exe
 }
 
@@ -124,7 +125,7 @@ try {
     Expect 'differs from the shell pair'              1 'differs from this shell'        @('-Path', $configured, '-CompareEnvironment') @{ id = $idB; secret = $secretB }
     Expect 'no shell pair to compare with'            2 'not both set'                   @('-Path', $configured, '-CompareEnvironment')
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count) { Exit-Verdict $name 1 "$($failures.Count) case(s) wrong: $($failures -join '; ')" }

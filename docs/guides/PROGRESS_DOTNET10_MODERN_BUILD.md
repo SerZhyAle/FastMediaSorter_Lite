@@ -52,7 +52,7 @@
 `dotnet publish src/Modern/...` - каждый упаковщик теперь делает этот publish сам
 и кладёт в стейдж только exe (деревья поддержки уже пришли из `bin\Release`).
 
-- `tools/Build-Installer.ps1`, `tools/Build-OfflineRelease.ps1` - publish modern +
+- `scripts/Build-Installer.ps1`, `scripts/Build-OfflineRelease.ps1` - publish modern +
   оба exe в стейдж; проверка наличия перевешена на x86-exe.
 - `.github/workflows/release.yml` - шаг «Publish viewer (.NET 10 x64
   self-contained)» -> `modern-publish/`, стейджится рядом с x86. `-p:ReleaseVersion`
@@ -68,7 +68,7 @@
     ставятся всегда. **Решение владельца 2026-07-16.**
   - Исключение `win-x86` из компонента кодеков убрано: решение о payload теперь
     живёт в ОДНОМ месте - `Prepare-OcrOfflinePayload.ps1`.
-- `tools/Prepare-OcrOfflinePayload.ps1` - трим x86 стал ключом **`-KeepX86`**
+- `scripts/Prepare-OcrOfflinePayload.ps1` - трим x86 стал ключом **`-KeepX86`**
   (по умолчанию ТРИМИТ). **Решение владельца:** x86-либы (~100 МБ) в пакет НЕ
   везём - x86-вьювер докачивает кодеки/OCR в `%LOCALAPPDATA%` при первом
   использовании (`OptionalRuntimeManager`). `-KeepX86` - для будущего

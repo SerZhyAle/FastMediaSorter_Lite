@@ -77,13 +77,18 @@ Namespace Shell
         End Function
 
         Friend Const DefaultDrawerBreakpoint As Double = 720.0
+        Friend Const DefaultPageMinUnits As Double = 480.0
+        Friend Const RailHandleUnits As Double = 6.0
+        Friend Const RailStepUnits As Double = 16.0
+        Friend Const RailBigStepUnits As Double = 64.0
 
         Friend Shared Function IsNarrowForDrawer(width As Double, metrics As KitMetrics) As Boolean
             Dim bp As Double = If(metrics IsNot Nothing AndAlso metrics.DrawerBreakpoint > 0.0, metrics.DrawerBreakpoint, DefaultDrawerBreakpoint)
             Return width > 0.0 AndAlso width < bp
         End Function
 
-        ''' <summary>widestRow = 0 -> RailDefaultWidth; else Ceiling(widestRow) clamped to RailMinWidth .. RailMaxWidth.</summary>
+        ''' <summary>widestRow = 0 -> RailDefaultWidth; else Ceiling(widestRow) clamped to RailMinWidth .. RailMaxWidth.
+        ''' RailMaxWidth limits only this derived width (SETTINGS-NAVIGATION 2.9 section 2 rule 8).</summary>
         Friend Shared Function RailWidth(widestRow As Double, metrics As KitMetrics) As Double
             If metrics Is Nothing Then Throw New ArgumentNullException(NameOf(metrics))
             If widestRow <= 0.0 Then Return metrics.RailDefaultWidth
@@ -91,6 +96,44 @@ Namespace Shell
             If ceiled < metrics.RailMinWidth Then Return metrics.RailMinWidth
             If ceiled > metrics.RailMaxWidth Then Return metrics.RailMaxWidth
             Return ceiled
+        End Function
+
+        ''' <summary>Widest rail a window allows: the page keeps its narrow-layout minimum and the rail never exceeds
+        ''' half of the window (SETTINGS-NAVIGATION 2.9 section 2 rule 8).</summary>
+        Friend Shared Function MaxRailWidth(windowWidth As Double, metrics As KitMetrics) As Double
+            Dim f As Double = Math.Max(0.5, If(metrics IsNot Nothing, metrics.Factor, 1.0))
+            Return Math.Min(windowWidth - DefaultPageMinUnits * f, windowWidth * 0.5)
+        End Function
+
+        ''' <summary>Clamps a rail width into [minWidth, max(minWidth, maxWidth)]; non-finite values yield minWidth.</summary>
+        Friend Shared Function ClampRailWidth(width As Double, minWidth As Double, maxWidth As Double) As Double
+            If Double.IsNaN(width) OrElse Double.IsInfinity(width) Then Return minWidth
+            Dim hi As Double = Math.Max(minWidth, maxWidth)
+            Return Math.Max(minWidth, Math.Min(hi, width))
+        End Function
+
+        ''' <summary>Effective shown rail width: derived width when no user choice is stored or the window is in
+        ''' narrow drawer mode; otherwise the user's logical units scaled by Factor and clamped to
+        ''' [RailMinWidth, MaxRailWidth]. An unmeasured window (width &lt;= 0) keeps the choice above RailMinWidth
+        ''' until the first layout measures the window.</summary>
+        Friend Shared Function EffectiveRailWidth(userUnits As Integer, derivedWidth As Double,
+                                                  windowWidth As Double, metrics As KitMetrics) As Double
+            If metrics Is Nothing Then Throw New ArgumentNullException(NameOf(metrics))
+            If userUnits <= 0 Then Return derivedWidth
+            Dim f As Double = Math.Max(0.5, metrics.Factor)
+            If windowWidth <= 0.0 Then Return Math.Max(metrics.RailMinWidth, userUnits * f)
+            If IsNarrowForDrawer(windowWidth, metrics) Then Return derivedWidth
+            Return ClampRailWidth(userUnits * f, metrics.RailMinWidth, MaxRailWidth(windowWidth, metrics))
+        End Function
+
+        ''' <summary>Converts a requested shown rail width into clamped logical units (&gt;= 1) for persistence.</summary>
+        Friend Shared Function RailWidthToUnits(shownWidth As Double, windowWidth As Double, metrics As KitMetrics) As Integer
+            If metrics Is Nothing Then Throw New ArgumentNullException(NameOf(metrics))
+            Dim f As Double = Math.Max(0.5, metrics.Factor)
+            Dim clamped As Double = If(windowWidth > 0.0,
+                                       ClampRailWidth(shownWidth, metrics.RailMinWidth, MaxRailWidth(windowWidth, metrics)),
+                                       ClampRailWidth(shownWidth, metrics.RailMinWidth, Double.MaxValue))
+            Return Math.Max(1, CInt(Math.Round(clamped / f)))
         End Function
 
         ''' <summary>Units, each axis alone: Default times factor; cut to 90 % of the work area; then raised to

@@ -14,10 +14,10 @@
 
       1. BUILD  - two packagers, one version. The Server package is cut from the User
                   stage of the SAME version through its payload record (L0307), so
-                  tools\Build-Installer.ps1 runs first (msbuild, the mainline publish, the
+                  scripts\Build-Installer.ps1 runs first (msbuild, the mainline publish, the
                   Share Manager, the vendored worker, the exchange server; -SkipOcr, because
                   nothing verified here installs the viewer's offline OCR models) and
-                  tools\Build-ServerInstaller.ps1 then compiles dist\..-server-setup.exe
+                  scripts\Build-ServerInstaller.ps1 then compiles dist\..-server-setup.exe
                   from that stage. Both give the exchange gate the same value.
                   Unelevated, and no v* tag: a local "сборка", never a "релиз".
       2. INSTALL- runs that setup.exe silently. This is the ONLY step that elevates, so
@@ -104,6 +104,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+. (Join-Path $root 'scripts\lib\FileDoCli.ps1')
 
 $ServiceName   = 'FastMediaSorterCompanionSFTP'
 $PipeName      = 'fms-companion'
@@ -167,7 +168,7 @@ function Get-HostKeyFingerprint {
 
 function Get-Sha256([string]$path) {
     if (-not (Test-Path -LiteralPath $path)) { return $null }
-    (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    Get-FileDoSha256 -Path $path -Upper
 }
 
 # Write-Error cannot end a run with a chosen exit code here: under
@@ -253,14 +254,14 @@ if ($SkipBuild) {
     # never the viewer's offline OCR models - so fetching them would only cost time.
     Write-Host "Building the User stage, version $Version (the Server package is cut from it).." -ForegroundColor Cyan
     $global:LASTEXITCODE = 0
-    & (Join-Path $root 'tools\Build-Installer.ps1') @buildArgs -SkipOcr
-    if ($LASTEXITCODE -ne 0) { Fail "tools\Build-Installer.ps1 failed (exit $LASTEXITCODE) - nothing installed." $LASTEXITCODE }
+    & (Join-Path $root 'scripts\Build-Installer.ps1') @buildArgs -SkipOcr
+    if ($LASTEXITCODE -ne 0) { Fail "scripts\Build-Installer.ps1 failed (exit $LASTEXITCODE) - nothing installed." $LASTEXITCODE }
     Write-Host ""
 
     Write-Host "Building the Server installer, version $Version.." -ForegroundColor Cyan
     $global:LASTEXITCODE = 0
-    & (Join-Path $root 'tools\Build-ServerInstaller.ps1') @buildArgs
-    if ($LASTEXITCODE -ne 0) { Fail "tools\Build-ServerInstaller.ps1 failed (exit $LASTEXITCODE) - nothing installed." $LASTEXITCODE }
+    & (Join-Path $root 'scripts\Build-ServerInstaller.ps1') @buildArgs
+    if ($LASTEXITCODE -ne 0) { Fail "scripts\Build-ServerInstaller.ps1 failed (exit $LASTEXITCODE) - nothing installed." $LASTEXITCODE }
     $setupPath = Join-Path $root ("dist\FastMediaSorter-$Version-windows-x64-server-setup.exe")
     if (-not (Test-Path -LiteralPath $setupPath)) { Fail "Expected package not found: $setupPath" }
 }

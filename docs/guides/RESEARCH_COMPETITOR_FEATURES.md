@@ -288,8 +288,8 @@ aftershoot.com, narrative.so, learn.microsoft.com (PowerToys/WIC).
 The programs researched above are competitors under the owner's decision of 2026-10-09: no published surface names
 them - not a page, a README, a listing, a winget tag, a Store search term, a GitHub topic or an outreach text, and never
 as "an alternative to" one. This guide is the one place the names may stay, so it is also where the gate reads them
-from: `tools/Test-SitePositioning.ps1` takes the block below (one term per line, whole word, any case) and fails when a
-term appears in a file that `discoverability.competitorScan` of `tools/site-facts.json` lists.
+from: `scripts/Test-SitePositioning.ps1` takes the block below (one term per line, whole word, any case) and fails when a
+term appears in a file that `discoverability.competitorScan` of `scripts/site-facts.json` lists.
 
 Not competitors under that decision, so not listed: the built-in VLC engine and LibVLC (a bundled component's credit),
 WinSCP and FileZilla (SFTP clients the product interoperates with), and the platform names. Add a term here when a

@@ -327,10 +327,11 @@ Friend NotInheritable Class ExchangeEntryStore
             End Sub)
     End Function
 
-    Public Function ReplacePin(id As String, pin As String, kind As ExchangeCertificateKind) As Boolean
+    Public Function ReplacePin(id As String, pin As String, kind As ExchangeCertificateKind, Optional keyPin As String = "") As Boolean
         Dim e As ExchangeEntry = Find(id)
         If e Is Nothing Then Return False
-        Return Upsert(e.WithPin(pin, kind))
+        Dim keptKey As String = If(kind = ExchangeCertificateKind.Pinned AndAlso ExchangeTrust.IsFingerprint(keyPin), keyPin, "")
+        Return Upsert(e.WithPin(pin, kind, keptKey))
     End Function
 
     ''' <summary>Forgets the entry with its token, its device key and the keys it kept for other devices - its whole folder. An attached

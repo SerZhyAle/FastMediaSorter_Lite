@@ -18,7 +18,7 @@ Public Class ExchangeVocabularyTests
     Private Shared Function Root() As String
         Dim dir As New DirectoryInfo(AppContext.BaseDirectory)
         While dir IsNot Nothing
-            If File.Exists(Path.Combine(dir.FullName, "tools", "product-vocabulary.json")) Then Return dir.FullName
+            If File.Exists(Path.Combine(dir.FullName, "scripts", "product-vocabulary.json")) Then Return dir.FullName
             dir = dir.Parent
         End While
         Throw New DirectoryNotFoundException("Repository sources are required for the surface checks")
@@ -60,7 +60,7 @@ Public Class ExchangeVocabularyTests
 
     <Fact>
     Public Sub Forbidden_forms_fail_the_gate_patterns_and_network_words_remain_allowed()
-        Using doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "tools", "product-vocabulary.json")))
+        Using doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "scripts", "product-vocabulary.json")))
             For Each rule In doc.RootElement.EnumerateArray()
                 Dim rx As New Regex(rule.GetProperty("pattern").GetString())
                 For Each example In rule.GetProperty("forbidden").EnumerateArray()

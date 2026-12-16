@@ -13,6 +13,7 @@ Namespace Model
 
         Public ReadOnly Property Id As String             ' the id the remembered "expanded" flag is stored under
         Public ReadOnly Property Caption As String
+        Public Property DynamicCaption As Func(Of String) ' optional live caption overriding Caption on refresh
         Public Property Description As String             ' visible under the header while the group is open
         Public Property InitiallyOpen As Boolean          ' used only when nothing is remembered
         Public Property Collapsible As Boolean = True

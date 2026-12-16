@@ -564,4 +564,65 @@ Public Class ScheduledBackupTests
         End Try
     End Sub
 
+    <Fact>
+    Public Sub Container_exit_codes_20_to_24_keep_outcomes_distinct_and_follow_cli_event_stream_0_19()
+        Assert.Equal(BackupEnding.ContainerCredentialOrTamper, BackupCommandLine.Classify(Ended("Failed"), 20, False))
+        Assert.Equal(BackupEnding.ContainerCredentialOrTamper, BackupCommandLine.Classify(Ended("Failed"), 20, True))
+        Assert.Equal(BackupEnding.ContainerDamaged, BackupCommandLine.Classify(Ended("Failed"), 21, False))
+        Assert.Equal(BackupEnding.ContainerDamaged, BackupCommandLine.Classify(Ended("Failed"), 21, True))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Failed"), 22, False))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Failed"), 23, False))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Failed"), 24, False))
+
+        Assert.Equal(BackupEnding.ContainerUnsupported, BackupCommandLine.Classify(Ended("Not proven"), 22, False))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Not proven"), 23, False))
+        Assert.Equal(BackupEnding.Obstacle, BackupCommandLine.Classify(Ended("Not proven"), 24, False))
+        Assert.Equal("locked|E:\Bak", BackupCommandLine.WallDetail(BackupEnding.Obstacle, Ended("Not proven"), 24, "D:\P", "E:\Bak", True))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Not proven"), 12, False))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Not proven"), 14, False))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Not proven"), 20, False))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Not proven"), 21, False))
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(Ended("Stopped"), 0, True))
+
+        Dim fallback As String = ScheduledText.DescribeDetail("backup-x|D:\P")
+        Dim credMsg As String = ScheduledText.DescribeDetail("backup-container-credential|D:\P")
+        Dim dmgMsg As String = ScheduledText.DescribeDetail("backup-container-damaged|D:\P")
+        Dim unsupMsg As String = ScheduledText.DescribeDetail("backup-container-unsupported|D:\P")
+        Assert.NotEqual(fallback, credMsg)
+        Assert.NotEqual(fallback, dmgMsg)
+        Assert.NotEqual(fallback, unsupMsg)
+        Assert.Equal(3, New HashSet(Of String) From {credMsg, dmgMsg, unsupMsg}.Count)
+    End Sub
+
+    <Fact>
+    Public Sub Sealed_backup_executor_records_distinct_container_errors_for_20_21_22()
+        Dim source As String = TempFolder()
+        Dim destination As String = TempFolder()
+        Dim runs As String = TempFolder()
+        Try
+            For Each spec In {
+                Tuple.Create("Failed", 20, "backup-container-credential", "container-credential-or-tamper"),
+                Tuple.Create("Failed", 21, "backup-container-damaged", "container-damaged"),
+                Tuple.Create("Not proven", 22, "backup-container-unsupported", "container-unsupported")
+            }
+                Dim op As ScheduledOperation = BackupOp()
+                op.Source.Path = source
+                op.Destination.Path = destination
+                op.BackupSealed = True
+                Dim items As New List(Of ItemJournalEntry)()
+                Dim events As String = "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""" & spec.Item1 & """}}" & vbLf
+                Dim services As ScheduledServices = Launching(runs, "secret-pass", events, spec.Item2, New List(Of FillLaunch)())
+                services.ItemJournal = Sub(e As ItemJournalEntry) items.Add(e)
+                Dim result As ScheduledRunResult = New ScheduledExecutor(services).Run(op, CancellationToken.None)
+                Assert.Equal(ScheduledRunOutcome.Failed, result.Outcome)
+                Assert.Equal(spec.Item3 & "|" & source, result.FirstError)
+                Assert.Contains(items, Function(i) i.Verb = "backup" AndAlso i.Verdict = spec.Item4)
+            Next
+        Finally
+            Directory.Delete(source, recursive:=True)
+            Directory.Delete(destination, recursive:=True)
+            Directory.Delete(runs, recursive:=True)
+        End Try
+    End Sub
+
 End Class

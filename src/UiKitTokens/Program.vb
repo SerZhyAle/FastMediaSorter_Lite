@@ -6,7 +6,7 @@ Option Infer On
 Imports Sza.UiKit.Theme
 
 ''' <summary>The token export runner (FMSWIN-0576): writes the kit's design tokens to one
-''' machine-readable JSON file. Run by tools/Export-UiKitTokens.ps1, never by hand.</summary>
+''' machine-readable JSON file. Run by scripts/Export-UiKitTokens.ps1, never by hand.</summary>
 Module Program
 
     Function Main(args As String()) As Integer

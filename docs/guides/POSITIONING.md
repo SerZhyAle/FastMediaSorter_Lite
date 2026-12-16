@@ -3,8 +3,8 @@
 The one source every external surface is written from: the landing and its twelve locale pages, the server page, the authored READMEs (English, Russian, Ukrainian), the Store listing and the winget descriptions. No surface is written from another
 surface; where two disagree, this file decides which one is wrong (`SITE-REPRESENTATION` rules 1 and 2, tickets 155, 249 and 273).
 
-The machine form of everything below is [tools/site-facts.json](../../tools/site-facts.json), and
-[tools/Test-SitePositioning.ps1](../../tools/Test-SitePositioning.ps1) holds the surfaces to it. This file says it
+The machine form of everything below is [scripts/site-facts.json](../../scripts/site-facts.json), and
+[scripts/Test-SitePositioning.ps1](../../scripts/Test-SitePositioning.ps1) holds the surfaces to it. This file says it
 in prose and in the order; the data file carries the same values for a program to read. The two are compared by the
 gate, so a change starts here and in the data file, and only then in a surface.
 
@@ -21,7 +21,7 @@ on the same level as the manager, local sharing and the exchange server, because
 even when no folder is shared. The 2026-10-26 sentence named three parts and folded scheduling into the second; the
 2026-10-26 sentence itself replaced that of specification 249, which still called the first part a viewer and sorter
 and the second a folder-sharing service only (specification 273 section 2). The Russian and Ukrainian forms are the
-`ru.family` and `uk.family` of [tools/site-copy.json](../../tools/site-copy.json).
+`ru.family` and `uk.family` of [scripts/site-copy.json](../../scripts/site-copy.json).
 
 **Four components, one shared payload.** Scheduled file operations are a component of the positioning, not a package:
 they are run by the Share Manager, so every channel that carries the Share Manager carries them, and the User
@@ -133,7 +133,7 @@ of downloads.
 | Intent | The visitor wants .. | Entry page | Obtained as | What gets installed | The manager |
 | --- | --- | --- | --- | --- | --- |
 | **Manager first** | to sort and look at photos and videos and manage files across places | the landing page, the Store listing and the READMEs | the full package: the User installer, the portable ZIP, winget `SerZhyAle.FastMediaSorter`, the Microsoft Store | the manager; local sharing and scheduled file operations as optional parts that are off until switched on (both left out by the Compact type); a visitor who comes for scheduled operations takes this package, whose Setup ticks the scheduling item | always installed |
-| **Server first** | a machine that stays reachable with nobody signed in | the Server edition page, [server.html](../../server.html) | the Server edition: its own setup.exe and winget `SerZhyAle.FastMediaSorter.Server` | the folder-sharing service as a Windows service, plus FileDO hosting (ticked, optional); its Share Manager brings scheduled file operations, which run in the signed-in session, not in the service; the Media Exchange Server is not in this package | optional, unticked; the package is complete without it |
+| **Server first** | a machine that stays reachable with nobody signed in | the Server edition page, [site/server.html](../../site/server.html) | the Server edition: its own setup.exe and winget `SerZhyAle.FastMediaSorter.Server` | the folder-sharing service as a Windows service, plus FileDO hosting (ticked, optional); its Share Manager brings scheduled file operations, which run in the signed-in session, not in the service; the Media Exchange Server is not in this package | optional, unticked; the package is complete without it |
 
 The machine ids of the two intents stay `viewer-first` and `server-first` (the `profiles` block): ids, not wording.
 
@@ -157,16 +157,16 @@ A fact has one source, and a page that states it is compared with that source, n
 
 | Fact | Value | Source of truth | Held by |
 | --- | --- | --- | --- |
-| Interface languages | 13 | `Localization.Codes` in `src/Localization/Localization.vb`, and the locale keys of `tools/site-copy.json` | the gate reads both and the data file; every `N languages` of a scanned file must equal them |
+| Interface languages | 13 | `Localization.Codes` in `src/Localization/Localization.vb`, and the locale keys of `scripts/site-copy.json` | the gate reads both and the data file; every `N languages` of a scanned file must equal them |
 | Platform floor of the program | Windows 10 version 1607 (build 14393) for the x64 mainline, the installer's Share/FileDO/PDF components and the Server edition; Windows 7/8.1 and 32-bit Windows run the x86 fallback viewer only | `UseModernExe` and the component `MinVersion` lines of `publishing/installer/FastMediaSorter.iss`, `MinVersion` of `FastMediaSorterServer.iss`, `MinimumOSVersion` of the Server winget manifest | the gate reads them against the data file; every `Windows 10 <version>` of a scanned file must be a version the data file lists |
 | Platform floor of the Store package | Windows 10 version 1809 (build 17763) - a Store-package floor, not the program's | `TargetDeviceFamily MinVersion` of `publishing/msix/AppxManifest.xml` | the gate reads it; the data file lists 1809 as the one other version a page may name |
 | Component availability per channel | the matrix of section 4.1 | the installer scripts, the winget manifests, the MSIX manifest and packager, `release.yml` | the gate reads each cell's evidence from those files; `Build-SitePages.ps1` renders the matrix into `server.html` from the data file |
 | What each component can do | the register of section 2.2 | the `capabilities` block, each row with its `since` release in `CHANGELOG.md` and its evidence | the gate (section 7 of the script): states, releases, evidence, coverage, planned claims |
-| Names | the table of [PRODUCT_NAMING](PRODUCT_NAMING.md) | that table | `tools/Test-ProductNaming.ps1` |
-| Release version | resolved at run time; no page types it - the one exception is the generated `whats-new.html`, whose version headings are rendered from `CHANGELOG.md`, never retyped | `src/My Project/VersionInfo.vb` and the tag | `tools/Test-ArtifactVersion.ps1`; `tools/Build-SitePages.ps1 -Check` for the page |
+| Names | the table of [PRODUCT_NAMING](PRODUCT_NAMING.md) | that table | `scripts/Test-ProductNaming.ps1` |
+| Release version | resolved at run time; no page types it - the one exception is the generated `whats-new.html`, whose version headings are rendered from `CHANGELOG.md`, never retyped | `src/My Project/VersionInfo.vb` and the tag | `scripts/Test-ArtifactVersion.ps1`; `scripts/Build-SitePages.ps1 -Check` for the page |
 
-The channels (GitHub Releases, winget, the Microsoft Store) are named in `tools/site-copy.json` `_channels` and
-carry their addresses in `tools/site-addresses.jsonl`; the address gate holds them.
+The channels (GitHub Releases, winget, the Microsoft Store) are named in `scripts/site-copy.json` `_channels` and
+carry their addresses in `scripts/site-addresses.jsonl`; the address gate holds them.
 
 ### 4.1 Availability: component by channel
 
@@ -248,7 +248,7 @@ An attribute without a pointer is cut.
 | File operations on a timetable (copy, move, delete, archive) in their own scheduling window, reached from the tray, the viewer's folder menu and an assignable viewer command, with no folder sharing needed | specifications 222, 231 and L0297; `src/FastMediaSorterCompanion/Forms/Scheduled_Manager_Form.vb` |
 | This PC as a device of an exchange account: the account's devices as places, the server clipboard, end-to-end encryption | specifications 224, 226 and 234; `src/Exchange/` |
 | Offline OCR (Tesseract) with optional on-image translation by a local model or a server the user chooses | `src/Ocr/`, `src/Translate/`; [how-to-ocr.html](../how-to-ocr.html) |
-| Optional folder sharing to an Android phone over SFTP, paired by QR code, off until switched on | the Share Manager; contract `FMSCFG`; [publish-folders-android.html](../../publish-folders-android.html) |
+| Optional folder sharing to an Android phone over SFTP, paired by QR code, off until switched on | the Share Manager; contract `FMSCFG`; [site/publish-folders-android.html](../../site/publish-folders-android.html) |
 | Thirteen interface languages, three of them proofread | `Localization.Codes` in `src/Localization/Localization.vb`; the typed fact of section 4 |
 | Free, MIT-licensed, no telemetry | `LICENSE`; [privacy.html](../privacy.html) |
 
@@ -292,8 +292,8 @@ destinations on the keyboard, and runs the recurring file operations on a timeta
 ## 7. Derived fields
 
 Every discoverability field of every channel is written from section 6 and the family sentence, and its machine form
-is the `discoverability` block of [tools/site-facts.json](../../tools/site-facts.json). A field changes here and in
-that block first, then in the channel. `tools/Test-SitePositioning.ps1` holds the block (limits, forbidden words, no
+is the `discoverability` block of [scripts/site-facts.json](../../scripts/site-facts.json). A field changes here and in
+that block first, then in the channel. `scripts/Test-SitePositioning.ps1` holds the block (limits, forbidden words, no
 competitor name) and the channels whose fields are already in the tree; the others are held when the step that writes
 them lands (ticket 207 T-8) and are listed in the block's `applied`.
 
@@ -305,13 +305,13 @@ them lands (ticket 207 T-8) and are listed in the block's `applied`.
 | GitHub description | category noun first, the main jobs, the compact name, Free, MIT - the exact text is `discoverability.githubDescription` | 350 characters; no em or en dash | live repository metadata: ticket 207 T-2, after the owner's go |
 | Homepage | `https://serzhyale.github.io/FastMediaSorter_Lite/` (the site, not the repository) | - | T-2 |
 | Topics | `discoverability.topics` (18): the category and its synonyms, the platform, the formats and engines the product really handles | 20; 50 characters each; lowercase and hyphens | T-2 |
-| Page title | the job in the page's language, then the compact name: `{pageTitle} \| Fast Media Sorter & Sharing` (the separator the landing and the not-found page already use); `pageTitle` per locale in `tools/site-copy.json` | 60 characters | the 12 locale landing pages (done); the hand-authored pages keep their own |
-| Page description | the locale's `tagline` in `tools/site-copy.json` | 160 characters | done |
+| Page title | the job in the page's language, then the compact name: `{pageTitle} \| Fast Media Sorter & Sharing` (the separator the landing and the not-found page already use); `pageTitle` per locale in `scripts/site-copy.json` | 60 characters | the 12 locale landing pages (done); the hand-authored pages keep their own |
+| Page description | the locale's `tagline` in `scripts/site-copy.json` | 160 characters | done |
 | README first paragraph | the family sentence, then the tagline | - | with the README pass |
 | winget `ShortDescription`, `Tags` | the category noun in the full name's context; `discoverability.wingetTags` (16, each a topic or one of `wingetOnlyTags`); `Moniker` stays `fastmediasorter` | 3 to 256 characters; 16 tags | next version PR (T-8) |
 | Store description opening, features | the family sentence and the value sentences of 6.3, then the attributes of 6.2 | features 20 x 200 | next submission (T-8) |
 | Store search terms | `discoverability.storeSearchTerms` (en-us and ru, 7 each, written into the listing file by `publishing/store/Build-ListingData.ps1`); other locales are researched per locale, never translated literally | 7 per locale | en-us and ru in the listing file since 2026-10-13; the next submission carries them (T-8) |
-| Social card | one artwork, `tools/New-SocialCard.ps1`: 1200x630 (every page's `og:image`, with `og:image:width`, `og:image:height`, `og:image:alt`) and 1280x640 (the repository's social preview, under 1 MB) | - | done; the preview is uploaded in the owner's browser |
+| Social card | one artwork, `scripts/New-SocialCard.ps1`: 1200x630 (every page's `og:image`, with `og:image:width`, `og:image:height`, `og:image:alt`) and 1280x640 (the repository's social preview, under 1 MB) | - | done; the preview is uploaded in the owner's browser |
 
 **The frozen names stay frozen.** The Store title and the winget `PackageName` keep the name they were reserved and
 published under ([PRODUCT_NAMING](PRODUCT_NAMING.md), ticket 111 Q-1); a listing or directory entry explains that in

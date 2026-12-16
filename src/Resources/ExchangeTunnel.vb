@@ -244,7 +244,7 @@ Friend NotInheritable Class ExchangeAccountTunnelSource
         If Not account.TryGetAddress(address) Then Return ExchangeTunnelOpen.Failed(ExchangeTunnelFailure.Unavailable)
         If Not _credentials.TryLoad(account.DeviceId, token) Then Return ExchangeTunnelOpen.Failed(ExchangeTunnelFailure.Unavailable, "signed-out")
 
-        Dim trust As ExchangeTunnelFailure = Await ExchangeTunnelTrust.CheckKnownAsync(_probe, address, account.Pin, ct).ConfigureAwait(False)
+        Dim trust As ExchangeTunnelFailure = Await ExchangeTunnelTrust.CheckKnownAsync(_probe, address, account.Pin, ct, account.KeyPin).ConfigureAwait(False)
         If trust <> ExchangeTunnelFailure.None Then Return ExchangeTunnelOpen.Failed(trust)
 
         Dim opener As New ExchangeConnectOpener(_accounts.TransportFor(account, _transport), address, account.Pin, New ExchangeDeviceCredentials(account.DeviceId, token), _productVersion,
@@ -289,7 +289,7 @@ Friend NotInheritable Class ExchangeEntryTunnelSource
         If Not entry.TryGetAddress(address) Then Return ExchangeTunnelOpen.Failed(ExchangeTunnelFailure.Unavailable)
         If Not _entries.TokenStoreFor(entry.Id).TryLoad(entry.DeviceId, token) Then Return ExchangeTunnelOpen.Failed(ExchangeTunnelFailure.Unavailable, "signed-out")
 
-        Dim trust As ExchangeTunnelFailure = Await ExchangeTunnelTrust.CheckKnownAsync(_probe, address, entry.Pin, ct).ConfigureAwait(False)
+        Dim trust As ExchangeTunnelFailure = Await ExchangeTunnelTrust.CheckKnownAsync(_probe, address, entry.Pin, ct, entry.KeyPin).ConfigureAwait(False)
         If trust <> ExchangeTunnelFailure.None Then Return ExchangeTunnelOpen.Failed(trust)
 
         Dim opener As New ExchangeConnectOpener(_entries.TransportFor(entry, _transport), address, entry.Pin, New ExchangeDeviceCredentials(entry.DeviceId, token), _productVersion,
@@ -373,19 +373,19 @@ Friend NotInheritable Class ExchangeTunnelTrust
     End Sub
 
     ''' <summary>For a server whose certificate the user already decided about: <paramref name="pin"/> is the fingerprint they accepted ("" when
-    ''' the platform validated the chain and nothing was pinned). A pin that differs from what the server shows now is
-    ''' <see cref="ExchangeTunnelFailure.CertificateChanged"/>; no pin and a chain the platform no longer accepts is the same stop.</summary>
-    Friend Shared Async Function CheckKnownAsync(probe As IExchangeCertificateProbe, address As ExchangeServerAddress, pin As String, ct As CancellationToken) As Task(Of ExchangeTunnelFailure)
+    ''' the platform validated the chain and nothing was pinned), and <paramref name="keyPin"/> is its paired SPKI key pin for item AY
+    ''' same-key renewal continuity. A leaf whose key also differs (or an unpinned chain the platform no longer accepts) is
+    ''' <see cref="ExchangeTunnelFailure.CertificateChanged"/>.</summary>
+    Friend Shared Async Function CheckKnownAsync(probe As IExchangeCertificateProbe, address As ExchangeServerAddress, pin As String, ct As CancellationToken, Optional keyPin As String = "") As Task(Of ExchangeTunnelFailure)
         Dim info As ExchangeCertificateInfo
         Try
             info = Await probe.ProbeAsync(address.Host, address.Port, ct).ConfigureAwait(False)
         Catch ex As ExchangeConnectException
             Return If(ex.Failure = ExchangeConnectFailure.Cancelled, ExchangeTunnelFailure.Cancelled, ExchangeTunnelFailure.Unavailable)
         End Try
-        If Not String.IsNullOrEmpty(pin) Then
-            Return If(String.Equals(pin, info.Fingerprint, StringComparison.Ordinal), ExchangeTunnelFailure.None, ExchangeTunnelFailure.CertificateChanged)
-        End If
-        Return If(info.PlatformValid, ExchangeTunnelFailure.None, ExchangeTunnelFailure.CertificateChanged)
+        Dim verdict As ExchangeTrustVerdict = ExchangeTrust.Evaluate(info.PlatformValid, info.Fingerprint, pin, info.KeyPin, keyPin)
+        Return If(verdict = ExchangeTrustVerdict.PinMatch OrElse verdict = ExchangeTrustVerdict.PlatformValid,
+                  ExchangeTunnelFailure.None, ExchangeTunnelFailure.CertificateChanged)
     End Function
 
 End Class

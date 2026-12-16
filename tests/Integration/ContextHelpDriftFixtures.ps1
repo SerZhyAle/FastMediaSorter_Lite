@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fixtures for tools\Build-ContextHelp.ps1 -Check (DOC-INTERNAL-QUALITY 0.12 W): the drift check passes a corpus
+    Fixtures for scripts\Build-ContextHelp.ps1 -Check (DOC-INTERNAL-QUALITY 0.12 W): the drift check passes a corpus
     the generator wrote and names each kind of drift.
 
 .DESCRIPTION
@@ -23,24 +23,25 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 $check = 'ContextHelpDriftFixtures'
 trap {
     Write-Host "  $($_.Exception.Message)"
     Exit-Verdict $check 2 'the check itself failed'
 }
 
-$generator = Join-Path $repo 'tools\Build-ContextHelp.ps1'
-$inputs = @('tools/settings-help-copy.json', 'tools/site-addresses.jsonl', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
+$generator = Join-Path $repo 'scripts\Build-ContextHelp.ps1'
+$inputs = @('scripts/settings-help-copy.json', 'scripts/site-addresses.jsonl', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
     'assets/exchange-mark/svg/exchange-mark-small.svg', 'assets/exchange-mark/svg/exchange-mark-mono.svg',
     'src/Localization/Localization.DeviceVocabulary.vb', 'docs/help/context-help-capture-evidence.json',
-    'tools/help-element-glyphs.json', 'src/Icons/IconMap.vb')
+    'scripts/help-element-glyphs.json', 'src/Icons/IconMap.vb')
 # The vendored glyphs a page may inline (the generator's own input list).
 $inputs += @(Get-ChildItem -LiteralPath (Join-Path $repo 'assets/glyphs') -Filter '*.svg' -File | ForEach-Object { "assets/glyphs/$($_.Name)" })
 foreach ($rel in @($generator) + @($inputs | ForEach-Object { Join-Path $repo $_ })) {
     if (-not (Test-Path -LiteralPath $rel)) { Exit-Verdict $check 2 "input not found: $rel" }
 }
-Write-Subject $check 'tools/Build-ContextHelp.ps1 -Check against a scratch tree holding a freshly generated help corpus'
+Write-Subject $check 'scripts/Build-ContextHelp.ps1 -Check against a scratch tree holding a freshly generated help corpus'
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('fms-help-fixtures-' + [Guid]::NewGuid().ToString('N'))
 $findings = [Collections.Generic.List[string]]::new()
@@ -48,7 +49,7 @@ try {
     foreach ($rel in $inputs) {
         $dest = Join-Path $scratch $rel
         [IO.Directory]::CreateDirectory((Split-Path $dest -Parent)) | Out-Null
-        [IO.File]::Copy((Join-Path $repo $rel), $dest, $true)
+        Copy-FileDoItem -Source (Join-Path $repo $rel) -Destination $dest -Replace -Permanent
     }
     $committed = (Resolve-Path -LiteralPath (Join-Path $repo 'docs\help')).Path.TrimEnd('\')
     foreach ($png in Get-ChildItem -LiteralPath $committed -Recurse -File -Filter '*.png') {
@@ -83,7 +84,7 @@ try {
 
     # 3. a missing page
     $kept = [IO.File]::ReadAllBytes($pageRu)
-    Remove-Item -LiteralPath $pageRu -Force
+    Remove-FileDoItem -Path $pageRu -Permanent
     $r = Invoke-Drift
     if ($r.Code -ne 1) { $findings.Add("case 3: a missing page ended with exit $($r.Code), wanted 1") }
     if ($r.Output -notmatch 'missing: ru\\index\.html') { $findings.Add("case 3: the missing page is not named: $($r.Output.Trim())") }
@@ -94,10 +95,10 @@ try {
     $r = Invoke-Drift
     if ($r.Code -ne 1) { $findings.Add("case 4: a page the generator does not write ended with exit $($r.Code), wanted 1") }
     if ($r.Output -notmatch 'stale: en\\hand-written\.html') { $findings.Add("case 4: the stale page is not named: $($r.Output.Trim())") }
-    Remove-Item -LiteralPath $stray -Force
+    Remove-FileDoItem -Path $stray -Permanent
 }
 finally {
-    if (Test-Path -LiteralPath $scratch) { [IO.Directory]::Delete($scratch, $true) }
+    if (Test-Path -LiteralPath $scratch) { Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors }
 }
 
 if ($findings.Count -gt 0) {

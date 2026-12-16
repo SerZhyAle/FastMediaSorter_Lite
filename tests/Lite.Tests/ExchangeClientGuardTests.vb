@@ -101,9 +101,9 @@ Public Class ExchangeClientGuardTests
         Assert.Equal(offered, ExchangeFeatures.Offered)
         If Not offered Then Return
 
-        Dim evidence As String = Path.Combine(Root(), "docs", "specifications", "exchange-gate-evidence.md")
+        Dim evidence As String = Path.Combine(Root(), "PLAN", "exchange-gate-evidence.md")
         Assert.True(File.Exists(evidence),
-                    "ExchangeFeatures.Offered is True but docs\specifications\exchange-gate-evidence.md does not exist. Opening the gate needs the owner's word and " &
+                    "ExchangeFeatures.Offered is True but PLAN\exchange-gate-evidence.md does not exist. Opening the gate needs the owner's word and " &
                     "an evidence file naming the rung it was opened at (204 section 3 item 3).")
         Dim text As String = File.ReadAllText(evidence)
         Assert.Matches("(?i)rung\s*[2-5]", text)

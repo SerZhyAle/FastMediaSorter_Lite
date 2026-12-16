@@ -6,7 +6,7 @@ What this folder is
 The six files the shared catalog publishes for item P of STREAM-BANK (the closed `language` and `country` value
 sets of item O, and the vectors that hold an implementation to them), copied here so that StreamFacetFoldTests can
 run for anyone who clones this repository, and so that src/Streams/StreamFacetTables.vb (generated from the five
-table files by tools/Export-StreamFacetTables.ps1) can be checked against its source. A test that depends on a drive
+table files by scripts/Export-StreamFacetTables.ps1) can be checked against its source. A test that depends on a drive
 letter cannot run for anybody else.
 
 What this folder is NOT

@@ -102,7 +102,7 @@ Friend Module ShareManagerCommandClient
                 Dim data As New JsonObject()
                 data.Add("version", System.Windows.Forms.Application.ProductVersion)
                 data.Add("cliVersion", manifest.CliVersion)
-                exitCode = Emit(CommandResponse.Done(requestId, System.Windows.Forms.Application.ProductVersion, data), wantsJson, resultPath)
+                exitCode = Emit(CommandResponse.Done(requestId, System.Windows.Forms.Application.ProductVersion, data), wantsJson, resultPath, parsed.Spec.Name)
                 Return True
         End Select
 
@@ -111,13 +111,13 @@ Friend Module ShareManagerCommandClient
         Dim badToken As String = Nothing
         Dim target As String = LaunchArguments.TargetOf(parsed, Environment.CurrentDirectory, badToken)
         If badToken IsNot Nothing OrElse Not ShareManagerScheduleCli.ValidateClientArguments(parsed, Environment.CurrentDirectory, badToken) Then
-            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue(badToken)), wantsJson, resultPath)
+            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue(badToken)), wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
 
         Dim accountRefusal As ParseRefusal = Nothing
         If Not ShareManagerAccountCli.ValidateArguments(parsed, accountRefusal) Then
-            exitCode = Emit(CommandResponse.ForReason(requestId, accountRefusal.Reason, ShareManagerCommandText.ForRefusal(accountRefusal)), wantsJson, resultPath)
+            exitCode = Emit(CommandResponse.ForReason(requestId, accountRefusal.Reason, ShareManagerCommandText.ForRefusal(accountRefusal)), wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
 
@@ -126,13 +126,13 @@ Friend Module ShareManagerCommandClient
         If Not ShareManagerSetupCli.ValidateArguments(parsed, setupRefusal,
                 Not String.IsNullOrEmpty(Environment.GetEnvironmentVariable(DeviceVerbModel.ExecMarkVariable)),
                 Environment.CurrentDirectory) Then
-            exitCode = Emit(CommandResponse.ForReason(requestId, setupRefusal.Reason, ShareManagerCommandText.ForRefusal(setupRefusal)), wantsJson, resultPath)
+            exitCode = Emit(CommandResponse.ForReason(requestId, setupRefusal.Reason, ShareManagerCommandText.ForRefusal(setupRefusal)), wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
 
         Dim fileRefusal As ParseRefusal = Nothing
         If Not ShareManagerFileCli.ValidateArguments(parsed, fileRefusal, Environment.CurrentDirectory) Then
-            exitCode = Emit(CommandResponse.ForReason(requestId, fileRefusal.Reason, ShareManagerCommandText.ForRefusal(fileRefusal)), wantsJson, resultPath)
+            exitCode = Emit(CommandResponse.ForReason(requestId, fileRefusal.Reason, ShareManagerCommandText.ForRefusal(fileRefusal)), wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
 
@@ -140,13 +140,13 @@ Friend Module ShareManagerCommandClient
         ' manager decides again for what reaches it, because any program can send the tag.
         If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
             exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
-                                                      ShareManagerCommandText.ForReason(CommandReasons.SwitchOff)), wantsJson, resultPath)
+                                                      ShareManagerCommandText.ForReason(CommandReasons.SwitchOff)), wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
 
         Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(requestId, parsed)
         If unavailable IsNot Nothing Then
-            exitCode = Emit(unavailable, wantsJson, resultPath)
+            exitCode = Emit(unavailable, wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
 
@@ -165,14 +165,14 @@ Friend Module ShareManagerCommandClient
         Dim deadlineMs As Long = CommandRequest.MonotonicMs() + waitBoundMs
         Dim startManager As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
             Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, Program.TrayFlag, ColdStartHandOff.MarkPlain))
-        If mayStart AndAlso Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode) Then Return True
+        If mayStart AndAlso Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode, parsed.Spec.Name) Then Return True
 
         Dim outcome As Delivery = Deliver(request)
         While mayStart AndAlso outcome = Delivery.NoTarget AndAlso CommandRequest.MonotonicMs() < deadlineMs
             ' The manager that held the claim a moment ago has gone (a quit under way). Nothing was written to it, so the
             ' request may still go to the next one.
             Thread.Sleep(RetryPauseMs)
-            If Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode) Then Return True
+            If Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode, parsed.Spec.Name) Then Return True
             outcome = Deliver(request)
         End While
         Select Case outcome
@@ -184,7 +184,7 @@ Friend Module ShareManagerCommandClient
                 Return True
             Case Delivery.NoAnswer
                 exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
-                                                          ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
+                                                          ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
                 Return True
         End Select
 
@@ -193,7 +193,7 @@ Friend Module ShareManagerCommandClient
         If response Is Nothing Then
             response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, ShareManagerCommandText.ForReason(CommandReasons.Timeout))
         End If
-        exitCode = Emit(response, wantsJson, If(response.Data IsNot Nothing, request.ResultPath, Nothing))
+        exitCode = Emit(response, wantsJson, If(response.Data IsNot Nothing, request.ResultPath, Nothing), parsed.Spec.Name)
         Return True
     End Function
 
@@ -203,14 +203,14 @@ Friend Module ShareManagerCommandClient
     ''' already printed - the manager did not come up, or the bound passed. A manager that was started is never killed.
     ''' </summary>
     Private Function TryBringUpManager(requestId As String, wantsJson As Boolean, startManager As Func(Of Func(Of Boolean)),
-                                       deadlineMs As Long, ByRef exitCode As Integer) As Boolean
+                                       deadlineMs As Long, ByRef exitCode As Integer, command As String) As Boolean
         Select Case ColdStartHandOff.EnsureListening(Program.MutexName, startManager, deadlineMs)
             Case HandOffResult.TimedOut
                 exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
-                                                          ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing)
+                                                          ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, command)
                 Return False
             Case HandOffResult.StartFailed
-                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing)
+                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing, command)
                 Return False
         End Select
         Return True
@@ -222,40 +222,40 @@ Friend Module ShareManagerCommandClient
         Select Case parsed.Spec.ColdStart
             Case "start"
                 ' No instance holds the claim after the start: the command failed (item AC.3).
-                Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing)
+                Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed()), wantsJson, Nothing, parsed.Spec.Name)
             Case "oneshot"
                 Select Case parsed.Spec.Name
                     Case "clipboard send", "clipboard get"
-                        Return RunClipboardAlone(parsed.Spec.Name = "clipboard send", request.RequestId, wantsJson, resultPath)
+                        Return RunClipboardAlone(parsed.Spec.Name = "clipboard send", request.RequestId, wantsJson, resultPath, parsed.Spec.Name)
                     Case "schedule list"
                         ' Reads the operation files and answers: no tray, no window, no scheduler, nothing runs (ticket L0319).
                         Return Emit(ShareManagerObserve.ScheduleListResponse(request.RequestId), wantsJson,
-                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
+                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing), parsed.Spec.Name)
                     Case "schedule history"
                         ' Reads the journal files and answers: no tray, no window, no scheduler, nothing runs (ticket L0345).
                         Return Emit(ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed), wantsJson,
-                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
+                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing), parsed.Spec.Name)
                     Case "exchange status"
                         ' No manager means no agent and no queue: whether an account is set up, read from disk, state stopped, nothing waiting.
                         Return Emit(ShareManagerObserve.ExchangeStatusResponse(request.RequestId, 0), wantsJson,
-                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
+                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing), parsed.Spec.Name)
                     Case Else
                         ' quit with nothing running is done (rule 17).
-                        Return Emit(CommandResponse.Done(request.RequestId, ShareManagerCommandText.NotStarted()), wantsJson, resultPath)
+                        Return Emit(CommandResponse.Done(request.RequestId, ShareManagerCommandText.NotStarted()), wantsJson, resultPath, parsed.Spec.Name)
                 End Select
             Case Else
                 Return Emit(CommandResponse.ForReason(request.RequestId, CommandReasons.NotRunning,
-                                                      ShareManagerCommandText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath)
+                                                      ShareManagerCommandText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath, parsed.Spec.Name)
         End Select
     End Function
 
     ''' <summary>The clipboard verbs with no manager: the same one action as the desktop shortcut (a tray icon, never the manager,
     ''' the worker or a window), its outcome answered through the standard output and <c>--result</c>.</summary>
-    Private Function RunClipboardAlone(isSend As Boolean, requestId As String, wantsJson As Boolean, resultPath As String) As Integer
+    Private Function RunClipboardAlone(isSend As Boolean, requestId As String, wantsJson As Boolean, resultPath As String, command As String) As Integer
         Dim outcome As ShareManagerClipboardOutcome = Nothing
         Program.RunClipboardOneShot(isSend, outcome)
         Dim response As CommandResponse = outcome.ToResponse(requestId, outcome.Text)
-        Return Emit(response, wantsJson, If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing))
+        Return Emit(response, wantsJson, If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing), command)
     End Function
 
     ''' <summary>An older manager answered 0: it does not know the tag. Rule 2 keeps what it does understand working over the old
@@ -271,7 +271,7 @@ Friend Module ShareManagerCommandClient
         End If
         Return Emit(New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
                                               .ExitCode = CommandExit.NotProven, .Reason = CommandReasons.Schema,
-                                              .Message = ShareManagerCommandText.OlderCopy()}, wantsJson, Nothing)
+                                              .Message = ShareManagerCommandText.OlderCopy()}, wantsJson, Nothing, parsed.Spec.Name)
     End Function
 
     Private Function SafeFullPath(path As String) As String
@@ -386,13 +386,16 @@ Friend Module ShareManagerCommandClient
 
     ''' <summary>Rule 9: the sentence (or with --json the response line) on standard output, the data into --result, and the
     ''' exit code of the answer.</summary>
-    Private Function Emit(response As CommandResponse, json As Boolean, resultPath As String) As Integer
+    Private Function Emit(response As CommandResponse, json As Boolean, resultPath As String, Optional command As String = Nothing) As Integer
+        If String.IsNullOrEmpty(response.Command) AndAlso Not String.IsNullOrEmpty(command) Then
+            response.Command = command
+        End If
         If resultPath IsNot Nothing Then
             Try
                 CommandFiles.WriteResult(SafeFullPath(resultPath), response.Data)
             Catch ex As Exception
-                response = New CommandResponse With {.RequestId = response.RequestId, .Status = CommandStatus.Failed,
-                                                     .ExitCode = CommandExit.Failed,
+                response = New CommandResponse With {.RequestId = response.RequestId, .Command = response.Command,
+                                                     .Status = CommandStatus.Failed, .ExitCode = CommandExit.Failed,
                                                      .Message = ShareManagerCommandText.WriteFailed()}
             End Try
         End If

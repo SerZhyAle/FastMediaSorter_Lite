@@ -72,8 +72,8 @@ Friend NotInheritable Class ExchangeRemoteAdminPage
                 New ActionSetting("exchange.radmin.password.generate", Localization.T("Сгенерировать безопасный пароль (20 символов)")) With {
                     .Availability = Function() s.Row("exchange.radmin.password.generate"),
                     .Commands = New KitCommand() {GeneratePasswordCommand(s)}},
-                New TextSetting("exchange.radmin.allowed", Localization.T("Разрешённые адреса (IP или подсети)")) With {
-                    .Description = Localization.T("Необязательно: список IP-адресов или подсетей через запятую. Если список пуст, доступ открыт с любого адреса."),
+                New TextSetting("exchange.radmin.allowed", Localization.T("Разрешённые адреса")) With {
+                    .Description = Localization.T("Необязательно: список сетевых адресов или диапазонов через запятую. Если список пуст, доступ открыт с любого адреса."),
                     .LtrValue = True,
                     .Monospace = True,
                     .DefaultValue = Function() "",
@@ -167,7 +167,7 @@ Friend NotInheritable Class ExchangeRemoteAdminPage
                     .HelpAnchor = "exchange-admin-browser",
                     .Value = Function() If(browserReady(), Localization.LtrValue(browserUrl()), browserReason()),
                     .Availability = Function() s.Row("exchange.radmin.url")},
-                New InfoSetting("exchange.radmin.fp", Localization.T("Отпечаток сертификата сервера (SHA-256)")) With {
+                New InfoSetting("exchange.radmin.fp", Localization.T("Код проверки сервера")) With {
                     .IsData = True,
                     .LtrValue = True,
                     .HelpAnchor = "exchange-admin-browser",

@@ -100,6 +100,8 @@ Friend NotInheritable Class ExchangeConsumerEnrollRequest
     Public Property Password As String = ""
     ''' <summary>The fingerprint to trust without a prompt: the string's `fp`, or the one the user accepted after seeing it. "" = none.</summary>
     Public Property TrustedFingerprint As String = ""
+    ''' <summary>Optional SPKI key pin of an existing entry being re-enrolled (DEVICE-EXCHANGE item AY); "" for fresh joins or explicit string `fp`.</summary>
+    Public Property TrustedKeyPin As String = ""
     ''' <summary>The probe found the certificate validated by the platform: no pin is made.</summary>
     Public Property PlatformValid As Boolean
     ''' <summary>The server's display name (the string's `n`), a hint.</summary>
@@ -167,7 +169,7 @@ Friend NotInheritable Class ExchangeConsumer
         End If
         ' an injected transport (a test): connect with no pin and report what it showed
         Using conn As ExchangeTlsConnection = Await ports.Transport.ConnectAsync(address.Host, address.Port, "", ct).ConfigureAwait(False)
-            Return New ExchangeCertificateInfo(conn.Fingerprint, conn.Verdict = ExchangeTrustVerdict.PlatformValid)
+            Return New ExchangeCertificateInfo(conn.Fingerprint, conn.Verdict = ExchangeTrustVerdict.PlatformValid, conn.KeyPin)
         End Using
     End Function
 
@@ -352,9 +354,12 @@ Friend NotInheritable Class ExchangeConsumer
         ' the one role of this device: it enrols, lists, attaches and opens a tunnel with nothing else on the machine
         Dim description As ExchangeDeviceDescription = DescriptionOf(entry, ports, entry.DeviceName, kem)
         Dim enroll As ExchangeEnvelope = ExchangeMessages.Enroll(entry.Login, password, "", description, ExchangeWire.ProposedKeepaliveSeconds)
+        Dim transport As IExchangeTransport = If(Not request.PlatformValid AndAlso ExchangeTrust.IsFingerprint(request.TrustedKeyPin),
+                                                 New ExchangeRenewalTransport(ports.Transport, pin, request.TrustedKeyPin, Sub(leaf, key) Return),
+                                                 ports.Transport)
         Dim opened As ExchangeOpenResult
         Try
-            opened = Await ExchangeSessions.EnrollAsync(ports.Transport, address, pin, enroll, ct).ConfigureAwait(False)
+            opened = Await ExchangeSessions.EnrollAsync(transport, address, pin, enroll, ct).ConfigureAwait(False)
         Finally
             ' the frame's buffer was overwritten in the writer; the envelope's copy of the password goes too
             enroll.SetText("password", "")
@@ -392,7 +397,8 @@ Friend NotInheritable Class ExchangeConsumer
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Protocol, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             End If
             Dim kind As ExchangeCertificateKind = If(request.PlatformValid, ExchangeCertificateKind.CaSigned, ExchangeCertificateKind.Pinned)
-            Dim stored As New ExchangeEntry(entry.Id, entry.Server, entry.Login, pin, kind, entry.DeviceId, entry.DeviceName,
+            Dim storedPin As String = If(request.PlatformValid, "", If(ExchangeTrust.IsFingerprint(opened.Fingerprint), opened.Fingerprint, pin))
+            Dim stored As New ExchangeEntry(entry.Id, entry.Server, entry.Login, storedPin, kind, entry.DeviceId, entry.DeviceName,
                                             entry.Name, entry.AutoAttach, entry.Seen, If(request.PlatformValid, "", opened.KeyPin))
             ' the token first, the entry last: a stored entry without its token is a worse state than a token without an entry
             If Not ports.Entries.HasRoomFor(entry.Id) Then

@@ -306,11 +306,12 @@ Friend NotInheritable Class FillEvents
     End Function
 
     ''' <summary>
-    ''' Rules 10, 11 and 15: no result, a refused carrier, an unknown verdict word or a verdict its exit code contradicts is
-    ''' not proven; a stop this run requested is authoritative unless the result is Failed, which outranks a stop.
-    ''' The agreeing exit code is the CLI-EVENT-STREAM 0.14 rule 11 table (amended 2026-11-10): Passed / Done 0, Failed 1,
-    ''' Not proven 2 or 10-15 (a refusal, a wall or an obstacle class), Stopped 16. `fill` is not one of the rule 15
-    ''' exceptions (reveal, container stop), so a Stopped that exits 0 contradicts its own code.
+    ''' Rules 10, 11, 12 and 15: no result, a refused carrier, an unknown verdict word or a verdict its exit code
+    ''' contradicts is not proven; a stop this run requested is authoritative unless the result is Failed, which
+    ''' outranks a stop.
+    ''' The agreeing exit code is the CLI-EVENT-STREAM 0.19 rule 11 table: Passed / Done 0, Failed 1 or container
+    ''' 20/21, Not proven 2, 10-15 or container 22-24, Stopped 16 (`reveal` clean sandbox removal keeps 0 on stop).
+    ''' `fill` is not one of the rule 15 exceptions, so a Stopped that exits 0 contradicts its own code.
     ''' <paramref name="exitCode"/> is Nothing when the process was ended rather than exiting by itself.
     ''' </summary>
     Friend Function Judge(exitCode As Integer?, stopRequested As Boolean) As FillJudgement
@@ -319,7 +320,7 @@ Friend NotInheritable Class FillEvents
         If Not Refused AndAlso HasResult Then
             Select Case Verdict
                 Case "Passed", "Done" : judged = FillJudgement.Passed : agreed = exitCode.HasValue AndAlso exitCode.Value = 0
-                Case "Failed" : judged = FillJudgement.Failed : agreed = exitCode.HasValue AndAlso exitCode.Value = 1
+                Case "Failed" : judged = FillJudgement.Failed : agreed = exitCode.HasValue AndAlso IsFailedExit(exitCode.Value)
                 Case "Not proven" : judged = FillJudgement.NotProven : agreed = exitCode.HasValue AndAlso IsNotProvenExit(exitCode.Value)
                 Case "Stopped" : judged = FillJudgement.Stopped : agreed = exitCode.HasValue AndAlso exitCode.Value = StoppedExit
             End Select
@@ -331,12 +332,27 @@ Friend NotInheritable Class FillEvents
         Return If(agreed, judged, FillJudgement.NotProven)
     End Function
 
-    ''' <summary>The exit code of a Stopped result (0.14 rule 11).</summary>
+    ''' <summary>The exit code of a Stopped result (0.19 rule 11).</summary>
     Friend Const StoppedExit As Integer = 16
+    ''' <summary>Container exit 20: wrong credential, not a container, or tampering (0.19 rule 11, FDSEC-BEHAVIOUR 2.0).</summary>
+    Friend Const ContainerCredentialOrTamperExit As Integer = 20
+    ''' <summary>Container exit 21: damaged, truncated, or structurally impossible container (0.19 rule 11, FDSEC-BEHAVIOUR 2.0).</summary>
+    Friend Const ContainerDamagedExit As Integer = 21
+    ''' <summary>Container exit 22: unsupported version, suite, flag, slot kind, or build capability (0.19 rule 11, FDSEC-BEHAVIOUR 2.0).</summary>
+    Friend Const ContainerUnsupportedExit As Integer = 22
+    ''' <summary>Container exit 23: virtual-disk mount transport unavailable or missing elevation (0.19 rule 11).</summary>
+    Friend Const ContainerTransportUnavailableExit As Integer = 23
+    ''' <summary>Container exit 24: container mounted, locked, or held by another process (0.19 rule 11).</summary>
+    Friend Const ContainerBusyExit As Integer = 24
 
-    ''' <summary>The exit codes a Not proven result may carry: 2, or one of the classes 10-15 (0.14 rule 11).</summary>
+    ''' <summary>The exit codes a Failed result may carry: 1, or container codes 20-21 (0.19 rule 11).</summary>
+    Friend Shared Function IsFailedExit(exitCode As Integer) As Boolean
+        Return exitCode = 1 OrElse exitCode = ContainerCredentialOrTamperExit OrElse exitCode = ContainerDamagedExit
+    End Function
+
+    ''' <summary>The exit codes a Not proven result may carry: 2, 10-15, or container codes 22-24 (0.19 rule 11).</summary>
     Friend Shared Function IsNotProvenExit(exitCode As Integer) As Boolean
-        Return exitCode = 2 OrElse (exitCode >= 10 AndAlso exitCode <= 15)
+        Return exitCode = 2 OrElse (exitCode >= 10 AndAlso exitCode <= 15) OrElse (exitCode >= 22 AndAlso exitCode <= 24)
     End Function
 End Class
 

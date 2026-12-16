@@ -3,7 +3,7 @@
 The one owner of the product's names. Every other file cites a row or a rule of this one by its number and
 never restates the table. The previous rename left 33 files saying the old name because the name was copied
 into each of them; the cure is one table, one code module ([src/ProductNames.vb](../../src/ProductNames.vb))
-and one check ([tools/Test-ProductNaming.ps1](../../tools/Test-ProductNaming.ps1)).
+and one check ([scripts/Test-ProductNaming.ps1](../../scripts/Test-ProductNaming.ps1)).
 
 Decided by the owner on 2026-10-03; carried out by ticket 111 (`docs/specifications/done/111_SPECIFICATION_PRODUCT_NAME_AND_TEXT_REVISION.md`).
 This supersedes, for the **visible name only**, the light rebrand recorded in
@@ -25,11 +25,11 @@ technical anchors stays frozen (section 2).
 | **Alias FMS** | `FMS` | only where the platform is obvious from context; a bare `FMS` is ambiguous between the Windows, Android and web products, so it is never the only name on a page |
 | **Share Manager** | `Share Manager - Fast Media Sorter & Sharing` | the separate sharing program's window, tray, shortcuts and message captions (component first, product as suffix) |
 | **Server edition** | `Fast Media Sorter & Sharing: Folder Share Server` | the Server installer's wizard and shortcut text |
-| **Exchange server** | `Media Exchange Server` | the connect service between share servers and clients (tickets 132 door 3, 133): described as an "exchange server". Never shortened to "Exchange Server", which reads as Microsoft's product (`tools/Test-ProductNaming.ps1` rejects a bare "Exchange Server" not preceded by "Media"); not translated and Latin in all 13 languages, only the role description translates ("сервер обмена"). Surfaces: the site's third door (text, present tense, no call to action and no promise marker - [POSITIONING](POSITIONING.md) section 2.1), the Share Manager entry (the settings group and the tray item, ticket 142), the installer component, the deployment guide. In code it is `ProductNames.ExchangeServer`, cited as a constant or a `TF` placeholder |
+| **Exchange server** | `Media Exchange Server` | the connect service between share servers and clients (tickets 132 door 3, 133): described as an "exchange server". Never shortened to "Exchange Server", which reads as Microsoft's product (`scripts/Test-ProductNaming.ps1` rejects a bare "Exchange Server" not preceded by "Media"); not translated and Latin in all 13 languages, only the role description translates ("сервер обмена"). Surfaces: the site's third door (text, present tense, no call to action and no promise marker - [POSITIONING](POSITIONING.md) section 2.1), the Share Manager entry (the settings group and the tray item, ticket 142), the installer component, the deployment guide. In code it is `ProductNames.ExchangeServer`, cited as a constant or a `TF` placeholder |
 
 The word **"Lite" is not part of the name any more.** The product does far more than the name promised.
 "Lite" survives only as a frozen identifier (section 2), and every survivor is on the allow-list of
-`tools/product-naming-allow.jsonl` with its reason.
+`scripts/product-naming-allow.jsonl` with its reason.
 
 **"Sharing" has one meaning:** giving media to someone else - the phone, another copy of this program, an
 SFTP client. It is not "social sharing" and not "send a link". Text about *consuming* a remote resource says
@@ -85,7 +85,7 @@ string, the string is an anchor and no naming change touches it.
 
 ## 5. The gate
 
-`pwsh -NoProfile -File .\tools\Test-ProductNaming.ps1` scans the tracked files for a forbidden form
+`pwsh -NoProfile -File .\scripts\Test-ProductNaming.ps1` scans the tracked files for a forbidden form
 (`FastMediaSorter LITE`, `Fast Media Sorter LITE`, `Fast Media Sorter Lite`, the previous full name
 `Fast Media Sorter for Windows`, a bare `LITE` or `Lite` word), for the exchange-vocabulary forms of
 section 6, and for a required form that is missing - each time skipping what no allow-list record covers.
@@ -123,7 +123,7 @@ cites its entries; it does not define another translation table. The imported co
 | Invitations and a password link | DEVICE-EXCHANGE section 2 item CW, invitation, both invitation kinds and public-link entries |
 | Device sign-out | DEVICE-EXCHANGE section 9 item CZ; specification 226's device-local sign-out wording |
 
-Specification 233 extends the existing naming gate with `tools/product-vocabulary.json`. It rejects
+Specification 233 extends the existing naming gate with `scripts/product-vocabulary.json`. It rejects
 relay, shared-clipboard wording and mobile product descriptors in visible copy; mobile internet and
 mobile data remain valid. Internal identifiers, wire values and engineering text retain their meaning.
 The older vocabulary rules above still apply. Microsoft Store descriptions use the compact product
@@ -150,4 +150,4 @@ a window already names the concept, so a surface and a window say the same thing
 
 No promise marker belongs to this vocabulary in any language: a surface states what works, in the present tense
 (canon `DOCUMENTATION_CONCEPT` section 5). The words that were used for that, and the definitions the product outgrew, are the
-`retiredPhrases` of `tools/site-facts.json`, held by `tools/Test-SitePositioning.ps1`.
+`retiredPhrases` of `scripts/site-facts.json`, held by `scripts/Test-SitePositioning.ps1`.

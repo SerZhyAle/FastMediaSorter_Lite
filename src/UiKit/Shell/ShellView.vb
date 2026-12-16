@@ -12,6 +12,7 @@ Namespace Shell
 
         Private _drawerToggle As Button
         Private _drawerBackdrop As Border
+        Private _railHandle As RailHandle
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(ShellView),
@@ -64,6 +65,10 @@ Namespace Shell
         Public Shared ReadOnly DrawerToggleNameProperty As DependencyProperty = DependencyProperty.Register(
             NameOf(DrawerToggleName), GetType(String), GetType(ShellView),
             New FrameworkPropertyMetadata("Navigation"))
+
+        Public Shared ReadOnly RailHandleNameProperty As DependencyProperty = DependencyProperty.Register(
+            NameOf(RailHandleName), GetType(String), GetType(ShellView),
+            New FrameworkPropertyMetadata("Width of the section list"))
 
         Public Shared ReadOnly DrawerToggleGlyphProperty As DependencyProperty = DependencyProperty.Register(
             NameOf(DrawerToggleGlyph), GetType(String), GetType(ShellView),
@@ -170,6 +175,28 @@ Namespace Shell
             End Set
         End Property
 
+        Public Property RailHandleName As String
+            Get
+                Return DirectCast(GetValue(RailHandleNameProperty), String)
+            End Get
+            Set(value As String)
+                SetValue(RailHandleNameProperty, value)
+            End Set
+        End Property
+
+        Friend ReadOnly Property RailHandleControl As RailHandle
+            Get
+                Return _railHandle
+            End Get
+        End Property
+
+        Friend Event ViewportWidthChanged As EventHandler
+        Friend Event RailDragStarted As EventHandler
+        Friend Event RailDragDelta As EventHandler(Of RailDragEventArgs)
+        Friend Event RailDragCompleted As EventHandler(Of RailDragCompletedEventArgs)
+        Friend Event RailNudgeRequested As EventHandler(Of RailNudgeEventArgs)
+        Friend Event RailResetRequested As EventHandler
+
         Public Property DrawerToggleGlyph As String
             Get
                 Return DirectCast(GetValue(DrawerToggleGlyphProperty), String)
@@ -193,6 +220,13 @@ Namespace Shell
             If _drawerBackdrop IsNot Nothing Then
                 RemoveHandler _drawerBackdrop.MouseLeftButtonDown, AddressOf OnDrawerBackdropClick
             End If
+            If _railHandle IsNot Nothing Then
+                RemoveHandler _railHandle.DragStarted, AddressOf OnRailHandleDragStarted
+                RemoveHandler _railHandle.DragDelta, AddressOf OnRailHandleDragDelta
+                RemoveHandler _railHandle.DragCompleted, AddressOf OnRailHandleDragCompleted
+                RemoveHandler _railHandle.NudgeRequested, AddressOf OnRailHandleNudgeRequested
+                RemoveHandler _railHandle.ResetRequested, AddressOf OnRailHandleResetRequested
+            End If
 
             _drawerToggle = TryCast(GetTemplateChild("PART_DrawerToggle"), Button)
             If _drawerToggle IsNot Nothing Then
@@ -202,6 +236,14 @@ Namespace Shell
             If _drawerBackdrop IsNot Nothing Then
                 AddHandler _drawerBackdrop.MouseLeftButtonDown, AddressOf OnDrawerBackdropClick
             End If
+            _railHandle = TryCast(GetTemplateChild("PART_RailHandle"), RailHandle)
+            If _railHandle IsNot Nothing Then
+                AddHandler _railHandle.DragStarted, AddressOf OnRailHandleDragStarted
+                AddHandler _railHandle.DragDelta, AddressOf OnRailHandleDragDelta
+                AddHandler _railHandle.DragCompleted, AddressOf OnRailHandleDragCompleted
+                AddHandler _railHandle.NudgeRequested, AddressOf OnRailHandleNudgeRequested
+                AddHandler _railHandle.ResetRequested, AddressOf OnRailHandleResetRequested
+            End If
 
             RefreshDrawerGlyph()
             UpdateNarrowState(ActualWidth)
@@ -210,6 +252,9 @@ Namespace Shell
         Protected Overrides Sub OnRenderSizeChanged(sizeInfo As SizeChangedInfo)
             MyBase.OnRenderSizeChanged(sizeInfo)
             UpdateNarrowState(sizeInfo.NewSize.Width)
+            If sizeInfo.WidthChanged Then
+                RaiseEvent ViewportWidthChanged(Me, EventArgs.Empty)
+            End If
         End Sub
 
         Friend Sub RefreshDrawerGlyph()
@@ -260,6 +305,26 @@ Namespace Shell
         Private Sub OnDrawerBackdropClick(sender As Object, e As MouseButtonEventArgs)
             CloseDrawer()
             e.Handled = True
+        End Sub
+
+        Private Sub OnRailHandleDragStarted(sender As Object, e As EventArgs)
+            RaiseEvent RailDragStarted(Me, e)
+        End Sub
+
+        Private Sub OnRailHandleDragDelta(sender As Object, e As RailDragEventArgs)
+            RaiseEvent RailDragDelta(Me, e)
+        End Sub
+
+        Private Sub OnRailHandleDragCompleted(sender As Object, e As RailDragCompletedEventArgs)
+            RaiseEvent RailDragCompleted(Me, e)
+        End Sub
+
+        Private Sub OnRailHandleNudgeRequested(sender As Object, e As RailNudgeEventArgs)
+            RaiseEvent RailNudgeRequested(Me, e)
+        End Sub
+
+        Private Sub OnRailHandleResetRequested(sender As Object, e As EventArgs)
+            RaiseEvent RailResetRequested(Me, e)
         End Sub
 
         Private Shared Sub OnKindChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)

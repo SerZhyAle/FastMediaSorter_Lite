@@ -28,6 +28,7 @@ Namespace Rows
         Private _state As Availability = Availability.Ready
         Private _areRowsDrawn As Boolean = True
         Private _rowCountText As String = "0"
+        Private _caption As String = ""
         Private _summaryText As String = ""
         Private ReadOnly _readers As New ReadGuard()
 
@@ -38,7 +39,7 @@ Namespace Rows
             _scope = scope
             _remembered = remembered
             Me.Id = group.Id
-            Me.Caption = KitText.PlainText(group.Caption)
+            _caption = KitText.PlainText(group.Caption)
             Me.Description = group.Description
             Me.Collapsible = group.Collapsible
             Me.Rows = New ObservableCollection(Of RowModel)()
@@ -72,6 +73,10 @@ Namespace Rows
         End Property
         Public ReadOnly Property Id As String
         Public ReadOnly Property Caption As String
+            Get
+                Return _caption
+            End Get
+        End Property
         Public ReadOnly Property Description As String
         Public ReadOnly Property Collapsible As Boolean
         Public ReadOnly Property Rows As ObservableCollection(Of RowModel)
@@ -259,6 +264,7 @@ Namespace Rows
                 End If
             End If
             IsShown = visible
+            UpdateCaption()
             UpdateSummary()
             RaiseEvent Refreshed(Me, EventArgs.Empty)
             If visibilityChanged Then RaiseEvent RowVisibilityChanged(Me, EventArgs.Empty)
@@ -364,6 +370,23 @@ Namespace Rows
             End If
             Return outer
         End Function
+
+        Private Sub UpdateCaption()
+            Dim raw As String = Group.Caption
+            If Group.DynamicCaption IsNot Nothing Then
+                Try
+                    Dim dyn As String = Group.DynamicCaption.Invoke()
+                    If Not String.IsNullOrEmpty(dyn) Then raw = dyn
+                Catch
+                    raw = Group.Caption
+                End Try
+            End If
+            Dim text As String = KitText.PlainText(raw)
+            If Not String.Equals(_caption, text, StringComparison.Ordinal) Then
+                _caption = text
+                RaiseChanged(NameOf(Caption))
+            End If
+        End Sub
 
         Private Sub UpdateSummary()
             Dim text As String = ""
@@ -624,7 +647,10 @@ Namespace Rows
 
         Protected Overrides Function GetAutomationIdCore() As String
             Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
-            Return If(block.Model IsNot Nothing, block.Model.Id, MyBase.GetAutomationIdCore())
+            If block.Model IsNot Nothing AndAlso Not String.IsNullOrEmpty(block.Model.Id) Then
+                Return "group:" & block.Model.Id
+            End If
+            Return MyBase.GetAutomationIdCore()
         End Function
 
         Protected Overrides Function GetNameCore() As String

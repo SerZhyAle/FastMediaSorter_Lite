@@ -15,7 +15,7 @@
     The version stamp reaches the exe twice, and the second is what the artifact check reads:
       * -ldflags "-X main.version=<stamp>" (printed by `fms-exchange-server --version`);
       * a PE version resource made by goversioninfo v1.4.1 (FileVersion string = the stamp
-        exactly), so tools\Test-ArtifactVersion.ps1 can judge the exe (PACKAGE-VERSIONING P5).
+        exactly), so scripts\Test-ArtifactVersion.ps1 can judge the exe (PACKAGE-VERSIONING P5).
       The resource is generated for this one build and removed again - it is never committed.
 
 .PARAMETER Version
@@ -53,6 +53,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ModuleDir = $PSScriptRoot
+. (Join-Path (Split-Path $ModuleDir -Parent) 'scripts\lib\FileDoCli.ps1')
 $CmdDir    = Join-Path $ModuleDir 'cmd\fms-exchange-server'
 $ExeName   = 'fms-exchange-server.exe'
 $Syso      = Join-Path $CmdDir 'resource_windows_amd64.syso'
@@ -110,7 +111,8 @@ $windowsEnv = @{ GOOS = 'windows'; GOARCH = 'amd64'; CGO_ENABLED = '0'; GOFLAGS 
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 $Exe    = Join-Path $OutDir $ExeName
 $Sha    = "$Exe.sha256"
-Remove-Item -LiteralPath $Exe, $Sha -Force -ErrorAction SilentlyContinue
+Remove-FileDoItem -Path $Exe -Permanent -IgnoreErrors
+Remove-FileDoItem -Path $Sha -Permanent -IgnoreErrors
 
 try {
     # --- the PE version resource ---------------------------------------------------------------
@@ -158,7 +160,7 @@ try {
         Write-Host "exchange server: linux cross-build OK -> $linuxDir"
     }
 } finally {
-    Remove-Item -LiteralPath $Syso -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $Syso -Permanent -IgnoreErrors
 }
 
 # --- prove the artifact, not the command -------------------------------------------------------
@@ -166,31 +168,31 @@ $bytes = [System.IO.File]::ReadAllBytes($Exe)
 $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
 $machine  = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
 if ($machine -ne 0x8664) {
-    Remove-Item -LiteralPath $Exe -Force
+    Remove-FileDoItem -Path $Exe -Permanent
     Write-Host ("exchange server: build FAILED - PE machine type is 0x{0:X4}, want 0x8664 (amd64). A 32-bit binary would see %ProgramFiles% as Program Files (x86)." -f $machine)
     exit 1
 }
 $fileVersion = (Get-Item -LiteralPath $Exe).VersionInfo.FileVersion
 if ($fileVersion -ne $Version) {
-    Remove-Item -LiteralPath $Exe -Force
+    Remove-FileDoItem -Path $Exe -Permanent
     Write-Host "exchange server: build FAILED - the exe carries FileVersion '$fileVersion', want '$Version'."
     exit 1
 }
 $printed = (& $Exe --version 2>$null | Select-Object -First 1)
 if ($printed -ne $Version) {
-    Remove-Item -LiteralPath $Exe -Force
+    Remove-FileDoItem -Path $Exe -Permanent
     Write-Host "exchange server: build FAILED - '--version' prints '$printed', want '$Version'."
     exit 1
 }
 
 # <hash>  <name>, ASCII, no trailing newline: the worker's sidecar form.
-$hash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash.ToLowerInvariant()
+$hash = Get-FileDoSha256 -Path $Exe
 [System.IO.File]::WriteAllText($Sha, "$hash  $ExeName", [System.Text.Encoding]::ASCII)
 
 Write-Host "exchange server: built $Exe (version $Version, amd64, sha256 $($hash.Substring(0, 12)).. )"
 
 $repoRoot = Split-Path $ModuleDir -Parent
-$hookPath = Join-Path $repoRoot 'tools\lib\ReleaseLedgerHook.ps1'
+$hookPath = Join-Path $repoRoot 'scripts\lib\ReleaseLedgerHook.ps1'
 if (Test-Path -LiteralPath $hookPath -PathType Leaf) {
     . $hookPath
     Invoke-ReleaseLedgerBuild -RepoRoot $repoRoot -Package 'exchange-server' -Flavor 'win-x64' -Kind 'test' -Version $Version -Artifact $Exe

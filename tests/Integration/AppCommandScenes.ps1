@@ -80,11 +80,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 $check = 'AppCommandScenes'
-if (-not $ViewerExe)   { $ViewerExe   = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
-if (-not $ManagerExe)  { $ManagerExe  = Join-Path $repoRoot 'bin\Release\FastMediaSorterCompanion.exe' }
-if (-not $FallbackExe) { $FallbackExe = Join-Path $repoRoot 'bin\Release\FastMediaSorter_x86.exe' }
+$callerPwd = (Get-Location).ProviderPath
+$ViewerExe   = if ($ViewerExe)   { [IO.Path]::GetFullPath($ViewerExe, $callerPwd) }   else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
+$ManagerExe  = if ($ManagerExe)  { [IO.Path]::GetFullPath($ManagerExe, $callerPwd) }  else { Join-Path $repoRoot 'bin\Release\FastMediaSorterCompanion.exe' }
+$FallbackExe = if ($FallbackExe) { [IO.Path]::GetFullPath($FallbackExe, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_x86.exe' }
+$WorkDir     = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 function Want([string]$Id) { return ($Only.Count -eq 0) -or ($Only -contains $Id) }
 
@@ -103,7 +106,7 @@ Write-Subject $check "$ViewerExe and $ManagerExe, evidence in $WorkDir"
 if (-not (Test-Path -LiteralPath $ViewerExe)) { Exit-Verdict $check 2 "no viewer at $ViewerExe - build one first (see -ViewerExe)" }
 if (-not (Test-Path -LiteralPath $ManagerExe)) { Exit-Verdict $check 2 "no Share Manager at $ManagerExe - build one first (see -ManagerExe)" }
 if (-not [Environment]::UserInteractive) { Exit-Verdict $check 2 'no interactive desktop (a service session)' }
-if (Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86, FastMediaSorterCompanion -ErrorAction SilentlyContinue) {
+if ((Test-FileDoProcessRunning -Name 'FastMediaSorter_LITE') -or (Test-FileDoProcessRunning -Name 'FastMediaSorter_x86') -or (Test-FileDoProcessRunning -Name 'FastMediaSorterCompanion')) {
     Exit-Verdict $check 2 'a viewer or a Share Manager is already running - stop it first, or its answer is not the cold-start answer'
 }
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
@@ -126,7 +129,7 @@ function Invoke-Cli([string]$Exe, [string[]]$CliArgs, [int]$LimitSeconds = 30) {
     return [pscustomobject]@{ Code = $code; Out = [string]$text; Err = [string]$err; Ms = [int]$watch.ElapsedMilliseconds; Id = $p.Id }
 }
 
-function Count-Processes([string]$Name) { return @(Get-Process -Name $Name -ErrorAction SilentlyContinue).Count }
+function Count-Processes([string]$Name) { return @(Get-FileDoProcesses -Name $Name).Count }
 
 # The programs a command left running: the children, of the same exe, of the process this script launched. A
 # child keeps its parent's id after the parent has ended. Each one found is stopped again by Stop-Started.
@@ -194,7 +197,7 @@ $regPath   = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 $regName   = 'AllowAppCommands'
 $regExisted = Test-Path -LiteralPath $regPath
 $regBackup = Join-Path $WorkDir 'settings-before.reg'
-if (Test-Path -LiteralPath $regBackup) { Remove-Item -LiteralPath $regBackup -Force }
+if (Test-Path -LiteralPath $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
 if ($regExisted) {
     & reg.exe export $regKey $regBackup /y 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $regBackup) -or (Get-Item -LiteralPath $regBackup).Length -lt 10) {
@@ -294,7 +297,7 @@ try {
         Run-Scene 'S6' {
             $why = @()
             $target = Join-Path $WorkDir 'status-result.json'
-            if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target }
+            if (Test-Path -LiteralPath $target) { Remove-FileDoItem -Path $target -Permanent }
             $first = Invoke-Cli $ViewerExe @('status', '--result', "`"$target`"")
             if ($first.Code -ne 0 -or -not (Test-Path -LiteralPath $target)) { $why += "status --result exit $($first.Code), file present: $(Test-Path -LiteralPath $target)"; return $why }
             if (-not (Test-WholeJson (Get-Content -LiteralPath $target -Raw))) { $why += 'the result file is not whole JSON' }

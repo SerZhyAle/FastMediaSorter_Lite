@@ -1,7 +1,7 @@
 ﻿# Server edition - build, publish and verify
 
 Operational companion to `SPECIFICATION_SHARE_SYSTEM_SERVICE.md` (local specification).
-The user-facing documentation is the public page [server.html](../../server.html) - this file
+The user-facing documentation is the public page [site/server.html](../../site/server.html) - this file
 is for whoever builds and ships the thing.
 
 The Server edition is the **always-on** host for the Android Folder Share worker: the same
@@ -33,9 +33,9 @@ orphans the installs that correlate on it. The two things the editions must keep
 ## Building locally (a "сборка" - never tags, never publishes)
 
 ```powershell
-.\tools\Build-ServerInstaller.ps1                 # -> dist\FastMediaSorter-<v>-windows-x64-server-setup.exe (+ .sha256)
-.\tools\Build-ServerInstaller.ps1 -MaxCompress    # release-grade compression, several minutes slower
-.\tools\Build-ServerInstaller.ps1 -SkipBuild      # repackage the existing bin\Release Share Manager
+.\scripts\Build-ServerInstaller.ps1                 # -> dist\FastMediaSorter-<v>-windows-x64-server-setup.exe (+ .sha256)
+.\scripts\Build-ServerInstaller.ps1 -MaxCompress    # release-grade compression, several minutes slower
+.\scripts\Build-ServerInstaller.ps1 -SkipBuild      # repackage the existing bin\Release Share Manager
 ```
 
 Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and a vendored worker at
@@ -67,8 +67,8 @@ optional. Everything about it follows from "optional and de-emphasised, never hi
   items of the viewer, the offline VLC codecs (`viewer\codecs`), the PDF preview (`viewer\pdf`) and the
   OCR models (`viewer\ocr`, fast set, plus the best set when the pair was built with it) from
   `viewer-support\`. The children have no `Types:` either, so they start unticked; ticking the viewer
-  ticks them and each can be cleared on its own. Staged by `tools\Stage-ServerViewerPayload.ps1`;
-  the component-to-stage mapping of both installers is `tools\installer-components.json` (the
+  ticks them and each can be cleared on its own. Staged by `scripts\Stage-ServerViewerPayload.ps1`;
+  the component-to-stage mapping of both installers is `scripts\installer-components.json` (the
   build rules in local `.claude/rules/build-release.md` say how the pieces fit). The Inno script
   **refuses to compile** without the viewer, libvlc and PDFium (`#error`) and without the models unless the pair was
   built without them (`/DNoOcrModels`, an explicit choice of both installers: the wizard text then

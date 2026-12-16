@@ -6,9 +6,9 @@ Imports System.Linq
 Imports Xunit
 
 ''' <summary>
-''' The program constants of src/Support/SitePages.vb against tools/site-addresses.jsonl (ticket 150, T-1):
+''' The program constants of src/Support/SitePages.vb against scripts/site-addresses.jsonl (ticket 150, T-1):
 ''' the constants stay constants, and the list - which the gate resolves against the page set - names every
-''' one of them. Whether each address answers is tools/Test-SiteAddresses.ps1, not this test.
+''' one of them. Whether each address answers is scripts/Test-SiteAddresses.ps1, not this test.
 ''' </summary>
 Public Class SiteAddressListTests
 

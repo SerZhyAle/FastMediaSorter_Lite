@@ -120,10 +120,15 @@ Public NotInheritable Class ExternalControlPageTests
         Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
         Dim rows = controllersGroup.DynamicRows.Invoke()
         Dim picker = DirectCast(rows.Single(Function(r) r.Id = "t3-for"), ChoiceSetting)
+        Assert.Equal(ChoiceStyle.Radio, picker.Style)
         Assert.Equal(ExternalControlAccessModel.AllDevicesPickerId, picker.Read.Invoke())
         Dim pickerItems = picker.Choices.Invoke()
         Assert.Equal(3, pickerItems.Length)
         Assert.Equal({"all-devices", "device.1", "device.2"}, pickerItems.Select(Function(i) i.AutomationId).ToArray())
+        Assert.Contains("Fast Media Sorter & Organizer for Android", pickerItems(1).Caption)
+        Assert.DoesNotContain("fms-android", pickerItems(1).Caption)
+        Assert.Contains(ProductNames.Full, pickerItems(2).Caption)
+        Assert.DoesNotContain("fms-windows", pickerItems(2).Caption)
 
         Dim bulkRow = DirectCast(rows.Single(Function(r) r.Id = "t3-bulk"), ActionSetting)
         Dim allowCmd = bulkRow.Commands.Single(Function(c) c.Id = "bulk-always")
@@ -135,6 +140,8 @@ Public NotInheritable Class ExternalControlPageTests
 
         Dim tableRow = DirectCast(rows.Single(Function(r) r.Id = "t3-table"), ChoiceTableSetting)
         Dim tableData = tableRow.Read.Invoke()
+        Assert.Equal("col-command", tableData.CaptionHeadingAutomationId)
+        Assert.Equal({"col-none", "col-ask", "col-always"}, tableData.Columns.Select(Function(c) c.AutomationId).ToArray())
         Assert.Equal(2, tableData.Groups.Length)
         Assert.Equal("class-safe", tableData.Groups(0).AutomationId)
         Assert.Equal("cell.class-safe", tableData.Groups(0).CellIdPrefix)
@@ -247,12 +254,15 @@ Public NotInheritable Class ExternalControlPageTests
         ' C1 puts reachable devices in the picker and unreachable ones at the bottom without pickability.
         Dim c1Rows = c1Group.DynamicRows.Invoke()
         Dim c1Picker = Assert.IsType(Of ChoiceSetting)(c1Rows.Single(Function(r) r.Id = "c1-picker"))
+        Assert.Equal(ChoiceStyle.Radio, c1Picker.Style)
         Dim choices = c1Picker.Choices.Invoke()
         Assert.Single(choices)
         Assert.Equal("dev-reach", choices(0).Id)
         Assert.Equal("device.1", choices(0).AutomationId)
         Assert.Contains(c1Rows, Function(r) r.Id = "device.2")
-        Assert.Contains(c1Rows, Function(r) r.Id = "device.3")
+        Dim keylessRow = Assert.IsType(Of InfoSetting)(c1Rows.Single(Function(r) r.Id = "device.3"))
+        Assert.Contains("Fast Media Sorter & Organizer for Android", keylessRow.Value.Invoke())
+        Assert.DoesNotContain("fms-android", keylessRow.Value.Invoke())
         Assert.False(controller.Pick("dev-off"))
 
         ' Load manifest and check intent groups, sliders, inline fields with More, inline row button, and disabled disallowed group.
@@ -287,9 +297,14 @@ Public NotInheritable Class ExternalControlPageTests
         Assert.Contains(listRow.Commands, Function(c) c.Id = "do.broadcast-stop.1")
         Assert.Contains(afterListRows, Function(r) r.Id = "answer.broadcast-list")
 
-        ' Disallowed verb sits in closed disabled group not-allowed-there with id do.device-exec.
+        ' Disallowed verb sits in closed disabled group not-allowed-there with live counted caption and id do.device-exec.
         Assert.True(disallowedGroup.VisibleWhen.Invoke())
         Assert.False(disallowedGroup.InitiallyOpen)
+        Assert.NotNull(disallowedGroup.DynamicCaption)
+        Assert.Equal(ExternalControlWords.TextF(ExternalControlKeys.NotAllowedThere, 1), disallowedGroup.DynamicCaption.Invoke())
+        Assert.Null(disallowedGroup.Summary)
+        Dim stateRow = Assert.IsType(Of InfoSetting)(deviceGroup.DynamicRows.Invoke().Single())
+        Assert.Equal(String.Empty, stateRow.Caption)
         Dim disallowedRows = disallowedGroup.DynamicRows.Invoke()
         Dim disList = Assert.IsType(Of ActionSetting)(disallowedRows.Single(Function(r) r.Id = "not-allowed-list"))
         Assert.Equal("do.device-exec", disList.Commands.Single().Id)

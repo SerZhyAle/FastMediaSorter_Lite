@@ -14,7 +14,8 @@ Public NotInheritable Class ShellStringsFacts
         "Поиск (Ctrl+F)",
         "Очистить поиск",
         "Открывает окно «{0}»",
-        "Разделы"
+        "Разделы",
+        "Ширина списка разделов"
     }
 
     Private Shared ReadOnly Folders As String() = {
@@ -130,6 +131,9 @@ Public NotInheritable Class ShellStringsFacts
         Dim hType As Type = GetType(IKitHost)
         Dim inkMethod As MethodInfo = hType.GetMethod("IdentityInk", New Type() {GetType(String)})
         Assert.NotNull(inkMethod)
+
+        Dim rType As Type = GetType(IKitRailStrings)
+        Assert.NotNull(rType.GetProperty("RailResizeName"))
     End Sub
 
 End Class

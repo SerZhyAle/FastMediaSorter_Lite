@@ -10,6 +10,6 @@
     <OptionInfer>On</OptionInfer>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="0.10.0" />
+    <PackageReference Include="Sza.UiKit" Version="0.13.0" />
   </ItemGroup>
 </Project>

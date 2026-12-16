@@ -240,7 +240,7 @@ Public Class ImageDecoderSeamTests
         End Using
     End Sub
 
-    ''' <summary>The library the tests load is the one tools/Build-LibWebpDecoder.ps1 built and
+    ''' <summary>The library the tests load is the one scripts/Build-LibWebpDecoder.ps1 built and
     ''' recorded: the version it reports and the SHA-256 of both shipped builds.</summary>
     <Fact>
     Public Sub LibWebp_IsThePinnedBuild()

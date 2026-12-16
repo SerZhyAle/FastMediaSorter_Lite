@@ -3,7 +3,7 @@
 /* FULL WIDTH. Owner decision 2026-10-06 (restating PAGE-CONTENT "Layout contract" / PAGE-STYLE section 1):
    every page uses the whole width of the screen. There is no centred column, no px cap on text, headings,
    the header or the footer. Narrow measures belong inside a card or a callout only, never to a page.
-   tools/Test-SiteQuality.ps1 rule 8 fails a page or this file that brings a cap back. */
+   scripts/Test-SiteQuality.ps1 rule 8 fails a page or this file that brings a cap back. */
 /* --gutter is the kit's (PAGE-STYLE 1.3: clamp(16px,2.5vw,40px)); this layer no longer redefines it. --wide repeats the kit's value
    so the Test-SiteQuality rule 8 guard on this file keeps reading it. */
 :root{--wide:100%}
@@ -46,7 +46,7 @@
 /* The segments of the language control (.seg a / .seg button) are sized and drawn by assets/fms-buttons.css, the BUTTONS 2.0 adapter. */
 
 /* The hero's acquisition row (ticket 207 F8, F36): under the family sentence, the primary download with its version and date
-   beside it, and the winget copy box. A generated region (tools/Build-SitePages.ps1, gen:hero-get); the copy box and the
+   beside it, and the winget copy box. A generated region (scripts/Build-SitePages.ps1, gen:hero-get); the copy box and the
    buttons are the shared components, this only lays the row out. No width cap: the copy box takes its content size and shrinks
    to the row, it does not stretch across a wide page. */
 .hero-get{display:flex;flex-wrap:wrap;align-items:center;gap:var(--btn-gap,.5rem) 1.4rem;margin:0}

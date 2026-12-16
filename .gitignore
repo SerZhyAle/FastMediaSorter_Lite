@@ -7,7 +7,7 @@ dist/
 stage/
 TestResults/
 *.trx
-# the GitHub Pages artifact assembled by tools/Build-SiteArtifact.ps1 (ticket L0207)
+# the GitHub Pages artifact assembled by scripts/Build-SiteArtifact.ps1 (ticket L0207)
 _site/
 # payload/ is generated/vendored and ignored, EXCEPT the committed SFTP worker
 # (release CI has no way to build it - it comes from the separate fms_companion repo).
@@ -21,7 +21,7 @@ payload/filedo/*
 !payload/filedo/filedo.sha256
 !payload/filedo/release.json
 # libwebp's decoder for the x86 fallback (specification 270 R9): built from the pinned tag by
-# tools/Build-LibWebpDecoder.ps1 and committed with its PROVENANCE.txt, since release CI has
+# scripts/Build-LibWebpDecoder.ps1 and committed with its PROVENANCE.txt, since release CI has
 # no C toolchain step for it.
 !payload/libwebp/
 
@@ -53,10 +53,10 @@ src/My Project/VersionInfo.vb
 /.gemini/
 /memory/
 # Locally downloaded build tools
-tools/nuget.exe
-tools/ocr-cache/
-# Machine-local sibling repository paths for tools/Get-ProductMentions.ps1
-tools/product-mention-roots.local.json
+scripts/nuget.exe
+scripts/ocr-cache/
+# Machine-local sibling repository paths for scripts/Get-ProductMentions.ps1
+scripts/product-mention-roots.local.json
 
 # Local runtime diagnostics
 current.log
@@ -98,7 +98,7 @@ spec-catalog*.jsonl
 RELEASE_QUEUE*.md
 RELEASE_READY.md
 
-# Portfolio and harness glue — retained locally on disk, never tracked
+# Portfolio and harness glue — retained locally on disk, never tracked (REPO-LAYOUT 0.13 rule 8)
 /.sza-canon.json
 /.sza-profile.json
 /docs/contracts/
@@ -106,5 +106,12 @@ RELEASE_READY.md
 /DOCUMENT_REGISTRY.jsonl
 /docs/releases/
 /tools/harness.ps1
+/scripts/harness.ps1
+/publishing/store/
+/publishing/msix/dist/
+/publishing/msix/stage/
+/tmp/
+/release-verdicts/
+/artifacts/
 /r[0-3msw].ps1
 /r[0-3msw].cmd

@@ -52,7 +52,7 @@ param(
     # Specification L0308 section 2.1: the Store package's Share Manager carries the Google Drive client pair.
     # Either the client file Google Cloud downloads for a Desktop client (its "installed" section), or the
     # owner's shell variables FMS_DRIVE_CLIENT_ID and FMS_DRIVE_CLIENT_SECRET. The values reach the Companion
-    # publish only and are never printed; the packed archive is checked by tools\Test-DriveClientArtifact.ps1.
+    # publish only and are never printed; the packed archive is checked by scripts\Test-DriveClientArtifact.ps1.
     [string] $DriveClientJson      = '',
     # A development package without Google Drive sign-in. Never for a Store upload: such a package says
     # "not configured" to every Store user.
@@ -63,10 +63,11 @@ $ErrorActionPreference = 'Stop'
 $MsixDir    = $PSScriptRoot
 # msix lives at <repo>\publishing\msix, so the repo root is two levels up.
 $RepoRoot   = Split-Path (Split-Path $MsixDir -Parent) -Parent
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 $Solution   = Join-Path $RepoRoot 'FastMediaSorter.sln'
 $ReleaseDir = Join-Path $RepoRoot ("bin\" + $Configuration)
 $IdentityManifest = Join-Path $RepoRoot 'assets\identity\identity-manifest.json'
-$OcrPayload = Join-Path $RepoRoot 'tools\Prepare-OcrOfflinePayload.ps1'
+$OcrPayload = Join-Path $RepoRoot 'scripts\Prepare-OcrOfflinePayload.ps1'
 $Stage      = Join-Path $MsixDir 'stage'
 $Dist       = Join-Path $MsixDir 'dist'
 $Manifest   = Join-Path $MsixDir 'AppxManifest.xml'
@@ -132,7 +133,7 @@ if ($ReleaseVersion) {
 if (-not $NoBuild) {
     Write-Host 'Building Release...' -ForegroundColor Cyan
     $msbuild = Resolve-MsBuild
-    $nuget   = & (Join-Path $RepoRoot 'tools\Get-PinnedNuGet.ps1')
+    $nuget   = & (Join-Path $RepoRoot 'scripts\Get-PinnedNuGet.ps1')
     & $nuget restore $Solution -NonInteractive
     if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed (exit $LASTEXITCODE)." }
     $msbuildVersionArgs = @()
@@ -148,7 +149,7 @@ if (-not $NoBuild) {
 $ModernProj    = Join-Path $RepoRoot 'src\Modern\FastMediaSorter.Modern.vbproj'
 $ModernPublish = Join-Path $MsixDir 'modern-publish-tmp'
 Write-Host 'Publishing the .NET 10 x64 viewer (self-contained single-file)...' -ForegroundColor Cyan
-if (Test-Path $ModernPublish) { Remove-Item $ModernPublish -Recurse -Force }
+if (Test-Path $ModernPublish) { Remove-FileDoItem -Path $ModernPublish -Permanent }
 $versionArgs = @()
 if ($ReleaseVersion) { $versionArgs = @("-p:ReleaseVersion=$ReleaseVersion") }
 & dotnet publish $ModernProj -c Release -r win-x64 -o $ModernPublish -v minimal --nologo @versionArgs
@@ -170,7 +171,7 @@ $PackageStamp = if ($ReleaseVersion) { $ReleaseVersion } else { '{0}.{1}.{2}.{3:
 Write-Host "Exe version $fileVer  ->  MSIX version $MsixVersion" -ForegroundColor Green
 
 # --- 3. Stage the offline payload ------------------------------------------
-if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
+if (Test-Path $Stage) { Remove-FileDoItem -Path $Stage -Permanent }
 New-Item -ItemType Directory -Path (Join-Path $Stage 'Assets') -Force | Out-Null
 
 Write-Host 'Staging release payload (excluding *.pdb / *.xml)...'
@@ -191,7 +192,7 @@ $x86OnlyTrees = @('x86\', 'libvlc\win-x86\', 'runtimes\win-x86\')
 # development, so it is excluded here by name rather than by luck. The same holds for the FileDO
 # disk-hosting tree (filedo\, a capability of sharing; specification 249): build.ps1 stages it into
 # bin\Release, the Store listing says the Store version does not carry it, and the availability
-# matrix of tools/site-facts.json says 'absent' for the Store.
+# matrix of scripts/site-facts.json says 'absent' for the Store.
 $notInThisPackageTrees = @('exchange\', 'filedo\')
 # <name>.previous-<stamp>.exe is build.ps1's local rollback copy of an exe it replaced - an old
 # program, never part of a package (the same filter as Build-Installer.ps1).
@@ -204,7 +205,7 @@ Get-ChildItem $ReleaseDir -Recurse -File |
         foreach ($tree in $notInThisPackageTrees) { if ($rel.StartsWith($tree, [StringComparison]::OrdinalIgnoreCase)) { return } }
         $dest = Join-Path $Stage $rel
         New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
-        Copy-Item $_.FullName $dest -Force
+        Copy-FileDoItem -Source $_.FullName -Destination $dest -Replace -Permanent
     }
 
 # The mainline exe (published above, not an msbuild output) - the one the manifest
@@ -214,17 +215,17 @@ Get-ChildItem $ReleaseDir -Recurse -File |
 # AVIF/HEIC/HEIF. Copy the output, not a single name.
 Get-ChildItem $ModernPublish -File |
     Where-Object { $_.Extension -notin '.pdb', '.xml' } |
-    ForEach-Object { Copy-Item $_.FullName (Join-Path $Stage $_.Name) -Force }
+    ForEach-Object { Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $Stage $_.Name) -Replace -Permanent }
 # Specification 275 section 9.2: the WebView2 loader sits in its own subfolder, not beside the exe.
 # The user data folder is per-user under %LOCALAPPDATA%, never the read-only install directory.
 $loader = Join-Path $ModernPublish 'webview2\win-x64\WebView2Loader.dll'
 if (-not (Test-Path -LiteralPath $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
 New-Item -ItemType Directory -Path (Join-Path $Stage 'webview2\win-x64') -Force | Out-Null
-Copy-Item -LiteralPath $loader -Destination (Join-Path $Stage 'webview2\win-x64') -Force
-Remove-Item $ModernPublish -Recurse -Force -ErrorAction SilentlyContinue
+Copy-FileDoItem -Source $loader -Destination (Join-Path $Stage 'webview2\win-x64') -Replace -Permanent
+Remove-FileDoItem -Path $ModernPublish -Permanent -IgnoreErrors
 foreach ($extra in 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') {
     $src = Join-Path $RepoRoot $extra
-    if (Test-Path $src) { Copy-Item $src $Stage -Force }
+    if (Test-Path $src) { Copy-FileDoItem -Source $src -Destination $Stage -Replace -Permanent }
 }
 
 # Android Folder Share payload: the Companion app (Share Manager, net10) published
@@ -263,17 +264,17 @@ $companionExe = Join-Path $companionPub 'FastMediaSorterCompanion.exe'
 if (-not (Test-Path $companionExe)) { throw "Companion exe not found at $companionExe after publish." }
 $driveExpect = if ($AllowUnconfiguredDrive) { $null } else { 'Configured' }
 if ($driveExpect) {
-    & pwsh -NoProfile -File (Join-Path $RepoRoot 'tools\Test-DriveClientArtifact.ps1') -Path $companionExe -Expect Configured
+    & pwsh -NoProfile -File (Join-Path $RepoRoot 'scripts\Test-DriveClientArtifact.ps1') -Path $companionExe -Expect Configured
     if ($LASTEXITCODE -ne 0) { throw "The published Share Manager carries no usable Google Drive client (the check's lines above say why). Check the client file or the two FMS_DRIVE_CLIENT_* variables and build again." }
 }
-Copy-Item $companionExe $Stage -Force
-Remove-Item $companionPub -Recurse -Force
+Copy-FileDoItem -Source $companionExe -Destination $Stage -Replace -Permanent
+Remove-FileDoItem -Path $companionPub -Permanent
 
 $workerSrc = Join-Path $RepoRoot 'payload\companion'
 if (-not (Test-Path (Join-Path $workerSrc 'fms-share-worker.exe'))) { throw "SFTP worker missing at $workerSrc (should be committed in the repo)." }
 $stageCompanion = Join-Path $Stage 'companion'
 New-Item -ItemType Directory -Path $stageCompanion -Force | Out-Null
-Copy-Item (Join-Path $workerSrc '*') $stageCompanion -Recurse -Force
+Copy-FileDoItem -Source $workerSrc -Destination $stageCompanion -Replace -Permanent
 Write-Host 'Staged Companion exe + SFTP worker.'
 
 # Bundle offline tessdata (same tool the GitHub release uses). The x86-only trees it
@@ -298,10 +299,10 @@ if (Test-Path -LiteralPath (Join-Path $Stage 'filedo')) {
 }
 # Specification 270: no ImageSharp in the staged programs or bundles, Magick.Native beside the
 # mainline and inside the Share Manager's bundle, notices that name what ships.
-& (Join-Path $RepoRoot 'tools\Test-ImageBackendArtifacts.ps1') -Path $Stage
+& (Join-Path $RepoRoot 'scripts\Test-ImageBackendArtifacts.ps1') -Path $Stage
 if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the image backend of specification 270 (exit $LASTEXITCODE)." }
 # Specification 275 section 9.2: one x64 WebView2 loader in webview2\win-x64, from the pinned SDK.
-& (Join-Path $RepoRoot 'tools\Test-HtmlHostArtifacts.ps1') -Path $Stage
+& (Join-Path $RepoRoot 'scripts\Test-HtmlHostArtifacts.ps1') -Path $Stage
 if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the WebView2 host of specification 275 (exit $LASTEXITCODE)." }
 $strayExchange = @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Filter 'fms-exchange-server*' -ErrorAction SilentlyContinue)
 if ($strayExchange.Count -gt 0) {
@@ -309,19 +310,22 @@ if ($strayExchange.Count -gt 0) {
 }
 
 # The logo PNGs are renditions of the product's master (PRODUCT-IDENTITY rule 2): rendered and hashed by
-# tools\Build-ProductIdentity.ps1 into assets\identity\out\msix, copied here byte for byte, never resized here.
+# scripts\Build-ProductIdentity.ps1 into assets\identity\out\msix, copied here byte for byte, never resized here.
 $identity = Get-Content -LiteralPath $IdentityManifest -Raw | ConvertFrom-Json
 $logos = @($identity.renditions | Where-Object { $_.surface -like 'msix.*' })
 if ($logos.Count -eq 0) { throw "No MSIX renditions in $IdentityManifest." }
+$msixLogoDir = Join-Path $RepoRoot 'assets\identity\out\msix'
+$msixLogoHashes = Get-FileDoDirSha256Map -Path $msixLogoDir -Upper
 foreach ($logo in $logos) {
     if ($logo.path -cnotmatch '^assets/identity/out/msix/[A-Za-z0-9._-]+\.png$') {
         throw "Invalid MSIX rendition path: $($logo.path)"
     }
-    $logoFile = Join-Path $RepoRoot $logo.path
-    if ((Get-FileHash -LiteralPath $logoFile -Algorithm SHA256).Hash -ne $logo.sha256) {
+    $logoFile = [IO.Path]::GetFullPath((Join-Path $RepoRoot $logo.path))
+    $logoHash = if ($msixLogoHashes.ContainsKey($logoFile)) { $msixLogoHashes[$logoFile] } else { Get-FileDoSha256 -Path $logoFile -Upper }
+    if ($logoHash -ne $logo.sha256) {
         throw "MSIX rendition differs from the identity manifest: $logoFile"
     }
-    Copy-Item -LiteralPath $logoFile -Destination (Join-Path $Stage 'Assets') -Force
+    Copy-FileDoItem -Source $logoFile -Destination (Join-Path $Stage 'Assets') -Replace -Permanent
 }
 Write-Host "Copied $($logos.Count) MSIX logo assets."
 
@@ -348,18 +352,18 @@ Write-Host "Packed: $MsixPath" -ForegroundColor Green
 # carries a signature on purpose) and before it is offered. A package that breaks a rule is deleted: a bad
 # file left in dist\ is the one that gets uploaded.
 $packageReadBack = $true
-& (Join-Path $RepoRoot 'tools\Test-ArtifactVersion.ps1') -Expect $PackageStamp -Msix -Path $MsixPath
+& (Join-Path $RepoRoot 'scripts\Test-ArtifactVersion.ps1') -Expect $PackageStamp -Msix -Path $MsixPath
 if ($LASTEXITCODE -ne 0) { $packageReadBack = $false }
-& (Join-Path $RepoRoot 'tools\Test-WindowsStoreConformance.ps1') -MsixPath $MsixPath -ExpectedVersion $MsixVersion `
+& (Join-Path $RepoRoot 'scripts\Test-WindowsStoreConformance.ps1') -MsixPath $MsixPath -ExpectedVersion $MsixVersion `
     -ExpectedIdentityName $IdentityName -ExpectedPublisher $Publisher -ExpectedPublisherDisplayName $PublisherDisplayName
 if ($LASTEXITCODE -ne 0) { $packageReadBack = $false }
 if ($driveExpect) {
     # L0308 section 2.1: the Share Manager inside the PACKED archive carries the Google Drive pair.
-    & pwsh -NoProfile -File (Join-Path $RepoRoot 'tools\Test-DriveClientArtifact.ps1') -Path $MsixPath -Expect Configured
+    & pwsh -NoProfile -File (Join-Path $RepoRoot 'scripts\Test-DriveClientArtifact.ps1') -Path $MsixPath -Expect Configured
     if ($LASTEXITCODE -ne 0) { $packageReadBack = $false }
 }
 if (-not $packageReadBack) {
-    Remove-Item -LiteralPath $MsixPath -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $MsixPath -Permanent -IgnoreErrors
     throw "The packed MSIX does not read back as the package this build meant to make; it was deleted and nothing is offered."
 }
 
@@ -394,6 +398,6 @@ else {
     Write-Host 'For a LOCAL test build instead, re-run with -SelfSign.'
 }
 
-. (Join-Path $RepoRoot 'tools\lib\ReleaseLedgerHook.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\ReleaseLedgerHook.ps1')
 $ledgerKind = if ($ReleaseVersion -and -not $SelfSign) { 'release' } else { 'test' }
 Invoke-ReleaseLedgerBuild -RepoRoot $RepoRoot -Package 'user-msix' -Flavor 'msix' -Kind $ledgerKind -Version $MsixVersion -Artifact $MsixPath

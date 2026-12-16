@@ -7,12 +7,12 @@
 .DESCRIPTION
     Three tiers, each a different kind of evidence:
 
-    1. Mapping. Both .iss files are held to tools\installer-components.json: every capability's
+    1. Mapping. Both .iss files are held to scripts\installer-components.json: every capability's
        component exists in the setup that must offer it, its Source line names the right stage path and
        Components clause, and no payload line may be skipped when its source is missing.
     2. Staging. Throw-away User stages (built under %TEMP% with real version-stamped executables, so the
        version rule is exercised on a version resource, not on a string) go through the real
-       New-InstallerPayloadManifest and tools\Stage-ServerViewerPayload.ps1 in every OCR mode and with
+       New-InstallerPayloadManifest and scripts\Stage-ServerViewerPayload.ps1 in every OCR mode and with
        the exchange gate shut and open. The positive cases inspect what lands under viewer\ and
        viewer-support\ file by file (and that the viewer staging never carries the share side or the
        exchange tree); the negative cases each break one thing - no manifest, a stale executable, a
@@ -24,7 +24,7 @@
        coexistence run needs a disposable machine and is not part of this check.)
 
     Nothing in the repository is written; ISCC output goes under %TEMP%. Tier 3 takes tens of seconds:
-    this is a release-class check (tools\check-placement.jsonl). -SkipCompile runs tiers 1 and 2 only and
+    this is a release-class check (scripts\check-placement.jsonl). -SkipCompile runs tiers 1 and 2 only and
     ends in COULD NOT VERIFY, never in PASS, because the setups were then not inspected.
 
     Ends in the shared one-line verdict (CHECK-VERDICT).
@@ -34,19 +34,20 @@ param([switch]$SkipCompile)
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
-. (Join-Path $RepoRoot 'tools\lib\InstallerPayloadSelection.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\InstallerPayloadSelection.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'InstallerComponentParity' 2 'the check could not run' }
-Write-Subject 'InstallerComponentParity' 'both installer scripts against tools\installer-components.json, throw-away User stages, the real staging scripts and ISCC.exe'
+Write-Subject 'InstallerComponentParity' 'both installer scripts against scripts\installer-components.json, throw-away User stages, the real staging scripts and ISCC.exe'
 
 $Version = '26.11.13.0018'
 $OldVersion = '26.11.12.2359'
 $installerDir = Join-Path $RepoRoot 'publishing\installer'
 $userIss = Join-Path $installerDir 'FastMediaSorter.iss'
 $serverIss = Join-Path $installerDir 'FastMediaSorterServer.iss'
-$stageViewer = Join-Path $RepoRoot 'tools\Stage-ServerViewerPayload.ps1'
-$stageShare = Join-Path $RepoRoot 'tools\Stage-ServerSharePayload.ps1'
-$stageExchange = Join-Path $RepoRoot 'tools\Stage-ExchangePayload.ps1'
+$stageViewer = Join-Path $RepoRoot 'scripts\Stage-ServerViewerPayload.ps1'
+$stageShare = Join-Path $RepoRoot 'scripts\Stage-ServerSharePayload.ps1'
+$stageExchange = Join-Path $RepoRoot 'scripts\Stage-ExchangePayload.ps1'
 $map = Get-InstallerComponentMap
 
 $failures = [Collections.Generic.List[string]]::new()
@@ -149,24 +150,24 @@ function New-FixtureStage {
           [string]$Exe = $script:goodExe, [string[]]$Omit = @(), [string[]]$Extra = @())
     $stage = Join-Path $work "stages\$Name\FastMediaSorter-$Version-windows-x64"
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
-    foreach ($n in 'FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'FastMediaSorterCompanion.exe') { Copy-Item -LiteralPath $Exe -Destination (Join-Path $stage $n) }
+    foreach ($n in 'FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'FastMediaSorterCompanion.exe') { Copy-FileDoItem -Source $Exe -Destination (Join-Path $stage $n) -Replace -Permanent }
     foreach ($rel in 'Magick.Native.dll', 'x86\libwebpdecoder.dll', 'webview2\win-x64\WebView2Loader.dll', 'companion\fms-share-worker.exe',
                      'libvlc\win-x64\libvlc.dll', 'libvlc\win-x64\libvlccore.dll', 'libvlc\win-x64\plugins\plugin.dll', 'pdfium.dll') {
         Write-Blob (Join-Path $stage $rel)
     }
     [IO.File]::WriteAllText((Join-Path $stage 'LICENSE'), "fixture licence`n")
     Write-Blob (Join-Path $stage 'filedo\filedo.exe') 4096
-    $hash = (Get-FileHash -LiteralPath (Join-Path $stage 'filedo\filedo.exe') -Algorithm SHA256).Hash
+    $hash = Get-FileDoSha256 -Path (Join-Path $stage 'filedo\filedo.exe') -Upper
     [IO.File]::WriteAllText((Join-Path $stage 'filedo\filedo.sha256'), "$hash  filedo.exe`n")
     [IO.File]::WriteAllText((Join-Path $stage 'filedo\release.json'), '{"fixture":true}')
     if ($OcrModels -ne 'none') { Write-Blob (Join-Path $stage 'tessdata\eng.traineddata') }
     if ($OcrModels -eq 'best') { Write-Blob (Join-Path $stage 'tessdata-best\eng.traineddata') }
     if ($Exchange) {
         Write-Blob (Join-Path $stage 'exchange\fms-exchange-server.exe') 4096
-        $xh = (Get-FileHash -LiteralPath (Join-Path $stage 'exchange\fms-exchange-server.exe') -Algorithm SHA256).Hash
+        $xh = Get-FileDoSha256 -Path (Join-Path $stage 'exchange\fms-exchange-server.exe') -Upper
         [IO.File]::WriteAllText((Join-Path $stage 'exchange\fms-exchange-server.exe.sha256'), "$xh  fms-exchange-server.exe`n")
     }
-    foreach ($rel in $Omit) { Remove-Item -LiteralPath (Join-Path $stage $rel) -Recurse -Force }
+    foreach ($rel in $Omit) { Remove-FileDoItem -Path (Join-Path $stage $rel) -Permanent }
     foreach ($rel in $Extra) { Write-Blob (Join-Path $stage $rel) }
     $stage
 }
@@ -255,7 +256,7 @@ try {
     Expect-Throw 'a payload file changed after the record stops the Server packaging' 'changed: libvlc\win-x64\libvlc.dll' { Invoke-ViewerStaging $s (Join-Path $work 'server\tamper-changed') }
     $s = New-FixtureStage -Name 'tamper-removed'
     [void](Record-Stage $s)
-    Remove-Item -LiteralPath (Join-Path $s 'pdfium.dll')
+    Remove-FileDoItem -Path (Join-Path $s 'pdfium.dll') -Permanent
     Expect-Throw 'a payload file removed after the record stops the Server packaging' 'missing: pdfium.dll' { Invoke-ViewerStaging $s (Join-Path $work 'server\tamper-removed') }
     $s = New-FixtureStage -Name 'tamper-added'
     [void](Record-Stage $s)
@@ -306,7 +307,7 @@ try {
                 $defines = [string[]](Get-InstallerIsccDefines -Manifest $info.Manifest)
                 $n = "[$($mode.Name)]"
 
-                # The Server stage exactly as tools\Build-ServerInstaller.ps1 assembles it.
+                # The Server stage exactly as scripts\Build-ServerInstaller.ps1 assembles it.
                 $serverStage = $info.Dest
                 [IO.File]::WriteAllText((Join-Path $serverStage 'LICENSE'), "fixture licence`n")
                 & $stageShare -UserStage $info.Stage -Destination $serverStage 6>$null
@@ -342,23 +343,23 @@ try {
             $fast = $staged['fast']
             $defines = [string[]](Get-InstallerIsccDefines -Manifest $fast.Manifest)
             $serverBroken = Join-Path $work 'server\broken'
-            Copy-Item -LiteralPath $fast.Dest -Destination $serverBroken -Recurse
-            Remove-Item -LiteralPath (Join-Path $serverBroken 'viewer-support\pdfium.dll')
+            Copy-FileDoItem -Source $fast.Dest -Destination $serverBroken -Replace -Permanent
+            Remove-FileDoItem -Path (Join-Path $serverBroken 'viewer-support\pdfium.dll') -Permanent
             $r = Invoke-Iscc $serverIss $serverBroken $defines
             Expect-True 'the Server setup does not compile without the viewer PDF payload' (($r.Code -ne 0) -and (($r.Lines -join "`n") -match 'pdfium')) "ISCC exit $($r.Code)"
             $serverBroken2 = Join-Path $work 'server\broken2'
-            Copy-Item -LiteralPath $fast.Dest -Destination $serverBroken2 -Recurse
-            Remove-Item -LiteralPath (Join-Path $serverBroken2 'viewer-support\tessdata') -Recurse
+            Copy-FileDoItem -Source $fast.Dest -Destination $serverBroken2 -Replace -Permanent
+            Remove-FileDoItem -Path (Join-Path $serverBroken2 'viewer-support\tessdata') -Permanent
             $r = Invoke-Iscc $serverIss $serverBroken2 $defines
             Expect-True 'the Server setup does not compile without the OCR models its options carry' ($r.Code -ne 0) "ISCC exit $($r.Code)"
             $userBroken = New-FixtureStage -Name 'user-broken'
-            Remove-Item -LiteralPath (Join-Path $userBroken 'libvlc') -Recurse
+            Remove-FileDoItem -Path (Join-Path $userBroken 'libvlc') -Permanent
             $r = Invoke-Iscc $userIss $userBroken $defines
             Expect-True 'the User setup does not compile without the codecs' ($r.Code -ne 0) "ISCC exit $($r.Code)"
         }
     }
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -gt 0) { Exit-Verdict 'InstallerComponentParity' 1 "$($failures.Count) case(s) wrong: $((@($failures | Select-Object -First 6)) -join '; ')" }

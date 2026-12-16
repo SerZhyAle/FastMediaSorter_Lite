@@ -530,5 +530,24 @@ Public NotInheritable Class ExternalControlWords
         Return String.Join(", ", parts)
     End Function
 
+    ''' <summary>Maps a DEVICE-EXCHANGE section 6.1 wire <c>product</c> slug (<c>fms-android</c>, <c>fms-windows</c>, etc.)
+    ''' to its human-readable program display name (DEVICE-EXCHANGE item CX, SITE-FAMILY-MAP section 2).
+    ''' Unknown non-empty values are returned trimmed verbatim per DEVICE-EXCHANGE section 6.1.</summary>
+    Public Shared Function ProgramDisplayName(product As String) As String
+        If String.IsNullOrWhiteSpace(product) Then Return String.Empty
+        Dim trimmed As String = product.Trim()
+        Select Case trimmed.ToLowerInvariant()
+            Case "fms-android" : Return "Fast Media Sorter & Organizer for Android"
+            Case "fms-wear" : Return Localization.SafeFormat(Localization.TC(PanelContext, "{0} для часов"), New Object() {"Fast Media Sorter & Organizer"})
+            Case "fms-windows" : Return ProductNames.Full
+            Case "fms-web" : Return "FastMediaSorter for Web"
+            Case "streamsplayer-android" : Return "StreamsPlayer for Android"
+            Case "streamsplayer-wear" : Return Localization.SafeFormat(Localization.TC(PanelContext, "{0} для часов"), New Object() {"StreamsPlayer"})
+            Case "streamsplayer-windows" : Return "StreamsPlayer for Windows"
+            Case "cyrflip-windows" : Return "CyrFlip for Windows"
+            Case Else : Return trimmed
+        End Select
+    End Function
+
 End Class
 #End If

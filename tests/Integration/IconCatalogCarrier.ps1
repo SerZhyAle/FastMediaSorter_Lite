@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fixture self-test of the version-carrier guard in tools/Sync-IconGlyphs.ps1 (specification 183, icons):
+    Fixture self-test of the version-carrier guard in scripts/Sync-IconGlyphs.ps1 (specification 183, icons):
     a catalog at a higher MAJOR is refused, a higher MINOR is accepted.
 
 .DESCRIPTION
@@ -17,11 +17,12 @@
 param()
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'IconCatalogCarrier' 2 'the self-test could not run' }
-Write-Subject 'IconCatalogCarrier' 'tools/Sync-IconGlyphs.ps1 -Check against throw-away catalogs that differ only in vocabulary.version'
+Write-Subject 'IconCatalogCarrier' 'scripts/Sync-IconGlyphs.ps1 -Check against throw-away catalogs that differ only in vocabulary.version'
 
-$Tool = Join-Path $RepoRoot 'tools\Sync-IconGlyphs.ps1'
+$Tool = Join-Path $RepoRoot 'scripts\Sync-IconGlyphs.ps1'
 $pwsh = (Get-Process -Id $PID).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-icon-carrier-" + [guid]::NewGuid().ToString('N'))
 
@@ -64,7 +65,7 @@ try {
     Expect 'a catalog with no carrier is unreachable, not a pass' 2 'vocabulary.version'' was not found' '' @('-Check', '-CatalogRoot', $none)
     Expect 'the import mode refuses a higher MAJOR too, before it writes anything' 2 'a higher MAJOR' '' @('-CatalogRoot', $major)
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -gt 0) {

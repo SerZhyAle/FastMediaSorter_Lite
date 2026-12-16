@@ -217,7 +217,7 @@ Friend NotInheritable Class ExternalControlPage
                                               signIn As KitCommand,
                                               openExchange As KitCommand) As SettingBase()
         Dim rows As New List(Of SettingBase) From {
-            New InfoSetting(c.StateKey, Localization.T("Состояние")) With {
+            New InfoSetting(c.StateKey, String.Empty) With {
                 .Value = Function() W(c.StateKey),
                 .Tone = Function() StateTone(c.State),
                 .Command = StateActionOf(c, signIn, openExchange)}}

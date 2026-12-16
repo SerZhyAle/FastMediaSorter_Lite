@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
-. (Join-Path $repo 'tools\lib\InstallerPayloadSelection.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\InstallerPayloadSelection.ps1')
 trap { Exit-Verdict 'InstallerStageFilter' 1 $_.Exception.Message }
 
 $cases = @(

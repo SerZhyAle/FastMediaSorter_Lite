@@ -9,7 +9,7 @@ Imports System.Runtime.InteropServices
 ''' <summary>
 ''' The x86 fallback's own WEBP decoder for the machines whose WIC has no WebP codec (Windows
 ''' 7/8.1, specification 270 R9): libwebp's decoder library (BSD-3-Clause, built from the pinned
-''' upstream tag by tools/Build-LibWebpDecoder.ps1, which also proves it imports nothing beyond
+''' upstream tag by scripts/Build-LibWebpDecoder.ps1, which also proves it imports nothing beyond
 ''' Windows 7's KERNEL32), shipped as <c>x86\libwebpdecoder.dll</c> beside the exe -
 ''' <c>x64\</c> for a 64-bit host such as the net48 test leg - and loaded from that full path
 ''' only, never from the search path.

@@ -31,9 +31,9 @@ Public Class ExchangePackagingTests
     Public Sub EveryPackagerHasTheGateSwitchOffByDefault()
         ' build.ps1 is not a packager of the release: it carries the exchange server by default (see below).
         For Each rel As String() In {
-                New String() {"tools", "Build-Installer.ps1"},
-                New String() {"tools", "Build-ServerInstaller.ps1"},
-                New String() {"tools", "Build-OfflineRelease.ps1"}}
+                New String() {"scripts", "Build-Installer.ps1"},
+                New String() {"scripts", "Build-ServerInstaller.ps1"},
+                New String() {"scripts", "Build-OfflineRelease.ps1"}}
             Dim text As String = ReadText(rel)
             Assert.True(Regex.IsMatch(text, "\[switch\]\$IncludeExchange\b"),
                         $"{String.Join("/", rel)} has no [switch]$IncludeExchange (a switch is off unless given)")
@@ -43,16 +43,16 @@ Public Class ExchangePackagingTests
     <Fact>
     Public Sub WithTheGateShutIsccGetsNoExchangeAndTheStageIsProvenEmptyOfIt()
         For Each name As String In {"Build-Installer.ps1", "Build-ServerInstaller.ps1", "Build-OfflineRelease.ps1"}
-            Dim text As String = ReadText("tools", name)
+            Dim text As String = ReadText("scripts", name)
             Assert.Contains("/DNoExchange", text)
             Assert.Contains("Stage-ExchangePayload.ps1", text)
             Assert.Contains("-IncludeExchange", text)
         Next
         ' The wildcard copies of bin\Release never carry the tree by luck, gate or no gate.
         ' The standalone installer delegates the copy filter to the shared selection function.
-        Assert.Contains("Test-InstallerStageFile -RelativePath $relative", ReadText("tools", "Build-Installer.ps1"))
-        Assert.Contains("'exchange\*'", ReadText("tools", "lib", "InstallerPayloadSelection.ps1"))
-        Assert.Contains("exchange\*", ReadText("tools", "Build-OfflineRelease.ps1"))
+        Assert.Contains("Test-InstallerStageFile -RelativePath $relative", ReadText("scripts", "Build-Installer.ps1"))
+        Assert.Contains("'exchange\*'", ReadText("scripts", "lib", "InstallerPayloadSelection.ps1"))
+        Assert.Contains("exchange\*", ReadText("scripts", "Build-OfflineRelease.ps1"))
         Assert.Contains("exchange\*", ReadText(".github", "workflows", "release.yml"))
     End Sub
 
@@ -62,9 +62,9 @@ Public Class ExchangePackagingTests
         ' exchange\, so without this exclusion ticking only "viewer" would write the exchange tree past its own component.
         ' Since L0307 the exclusion is the component map: the exchange row claims the exchange\ tree, the viewer row takes
         ' only what no other row claims, and the Server staging copies nothing but the viewer and its offline support.
-        Assert.Matches("""id"":\s*""exchange""[^}]*""stage"":\s*\[\s*""exchange""\s*\]", ReadText("tools", "installer-components.json"))
-        Assert.Contains("[string]$_.id -ne 'viewer'", ReadText("tools", "lib", "InstallerPayloadSelection.ps1"))
-        Assert.Contains("$capability.server.component -ne 'viewer' -and $root -ne [string]$map.serverSupportRoot", ReadText("tools", "Stage-ServerViewerPayload.ps1"))
+        Assert.Matches("""id"":\s*""exchange""[^}]*""stage"":\s*\[\s*""exchange""\s*\]", ReadText("scripts", "installer-components.json"))
+        Assert.Contains("[string]$_.id -ne 'viewer'", ReadText("scripts", "lib", "InstallerPayloadSelection.ps1"))
+        Assert.Contains("$capability.server.component -ne 'viewer' -and $root -ne [string]$map.serverSupportRoot", ReadText("scripts", "Stage-ServerViewerPayload.ps1"))
     End Sub
 
     <Fact>
@@ -97,7 +97,7 @@ Public Class ExchangePackagingTests
 
     <Fact>
     Public Sub TheStagedTreeIsExactlyTheFiveFilesOfThePackageContract()
-        Dim text As String = ReadText("tools", "Stage-ExchangePayload.ps1")
+        Dim text As String = ReadText("scripts", "Stage-ExchangePayload.ps1")
         For Each name As String In {"fms-exchange-server.exe", "enable-exchange-server.ps1", "install-exchange-service.ps1", "README.txt"}
             Assert.Contains(name, text)
         Next

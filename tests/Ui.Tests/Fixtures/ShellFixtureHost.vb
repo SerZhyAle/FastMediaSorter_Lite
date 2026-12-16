@@ -10,6 +10,7 @@ Namespace Fixtures
 
     Friend NotInheritable Class ShellFixtureStrings
         Implements IKitStrings
+        Implements IKitRailStrings
 
         Public ReadOnly Property Search As String Implements IKitStrings.Search
             Get
@@ -124,6 +125,11 @@ Namespace Fixtures
         Public ReadOnly Property NavigationName As String Implements IKitStrings.NavigationName
             Get
                 Return NameOf(NavigationName)
+            End Get
+        End Property
+        Public ReadOnly Property RailResizeName As String Implements IKitRailStrings.RailResizeName
+            Get
+                Return NameOf(RailResizeName)
             End Get
         End Property
         Public Function OpensWindowTip(windowTitle As String) As String Implements IKitStrings.OpensWindowTip

@@ -7,7 +7,7 @@ Imports System.Text.RegularExpressions
 Imports Xunit
 
 ''' <summary>
-''' Every call of a <c>tools\Stage-*.ps1</c> payload script from a packager passes only parameters the script declares
+''' Every call of a <c>scripts\Stage-*.ps1</c> payload script from a packager passes only parameters the script declares
 ''' (specification 251 T-2). PowerShell refuses an unknown named parameter at run time and nowhere earlier, so a stale
 ''' <c>-Server</c> survived in <c>Build-OfflineRelease.ps1</c> - the free pre-flight of every release - until a full
 ''' local run stopped on it, while <c>release.yml</c> had the correct call. Read from the files that ship; net10 only
@@ -23,10 +23,10 @@ Public Class PackagerStageCallTests
     <Fact>
     Public Sub EveryStagePayloadCallPassesOnlyParametersTheScriptDeclares()
         Dim callers As New List(Of String) From {"build.ps1", Path.Combine(".github", "workflows", "release.yml")}
-        callers.AddRange(Directory.GetFiles(Path.Combine(RepoRoot(), "tools"), "Build-*.ps1").Select(Function(f) Path.Combine("tools", Path.GetFileName(f))))
+        callers.AddRange(Directory.GetFiles(Path.Combine(RepoRoot(), "scripts"), "Build-*.ps1").Select(Function(f) Path.Combine("scripts", Path.GetFileName(f))))
 
         Dim declared As New Dictionary(Of String, HashSet(Of String))(StringComparer.OrdinalIgnoreCase)
-        For Each script As String In Directory.GetFiles(Path.Combine(RepoRoot(), "tools"), "Stage-*.ps1")
+        For Each script As String In Directory.GetFiles(Path.Combine(RepoRoot(), "scripts"), "Stage-*.ps1")
             declared(Path.GetFileName(script)) = DeclaredParameters(File.ReadAllText(script))
         Next
         Assert.True(declared.Count >= 3, "expected the Stage-*.ps1 scripts under tools")
@@ -100,7 +100,7 @@ Public Class PackagerStageCallTests
     End Function
 
     ''' <summary>
-    ''' The invocations of a <c>Stage-*.ps1</c> script in a packager: lines that CALL it (<c>&amp;</c>, <c>.\tools\</c>,
+    ''' The invocations of a <c>Stage-*.ps1</c> script in a packager: lines that CALL it (<c>&amp;</c>, <c>.\scripts\</c>,
     ''' <c>pwsh</c>), with backtick continuations joined, comments left out, and the <c>-Name</c> tokens that follow it.
     ''' </summary>
     Private Shared Iterator Function StageCalls(text As String) As IEnumerable(Of StageCall)
@@ -108,7 +108,7 @@ Public Class PackagerStageCallTests
         For Each line As String In joined.Split(vbLf(0))
             Dim trimmed As String = line.TrimStart()
             If trimmed.StartsWith("#", StringComparison.Ordinal) Then Continue For
-            If Not Regex.IsMatch(trimmed, "^(?:&\s|\.\\tools\\|\./tools/|pwsh\b|powershell\b)") Then Continue For
+            If Not Regex.IsMatch(trimmed, "^(?:&\s|\.\\scripts\\|\./scripts/|pwsh\b|powershell\b)") Then Continue For
             Dim m As Match = Regex.Match(line, "(Stage-\w+\.ps1)")
             If Not m.Success Then Continue For
             Dim names As New List(Of String)

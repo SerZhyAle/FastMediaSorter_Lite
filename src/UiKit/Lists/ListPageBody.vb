@@ -26,6 +26,7 @@ Namespace Lists
             Friend List As KitList
             Friend CommandBar As KitCommandBar
             Friend Details As DetailsPane
+            Friend Handle As DetailsHandle
             Friend SelectionCountText As TextBlock
             Friend RefreshButton As Button
             Friend ViewButton As Button
@@ -166,6 +167,8 @@ Namespace Lists
 
             AddHandler _root.SizeChanged, AddressOf OnRootSizeChanged
             AddHandler _root.PreviewKeyDown, AddressOf OnRootPreviewKeyDown
+            ' The rows above the list can grow after a load, which changes the room without resizing the page.
+            AddHandler _contentArea.SizeChanged, AddressOf OnContentAreaSizeChanged
 
             If content.Subscribe IsNot Nothing Then
                 _subscription = content.Subscribe.Invoke(Sub() OnContentChanged())
@@ -403,6 +406,7 @@ Namespace Lists
             End Try
             RemoveHandler _root.SizeChanged, AddressOf OnRootSizeChanged
             RemoveHandler _root.PreviewKeyDown, AddressOf OnRootPreviewKeyDown
+            RemoveHandler _contentArea.SizeChanged, AddressOf OnContentAreaSizeChanged
             If _timer IsNot Nothing Then
                 _timer.Stop()
                 RemoveHandler _timer.Tick, AddressOf OnTimerTick
@@ -533,6 +537,7 @@ Namespace Lists
 
             If v.Spec.DetailsPlace <> DetailsPlace.None Then
                 v.Details = New DetailsPane(v.List, _session, _host)
+                v.Handle = BuildDetailsHandle(v)
             End If
 
             v.List.OnCommandBarRefreshHook = Sub()
@@ -596,8 +601,9 @@ Namespace Lists
             End If
 
             Dim widthNow As Double = If(_root.ActualWidth > 0, _root.ActualWidth, _root.Width)
-            Dim heightNow As Double = If(_contentArea.ActualHeight > 0, _contentArea.ActualHeight, If(_root.ActualHeight > 0, _root.ActualHeight, 400.0))
             Dim useBeside As Boolean = (place = DetailsPlace.Beside AndAlso Not Double.IsNaN(widthNow) AndAlso widthNow >= m.DetailsBesideMinPage)
+            Dim handle = _activeView.Handle
+            handle.IsBeside = useBeside
 
             If useBeside Then
                 _contentArea.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
@@ -607,11 +613,11 @@ Namespace Lists
                 Grid.SetRow(list, 0)
                 _contentArea.Children.Add(list)
 
-                details.MaxHeight = Double.PositiveInfinity
                 details.BorderThickness = New Thickness(m.Border, 0, 0, 0)
                 Grid.SetColumn(details, 1)
                 Grid.SetRow(details, 0)
-                _contentArea.Children.Add(details)
+                Grid.SetColumn(handle, 1)
+                Grid.SetRow(handle, 0)
             Else
                 _contentArea.RowDefinitions.Add(New RowDefinition With {.Height = New GridLength(1, GridUnitType.Star)})
                 _contentArea.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
@@ -620,12 +626,123 @@ Namespace Lists
                 Grid.SetColumn(list, 0)
                 _contentArea.Children.Add(list)
 
-                details.MaxHeight = Math.Max(m.PlaceholderHeight, heightNow * 0.4)
                 details.BorderThickness = New Thickness(0, m.Border, 0, 0)
                 Grid.SetRow(details, 1)
                 Grid.SetColumn(details, 0)
-                _contentArea.Children.Add(details)
+                Grid.SetRow(handle, 1)
+                Grid.SetColumn(handle, 0)
             End If
+
+            ' The handle is drawn over the pane's hairline. Panel.ZIndex reorders the visual children and Tab follows
+            ' that order, so the Tab order is said outright: list, handle, pane. A container that only passes focus
+            ' on (Continue) ignores its own TabIndex, hence Local for the two containers.
+            _contentArea.Children.Add(handle)
+            _contentArea.Children.Add(details)
+            Panel.SetZIndex(handle, 1)
+            ' A TabIndex counts inside the nearest container that sets TabNavigation: without this the three would
+            ' jump ahead of the page's header controls.
+            KeyboardNavigation.SetTabNavigation(_contentArea, KeyboardNavigationMode.Local)
+            SayTabPlace(list, 0)
+            handle.TabIndex = 1
+            SayTabPlace(details, 2)
+            ApplyDetailsSize()
+        End Sub
+
+        Private Shared Sub SayTabPlace(part As UIElement, place As Integer)
+            If KeyboardNavigation.GetTabNavigation(part) = KeyboardNavigationMode.Continue Then
+                KeyboardNavigation.SetTabNavigation(part, KeyboardNavigationMode.Local)
+            End If
+            KeyboardNavigation.SetTabIndex(part, place)
+        End Sub
+
+        Private Function BuildDetailsHandle(v As ViewRuntime) As DetailsHandle
+            Dim handle As New DetailsHandle()
+            Dim named = TryCast(_host?.Strings, IKitDetailsStrings)
+            Dim caption = named?.DetailsResizeName
+            If String.IsNullOrEmpty(caption) Then caption = If(_host?.Strings?.DetailsPane, "Details")
+            AutomationProperties.SetAutomationId(handle, "details-handle")
+            AutomationProperties.SetName(handle, caption)
+            AddHandler handle.Grow, Sub(s, e) GrowDetails(v, e.Delta)
+            AddHandler handle.Released, Sub(s, e) KeepDetails(v)
+            AddHandler handle.Stepped, Sub(s, e)
+                                           ' A step is taken from the size on screen, also when keys outrun layout.
+                                           _contentArea.UpdateLayout()
+                                           GrowDetails(v, e.Delta * MetricsFactor())
+                                           KeepDetails(v)
+                                       End Sub
+            AddHandler handle.ResetRequested, Sub(s, e)
+                                                  v.List.StateStore.SetDetailsSize(handle.IsBeside, 0)
+                                                  ApplyDetailsSize()
+                                              End Sub
+            Return handle
+        End Function
+
+        Private Function MetricsFactor() As Double
+            Return Math.Max(0.5, If(_host?.Metrics()?.Factor, 1.0))
+        End Function
+
+        ' The room the list and the pane share: the page's width, or the height left under the bar. The star
+        ' row is read rather than the content grid, which reports more than its room when the pane overflows it.
+        Private Function DetailsRoom(beside As Boolean) As Double
+            If beside Then Return If(_root.ActualWidth > 0, _root.ActualWidth, _root.Width)
+            Dim left = _root.RowDefinitions(3).ActualHeight
+            If left > 0 Then Return left
+            Return If(_root.ActualHeight > 0, _root.ActualHeight, 400.0)
+        End Function
+
+        ''' <summary>Gives the open pane its size: the person's choice where there is one, held to what the window
+        ''' has room for now, otherwise the automatic one.</summary>
+        Private Sub ApplyDetailsSize()
+            Dim v = _activeView
+            If v?.Details Is Nothing OrElse v.Handle Is Nothing OrElse v.Spec.DetailsPlace = DetailsPlace.None Then Return
+            Dim m = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            Dim beside = v.Handle.IsBeside
+            Dim chosen = v.List.StateStore.DetailsSizeUnits(beside) * MetricsFactor()
+            If chosen > 0 Then chosen = DetailsHandle.Clamp(chosen, DetailsRoom(beside), beside, m)
+
+            If beside Then
+                If _contentArea.ColumnDefinitions.Count < 2 Then Return
+                v.Details.Height = Double.NaN
+                v.Details.MaxHeight = Double.PositiveInfinity
+                _contentArea.ColumnDefinitions(1).Width = New GridLength(If(chosen > 0, chosen, m.DetailsBesideWidth))
+            ElseIf chosen > 0 Then
+                v.Details.MaxHeight = Double.PositiveInfinity
+                v.Details.Height = chosen
+            Else
+                v.Details.Height = Double.NaN
+                v.Details.MaxHeight = Math.Max(m.PlaceholderHeight, DetailsRoom(False) * 0.4)
+            End If
+        End Sub
+
+        ''' <summary>Shows the pane delta pixels larger than it is drawn now; nothing is stored.</summary>
+        Private Sub GrowDetails(v As ViewRuntime, delta As Double)
+            If Not Object.ReferenceEquals(v, _activeView) Then Return
+            Dim m = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            Dim beside = v.Handle.IsBeside
+            If beside AndAlso _contentArea.ColumnDefinitions.Count < 2 Then Return
+            Dim drawn = If(beside, _contentArea.ColumnDefinitions(1).ActualWidth, v.Details.ActualHeight)
+            Dim size = DetailsHandle.Clamp(drawn + delta, DetailsRoom(beside), beside, m)
+            If beside Then
+                _contentArea.ColumnDefinitions(1).Width = New GridLength(size)
+            Else
+                v.Details.MaxHeight = Double.PositiveInfinity
+                v.Details.Height = size
+            End If
+        End Sub
+
+        ''' <summary>Stores the size GrowDetails last set, in logical units.</summary>
+        Private Sub KeepDetails(v As ViewRuntime)
+            If Not Object.ReferenceEquals(v, _activeView) Then Return
+            Dim beside = v.Handle.IsBeside
+            If beside AndAlso _contentArea.ColumnDefinitions.Count < 2 Then Return
+            Dim size = If(beside, _contentArea.ColumnDefinitions(1).Width.Value, v.Details.Height)
+            If Double.IsNaN(size) Then Return
+            v.List.StateStore.SetDetailsSize(beside, size / MetricsFactor())
+        End Sub
+
+        Private Sub OnContentAreaSizeChanged(sender As Object, e As SizeChangedEventArgs)
+            If _activeView?.Handle Is Nothing OrElse _activeView.Handle.IsDragging Then Return
+            ApplyDetailsSize()
         End Sub
 
         Private Sub OnRootSizeChanged(sender As Object, e As SizeChangedEventArgs)

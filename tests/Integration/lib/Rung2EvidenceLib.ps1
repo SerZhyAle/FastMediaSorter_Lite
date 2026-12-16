@@ -6,6 +6,13 @@
 
 Set-StrictMode -Version Latest
 
+if (-not (Get-Command Get-FileDoSha256 -ErrorAction SilentlyContinue)) {
+    $fileDoHelper = Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent) 'scripts\lib\FileDoCli.ps1'
+    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) {
+        . $fileDoHelper
+    }
+}
+
 # --- ID and certificate helpers (DEVICE-EXCHANGE §2, §7; ANYWHERE-ACCESS §4.1, §6.2) ---
 
 function New-ExchangeBase64UrlId {
@@ -786,7 +793,7 @@ function Invoke-ThirdPartySftpCheck {
 
         if ($plan.Kind -eq 'OpenSSH') {
             [IO.File]::WriteAllText($plan.AskPassPath, $plan.AskPassText, [System.Text.Encoding]::ASCII)
-            if (Test-Path -LiteralPath $plan.KnownHostsPath) { Remove-Item -LiteralPath $plan.KnownHostsPath -Force }
+            if (Test-Path -LiteralPath $plan.KnownHostsPath) { Remove-FileDoItem -Path $plan.KnownHostsPath -Permanent }
             $env:SSH_ASKPASS = $plan.AskPassPath
             $env:SSH_ASKPASS_REQUIRE = 'force'
             $env:DISPLAY = 'none:0'
@@ -825,7 +832,7 @@ function Invoke-ThirdPartySftpCheck {
 
         $dlHash = ''
         if ($plan.DownloadPath -and (Test-Path -LiteralPath $plan.DownloadPath -PathType Leaf)) {
-            $dlHash = (Get-FileHash -LiteralPath $plan.DownloadPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $dlHash = Get-FileDoSha256 -Path $plan.DownloadPath
         }
 
         $entries = @($out | Where-Object { $_ -and $_ -notmatch '^(sftp>|Connected to )' })
@@ -844,7 +851,7 @@ function Invoke-ThirdPartySftpCheck {
         }
         foreach ($f in @($plan.ScriptPath, $plan.AskPassPath, $plan.KnownHostsPath, $plan.DownloadPath, $plan.LogPath)) {
             if ($f -and (Test-Path -LiteralPath $f)) {
-                try { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue } catch {}
+                try { Remove-FileDoItem -Path $f -Permanent -IgnoreErrors } catch {}
             }
         }
     }
@@ -1018,7 +1025,7 @@ function Write-Rung2Artifacts {
     $jsonText = (($VectorDocument | ConvertTo-Json -Depth 32) -replace "`r`n", "`n") + "`n"
     [IO.File]::WriteAllText($vectorsPath, $jsonText, $utf8NoBom)
 
-    $sha = (Get-FileHash -LiteralPath $vectorsPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sha = Get-FileDoSha256 -Path $vectorsPath
     $Summary['vectorsSha256'] = $sha
     if (-not $Summary.ContainsKey('vectorsRelativePath') -or -not $Summary['vectorsRelativePath']) {
         $Summary['vectorsRelativePath'] = "proposed-vectors/rung2-$($Summary['date'])/joint-vectors-rung2.json"

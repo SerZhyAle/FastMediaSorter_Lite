@@ -73,7 +73,7 @@ Public Module IconMap
     ' that named them (network connections, hosting and exchange service, exchange configuration and remote
     ' administration, the Drive queue) are gone with them, and every <page>_advanced row draws action.adjust
     ' («Настроить», three sliders: fine-tuning, distinct from app.settings) - one name for one glyph on all of
-    ' them. system.service and feature.remote-admin stay vendored from the catalog (tools/Sync-IconGlyphs.ps1)
+    ' them. system.service and feature.remote-admin stay vendored from the catalog (scripts/Sync-IconGlyphs.ps1)
     ' although no row draws them now.
     ' managerSettingsNavItem_drive_device draws device.computer, whose picture is the catalog's declared share
     ' of view.screen (item K): one name per record, one file.

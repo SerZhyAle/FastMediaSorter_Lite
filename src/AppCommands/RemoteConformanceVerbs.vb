@@ -19,7 +19,7 @@ Option Compare Binary
 ' passes the constant by hand on the command line, for example -p:DefineConstants="REMOTE_CONFORMANCE_BUILD" (neither the mainline
 ' viewer project nor the Share Manager project sets a DefineConstants of its own, so nothing is replaced).
 ' Held by the fact RemoteConformanceAbsenceTests (no project file or script defines the constant; neither document lists the verbs)
-' and by tools/Test-RemoteConformanceAbsent.ps1 (the release package holds neither verb).
+' and by scripts/Test-RemoteConformanceAbsent.ps1 (the release package holds neither verb).
 '
 ' The command tables call AddTo under the same #If; the program's remote binding calls TryAnswer for a request that the judge
 ' admitted. Both are pure: no window, no registry, no file.

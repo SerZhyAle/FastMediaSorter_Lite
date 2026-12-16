@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Opens a local .html file in the REAL mainline viewer, with the optional HTML viewer off and
     then on, and judges what the Runtime did about it (specification 275, work package W10).
@@ -91,7 +91,7 @@
     0 so the run leaves no reading history behind. Fixtures live in WorkDir, never in the repository.
 
     Never part of a default run, never part of -Integration: it opens windows and starts a browser
-    (owner decision, as for OcrOverlayScenes). Run it by hand or with tools\Run-AllTests.ps1
+    (owner decision, as for OcrOverlayScenes). Run it by hand or with scripts\Run-AllTests.ps1
     -HtmlScenes.
 
 .PARAMETER ExePath
@@ -131,8 +131,11 @@ $ErrorActionPreference = 'Stop'
 
                        # ..\Integration -> ..\tests -> the repository root
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not $ExePath) { $ExePath = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+$callerPwd = (Get-Location).ProviderPath
+$ExePath = if ($ExePath) { [IO.Path]::GetFullPath($ExePath, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
+$WorkDir = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 $check = 'HtmlViewerScenes'
 $allScenes = 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12'
 # -Only S5,S7 runs just those; S1-S4 are one chain (S4 needs the viewer S2 left, S3 the folders S2 made).
@@ -354,10 +357,10 @@ foreach ($hive in 'HKLM:\SOFTWARE\WOW6432Node', 'HKLM:\SOFTWARE', 'HKCU:\SOFTWAR
 if (-not $runtimeVersion) {
     Exit-Verdict $check 2 'no Microsoft Edge WebView2 Runtime is registered (EdgeUpdate client key has no pv)'
 }
-if (Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue) {
+if ((Test-FileDoProcessRunning -Name 'FastMediaSorter_LITE') -or (Test-FileDoProcessRunning -Name 'FastMediaSorter_x86')) {
     Exit-Verdict $check 2 'a viewer is already running - stop it first, or its settings and the single-instance mutex win'
 }
-if (Get-Process -Name FastMediaSorterCompanion -ErrorAction SilentlyContinue) {
+if (Test-FileDoProcessRunning -Name 'FastMediaSorterCompanion') {
     Write-Host 'Note: the Share Manager is running; it shares the settings hive and could write to it during the run.'
 }
 
@@ -1201,8 +1204,8 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                             try {
                                 $fs = [IO.File]::Open($path, 'Open', 'ReadWrite', 'None'); $fs.Dispose()
                                 $moved = "$path.moved"
-                                Move-Item -LiteralPath $path -Destination $moved -ErrorAction Stop
-                                Move-Item -LiteralPath $moved -Destination $path -ErrorAction Stop
+                                Move-FileDoItem -Source $path -Destination $moved -Permanent
+                                Move-FileDoItem -Source $moved -Destination $path -Permanent
                                 $held = $false
                             } catch { $held = $true; $why += "$leaf is held by the open page: $($_.Exception.Message)" }
                             $facts += "$leaf exclusive open and rename: $(-not $held)"
@@ -1399,7 +1402,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         Lend-HtmlOn
         $gDir = Join-Path $WorkDir 'fixtures\g'
         $gSlot = Join-Path $WorkDir 'fixtures\g-slot1'
-        foreach ($d in $gDir, $gSlot) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+        foreach ($d in $gDir, $gSlot) { if (Test-Path -LiteralPath $d) { Remove-FileDoItem -Path $d -Permanent } }
         New-Item -ItemType Directory -Force -Path $gDir, $gSlot | Out-Null
         Lend-Setting 'ConfirmDelete' 'never'
         Lend-Setting 'DeleteToRecycleBin' '0'
@@ -1493,7 +1496,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         $hDir = Join-Path $WorkDir 'fixtures\h'
         $hMove = Join-Path $WorkDir 'fixtures\h-slot1-move'
         $hCopy = Join-Path $WorkDir 'fixtures\h-slot2-copy'
-        foreach ($d in $hDir, $hMove, $hCopy) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+        foreach ($d in $hDir, $hMove, $hCopy) { if (Test-Path -LiteralPath $d) { Remove-FileDoItem -Path $d -Permanent } }
         New-Item -ItemType Directory -Force -Path (Join-Path $hDir 'res'), $hMove, $hCopy | Out-Null
         [IO.File]::WriteAllText((Join-Path $hDir 'res\h.css'), 'h1{color:#7a1f1f}', (New-Object Text.UTF8Encoding($false)))
         Lend-Setting 'IncludeDocumentInNavigation' '1'
@@ -1513,7 +1516,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 $shifted = [FmsHtmlScenesNative]::PostShiftedKey($w, 0x32, 1500)
                 $copied = Wait-Until { Test-Path -LiteralPath (Join-Path $hCopy 'h1.html') } 15 300
                 $advanced = Wait-Marker $s11Viewer 'FMS-HTML-PAGE-H2 marker' 20
-                $sameBytes = $copied -and ((Get-FileHash -LiteralPath (Join-Path $hCopy 'h1.html')).Hash -eq (Get-FileHash -LiteralPath $h1).Hash)
+                $sameBytes = $copied -and ((Get-FileDoSha256 -Path (Join-Path $hCopy 'h1.html')) -eq (Get-FileDoSha256 -Path $h1))
                 $facts += "Shift+2 (Shift lent: $shifted): copy in slot 2 $copied, identical $sameBytes, original kept $(Test-Path -LiteralPath $h1), advanced to H2 $advanced"
                 if (-not $shifted) { Add-Scene 'S11' 'COULD NOT VERIFY' 'Shift could not be held for the posted key (the viewer input queue could not be attached)' }
                 else {
@@ -1554,7 +1557,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
     if (Want 'S12') {
         Lend-HtmlOn
         $iDir = Join-Path $WorkDir 'fixtures\i'
-        if (Test-Path -LiteralPath $iDir) { Remove-Item -LiteralPath $iDir -Recurse -Force }
+        if (Test-Path -LiteralPath $iDir) { Remove-FileDoItem -Path $iDir -Permanent }
         New-Item -ItemType Directory -Force -Path $iDir | Out-Null
         $iTitle = 'FMS-H14-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
         $i1 = Join-Path $iDir 'i1.html'
@@ -1669,12 +1672,12 @@ finally {
         $parent = Split-Path -Parent $u
         $isOwned = ($parent -eq (Join-Path $udfRoot 'local') -or $parent -eq (Join-Path $udfRoot 'online')) -and
             ((Split-Path -Leaf $u) -match '^[0-9a-f]{32}$')
-        if ($isOwned -and (Test-Path -LiteralPath $u)) { Remove-Item -LiteralPath $u -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($isOwned -and (Test-Path -LiteralPath $u)) { Remove-FileDoItem -Path $u -Permanent -IgnoreErrors }
     }
     if ($null -ne $rootExistedBefore -and -not $rootExistedBefore) {
         foreach ($d in (Join-Path $udfRoot 'local'), (Join-Path $udfRoot 'online'), $udfRoot, (Split-Path -Parent $udfRoot)) {
             if ((Test-Path -LiteralPath $d) -and @(Get-ChildItem -LiteralPath $d -Force).Count -eq 0) {
-                Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue
+                Remove-FileDoItem -Path $d -Permanent -IgnoreErrors
             }
         }
     }
@@ -1686,7 +1689,7 @@ finally {
         if ($LASTEXITCODE -ne 0) { Write-Host "  The settings import FAILED - the export is at $regBackup" }
         & reg.exe export $regKey $regAfter /y 2>&1 | Out-Null
         if ((Test-Path -LiteralPath $regAfter) -and (Test-Path -LiteralPath $regBackup)) {
-            $restoreIdentical = ((Get-FileHash -LiteralPath $regAfter -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $regBackup -Algorithm SHA256).Hash)
+            $restoreIdentical = ((Get-FileDoSha256 -Path $regAfter) -eq (Get-FileDoSha256 -Path $regBackup))
         } else { $restoreIdentical = $false }
     } else {
         & reg.exe delete $regKey /f 2>&1 | Out-Null

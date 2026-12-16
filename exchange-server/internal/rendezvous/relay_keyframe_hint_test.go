@@ -11,7 +11,7 @@ import (
 
 func boolPtr(v bool) *bool { return &v }
 
-func startHintUpload(t *testing.T, env *testkit.Env, mode string, maxListeners *int, keyframeHint *bool) (*testkit.Device, string, *testkit.Conn) {
+func startHintUpload(t *testing.T, env *testkit.Env, mode string, maxListeners *int, keyframeHint *bool) (*testkit.Producer, string, *testkit.Conn) {
 	t.Helper()
 	p := env.NewProducer("alice", "ssh-secret")
 	if err := p.Start(); err != nil {

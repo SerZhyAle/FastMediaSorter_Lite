@@ -79,6 +79,8 @@ type Ops struct {
 	// surface that shows the operator statement then shows the honest text (internal/statement) instead of
 	// the points of a server that cannot seal. A flag, never a key or a box.
 	Sealed bool
+	// Version is the running server version reported by the admin `status` operation (DEVICE-EXCHANGE REMOTE-ADMIN.md).
+	Version string
 }
 
 // ErrNotLive is the refusal of an operation that needs the running server.
@@ -484,7 +486,8 @@ func (o *Ops) Status() Status {
 	c := o.Dir.Counts()
 	s := Status{Accounts: o.Accounts.AccountCount(), MaxAccounts: o.Accounts.Policy().MaxAccounts,
 		Devices: len(o.Accounts.AllDevices()), Online: c.Online,
-		Resources: c.Resources, Broadcasts: c.Broadcasts, Tombstones: o.Accounts.Tombstones(), KeepAwakeActive: o.KeepAwakeActive, Sealed: o.Sealed}
+		Resources: c.Resources, Broadcasts: c.Broadcasts, Tombstones: o.Accounts.Tombstones(),
+		Version: o.Version, KeepAwakeActive: o.KeepAwakeActive, Sealed: o.Sealed}
 	if o.Clipboard != nil {
 		s.Clipboards, s.ClipboardBytes = o.Clipboard.Counts()
 	}

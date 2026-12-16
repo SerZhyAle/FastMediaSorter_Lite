@@ -1,6 +1,6 @@
 /* ============================================================
    help.css - the help-page layer (CONTEXT-HELP rule 10). SELF-CONTAINED.
-   The generated pages (tools/Build-ContextHelp.ps1) link this file and nothing else: the shared web kit is NOT shipped into
+   The generated pages (scripts/Build-ContextHelp.ps1) link this file and nothing else: the shared web kit is NOT shipped into
    the offline help folder (the folder is packaged as it stands in the installer and the MSIX), so every token this file reads
    is defined here, light and dark by prefers-color-scheme alone - the pages are script-free and carry no data-theme. A page
    that does load the kit first still agrees with it: the token values below are the kit's.

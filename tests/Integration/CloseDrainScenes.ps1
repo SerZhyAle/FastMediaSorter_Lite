@@ -56,7 +56,8 @@
 [CmdletBinding()]
 param(
     [string]$WorkDir = (Join-Path $env:TEMP 'fms-107-scenes'),
-    [string]$ShareRoot = '\\SZAMEDIA\Common'
+    [string]$ShareRoot = '\\SZAMEDIA\Common',
+    [string]$ExePath = ''
 )
 
 Set-StrictMode -Version Latest
@@ -93,10 +94,13 @@ namespace FmsHarness {
 '@
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$callerPwd = (Get-Location).ProviderPath
+$WorkDir  = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
 $regPath  = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
-$exe      = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe'
+$exe      = if ($ExePath) { [IO.Path]::GetFullPath($ExePath, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
 
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 
 # An unexpected terminating error must not surface as exit 1, which reads as a failed check.
 trap {
@@ -125,7 +129,7 @@ function Wait-True([int]$Seconds, [scriptblock]$Condition) {
 
 function Get-ViewerProcesses {
     # The comma keeps PowerShell from unwrapping a one-element array into the bare object.
-    return ,@(Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue)
+    return ,(@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86'))
 }
 
 function Get-MainWindow([int]$ProcId) {
@@ -211,11 +215,13 @@ function Seed-Startup {
     Set-ItemProperty -Path $regPath -Name 'VideoMuted' -Value '1'
     # -Path (not -LiteralPath) so the wildcard actually enumerates: a staged remnant of
     # an earlier scene left behind here reads as a copy of the next scene.
-    Get-ChildItem -Path $slotDir -Force -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    foreach ($rem in @(Get-ChildItem -Path $slotDir -Force -ErrorAction SilentlyContinue)) {
+        Remove-FileDoItem -Path $rem.FullName -Permanent -IgnoreErrors
+    }
 }
 
 function Start-Viewer([string]$File) {
-    Get-ViewerProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 500
     $proc = Start-Process -FilePath $exe -ArgumentList "`"$File`"" -PassThru
     $mw = $null
@@ -234,7 +240,7 @@ function Start-Viewer([string]$File) {
 }
 
 function Stop-Viewer {
-    Get-ViewerProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
     Wait-True 8 { (Get-ViewerProcesses).Count -eq 0 } | Out-Null
     Start-Sleep -Seconds 2
 }
@@ -418,8 +424,8 @@ function Invoke-SceneA {
         $script:failures += 'A: the drain closed cleanly but the copy never landed in the slot'
         return
     }
-    $srcHash = (Get-FileHash -LiteralPath $slowPath -Algorithm SHA256).Hash
-    $dstHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
+    $srcHash = Get-FileDoSha256 -Path $slowPath -Upper
+    $dstHash = Get-FileDoSha256 -Path $dest -Upper
     Add-Content -LiteralPath $transcript ("A: source sha256 {0}" -f $srcHash.Substring(0, 16))
     Add-Content -LiteralPath $transcript ("A: copy   sha256 {0}" -f $dstHash.Substring(0, 16))
     if ($srcHash -ne $dstHash) {
@@ -428,7 +434,7 @@ function Invoke-SceneA {
     else {
         Write-Scene ("  copy byte-identical (sha256 {0}..)." -f $dstHash.Substring(0, 16))
     }
-    Remove-Item -LiteralPath $dest -Force      # 5+ GB of scene evidence: hash recorded, disk reclaimed
+    Remove-FileDoItem -Path $dest -Permanent   # 5+ GB of scene evidence: hash recorded, disk reclaimed
     Stop-Viewer
 }
 
@@ -525,7 +531,7 @@ function Invoke-SceneB {
     $final = Join-Path $slotDir $slowName
     if (Test-Path -LiteralPath $final) {
         $script:failures += 'B: the discarded copy left a FINAL file in the slot'
-        Remove-Item -LiteralPath $final -Force
+        Remove-FileDoItem -Path $final -Permanent
     }
     else {
         Write-Scene '  no final file in the slot; the unfinished copy was never recorded as done.'
@@ -533,7 +539,7 @@ function Invoke-SceneB {
     $remnants = @(Get-ChildItem -LiteralPath $slotDir -Force -ErrorAction SilentlyContinue)
     foreach ($r in $remnants) {
         Add-Content -LiteralPath $transcript ("B: staged remnant recorded then removed: {0} ({1:N0} MB)" -f $r.Name, ($r.Length / 1MB))
-        Remove-Item -LiteralPath $r.FullName -Force
+        Remove-FileDoItem -Path $r.FullName -Permanent
     }
     Stop-Viewer
 }

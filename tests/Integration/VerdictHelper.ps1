@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fixture self-test of tools/lib/Verdict.ps1's reading side (specification 183, process contracts):
+    Fixture self-test of scripts/lib/Verdict.ps1's reading side (specification 183, process contracts):
     the readers know the word NOT APPLICABLE before any check gains a path that prints it.
 
 .DESCRIPTION
@@ -17,10 +17,11 @@
 param()
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$VerdictLib = Join-Path $RepoRoot 'tools\lib\Verdict.ps1'
+$VerdictLib = Join-Path $RepoRoot 'scripts\lib\Verdict.ps1'
 . $VerdictLib
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'VerdictHelper' 2 'the self-test could not run' }
-Write-Subject 'VerdictHelper' 'tools/lib/Verdict.ps1 readers against throw-away child checks'
+Write-Subject 'VerdictHelper' 'scripts/lib/Verdict.ps1 readers against throw-away child checks'
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-verdict-helper-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -77,7 +78,7 @@ try {
     $line = (& { Write-VerdictLine 'x' 0 '' } *>&1 | Out-String).Trim()
     Assert-That 'no word given: exit 0 stays PASS' ($line -eq 'x: PASS') "($line)"
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -gt 0) {

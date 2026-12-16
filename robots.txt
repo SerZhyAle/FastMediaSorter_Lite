@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://serzhyale.github.io/FastMediaSorter_Lite/sitemap.xml

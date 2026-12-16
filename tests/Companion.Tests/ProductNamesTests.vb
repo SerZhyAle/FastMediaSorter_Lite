@@ -17,7 +17,7 @@ Imports Xunit
 Public Class ProductNamesTests
 
     ' The retired forms are assembled at run time so that this file does not itself carry a banned
-    ' form for tools/Test-ProductNaming.ps1 to find.
+    ' form for scripts/Test-ProductNaming.ps1 to find.
     Private Const RetiredAdjective As String = "Li" & "te"
     Private Const PreviousFullName As String = "Fast Media Sorter " & "for Windows"
     Private Const PreviousShareManagerTitle As String = "Fast Media Sorter" & ": Share Manager"
@@ -33,7 +33,7 @@ Public Class ProductNamesTests
 
     ''' <summary>The exchange server's name (ticket 141 T-7): exact, Latin, and never cut to its last two
     ''' words (owner rule, specification 133 section 4). The bare form is assembled at run time so that
-    ''' this file does not carry it for tools/Test-ProductNaming.ps1 to find.</summary>
+    ''' this file does not carry it for scripts/Test-ProductNaming.ps1 to find.</summary>
     Private Const BareExchangeName As String = "Exchange " & "Server"
 
     <Fact>

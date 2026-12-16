@@ -1,6 +1,6 @@
 # Share Manager settings inventory
 
-This document is generated from the kit model of the Share Manager windows by `tools/Export-ManagerSettingsInventory.ps1`; do not edit it by hand. It holds no profile value and no secret.
+This document is generated from the kit model of the Share Manager windows by `scripts/Export-ManagerSettingsInventory.ps1`; do not edit it by hand. It holds no profile value and no secret.
 
 Every line is a row the two searchable windows of the Share Manager declare: its page, its group, its row, the kind of editor, its caption as written in the English interface, the stored value name, whether the value applies at once or waits in its draft set, the installed part that gates it, and the default the model declares. A row with no stored value shows `-` in Key; a default the model does not state shows `not stated`; a secret field never shows a value: a secret is not loaded into a visual, so no default is stated for it. A change to a page, a group, a row, a caption or a default moves a line here, and the check that compares this file with the windows fails until it is regenerated. The window layout is described in [Sharing settings windows](SHARING_SETTINGS_WINDOWS.md).
 

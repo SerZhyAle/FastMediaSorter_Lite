@@ -101,7 +101,7 @@ Public Class DriveClientDeliveryTests
         Dim clientId As New Regex("\d{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com")
         Dim clientSecret As New Regex("GOCSPX-[A-Za-z0-9_\-]{10,}")
         Dim root As String = RepoRoot()
-        Dim files = {"src", ".github", "publishing", "tools"}.
+        Dim files = {"src", ".github", "publishing", "scripts"}.
             Select(Function(d) Path.Combine(root, d)).Where(AddressOf Directory.Exists).
             SelectMany(Function(d) Directory.EnumerateFiles(d, "*.*", SearchOption.AllDirectories)).
             Where(Function(f) {".vb", ".vbproj", ".yml", ".ps1", ".json", ".iss", ".xml", ".props", ".targets"}.

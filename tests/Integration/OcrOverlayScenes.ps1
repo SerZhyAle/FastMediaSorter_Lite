@@ -58,7 +58,7 @@
     Exit codes (CHECK-VERDICT): 0 = every check passed. 1 = a check failed. 2 = could not
     verify: no built viewer, no scenes, a viewer already running (its settings and environment
     would be the ones in force), or the viewer produced no dump. The last line is the verdict,
-    `OcrOverlayScenes: <WORD> (..)`. Run it by hand or through tools\Run-AllTests.ps1 -OcrScenes.
+    `OcrOverlayScenes: <WORD> (..)`. Run it by hand or through scripts\Run-AllTests.ps1 -OcrScenes.
 #>
 [CmdletBinding()]
 param(
@@ -66,7 +66,8 @@ param(
     [int]$SecondsPerScene = 45,
     [switch]$KeepScenes,
     [string]$JudgeDump = '',
-    [switch]$ForcedOnly
+    [switch]$ForcedOnly,
+    [string]$ExePath = ''
 )
 
 Set-StrictMode -Version Latest
@@ -75,11 +76,14 @@ Add-Type -AssemblyName System.Drawing
 
                        # ..\Integration -> ..\tests -> the repository root
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$exe      = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe'
+$callerPwd = (Get-Location).ProviderPath
+$WorkDir  = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
+$exe      = if ($ExePath) { [IO.Path]::GetFullPath($ExePath, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
 $dump     = Join-Path $WorkDir 'diag.jsonl'
 $regPath  = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 
 # An unexpected terminating error must not surface as exit 1, which reads as a failed check. The
 # finally block below that puts the OCR settings back still runs first.
@@ -334,7 +338,7 @@ Write-Subject 'OcrOverlayScenes' "$exe ($exeVersion), scenes in $WorkDir"
 if (-not (Test-Path $exe)) {
     Exit-Verdict 'OcrOverlayScenes' 2 "no viewer at $exe - run build.ps1 first"
 }
-if (Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue) {
+if ((Test-FileDoProcessRunning -Name 'FastMediaSorter_LITE') -or (Test-FileDoProcessRunning -Name 'FastMediaSorter_x86')) {
     Exit-Verdict 'OcrOverlayScenes' 2 'a viewer is already running - stop it first, or its settings and environment win'
 }
 
@@ -363,7 +367,7 @@ function Lend-Setting([string]$Name, [string]$Value) {
     Set-ItemProperty -Path $regPath -Name $Name -Value $Value
 }
 
-if (Test-Path $dump) { Remove-Item $dump }
+if (Test-Path -LiteralPath $dump) { Remove-FileDoItem -Path $dump -Permanent }
 $env:FMS_OCR_DIAG = '1'
 $env:FMS_OCR_DIAG_FILE = $dump
 
@@ -372,7 +376,7 @@ $env:FMS_OCR_DIAG_FILE = $dump
 $regKey    = 'HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 $regExisted = Test-Path -LiteralPath $regPath
 $regBackup = Join-Path $WorkDir 'settings-before.reg'
-if (Test-Path -LiteralPath $regBackup) { Remove-Item -LiteralPath $regBackup -Force }
+if (Test-Path -LiteralPath $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
 $haveBackup = $false
 if ($regExisted) {
     & reg.exe export $regKey $regBackup /y 2>&1 | Out-Null

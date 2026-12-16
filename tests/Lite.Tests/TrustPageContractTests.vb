@@ -10,7 +10,7 @@ Imports Xunit
 
 ''' <summary>
 ''' INSTALL-TRUST, read from the files that ship (ticket 037 section 5). The page is a render
-''' target of tools/trust-copy.json, so the rules are held on that source; whether the
+''' target of scripts/trust-copy.json, so the rules are held on that source; whether the
 ''' committed HTML still matches it is Build-SitePages -Check, a release-class check.
 ''' Net10 only: these read repository files, and the runtime they run under changes nothing.
 ''' </summary>
@@ -44,7 +44,7 @@ Public Class TrustPageContractTests
     Public Sub TheLocalesAreTheSitesLanguages()
         ' The renderer takes its language list from site-copy.json; a locale missing here is
         ' a page that would be rendered from nothing.
-        Using trust As JsonDocument = TrustCopy(), site As JsonDocument = ReadJson("tools", "site-copy.json")
+        Using trust As JsonDocument = TrustCopy(), site As JsonDocument = ReadJson("scripts", "site-copy.json")
             Dim trustCodes As String() = Locales(trust).Select(Function(p) p.Name).OrderBy(Function(c) c).ToArray()
             Dim siteCodes As String() = site.RootElement.EnumerateObject().
                 Where(Function(p) Not p.Name.StartsWith("_", StringComparison.Ordinal)).
@@ -108,13 +108,13 @@ Public Class TrustPageContractTests
             RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
         Dim root As String = RepoRoot()
         Dim files As New List(Of String)()
-        files.AddRange(Directory.EnumerateFiles(root, "*.html", SearchOption.TopDirectoryOnly))
-        files.AddRange(Directory.EnumerateFiles(Path.Combine(root, "lang"), "*.html", SearchOption.AllDirectories))
+        files.AddRange(Directory.EnumerateFiles(Path.Combine(root, "site"), "*.html", SearchOption.TopDirectoryOnly))
+        files.AddRange(Directory.EnumerateFiles(Path.Combine(root, "site", "lang"), "*.html", SearchOption.AllDirectories))
         files.AddRange(Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.html", SearchOption.TopDirectoryOnly))
         files.AddRange(Directory.EnumerateFiles(root, "README*.md", SearchOption.TopDirectoryOnly))
         files.AddRange(Directory.EnumerateFiles(Path.Combine(root, "publishing", "winget"), "*.yaml", SearchOption.AllDirectories))
         For Each parts As String() In {
-                New String() {"tools", "trust-copy.json"}, New String() {"tools", "site-copy.json"},
+                New String() {"scripts", "trust-copy.json"}, New String() {"scripts", "site-copy.json"},
                 New String() {"publishing", "installer", "FastMediaSorter.iss"},
                 New String() {"publishing", "installer", "FastMediaSorterServer.iss"},
                 New String() {"docs", "guides", "STORE_PUBLISHING.md"},
@@ -157,11 +157,11 @@ Public Class TrustPageContractTests
 
     <Fact>
     Public Sub EveryDeclaredSiteOriginIsNamedInEveryTrustLocaleAndInEachPrivacyBlock()
-        ' tools/Test-SiteOrigins.ps1 holds the pages against tools/site-origins.json; this holds the
+        ' scripts/Test-SiteOrigins.ps1 holds the pages against scripts/site-origins.json; this holds the
         ' two disclosures: each locale of the trust copy and each language page of the privacy policy
         ' names every declared host, so a host added to the declaration cannot go undisclosed.
         Dim hosts As New List(Of String)()
-        Using decl As JsonDocument = ReadJson("tools", "site-origins.json")
+        Using decl As JsonDocument = ReadJson("scripts", "site-origins.json")
             For Each o As JsonElement In decl.RootElement.GetProperty("origins").EnumerateArray()
                 hosts.Add(o.GetProperty("host").GetString())
             Next
@@ -176,7 +176,7 @@ Public Class TrustPageContractTests
             Next
         End Using
         ' The privacy policy has one page per core language (ticket L0207 F1/F10/F16); each of them names every host.
-        For Each page As String() In {New String() {"docs", "privacy.html"}, New String() {"lang", "ru", "privacy.html"}, New String() {"lang", "uk", "privacy.html"}}
+        For Each page As String() In {New String() {"docs", "privacy.html"}, New String() {"site", "lang", "ru", "privacy.html"}, New String() {"site", "lang", "uk", "privacy.html"}}
             Dim privacy As String = ReadText(page)
             For Each host As String In hosts
                 Assert.True(privacy.Contains(host, StringComparison.Ordinal), $"{String.Join("/", page)} does not name {host}")
@@ -188,8 +188,8 @@ Public Class TrustPageContractTests
     <Fact>
     Public Sub EveryDownloadSurfaceLinksThePage()
         Dim surfaces As New List(Of String()) From {
-            {New String() {"index.html"}},
-            {New String() {"server.html"}},
+            {New String() {"site", "index.html"}},
+            {New String() {"site", "server.html"}},
             {New String() {"README.md"}},
             {New String() {"README_RU.md"}},
             {New String() {"README_UK.md"}},
@@ -197,7 +197,7 @@ Public Class TrustPageContractTests
             {New String() {"publishing", "installer", "FastMediaSorter.iss"}}}
         Using doc As JsonDocument = TrustCopy()
             For Each loc As JsonProperty In Locales(doc)
-                If loc.Name <> "en" Then surfaces.Add(New String() {"lang", loc.Name, "index.html"})
+                If loc.Name <> "en" Then surfaces.Add(New String() {"site", "lang", loc.Name, "index.html"})
             Next
         End Using
         For Each parts As String() In surfaces
@@ -221,17 +221,18 @@ Public Class TrustPageContractTests
             Dim url As String = SitePages.TrustPageUrl(code)
             Assert.StartsWith(SitePages.SiteRoot, url)
             Dim relative As String = url.Substring(SitePages.SiteRoot.Length).Replace("/"c, Path.DirectorySeparatorChar)
-            Assert.True(File.Exists(Path.Combine(root, relative)), $"{code}: {url} has no page at {relative}")
+            Assert.True(File.Exists(Path.Combine(root, "site", relative)), $"{code}: {url} has no page at site/{relative}")
         Next
         Assert.Equal(SitePages.SiteRoot & "trust.html", SitePages.TrustPageUrl(""))
-        Assert.True(File.Exists(Path.Combine(root, SitePages.PrivacyPageUrl.Substring(SitePages.SiteRoot.Length).Replace("/"c, Path.DirectorySeparatorChar))),
+        Assert.True(File.Exists(Path.Combine(root, "site", SitePages.PrivacyPageUrl.Substring(SitePages.SiteRoot.Length).Replace("/"c, Path.DirectorySeparatorChar))) OrElse
+                    File.Exists(Path.Combine(root, SitePages.PrivacyPageUrl.Substring(SitePages.SiteRoot.Length).Replace("/"c, Path.DirectorySeparatorChar))),
                     $"{SitePages.PrivacyPageUrl} has no page in the repository")
     End Sub
 
     ' --- helpers ------------------------------------------------------------------------
 
     Private Shared Function TrustCopy() As JsonDocument
-        Return ReadJson("tools", "trust-copy.json")
+        Return ReadJson("scripts", "trust-copy.json")
     End Function
 
     Private Shared Function ReadJson(ParamArray parts As String()) As JsonDocument

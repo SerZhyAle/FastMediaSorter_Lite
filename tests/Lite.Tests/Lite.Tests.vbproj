@@ -1493,7 +1493,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>TestData\input-chord-vectors\%(Filename)%(Extension)</Link>
     </None>
-    <!-- Form scale vectors (specification L0361 section 6.3), written by tools/Build-FormScaleVectors.ps1; never hand-edited. -->
+    <!-- Form scale vectors (specification L0361 section 6.3), written by scripts/Build-FormScaleVectors.ps1; never hand-edited. -->
     <None Include="TestData\form-scale-vectors\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>TestData\form-scale-vectors\%(Filename)%(Extension)</Link>

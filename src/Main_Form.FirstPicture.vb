@@ -186,7 +186,7 @@ Partial Public Class Main_Form
 
     Private Shared launch_Timing_Reported As Integer = 0
 
-    ''' <summary>The first words of the line; tools/Measure-FileLaunch.ps1 reads it back.</summary>
+    ''' <summary>The first words of the line; scripts/Measure-FileLaunch.ps1 reads it back.</summary>
     Friend Const Launch_Timing_Prefix As String = "Launch timing: "
 
     ''' <summary>

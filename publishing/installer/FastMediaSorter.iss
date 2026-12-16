@@ -13,7 +13,7 @@
 ; The wording of the offline support payloads (VLC codecs, PDFium, OCR models), shared with the
 ; Server setup so the two describe the same payload the same way (L0307). The packagers pass
 ; /DNoOcrModels when the PAIR was built without OCR models and /DOcrBest when the best models are
-; bundled too (tools\lib\InstallerPayloadSelection.ps1 derives both from the stage's payload manifest).
+; bundled too (scripts\lib\InstallerPayloadSelection.ps1 derives both from the stage's payload manifest).
 #include "OfflineSupportText.isi"
 
 ; Display name shown throughout the wizard screens, Start-menu shortcuts and the
@@ -1242,14 +1242,25 @@ procedure LaunchShareManager;
 var
   ResultCode: Integer;
   Exe: String;
+  Launched: Boolean;
 begin
   Exe := ExpandConstant('{app}\FastMediaSorterCompanion.exe');
   if not FileExists(Exe) then
     exit;
   { --show: a bare launch obeys the Share Manager's own "open the manager window at
     startup" option (off by default) and would stay tray-only - here the user has just
-    ticked "start sharing after installation", so the window is what was asked for. }
-  ShellExec('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+    ticked "start sharing after installation", so the window is what was asked for.
+    Use ShellExecAsOriginalUser so an elevated or /ALLUSERS Setup launches the Share
+    Manager unelevated (TokenElevation = 0); fall back to ShellExec only when Setup
+    itself is not running elevated. }
+  Launched := False;
+  try
+    Launched := ShellExecAsOriginalUser('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+  except
+    Log('ShellExecAsOriginalUser failed for Share Manager: ' + GetExceptionMessage);
+  end;
+  if (not Launched) and (not IsAdmin) then
+    ShellExec('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
 procedure RegisterOpenWithSupport(const Ext: String);

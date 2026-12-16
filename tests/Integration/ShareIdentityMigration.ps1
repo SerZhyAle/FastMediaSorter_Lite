@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Non-elevated integration checks for the Share Manager's custody of guarantee 3
     (stable identity across migrations and host-mode changes; contract SHARE-SESSION).
@@ -33,7 +33,8 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repo   = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 $helper = Join-Path $repo 'publishing\installer\install-share-service.ps1'
 $worker = Join-Path $repo 'payload\companion\fms-share-worker.exe'
 $shell  = (Get-Process -Id $PID).Path
@@ -87,7 +88,7 @@ $script:InspectExePath = $workerExe
         $code = $LASTEXITCODE
         return [pscustomobject]@{ ExitCode = $code; Output = ($output | Out-String) }
     } finally {
-        if (Test-Path -LiteralPath $tempPs1) { Remove-Item -LiteralPath $tempPs1 -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $tempPs1) { Remove-FileDoItem -Path $tempPs1 -Permanent -IgnoreErrors }
     }
 }
 
@@ -96,7 +97,7 @@ function New-TestHostKey([string]$dir) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
     $keyFile = Join-Path $dir 'hostkey'
-    if (Test-Path -LiteralPath $keyFile) { Remove-Item -LiteralPath $keyFile -Force }
+    if (Test-Path -LiteralPath $keyFile) { Remove-FileDoItem -Path $keyFile -Permanent }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $sshKeygen.Source
     $psi.Arguments = "-t ed25519 -N `"`" -f `"$keyFile`" -q"
@@ -107,7 +108,7 @@ function New-TestHostKey([string]$dir) {
     if ($p.ExitCode -ne 0) {
         throw "ssh-keygen failed with exit code $($p.ExitCode)"
     }
-    if (Test-Path -LiteralPath "$keyFile.pub") { Remove-Item -LiteralPath "$keyFile.pub" -Force }
+    if (Test-Path -LiteralPath "$keyFile.pub") { Remove-FileDoItem -Path "$keyFile.pub" -Permanent }
 }
 
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("FmsIdentityMigrationTest-" + [Guid]::NewGuid().ToString('N'))
@@ -141,7 +142,7 @@ try {
     New-TestHostKey $src2
     # Copy identical host key to target
     New-Item -ItemType Directory -Path $dst2 -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $src2 'hostkey') -Destination (Join-Path $dst2 'hostkey')
+    Copy-FileDoItem -Source (Join-Path $src2 'hostkey') -Destination (Join-Path $dst2 'hostkey') -Replace -Permanent
 
     # Source has stale state, target has live state
     Set-Content -LiteralPath (Join-Path $src2 'settings.json') -Value '{"port": 5001}' -Encoding UTF8
@@ -252,7 +253,7 @@ try {
     Check '...and a refused flag left the inspected directory empty' (@(Get-ChildItem -LiteralPath $empty6 -Force).Count -eq 0) ''
 
 } finally {
-    Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $testRoot -Permanent -IgnoreErrors
 }
 
 # --- summary --------------------------------------------------

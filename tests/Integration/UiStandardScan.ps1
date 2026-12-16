@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Fixture self-test of tools/Test-UiStandard.ps1: proves the check passes on clean UI trees,
+    Fixture self-test of scripts/Test-UiStandard.ps1: proves the check passes on clean UI trees,
     fails on planted W2/W3/W8 violations, honours valid allow-list entries, rejects stale or
     malformed allow-list entries, and returns exit 2 on missing inputs (ticket FMSWIN-0536).
 
 .DESCRIPTION
-    Writes throw-away repository trees under %TEMP% and runs tools/Test-UiStandard.ps1 against
+    Writes throw-away repository trees under %TEMP% and runs scripts/Test-UiStandard.ps1 against
     each as a child process with -Root. Nothing in the repository is mutated.
 
     Ends in the shared one-line verdict (CHECK-VERDICT): exit 0 PASS / 1 FAIL / 2 COULD NOT VERIFY.
@@ -15,16 +15,17 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $RepoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
     Exit-Verdict 'UiStandardScan' 2 'the self-test could not run'
 }
 
-Write-Subject 'UiStandardScan' 'tools/Test-UiStandard.ps1 against throw-away UI trees'
+Write-Subject 'UiStandardScan' 'scripts/Test-UiStandard.ps1 against throw-away UI trees'
 
-$Check = Join-Path $RepoRoot 'tools\Test-UiStandard.ps1'
+$Check = Join-Path $RepoRoot 'scripts\Test-UiStandard.ps1'
 if (-not (Test-Path -LiteralPath $Check -PathType Leaf)) {
     Exit-Verdict 'UiStandardScan' 2 "check script missing: $Check"
 }
@@ -106,7 +107,7 @@ try {
     Invoke-Case 'clean tree and out-of-scope chrome pass' 0 @(
         'Test-UiStandard: PASS (1 files scanned, 0 allow-list exception(s) active)'
     ) @{
-        'tools/ui-standard-allow.jsonl' = "# empty allow-list`n"
+        'scripts/ui-standard-allow.jsonl' = "# empty allow-list`n"
         'src/Ui/Viewer/Pages/CleanSamplePage.vb' = $cleanPage
         'src/Chrome/MainChromeSample.vb' = $outOfScopeChrome
     }
@@ -134,7 +135,7 @@ End Class
         'W2-xaml src/Ui/Viewer/Pages/BadView.xaml:1:'
         'Test-UiStandard: FAIL'
     ) @{
-        'tools/ui-standard-allow.jsonl' = ""
+        'scripts/ui-standard-allow.jsonl' = ""
         'src/Ui/Viewer/Pages/BadW2.vb' = $w2Bad
         'src/Ui/Viewer/Pages/BadView.xaml' = '<ResourceDictionary />'
     }
@@ -167,7 +168,7 @@ End Class
         'W3-font src/FastMediaSorterCompanion/Ui/Pages/BadW3.vb:11:'
         'Test-UiStandard: FAIL'
     ) @{
-        'tools/ui-standard-allow.jsonl' = ""
+        'scripts/ui-standard-allow.jsonl' = ""
         'src/FastMediaSorterCompanion/Ui/Pages/BadW3.vb' = $w3Bad
     }
 
@@ -195,7 +196,7 @@ End Class
         'W8-winforms src/Ui/Viewer/Pages/BadW8.vb:9:'
         'Test-UiStandard: FAIL'
     ) @{
-        'tools/ui-standard-allow.jsonl' = ""
+        'scripts/ui-standard-allow.jsonl' = ""
         'src/Ui/Viewer/Pages/BadW8.vb' = $w8Bad
     }
 
@@ -203,7 +204,7 @@ End Class
     Invoke-Case 'valid allow-list record admits its exact line and passes' 0 @(
         'Test-UiStandard: PASS (1 files scanned, 1 allow-list exception(s) active)'
     ) @{
-        'tools/ui-standard-allow.jsonl' = '{"path":"src/Ui/Viewer/Pages/StatusPane.vb","rule":"W2-control","finding":"K-07","ticket":"FMSWIN-0528","pattern":"_status\\s*=\\s*New\\s+TextBlock\\b","reason":"Recognised per-pane status text."}'
+        'scripts/ui-standard-allow.jsonl' = '{"path":"src/Ui/Viewer/Pages/StatusPane.vb","rule":"W2-control","finding":"K-07","ticket":"FMSWIN-0528","pattern":"_status\\s*=\\s*New\\s+TextBlock\\b","reason":"Recognised per-pane status text."}'
         'src/Ui/Viewer/Pages/StatusPane.vb' = "Friend Class StatusPane`n    Dim _status = New TextBlock()`nEnd Class`n"
     }
 
@@ -212,7 +213,7 @@ End Class
         'stale allow-list line 1:'
         'Test-UiStandard: FAIL'
     ) @{
-        'tools/ui-standard-allow.jsonl' = '{"path":"src/Ui/Viewer/Pages/CleanSamplePage.vb","rule":"W2-control","finding":"K-01","ticket":"FMSWIN-0528","pattern":"New\\s+Button\\b","reason":"Already removed."}'
+        'scripts/ui-standard-allow.jsonl' = '{"path":"src/Ui/Viewer/Pages/CleanSamplePage.vb","rule":"W2-control","finding":"K-01","ticket":"FMSWIN-0528","pattern":"New\\s+Button\\b","reason":"Already removed."}'
         'src/Ui/Viewer/Pages/CleanSamplePage.vb' = $cleanPage
     }
 
@@ -237,7 +238,7 @@ End Class
         'allow-list line 8: duplicate entry'
         'Test-UiStandard: FAIL'
     ) @{
-        'tools/ui-standard-allow.jsonl' = $badAllow
+        'scripts/ui-standard-allow.jsonl' = $badAllow
         'src/Ui/Viewer/Pages/StatusPane.vb' = "Friend Class StatusPane`n    Dim _status = New TextBlock()`nEnd Class`n"
     }
 
@@ -254,7 +255,7 @@ End Class
         'none of src/Ui or src/FastMediaSorterCompanion/Ui exists'
         'Test-UiStandard: COULD NOT VERIFY'
     ) @{
-        'tools/ui-standard-allow.jsonl' = ""
+        'scripts/ui-standard-allow.jsonl' = ""
     }
 
     # 10. Empty UI folder (no .vb/.xaml files) is COULD NOT VERIFY (exit 2).
@@ -262,11 +263,11 @@ End Class
         'no .vb or .xaml files found'
         'Test-UiStandard: COULD NOT VERIFY'
     ) @{
-        'tools/ui-standard-allow.jsonl' = ""
+        'scripts/ui-standard-allow.jsonl' = ""
         'src/Ui' = '<DIR>'
     }
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -gt 0) {

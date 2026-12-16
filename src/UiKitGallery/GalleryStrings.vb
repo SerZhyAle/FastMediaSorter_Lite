@@ -11,6 +11,7 @@ Imports Sza.UiKit.Host
 ''' shows from this one place.</summary>
 Public NotInheritable Class GalleryStrings
     Implements IKitStrings
+    Implements IKitRailStrings
 
     Public ReadOnly Property Search As String Implements IKitStrings.Search
         Get
@@ -147,6 +148,12 @@ Public NotInheritable Class GalleryStrings
     Public ReadOnly Property NavigationName As String Implements IKitStrings.NavigationName
         Get
             Return "Pages"
+        End Get
+    End Property
+
+    Public ReadOnly Property RailResizeName As String Implements IKitRailStrings.RailResizeName
+        Get
+            Return "Width of the section list"
         End Get
     End Property
 

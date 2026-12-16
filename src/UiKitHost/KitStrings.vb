@@ -3,6 +3,7 @@ Option Strict On
 
 Friend NotInheritable Class KitStrings
     Implements Sza.UiKit.Host.IKitStrings
+    Implements Sza.UiKit.Host.IKitRailStrings
 
     Public ReadOnly Property Search As String Implements Sza.UiKit.Host.IKitStrings.Search
         Get
@@ -139,6 +140,12 @@ Friend NotInheritable Class KitStrings
     Public ReadOnly Property NavigationName As String Implements Sza.UiKit.Host.IKitStrings.NavigationName
         Get
             Return Localization.T("Разделы")
+        End Get
+    End Property
+
+    Public ReadOnly Property RailResizeName As String Implements Sza.UiKit.Host.IKitRailStrings.RailResizeName
+        Get
+            Return Localization.T("Ширина списка разделов")
         End Get
     End Property
 

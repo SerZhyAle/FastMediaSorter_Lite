@@ -9,7 +9,8 @@
 #>
 $ErrorActionPreference = 'Stop'
 $repo      = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. (Join-Path $repo 'tools\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\Verdict.ps1')
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 trap { Write-Host $_.Exception.Message; Exit-Verdict 'CollectHostState' 2 'the check itself failed' }
 Write-Subject 'CollectHostState' 'the offline support collector against synthetic logs and credentials'
 $collector = Join-Path $repo 'publishing\installer\collect-host-state.ps1'
@@ -108,7 +109,7 @@ try {
     $resolved = [IO.Path]::GetFullPath($root)
     $expectedParent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\', '/')
     if ([IO.Path]::GetDirectoryName($resolved).TrimEnd('\', '/') -ine $expectedParent -or [IO.Path]::GetFileName($resolved) -notmatch '^fms-chs-test-[0-9a-f]{8}$') { throw 'Refusing cleanup outside the fixture root' }
-    Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $resolved -Permanent -IgnoreErrors
 }
 
 if ($failures.Count -eq 0) { Exit-Verdict 'CollectHostState' 0 ("all synthetic archive checks passed; run=$cases skipped=0") }

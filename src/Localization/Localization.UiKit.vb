@@ -134,6 +134,11 @@ Partial Public NotInheritable Class Localization
             "Sezioni", "Secciones", "Sections",
             "Seções", "الأقسام", "अनुभाग",
             "বিভাগ", "حصے", "分区")
+        Add("Ширина списка разделов",
+            "Width of the section list", "Ширина списку розділів", "Breite der Abschnittsliste",
+            "Larghezza dell'elenco delle sezioni", "Ancho de la lista de secciones", "Largeur de la liste des sections",
+            "Largura da lista de seções", "عرض قائمة الأقسام", "अनुभाग सूची की चौड़ाई",
+            "বিভাগ তালিকার প্রস্থ", "حصوں کی فہرست کی چوڑائی", "分区列表宽度")
         ' Slice 03-P row strings (8 new rows; 4 others reuse existing viewer rows).
         Add("необязательно",
             "optional", "необов'язково", "optional",

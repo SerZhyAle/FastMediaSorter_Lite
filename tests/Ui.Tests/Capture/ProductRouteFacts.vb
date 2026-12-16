@@ -120,7 +120,7 @@ Public NotInheritable Class ProductRouteFacts
         Next
     End Sub
 
-    ''' <summary>Retained for tools/ui-standard-gallery.json until FMSWIN-0667.</summary>
+    ''' <summary>Retained for scripts/ui-standard-gallery.json until FMSWIN-0667.</summary>
     Private Shared ReadOnly ManagerGalleryStateAliases As New HashSet(Of (WindowId As String, DialogId As String, State As String)) From {
         ("exchange-server", "exchange.account.add", "error")
     }

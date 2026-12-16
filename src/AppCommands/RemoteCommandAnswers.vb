@@ -70,6 +70,29 @@ Namespace AppCommands
             End Select
         End Function
 
+        ''' <summary>True when a remote verb is refused with <c>not-permitted</c> on an elevated Windows target
+        ''' (APP-COMMANDS rule 12 / REMOTE-CONTROL rule 27): every host-dispatched verb and <c>device exec</c>.
+        ''' <c>commands</c>, <c>version</c>, and the non-exec OS <c>device *</c> verbs do not touch an elevated host or shell.</summary>
+        Friend Shared Function IsBlockedWhenElevated(verbName As String) As Boolean
+            If String.IsNullOrWhiteSpace(verbName) Then Return False
+            If String.Equals(verbName, "commands", StringComparison.Ordinal) OrElse
+               String.Equals(verbName, "version", StringComparison.Ordinal) Then
+                Return False
+            End If
+            If String.Equals(verbName, "device exec", StringComparison.Ordinal) Then Return True
+            Return Not DeviceVerbRows.IsDeviceVerb(verbName)
+        End Function
+
+        ''' <summary>Wraps a per-command <c>remote.access</c> lookup so an elevated Windows target reports <c>no-access</c>
+        ''' for every verb it refuses on execution, keeping advertised capabilities aligned with runtime policy.</summary>
+        Friend Shared Function ApplyElevationPolicy(accessOf As Func(Of String, String), isElevated As Boolean) As Func(Of String, String)
+            If accessOf Is Nothing OrElse Not isElevated Then Return accessOf
+            Return Function(verbName As String) As String
+                       If IsBlockedWhenElevated(verbName) Then Return RemoteControlGrantLevels.Token(RemoteControlGrantLevel.NoAccess)
+                       Return accessOf.Invoke(verbName)
+                   End Function
+        End Function
+
         ''' <summary>The members of the request's args object as command-line words, always <c>--name=value</c>: a bool is said in both
         ''' states, because <c>mute: false</c> is a request of its own and not the same as no <c>mute</c>, and a text that begins with
         ''' <c>--</c> stays a value. False for anything that is not a flat object of such members (the verb then answers bad-argument).</summary>

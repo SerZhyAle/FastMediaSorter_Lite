@@ -17,6 +17,7 @@ Friend NotInheritable Class SettingsUiContext
     Public Property LastPageId As String = "general"
     Public Property Pages As New Dictionary(Of String, SettingsPageContext)(StringComparer.Ordinal)
     Public Property NavSections As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+    Public Property RailWidthUnits As Integer
 
     Public Sub New()
     End Sub
@@ -76,6 +77,7 @@ Friend NotInheritable Class SettingsUiContext
                 state.SchemaVersion = 2
             End If
             If state.LastPageId Is Nothing Then state.LastPageId = "general"
+            state.RailWidthUnits = Math.Max(0, Math.Min(8192, state.RailWidthUnits))
             If state.NavSections Is Nothing Then
                 state.NavSections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
             ElseIf state.NavSections.Count > 64 Then

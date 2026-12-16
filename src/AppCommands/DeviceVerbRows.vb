@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 
 ' FMSWIN-0625 Phase 2 (REMOTE-CONTROL 0.11 rule 19): the manifest rows of the OS-level `device *` verbs of the Windows
 ' platform, separate from the runner (src\AppCommands\DeviceVerbs.vb) because these rows are what the command tables and
-' tools\Build-CliDocs.ps1 read: no Localization call, no interop, no UI - pure CommandManifest building. One shared file
+' scripts\Build-CliDocs.ps1 read: no Localization call, no interop, no UI - pure CommandManifest building. One shared file
 ' linked into the viewer (by the modern glob) and the Share Manager (by its <Compile Include> row); both command tables
 ' carry the same rows (<see cref="AddTo"/>), so a controller offers the same words for this target whatever program answers.
 '

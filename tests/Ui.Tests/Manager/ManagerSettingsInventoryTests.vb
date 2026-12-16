@@ -22,7 +22,7 @@ Imports Xunit
 ''' row of every page is walked with the kit ModelInventory in model order, with English captions. The text is
 ''' compared with docs/guides/SHARE_MANAGER_SETTINGS_INVENTORY.md: a setting added, renamed, moved to another
 ''' page or group, or given another default without regenerating the document fails here.
-''' Regenerate with tools/Export-ManagerSettingsInventory.ps1 (it sets <see cref="WriteVariable"/> and runs
+''' Regenerate with scripts/Export-ManagerSettingsInventory.ps1 (it sets <see cref="WriteVariable"/> and runs
 ''' this fact); -Check runs the comparison alone. The fact is tagged Kind=UiModel: it judges the model, not a
 ''' shown window, so the release suite runs it (Run-AllTests keeps Kind=UiModel) and no desktop is needed.
 ''' The rows of the shut remote administration surface are not settings of the shipped program and stay out.
@@ -55,15 +55,15 @@ Public Class ManagerSettingsInventoryTests
             Return
         End If
 
-        Assert.True(File.Exists(target), DocumentRelative & " is missing: run tools/Export-ManagerSettingsInventory.ps1")
+        Assert.True(File.Exists(target), DocumentRelative & " is missing: run scripts/Export-ManagerSettingsInventory.ps1")
         Dim committed As String = File.ReadAllText(target, Encoding.UTF8)
         Assert.False(committed.Contains(NotGeneratedMarker),
-                     DocumentRelative & " has not been generated yet: run tools/Export-ManagerSettingsInventory.ps1 once and keep the result")
+                     DocumentRelative & " has not been generated yet: run scripts/Export-ManagerSettingsInventory.ps1 once and keep the result")
         Dim expected As String = ToLf(text)
         Dim actual As String = ToLf(committed)
         Assert.True(String.Equals(expected, actual, StringComparison.Ordinal),
                     DocumentRelative & " differs from the built windows (" & FirstDifference(expected, actual) &
-                    "): regenerate it with tools/Export-ManagerSettingsInventory.ps1")
+                    "): regenerate it with scripts/Export-ManagerSettingsInventory.ps1")
     End Sub
 
     ' --- harness ---------------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ Public Class ManagerSettingsInventoryTests
     Private Shared Function Compose(blocks As IList(Of String)) As String
         Dim builder As New StringBuilder()
         builder.Append("# Share Manager settings inventory").Append(vbLf).Append(vbLf)
-        builder.Append("This document is generated from the kit model of the Share Manager windows by `tools/Export-ManagerSettingsInventory.ps1`; ").
+        builder.Append("This document is generated from the kit model of the Share Manager windows by `scripts/Export-ManagerSettingsInventory.ps1`; ").
             Append("do not edit it by hand. It holds no profile value and no secret.").Append(vbLf).Append(vbLf)
         builder.Append("Every line is a row the two searchable windows of the Share Manager declare: its page, its group, its row, ").
             Append("the kind of editor, its caption as written in the English interface, the stored value name, whether the value ").

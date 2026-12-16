@@ -85,6 +85,31 @@ Public Class ExchangeRenewalTests
     End Sub
 
     <Fact>
+    Public Sub Explicit_repin_stores_new_key_pin_when_given_and_clears_on_ca_signed()
+        Dim port As New Settings()
+        Dim accounts As New ExchangeAccountStore(port)
+        Dim oldPin As String = ExchangeTrust.FingerprintOf(New Byte() {1})
+        Dim oldKey As String = ExchangeTrust.FingerprintOf(New Byte() {2})
+        Dim newPin As String = ExchangeTrust.FingerprintOf(New Byte() {3})
+        Dim newKey As String = ExchangeTrust.FingerprintOf(New Byte() {4})
+        accounts.Save(New ExchangeAccount("127.0.0.1:22022", "family", oldPin, ExchangeCertificateKind.Pinned, ExchangeIds.NewId(), "desktop", oldKey))
+        accounts.ReplacePin(newPin, ExchangeCertificateKind.Pinned, newKey)
+        Assert.Equal(newPin, accounts.Load().Pin)
+        Assert.Equal(newKey, accounts.Load().KeyPin)
+        accounts.ReplacePin("", ExchangeCertificateKind.CaSigned, newKey)
+        Assert.Empty(accounts.Load().KeyPin)
+
+        Dim entries As New ExchangeEntryStore(port)
+        Dim entry As ExchangeEntry = entries.Propose("127.0.0.1:22022", "alice", "", "viewer").WithPin(oldPin, ExchangeCertificateKind.Pinned, oldKey)
+        Assert.True(entries.Upsert(entry))
+        Assert.True(entries.ReplacePin(entry.Id, newPin, ExchangeCertificateKind.Pinned, newKey))
+        Assert.Equal(newPin, entries.Find(entry.Id).Pin)
+        Assert.Equal(newKey, entries.Find(entry.Id).KeyPin)
+        Assert.True(entries.ReplacePin(entry.Id, oldPin, ExchangeCertificateKind.Pinned))
+        Assert.Empty(entries.Find(entry.Id).KeyPin)
+    End Sub
+
+    <Fact>
     Public Sub Client_and_probe_offer_only_TLS_12_and_13()
         Dim source As String = File.ReadAllText(Path.Combine(ExchangeWireTestKit.RepoRoot(), "src", "Exchange", "ExchangeTls.vb"))
         Assert.Contains(".EnabledSslProtocols = SslProtocols.Tls12 Or SslProtocols.Tls13", source)

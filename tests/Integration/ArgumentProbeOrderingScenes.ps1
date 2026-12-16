@@ -58,7 +58,9 @@
 [CmdletBinding()]
 param(
     [string]$WorkDir = (Join-Path $env:TEMP 'fms-106-scenes'),
-    [string]$ShareRoot = '\\SZAMEDIA\Common'
+    [string]$ShareRoot = '\\SZAMEDIA\Common',
+    [string]$ModernExe = '',
+    [string]$LegacyExe = ''
 )
 
 Set-StrictMode -Version Latest
@@ -88,9 +90,12 @@ namespace FmsHarness {
 '@
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$callerPwd = (Get-Location).ProviderPath
+$WorkDir  = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
 $regPath  = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 
 # An unexpected terminating error must not surface as exit 1, which reads as a failed check.
 trap {
@@ -122,7 +127,7 @@ function Wait-True([int]$Seconds, [scriptblock]$Condition) {
 function Get-ViewerProcesses {
     # The comma keeps PowerShell from unwrapping a one-element array into the bare
     # object: every caller asks .Count under StrictMode.
-    return ,@(Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue)
+    return ,(@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86'))
 }
 
 function Get-MainWindow([int]$ProcId) {
@@ -163,8 +168,8 @@ function Restore-Registry {
 
 # --- inputs -----------------------------------------------------------------------
 
-$modernExe = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe'
-$legacyExe = Join-Path $repoRoot 'bin\Release\FastMediaSorter_x86.exe'
+$modernExe = if ($ModernExe) { [IO.Path]::GetFullPath($ModernExe, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
+$legacyExe = if ($LegacyExe) { [IO.Path]::GetFullPath($LegacyExe, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_x86.exe' }
 if (-not (Test-Path -LiteralPath $modernExe)) { Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "no modern viewer at $modernExe - run build.ps1 first" }
 if (-not (Test-Path -LiteralPath $legacyExe)) { Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "no legacy viewer at $legacyExe - run build.ps1 first" }
 
@@ -242,7 +247,7 @@ if (Get-ViewerProcesses) {
 # --- viewer driving ----------------------------------------------------------------
 
 function Start-Viewer([string]$Exe, [string]$File) {
-    Get-ViewerProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 500
     $proc = if ($File) { Start-Process -FilePath $Exe -ArgumentList "`"$File`"" -PassThru }
             else { Start-Process -FilePath $Exe -PassThru }
@@ -266,7 +271,7 @@ function Start-Viewer([string]$Exe, [string]$File) {
 }
 
 function Stop-Viewer {
-    Get-ViewerProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
     Wait-True 8 { (Get-ViewerProcesses).Count -eq 0 } | Out-Null
     Start-Sleep -Seconds 2
 }
@@ -489,7 +494,7 @@ function Invoke-Scenes([string]$BuildName, [string]$Exe, [bool]$Modern) {
     $exited = Wait-True 20 { $viewer.Proc.Refresh(); $viewer.Proc.HasExited }
     Start-Sleep -Seconds 2
     $allLeft = Get-ViewerProcesses
-    $left = @($allLeft | Where-Object { $_.MainWindowHandle -ne 0 })
+    $left = @($allLeft | ForEach-Object { Get-Process -Id $_.pid -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 })
     if (-not $exited) { $viewer.Proc.Kill() }
     Add-Content -LiteralPath $transcript ("{0} D: CloseMainWindow={1}, exited={2}, live windows left={3}" -f $BuildName, $closed, $exited, $left.Count)
     if (-not $exited -or $left.Count -gt 0) {

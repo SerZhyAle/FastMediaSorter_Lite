@@ -7,7 +7,7 @@ Imports Xunit
 
 ''' <summary>
 ''' The form scale resolver (specification L0361 section 5 rules S1-S4, section 6.3) replayed against
-''' <c>TestData\form-scale-vectors\form-scale-vectors.json</c>, which <c>tools/Build-FormScaleVectors.ps1</c>
+''' <c>TestData\form-scale-vectors\form-scale-vectors.json</c>, which <c>scripts/Build-FormScaleVectors.ps1</c>
 ''' writes from the formulas apart from this code. Every font row checks the size to assign AND, through the
 ''' model of the platform's rescale (measured facts E2-E4), the letter size on screen at the window dpi against
 ''' the independent statement <c>logical x M x D / 96</c>. Whole-file "#If Not NETFRAMEWORK" like the code under test.

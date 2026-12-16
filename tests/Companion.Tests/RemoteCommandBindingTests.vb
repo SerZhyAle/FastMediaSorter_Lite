@@ -398,6 +398,56 @@ Public Class RemoteCommandBindingTests
     End Sub
 
     <Fact>
+    Public Sub An_elevated_manager_advertises_no_access_for_elevation_refused_verbs_including_status()
+        Dim elevated As New FakeHost() With {.Elevated = True}
+        Dim runner As New RemoteCommandRunner(Function() elevated)
+        Dim commands As RemoteControlAnswer = runner.RunCommandsAsync(
+            "{}", New RemoteControlControllerRef(Kit.ControllerId, "kem"), Function(v) "always", CancellationToken.None).GetAwaiter().GetResult()
+        Assert.Equal(RemoteControlStatus.Done, commands.Status)
+        Dim parsedManifest As RemoteControlOfferedManifest = RemoteControlOfferedManifest.Parse(commands.DataJson)
+        Assert.NotNull(parsedManifest)
+
+        Dim byName As Dictionary(Of String, RemoteControlOfferedVerb) = parsedManifest.Verbs.ToDictionary(Function(v) v.Name, StringComparer.Ordinal)
+        For Each blocked As String In {"status", "exchange status", "show", "quit", "share list", "broadcast list", "schedule list", "device exec"}
+            Assert.True(byName.ContainsKey(blocked), blocked)
+            Assert.Equal("no-access", byName(blocked).RemoteAccess)
+        Next
+        For Each kept As String In {"commands", "version", "device status", "device volume-get"}
+            Assert.True(byName.ContainsKey(kept), kept)
+            Assert.Equal("always", byName(kept).RemoteAccess)
+        Next
+
+        Dim statusAnswer As RemoteControlAnswer = RunOn(elevated, "status")
+        Assert.Equal(RemoteControlStatus.Refused, statusAnswer.Status)
+        Assert.Equal("not-permitted", statusAnswer.Reason)
+        Assert.Equal(12, statusAnswer.ExitCode)
+
+        Dim execAnswer As RemoteControlAnswer = RunOn(elevated, "device exec", "{""command"":""echo ok""}")
+        Assert.Equal(RemoteControlStatus.Refused, execAnswer.Status)
+        Assert.Equal("not-permitted", execAnswer.Reason)
+        Assert.Equal(12, execAnswer.ExitCode)
+        Assert.Empty(elevated.Executed)
+    End Sub
+
+    <Fact>
+    Public Sub A_non_elevated_manager_keeps_granted_access_for_status_and_host_verbs()
+        Dim normal As New FakeHost() With {.Elevated = False}
+        Dim runner As New RemoteCommandRunner(Function() normal)
+        Dim commands As RemoteControlAnswer = runner.RunCommandsAsync(
+            "{}", New RemoteControlControllerRef(Kit.ControllerId, "kem"),
+            Function(v) If(v = "share list", "ask", "always"), CancellationToken.None).GetAwaiter().GetResult()
+        Assert.Equal(RemoteControlStatus.Done, commands.Status)
+        Dim parsedManifest As RemoteControlOfferedManifest = RemoteControlOfferedManifest.Parse(commands.DataJson)
+        Assert.NotNull(parsedManifest)
+
+        Dim byName As Dictionary(Of String, RemoteControlOfferedVerb) = parsedManifest.Verbs.ToDictionary(Function(v) v.Name, StringComparer.Ordinal)
+        For Each verbName As String In {"status", "exchange status", "show", "commands", "version"}
+            Assert.Equal("always", byName(verbName).RemoteAccess)
+        Next
+        Assert.Equal("ask", byName("share list").RemoteAccess)
+    End Sub
+
+    <Fact>
     Public Sub A_busy_reply_of_the_executor_is_busy_11()
         Dim host As New FakeHost() With {.Reply = CommandResponse.ForReason("remote", CommandReasons.Busy, "")}
         Dim answer As RemoteControlAnswer = RunOn(host, "show")

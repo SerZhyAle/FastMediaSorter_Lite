@@ -66,7 +66,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-. (Join-Path $repoRoot 'tools\lib\Verdict.ps1')
+$callerPwd = (Get-Location).ProviderPath
+$WorkDir = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
+if ($Exe) { $Exe = [IO.Path]::GetFullPath($Exe, $callerPwd) }
+. (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 $check = 'SettingsTimingScenes'
 
 # An unexpected terminating error must not surface as exit 1, which reads as a failed check.
@@ -256,8 +260,9 @@ function Write-RunHeader([string]$ExePath) {
     & $line 'scale' $scale
     $device = try {
         $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
-        $mem = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
-        '{0} | {1} logical processors | {2} GB RAM' -f ($cpu.Name.Trim()), $cpu.NumberOfLogicalProcessors, [math]::Round($mem.TotalPhysicalMemory / 1GB)
+        $sys = Get-FileDoSystemInfo
+        $ramGb = if ($sys -and $sys.totalPhysicalBytes -gt 0) { [math]::Round($sys.totalPhysicalBytes / 1GB) } else { [math]::Round((Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB) }
+        '{0} | {1} logical processors | {2} GB RAM' -f ($cpu.Name.Trim()), $cpu.NumberOfLogicalProcessors, $ramGb
     } catch { $unknown }
     & $line 'device' $device
 }
@@ -369,7 +374,7 @@ $viewerDetail = ''
 # ==================================================================================================
 
 function Invoke-LayoutScene {
-    return @{ Code = 2; Detail = 'retired with Table_Form (FMSWIN-0485); use tools/Test-UiLayout.ps1 -Window settings and Ui.Tests Kind=UiTiming' }
+    return @{ Code = 2; Detail = 'retired with Table_Form (FMSWIN-0485); use scripts/Test-UiLayout.ps1 -Window settings and Ui.Tests Kind=UiTiming' }
 }
 
 if (-not $SkipLayout) {
@@ -451,9 +456,9 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
     if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) {
         return @{ Code = 2; Detail = 'the workstation is locked - the windows cannot be reached' }
     }
-    $running = @(Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue)
+    $running = @(@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86'))
     if ($running.Count -gt 0) {
-        return @{ Code = 2; Detail = "a viewer is already running (pid $($running[0].Id)) - it is not this run's to touch; close it and run again" }
+        return @{ Code = 2; Detail = "a viewer is already running (pid $($running[0].pid)) - it is not this run's to touch; close it and run again" }
     }
     try {
         $probe = [System.Threading.Mutex]::OpenExisting('FastMediaSorterSingleInstanceMutex')
@@ -477,7 +482,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
     # -- the settings hive: exported whole, restored whole --------------------------------------------------
     $regBackup = Join-Path $WorkDir 'hive-before.reg'
     $regExisted = Test-Path $regPath
-    if (Test-Path -LiteralPath $regBackup) { Remove-Item -LiteralPath $regBackup -Force }
+    if (Test-Path -LiteralPath $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
     if ($regExisted) {
         & reg.exe export $regKey $regBackup /y | Out-Null
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $regBackup) -or (Get-Item -LiteralPath $regBackup).Length -lt 10) {

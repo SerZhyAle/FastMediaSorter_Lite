@@ -251,11 +251,11 @@ Public Class CliManifestStaticTests
     <Fact>
     Public Sub The_generated_documents_equal_the_tables_in_code()
         Assert.True(String.Equals(ViewerCommandTable.Build().ToJsonText(), TextOf("docs", "cli-commands.json"), StringComparison.Ordinal),
-                    "docs/cli-commands.json is stale: run pwsh -NoProfile -File tools/Build-CliDocs.ps1")
+                    "docs/cli-commands.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
         Assert.True(String.Equals(ShareManagerCommandTable.Build().ToJsonText(), TextOf("docs", "cli-commands.share-manager.json"), StringComparison.Ordinal),
-                    "docs/cli-commands.share-manager.json is stale: run pwsh -NoProfile -File tools/Build-CliDocs.ps1")
+                    "docs/cli-commands.share-manager.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
         Assert.True(String.Equals(CliDocument.Markdown(), TextOf("docs", "CLI.md"), StringComparison.Ordinal),
-                    "docs/CLI.md is stale: run pwsh -NoProfile -File tools/Build-CliDocs.ps1")
+                    "docs/CLI.md is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
     End Sub
 
     ''' <summary>Every command line the script recipes page quotes, in the order it quotes them: the lines inside code fences.</summary>
@@ -288,7 +288,7 @@ Public Class CliManifestStaticTests
     Public Sub The_script_recipes_page_equals_its_generator_and_quotes_only_example_lines_of_the_tables()
         Dim page As String = TextOf("docs", "guides", "COMMAND_LINE_RECIPES.md")
         Assert.True(String.Equals(CliRecipes.Markdown(), page, StringComparison.Ordinal),
-                    "docs/guides/COMMAND_LINE_RECIPES.md is stale: run pwsh -NoProfile -File tools/Build-CliDocs.ps1")
+                    "docs/guides/COMMAND_LINE_RECIPES.md is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
         Dim quoted As List(Of String) = FencedLines(page)
         Dim known As HashSet(Of String) = ExampleLinesOfBothTables()
         Assert.True(quoted.Count >= 5, "the page quotes fewer command lines than its recipes need")

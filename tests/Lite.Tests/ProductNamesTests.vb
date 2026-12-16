@@ -18,7 +18,7 @@ Imports Xunit
 Public Class ProductNamesTests
 
     ' The retired forms are assembled at run time so that this file does not itself carry a banned
-    ' form for tools/Test-ProductNaming.ps1 to find.
+    ' form for scripts/Test-ProductNaming.ps1 to find.
     Private Const RetiredAdjective As String = "Li" & "te"
     Private Const PreviousFullName As String = "Fast Media Sorter " & "for Windows"
 
