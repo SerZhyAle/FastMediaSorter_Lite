@@ -3,6 +3,7 @@ Option Strict On
 Option Explicit On
 
 Imports System.Diagnostics
+Imports System.Collections.Generic
 Imports System.IO
 Imports System.Runtime.InteropServices
 Imports System.Text
@@ -142,6 +143,14 @@ Namespace AppCommands
                         Return True
                     End If
                 Case "open"
+                    Dim explicitFiles As List(Of String) = Nothing
+                    Dim hasExplicitFiles As Boolean = parsed.Options.TryGetValue("file", explicitFiles)
+                    If parsed.Options.ContainsKey("target-file") AndAlso hasExplicitFiles Then
+                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
+                            New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailExtraValue})),
+                            wantsJson, Nothing, parsed.Spec.Name)
+                        Return True
+                    End If
                     If parsed.Options.ContainsKey("target-file") Then
                         ' Item H.2: the target is read here, once, and stands in the request as the positional it replaces.
                         Dim targetFile As String = SafeFullPath(parsed.Value("target-file"))
@@ -160,13 +169,45 @@ Namespace AppCommands
                         End If
                         CommandLineParser.InlineFileValue(parsed, "target-file", fromFile.Trim())
                     End If
-                    Dim targetClass As OpenTargetClass = OpenTargets.Classify(parsed.Positionals(0))
-                    If targetClass = OpenTargetClass.Internal OrElse targetClass = OpenTargetClass.Empty OrElse
-                       OpenTargets.ResolveAgainst(Environment.CurrentDirectory, parsed.Positionals(0)) Is Nothing Then
-                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
-                            New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "target"})),
-                            wantsJson, Nothing, parsed.Spec.Name)
-                        Return True
+                    If hasExplicitFiles Then
+                        Dim resolvedFiles As String() = Nothing
+                        Dim startIndex As Integer
+                        If Not OpenTargets.TryResolveExplicitFiles(Environment.CurrentDirectory, explicitFiles,
+                                                                    parsed.Value("start-file"), resolvedFiles, startIndex) Then
+                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
+                                New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue,
+                                                       .Token = If(parsed.Value("start-file") Is Nothing, "--file", "--start-file")})),
+                                wantsJson, Nothing, parsed.Spec.Name)
+                            Return True
+                        End If
+                        For Each selectedPath As String In resolvedFiles
+                            If IO.Directory.Exists(selectedPath) Then
+                                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
+                                    New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue,
+                                                           .Token = "--file"})), wantsJson, Nothing, parsed.Spec.Name)
+                                Return True
+                            End If
+                            If Not IO.File.Exists(selectedPath) Then
+                                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                                                                          Localization.T("Файл или папка не найдены.")), wantsJson, Nothing, parsed.Spec.Name)
+                                Return True
+                            End If
+                        Next
+                    Else
+                        If parsed.Options.ContainsKey("start-file") Then
+                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
+                                New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue,
+                                                       .Token = "--start-file"})), wantsJson, Nothing, parsed.Spec.Name)
+                            Return True
+                        End If
+                        Dim targetClass As OpenTargetClass = OpenTargets.Classify(parsed.Positionals(0))
+                        If targetClass = OpenTargetClass.Internal OrElse targetClass = OpenTargetClass.Empty OrElse
+                           OpenTargets.ResolveAgainst(Environment.CurrentDirectory, parsed.Positionals(0)) Is Nothing Then
+                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
+                                New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "target"})),
+                                wantsJson, Nothing, parsed.Spec.Name)
+                            Return True
+                        End If
                     End If
             End Select
 

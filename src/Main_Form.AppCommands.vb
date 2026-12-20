@@ -359,14 +359,17 @@ Partial Public Class Main_Form
         Friend ReadOnly Finish As Action(Of CommandResponse)
         Friend ReadOnly RequestId As String
         Friend ReadOnly DeadlineMs As Long
+        Friend ReadOnly SelectedFiles As String()
         Friend Replied As Boolean
         Friend Poll As System.Windows.Forms.Timer
 
-        Friend Sub New(requestId As String, target As String, finish As Action(Of CommandResponse), deadlineMs As Long)
+        Friend Sub New(requestId As String, target As String, finish As Action(Of CommandResponse), deadlineMs As Long,
+                       selectedFiles As String())
             Me.RequestId = requestId
             Me.Target = target
             Me.Finish = finish
             Me.DeadlineMs = deadlineMs
+            Me.SelectedFiles = selectedFiles
         End Sub
     End Class
 
@@ -383,6 +386,39 @@ Partial Public Class Main_Form
         ' A request that carries --target-file instead of the target was not read by its sender (item H.2: the sender
         ' reads the file); the first instance never reads a file a request names, so it has no target.
         Dim target As String = If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty)
+        Dim selectedFiles As String() = Nothing
+        Dim selectedArgs As List(Of String) = Nothing
+        If parsed.Options.TryGetValue("file", selectedArgs) Then
+            Dim startIndex As Integer
+            If Not OpenTargets.TryResolveExplicitFiles(request.WorkingDir, selectedArgs, parsed.Value("start-file"), selectedFiles, startIndex) Then
+                Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
+                    AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                        .Detail = CommandLineParser.DetailBadValue,
+                        .Token = If(parsed.Value("start-file") Is Nothing, "--file", "--start-file")}))
+            End If
+            For Each selectedPath As String In selectedFiles
+                If IO.Directory.Exists(selectedPath) Then
+                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
+                        AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                            .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}))
+                End If
+                If Not IO.File.Exists(selectedPath) Then
+                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing,
+                        Localization.T("Файл или папка не найдены."))
+                End If
+                Dim extension As String = IO.Path.GetExtension(selectedPath).ToLowerInvariant()
+                If Not Image_File_Extensions.Contains(extension) AndAlso Not video_File_Extensions.Contains(extension) Then
+                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
+                        AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                            .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}))
+                End If
+            Next
+            target = selectedFiles(startIndex)
+        ElseIf parsed.Options.ContainsKey("start-file") Then
+            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
+                AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                    .Detail = CommandLineParser.DetailBadValue, .Token = "--start-file"}))
+        End If
         Dim targetClass As OpenTargetClass = OpenTargets.Classify(target)
         Dim resolved As String = OpenTargets.ResolveAgainst(request.WorkingDir, target)
         If targetClass = OpenTargetClass.Internal OrElse targetClass = OpenTargetClass.Empty OrElse resolved Is Nothing Then
@@ -403,7 +439,8 @@ Partial Public Class Main_Form
         End If
 
         Dim watch As New AppOpenWatch(request.RequestId, resolved, finish,
-                                      MonotonicClock.NowMs() + ViewerCommandTable.Build().Find("open").CompletionMs() - AppOpenMarginMs)
+                                      MonotonicClock.NowMs() + ViewerCommandTable.Build().Find("open").CompletionMs() - AppOpenMarginMs,
+                                      selectedFiles)
         app_Open_Watch = watch
         Try
             External_message(argument)
@@ -477,6 +514,11 @@ Partial Public Class Main_Form
 
     ''' <summary>The window committed the open: say what it turned out to be, once the listing is in.</summary>
     Private Sub AppOpenFacts(watch As AppOpenWatch)
+        If watch.SelectedFiles IsNot Nothing AndAlso Not String.Equals(Current_Image_Path, watch.Target, StringComparison.OrdinalIgnoreCase) Then
+            ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Cancelled,
+                Localization.T("Открытие отменено или заменено другим действием.")))
+            Return
+        End If
         Dim probe As ArgumentProbe = app_Last_Probe
         If probe Is Nothing OrElse (Not probe.Exists AndAlso Not probe.IsDirectory) Then
             If probe IsNot Nothing AndAlso probe.Denied Then
@@ -493,6 +535,7 @@ Partial Public Class Main_Form
         End If
 
         If Not IsFolderScanRunning() Then
+            InstallExplicitOpenFiles(watch)
             ReplyOpenFacts(watch, probe)
             Return
         End If
@@ -502,6 +545,7 @@ Partial Public Class Main_Form
             Sub()
                 If watch.Replied Then Return
                 If Not IsFolderScanRunning() Then
+                    InstallExplicitOpenFiles(watch)
                     ReplyOpenFacts(watch, probe)
                 ElseIf MonotonicClock.NowMs() >= watch.DeadlineMs Then
                     ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Timeout,
@@ -509,6 +553,11 @@ Partial Public Class Main_Form
                 End If
             End Sub
         watch.Poll.Start()
+    End Sub
+
+    Private Sub InstallExplicitOpenFiles(watch As AppOpenWatch)
+        If watch.SelectedFiles Is Nothing Then Return
+        InstallExplicitFileList(watch.SelectedFiles, watch.Target)
     End Sub
 
     Private Sub ReplyOpenFacts(watch As AppOpenWatch, probe As ArgumentProbe)

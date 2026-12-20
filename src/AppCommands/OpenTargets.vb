@@ -2,6 +2,7 @@ Option Strict On
 Option Explicit On
 
 Imports System.Globalization
+Imports System.Collections.Generic
 
 ' What the verb "open" does with its one target (L0317): which of the viewer's existing entry paths the target
 ' belongs to, and the text the one ProcessArgument entry has always taken. Pure - no file system, no window -
@@ -82,6 +83,33 @@ Namespace AppCommands
             Catch ex As System.IO.PathTooLongException
                 Return Nothing
             End Try
+        End Function
+
+        ''' <summary>Resolves an explicit ordered set against the caller's working folder and chooses its starting entry.</summary>
+        Friend Function TryResolveExplicitFiles(workingDir As String, entries As IList(Of String), startFile As String,
+                                                ByRef resolved As String(), ByRef startIndex As Integer) As Boolean
+            resolved = Nothing
+            startIndex = -1
+            If entries Is Nothing OrElse entries.Count = 0 Then Return False
+
+            Dim paths As New List(Of String)(entries.Count)
+            For Each entry As String In entries
+                Dim full As String = ResolveAgainst(workingDir, entry)
+                If full Is Nothing OrElse HasScheme(full) Then Return False
+                paths.Add(full)
+            Next
+
+            If String.IsNullOrWhiteSpace(startFile) Then
+                startIndex = 0
+            Else
+                Dim startPath As String = ResolveAgainst(workingDir, startFile)
+                If startPath Is Nothing OrElse HasScheme(startPath) Then Return False
+                startIndex = paths.FindIndex(Function(path) String.Equals(path, startPath, StringComparison.OrdinalIgnoreCase))
+                If startIndex < 0 Then Return False
+            End If
+
+            resolved = paths.ToArray()
+            Return True
         End Function
 
         ''' <summary>The text the viewer's single entry takes for this target: the path, and the shipped switch after it when

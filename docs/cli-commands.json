@@ -345,7 +345,7 @@
       ],
       "defaultFor": "FastMediaSorter_LITE.exe",
       "summary": "Show a file or a folder in the viewer, or hand a resource locator or a document the viewer reads to the dialog that reads it. The bare launch (the verb word left out) is this verb.",
-      "synopsis": "open (<target> | --target-file <path>) [--no-back] [--json] [--result <path>]",
+      "synopsis": "open (<target> | --target-file <path> | --file <path>..) [--start-file <path>] [--no-back] [--json] [--result <path>]",
       "args": [
         {
           "name": "target",
@@ -359,7 +359,19 @@
           "name": "target-file",
           "kind": "path",
           "required": false,
-          "description": "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12)."
+          "description": "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option, never --file. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12)."
+        },
+        {
+          "name": "file",
+          "kind": "path",
+          "required": false,
+          "description": "A media file in the exact ordered listing to show. Repeat for each file; paths are relative to the caller's working folder."
+        },
+        {
+          "name": "start-file",
+          "kind": "path",
+          "required": false,
+          "description": "The file from the repeated --file inputs to display first. Defaults to the first file."
         },
         {
           "name": "no-back",
@@ -385,7 +397,8 @@
       "oneOf": [
         [
           "target",
-          "target-file"
+          "target-file",
+          "file"
         ]
       ],
       "returns": [
@@ -421,11 +434,11 @@
         },
         {
           "code": 10,
-          "meaning": "no target given, both a target and --target-file given, or the file holds no single line"
+          "meaning": "no target given, target inputs combined, an invalid file list or start file, or --target-file holds no single line"
         },
         {
           "code": 11,
-          "meaning": "the target or the --target-file file does not exist, or the viewer is busy"
+          "meaning": "a target file does not exist, or the viewer is busy"
         },
         {
           "code": 15,

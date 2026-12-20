@@ -248,7 +248,7 @@ Expect: 0, and no viewer process is left.
 Show a file or a folder in the viewer, or hand a resource locator or a document the viewer reads to the dialog that reads it. The bare launch (the verb word left out) is this verb.
 
 ```
-open (<target> | --target-file <path>) [--no-back] [--json] [--result <path>]
+open (<target> | --target-file <path> | --file <path>..) [--start-file <path>] [--no-back] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.0.
@@ -258,12 +258,14 @@ open (<target> | --target-file <path>) [--no-back] [--json] [--result <path>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `<target>` | string, sensitive | no | A file, a folder, an archive, a UNC share path, a resource locator (sftp:// or gd://), a Share Manager document (.fmscfg, .fmsexch while the exchange client is offered) or a live broadcast descriptor (a .fmsbcast file or an intent link). An internal ::name:: token is refused. An address may carry a user name and password (smb://user:password@host/share): the value is never written to the log or an answer. |
-| `--target-file` | path | no | Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12). |
+| `--target-file` | path | no | Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option, never --file. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12). |
+| `--file` | path | no | A media file in the exact ordered listing to show. Repeat for each file; paths are relative to the caller's working folder. |
+| `--start-file` | path | no | The file from the repeated --file inputs to display first. Defaults to the first file. |
 | `--no-back` | bool | no | Keep background tasks off for the session (the shipped -NoBack switch, any letter case, before or after the target). |
 | `--json` | bool | no | print the response line instead of a sentence |
 | `--result` | path | no | write the returned data to this file, whole |
 
-Exactly one of `<target>`, `--target-file` is given.
+Exactly one of `<target>`, `--target-file`, `--file` is given.
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -275,8 +277,8 @@ Exactly one of `<target>`, `--target-file` is given.
 | 0 | shown, or handed to the dialog that reads it |
 | 1 | the program could not be started |
 | 2 | not proven: the program may still be working |
-| 10 | no target given, both a target and --target-file given, or the file holds no single line |
-| 11 | the target or the --target-file file does not exist, or the viewer is busy |
+| 10 | no target given, target inputs combined, an invalid file list or start file, or --target-file holds no single line |
+| 11 | a target file does not exist, or the viewer is busy |
 | 15 | the network share did not answer |
 
 ```bat

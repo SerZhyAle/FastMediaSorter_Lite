@@ -244,6 +244,7 @@ Public Class Main_Form
     Private files_List As List(Of String) = Nothing
     Private files_Array As String() = Nothing
     Private is_Files_Array_Active As Boolean = False
+    Private is_Explicit_File_List_Active As Boolean = False
     ''' <summary>The folder the list in memory was read from - the honest answer to "is
     ''' the list loaded?", which used to be guessed from current_File_Index = 0.</summary>
     Private folder_List_Loaded_For As String = ""

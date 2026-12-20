@@ -1,4 +1,4 @@
-﻿Option Strict On
+Option Strict On
 
 Imports System.Collections.ObjectModel
 Imports System.ComponentModel
@@ -605,6 +605,7 @@ Partial Public Class Main_Form
                         is_File_Found = True
                     End If
                 End If
+                If is_Explicit_File_List_Active Then was_External_Input_Previously = False
                 lbl_Status.Text = ""
 
                 Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0510: case ReadFolderAndKnownFile")
@@ -751,6 +752,7 @@ Partial Public Class Main_Form
     ''' the previous, huge folder - showed it as "1 of 1" and aimed DEL at it.
     ''' </summary>
     Private Sub InstallSingleFileList(file_Path As String)
+        is_Explicit_File_List_Active = False
         is_Files_Array_Active = False
         files_Array = Nothing
         files_List = New List(Of String) From {file_Path}
@@ -769,6 +771,28 @@ Partial Public Class Main_Form
 #End If
     End Sub
 
+    ''' <summary>Installs the caller's ordered selection as the active navigation list.</summary>
+    Private Sub InstallExplicitFileList(file_Paths As String(), start_Path As String)
+        If file_Paths Is Nothing OrElse file_Paths.Length = 0 Then Return
+        Dim startIndex As Integer = Array.FindIndex(file_Paths, Function(path) String.Equals(path, start_Path, StringComparison.OrdinalIgnoreCase))
+        If startIndex < 0 Then Return
+
+        ClearExternalInputState()
+        is_Explicit_File_List_Active = True
+        is_Files_Array_Active = True
+        files_Array = CType(file_Paths.Clone(), String())
+        files_List = Nothing
+        total_File_Count = files_Array.Length
+        current_File_Index = startIndex
+        folder_List_Loaded_For = ""
+        NoteFileListReplaced()
+#If Not NETFRAMEWORK Then
+        CancelBackgroundFolderResolve()
+        StopFolderWatcher()
+#End If
+        lbl_File_Number.Text = Localization.TF("{0} из {1}", current_File_Index + 1, total_File_Count)
+    End Sub
+
     ''' <summary>True when files_List/files_Array really describe Current_Folder_Path.
     '''
     ''' Replaces the old signal for "the list is not loaded yet": current_File_Index = 0.
@@ -779,12 +803,14 @@ Partial Public Class Main_Form
     Private Function IsFolderListLoaded() As Boolean
         If files_List Is Nothing AndAlso files_Array Is Nothing Then Return False
         If total_File_Count <= 0 Then Return False
+        If is_Explicit_File_List_Active Then Return True
         Return String.Equals(folder_List_Loaded_For, Current_Folder_Path, StringComparison.OrdinalIgnoreCase)
     End Function
 
     ''' <summary>Records which folder the list in memory belongs to. Called wherever a
     ''' scan result is accepted.</summary>
     Private Sub MarkFolderListLoaded()
+        is_Explicit_File_List_Active = False
         folder_List_Loaded_For = Current_Folder_Path
         NoteFileListReplaced()
 #If Not NETFRAMEWORK Then

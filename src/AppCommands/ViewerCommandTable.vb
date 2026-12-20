@@ -259,7 +259,7 @@ Namespace AppCommands
             Dim open As New CommandSpec With {
                 .Name = "open",
                 .Summary = "Show a file or a folder in the viewer, or hand a resource locator or a document the viewer reads to the dialog that reads it. The bare launch (the verb word left out) is this verb.",
-                .Synopsis = "open (<target> | --target-file <path>) [--no-back] [--json] [--result <path>]", .ColdStart = "start", .TimeoutMs = 60000, .Idempotent = True, .Since = "1.0",
+                .Synopsis = "open (<target> | --target-file <path> | --file <path>..) [--start-file <path>] [--no-back] [--json] [--result <path>]", .ColdStart = "start", .TimeoutMs = 60000, .Idempotent = True, .Since = "1.0",
                 .DefaultFor = ExeName, .Remote = CommandRemote.Grant(NormalSince)}
             ' 0.4 item AC.1: these start the program itself and give no exit code of the command; "open <target>" gives one.
             open.AddAlias("<path>", New CommandAliasInfo With {.Answers = False})
@@ -268,8 +268,12 @@ Namespace AppCommands
             open.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = False, .Positional = True, .Sensitive = True, .RemoteData = True,
                 .Description = "A file, a folder, an archive, a UNC share path, a resource locator (sftp:// or gd://), a Share Manager document (.fmscfg, .fmsexch while the exchange client is offered) or a live broadcast descriptor (a .fmsbcast file or an intent link). An internal ::name:: token is refused. An address may carry a user name and password (smb://user:password@host/share): the value is never written to the log or an answer."})
             open.Args.Add(New CommandArg With {.Name = "target-file", .Kind = "path", .Required = False,
-                .Description = "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12)."})
-            open.OneOf.Add({"target", "target-file"})
+                .Description = "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option, never --file. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12)."})
+            open.Args.Add(New CommandArg With {.Name = "file", .Kind = "path", .Required = False, .LocalOnly = True,
+                .Description = "A media file in the exact ordered listing to show. Repeat for each file; paths are relative to the caller's working folder."})
+            open.Args.Add(New CommandArg With {.Name = "start-file", .Kind = "path", .Required = False, .LocalOnly = True,
+                .Description = "The file from the repeated --file inputs to display first. Defaults to the first file."})
+            open.OneOf.Add({"target", "target-file", "file"})
             open.Args.Add(New CommandArg With {.Name = "no-back", .Kind = "bool", .Required = False, .DefaultValue = False,
                 .Description = "Keep background tasks off for the session (the shipped -NoBack switch, any letter case, before or after the target)."})
             open.Args.Add(JsonArg())
@@ -281,8 +285,8 @@ Namespace AppCommands
             open.ExitCodes.Add(Ex(0, "shown, or handed to the dialog that reads it"))
             open.ExitCodes.Add(Ex(1, "the program could not be started"))
             open.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
-            open.ExitCodes.Add(Ex(10, "no target given, both a target and --target-file given, or the file holds no single line"))
-            open.ExitCodes.Add(Ex(11, "the target or the --target-file file does not exist, or the viewer is busy"))
+            open.ExitCodes.Add(Ex(10, "no target given, target inputs combined, an invalid file list or start file, or --target-file holds no single line"))
+            open.ExitCodes.Add(Ex(11, "a target file does not exist, or the viewer is busy"))
             open.ExitCodes.Add(Ex(15, "the network share did not answer"))
             open.Examples.Add(Sample("cmd", "start /wait " & ExeName & " open D:\Photos\2026", "exit 0; the folder is on screen"))
             open.Examples.Add(Sample("powershell",

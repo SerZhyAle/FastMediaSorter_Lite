@@ -137,6 +137,8 @@ Namespace AppCommands
                 .Synopsis = LocalOptionTokens.Replace(If(spec.Synopsis, String.Empty), String.Empty),
                 .Risk = spec.Risk, .ColdStart = spec.ColdStart, .Wait = spec.Wait, .TimeoutMs = spec.TimeoutMs,
                 .Interactive = spec.Interactive, .Idempotent = spec.Idempotent, .Since = spec.Since, .Remote = spec.Remote}
+            copy.Synopsis = System.Text.RegularExpressions.Regex.Replace(copy.Synopsis,
+                "\s*\|\s*--(target-file|file)\s+<path>(\.\.)?", String.Empty)
             For Each spelling As String In spec.Aliases
                 Dim info As CommandAliasInfo = Nothing
                 spec.AliasInfo.TryGetValue(spelling, info)
@@ -154,7 +156,14 @@ Namespace AppCommands
             For Each oneGroup As String() In spec.OneOf
                 Dim kept As New List(Of String)()
                 For Each argName As String In oneGroup
-                    If IsRemoteArg(argName) Then kept.Add(argName)
+                    Dim localOnly As Boolean = False
+                    For Each arg As CommandArg In spec.Args
+                        If String.Equals(arg.Name, argName, StringComparison.Ordinal) Then
+                            localOnly = arg.LocalOnly
+                            Exit For
+                        End If
+                    Next
+                    If IsRemoteArg(argName) AndAlso Not localOnly Then kept.Add(argName)
                 Next
                 If kept.Count > 0 Then copy.OneOf.Add(kept.ToArray())
             Next
@@ -164,7 +173,7 @@ Namespace AppCommands
             Return copy
         End Function
 
-        Private ReadOnly LocalOptionTokens As New System.Text.RegularExpressions.Regex("\s*\[--(json|result|stop-jobs|path|developer|target-file)(\s+<[^>]*>)?\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        Private ReadOnly LocalOptionTokens As New System.Text.RegularExpressions.Regex("\s*\[--(json|result|stop-jobs|path|developer|target-file|file|start-file)(\s+<[^>]*>)?\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
 
         ''' <summary>The compact JSON text of <see cref="RemoteManifest"/>: the data member of the answer to a remote
         ''' <c>commands</c> request.</summary>

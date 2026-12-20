@@ -801,13 +801,37 @@ Public Class AppCommandsTests
     End Sub
 
     <Fact>
+    Public Sub Open_keeps_repeated_selected_files_in_order_and_resolves_the_requested_start()
+        Dim parsed As ParsedCommand = ParseOk("open", "--file", "a.jpg", "--file", "sub\b.jpg", "--start-file", "sub\b.jpg")
+        Dim resolved As String() = Nothing
+        Dim startIndex As Integer
+        Assert.True(OpenTargets.TryResolveExplicitFiles("C:\work", parsed.Options("file"), parsed.Value("start-file"), resolved, startIndex))
+        Assert.Equal(New String() {"C:\work\a.jpg", "C:\work\sub\b.jpg"}, resolved)
+        Assert.Equal(1, startIndex)
+
+        Dim mismatch As ParsedCommand = ParseOk("open", "--file", "a.jpg", "--start-file", "b.jpg")
+        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", mismatch.Options("file"), mismatch.Value("start-file"), resolved, startIndex))
+        Assert.Null(resolved)
+        Assert.Equal(-1, startIndex)
+    End Sub
+
+    <Fact>
+    Public Sub Open_refuses_mixing_an_explicit_file_list_with_a_single_target()
+        Dim mixed As ParseRefusal = Parse("open", "a.jpg", "--file", "b.jpg")
+        Assert.Equal(CommandLineParser.DetailExtraValue, mixed.Detail)
+        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(mixed.Reason))
+        Dim targetFileAndList As ParseRefusal = Parse("open", "--target-file", "target.txt", "--file", "b.jpg")
+        Assert.Equal(CommandLineParser.DetailExtraValue, targetFileAndList.Detail)
+    End Sub
+
+    <Fact>
     Public Sub The_manifest_marks_the_open_target_sensitive_and_names_the_oneOf_group()
         Dim open As CommandSpec = ViewerCommandTable.Build().Find("open")
         Dim json As String = CommandJson.ToLine(open.ToJson())
         Assert.Contains("""sensitive"":true", json)
-        Assert.Contains("""oneOf"":[[""target"",""target-file""]]", json)
+        Assert.Contains("""oneOf"":[[""target"",""target-file"",""file""]]", json)
         Assert.Contains("--target-file", open.Synopsis)
-        Assert.Contains("Exactly one of `<target>`, `--target-file` is given.", ViewerCommandTable.ToMarkdown())
+        Assert.Contains("--file", open.Synopsis)
     End Sub
 
     <Fact>
