@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Runs and records the release UI checks on STAGING, or self-tests the release gate wiring.
 
@@ -116,18 +116,24 @@ if (Test-Path -LiteralPath $localRunner) { Write-VisualVerdict 2 "stage runner a
 $stageRunner = @'
 param([string]$ProductDir, [string]$EvidenceDir, [string]$Version, [string]$UiTestAssembly)
 $ErrorActionPreference = 'Continue'
+$env:DOTNET_CLI_UI_LANGUAGE = 'en'
+$env:VSLANG = '1033'
+$workRoot = (Get-Location).Path
+$ProductDir = [IO.Path]::GetFullPath($ProductDir, $workRoot)
+$EvidenceDir = [IO.Path]::GetFullPath($EvidenceDir, $workRoot)
+$UiTestAssembly = [IO.Path]::GetFullPath($UiTestAssembly, $workRoot)
 $records = [Collections.Generic.List[object]]::new()
 $failed = $false
 $unverified = $false
 function Invoke-Recorded([string]$Name, [string]$Command, [scriptblock]$Action, [switch]$RequireTestCount) {
     Write-Output "== $Name =="
     Write-Output "COMMAND: $Command"
-    $output = @(& $Action 2>&1 | ForEach-Object { $line = "$_"; Write-Output $line; $line })
+    $output = @(& $Action 2>&1 | ForEach-Object { $line = "$_"; [Console]::WriteLine($line); $line })
     $exit = $LASTEXITCODE
     if ($null -eq $exit) { $exit = 0 }
     $detail = ($output -join "`n")
     $count = 0
-    foreach ($match in [regex]::Matches($detail, '(?im)(?:Total tests:\s*|Total:\s*)(\d+)')) { $count = [Math]::Max($count, [int]$match.Groups[1].Value) }
+    foreach ($match in [regex]::Matches($detail, '(?im)(?:Total tests:\s*|Total:\s*|Всего тестов:\s*)(\d+)')) { $count = [Math]::Max($count, [int]$match.Groups[1].Value) }
     $code = if ($exit -eq 0) { 0 } elseif ($exit -eq 1) { 1 } else { 2 }
     if ($RequireTestCount -and $count -lt 1 -and $code -eq 0) { $code = 2 }
     $verdict = switch ($code) { 0 { 'PASS' } 1 { 'FAIL' } default { 'COULD NOT VERIFY' } }
@@ -137,18 +143,31 @@ function Invoke-Recorded([string]$Name, [string]$Command, [scriptblock]$Action, 
     if ($code -eq 2) { $script:unverified = $true }
 }
 
+function Pick-Assembly([string[]]$Candidates) {
+    foreach ($c in $Candidates) {
+        $full = [IO.Path]::GetFullPath($c, $workRoot)
+        if (Test-Path -LiteralPath $full -PathType Leaf) { return $full }
+    }
+    return ''
+}
+
 New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
+$liteDll = Pick-Assembly @(
+    'tests\Lite.Tests\bin\Release\net10.0-windows\Lite.Tests.dll',
+    'tests\Lite.Tests\bin\Debug\net10.0-windows\Lite.Tests.dll'
+)
 Invoke-Recorded 'Viewer UI forms (Kind=UiForm)' 'dotnet vstest Lite.Tests.dll /TestCaseFilter:Kind=UiForm' {
-    & dotnet vstest '.\tests\Lite.Tests\bin\Release\net10.0-windows\Lite.Tests.dll' '/TestCaseFilter:Kind=UiForm'
-    if ($LASTEXITCODE -eq 1 -and -not (Test-Path '.\tests\Lite.Tests\bin\Release\net10.0-windows\Lite.Tests.dll')) {
-        & dotnet vstest '.\tests\Lite.Tests\bin\Debug\net10.0-windows\Lite.Tests.dll' '/TestCaseFilter:Kind=UiForm'
-    }
+    if (-not $liteDll) { [Console]::WriteLine('Lite.Tests.dll missing'); $global:LASTEXITCODE = 2; return }
+    & dotnet vstest $liteDll '/TestCaseFilter:Kind=UiForm'
 } -RequireTestCount
+
+$companionDll = Pick-Assembly @(
+    'tests\Companion.Tests\bin\Release\net10.0-windows10.0.19041\Companion.Tests.dll',
+    'tests\Companion.Tests\bin\Debug\net10.0-windows10.0.19041\Companion.Tests.dll'
+)
 Invoke-Recorded 'Share Manager UI forms (Kind=UiForm)' 'dotnet vstest Companion.Tests.dll /TestCaseFilter:Kind=UiForm' {
-    & dotnet vstest '.\tests\Companion.Tests\bin\Release\net10.0-windows10.0.19041\Companion.Tests.dll' '/TestCaseFilter:Kind=UiForm'
-    if ($LASTEXITCODE -eq 1 -and -not (Test-Path '.\tests\Companion.Tests\bin\Release\net10.0-windows10.0.19041\Companion.Tests.dll')) {
-        & dotnet vstest '.\tests\Companion.Tests\bin\Debug\net10.0-windows10.0.19041\Companion.Tests.dll' '/TestCaseFilter:Kind=UiForm'
-    }
+    if (-not $companionDll) { [Console]::WriteLine('Companion.Tests.dll missing'); $global:LASTEXITCODE = 2; return }
+    & dotnet vstest $companionDll '/TestCaseFilter:Kind=UiForm'
 } -RequireTestCount
 
 $layoutRequest = Join-Path $EvidenceDir 'layout-request.json'
@@ -161,8 +180,8 @@ $layoutSummary = Join-Path $EvidenceDir 'layout-summary.jsonl'
 } | ConvertTo-Json | Set-Content -LiteralPath $layoutRequest -Encoding utf8NoBOM
 $layoutFilter = '/TestCaseFilter:Kind=UiLayout&(Window=settings|Window=files|Window=editor|Window=ask|Window=share-main|Window=scheduled-manager|Window=scheduled-history|Window=exchange-server)'
 Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout across all eight kit windows, ru/ar, 100/175%, light/dark' {
-    $env:FMS_UI_PROBE_REQUEST = (Join-Path (Get-Location).Path $layoutRequest)
-    & dotnet vstest (Join-Path (Get-Location).Path $UiTestAssembly) $layoutFilter
+    $env:FMS_UI_PROBE_REQUEST = $layoutRequest
+    & dotnet vstest $UiTestAssembly $layoutFilter
     $testExit = $LASTEXITCODE
     Remove-Item Env:FMS_UI_PROBE_REQUEST -ErrorAction SilentlyContinue
     $rows = @()
@@ -170,20 +189,22 @@ Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout across a
     $faults = @(if (Test-Path -LiteralPath $layoutFaults) { Get-Content -LiteralPath $layoutFaults | Where-Object { $_ } })
     $windows = @($rows | ForEach-Object window | Sort-Object -Unique)
     $scenes = [int](($rows | Measure-Object -Property scenes -Sum).Sum)
-    if ($faults.Count -gt 0) { $faults | ForEach-Object { Write-Output "LAYOUT FAULT: $_" }; $global:LASTEXITCODE = 1 }
+    if ($faults.Count -gt 0) { $faults | ForEach-Object { [Console]::WriteLine("LAYOUT FAULT: $_") }; $global:LASTEXITCODE = 1 }
     elseif ($testExit -ne 0) { $global:LASTEXITCODE = $testExit }
-    elseif ($windows.Count -ne 8 -or $scenes -lt 1) { Write-Output "Layout evidence incomplete: $($windows.Count) windows, $scenes scenes"; $global:LASTEXITCODE = 2 }
-    else { Write-Output "Layout evidence: $($windows.Count) windows, $scenes scenes, 0 faults"; $global:LASTEXITCODE = 0 }
+    elseif ($windows.Count -ne 8 -or $scenes -lt 1) { [Console]::WriteLine("Layout evidence incomplete: $($windows.Count) windows, $scenes scenes"); $global:LASTEXITCODE = 2 }
+    else { [Console]::WriteLine("Layout evidence: $($windows.Count) windows, $scenes scenes, 0 faults"); $global:LASTEXITCODE = 0 }
 }
 
-$captureArgs = @(
-    '-Manifest', '.\scripts\ui-standard-gallery.json', '-Shown', '-NoBuild', '-OwnProfile',
-    '-ProductDir', (Join-Path (Get-Location).Path $ProductDir),
-    '-TestAssembly', (Join-Path (Get-Location).Path $UiTestAssembly),
-    '-OutDir', (Join-Path (Get-Location).Path $EvidenceDir)
-)
-Invoke-Recorded 'Shown kit-window captures' 'scripts/Capture-UiWindow.ps1 -Manifest ui-standard-gallery.json -Shown' {
-    & '.\scripts\Capture-UiWindow.ps1' @captureArgs
+$captureArgs = @{
+    Manifest     = (Join-Path $workRoot 'scripts\ui-standard-gallery.json')
+    NoBuild      = $true
+    OwnProfile   = $true
+    ProductDir   = $ProductDir
+    TestAssembly = $UiTestAssembly
+    OutDir       = $EvidenceDir
+}
+Invoke-Recorded 'Shown kit-window captures' 'scripts/Capture-UiWindow.ps1 -Manifest ui-standard-gallery.json' {
+    & (Join-Path $workRoot 'scripts\Capture-UiWindow.ps1') @captureArgs
 }
 
 $code = if ($script:failed) { 1 } elseif ($script:unverified) { 2 } else { 0 }
@@ -246,6 +267,7 @@ $push = @(
     'assets/glyphs',
     'assets/exchange-mark',
     'help-map.json',
+    'FastMediaSorter.sln',
     ([IO.Path]::GetRelativePath($repoRoot, $localRunner).Replace('\', '/'))
 )
 $runArgs = @(
