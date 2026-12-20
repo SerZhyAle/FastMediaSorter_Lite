@@ -1,0 +1,319 @@
+#If Not NETFRAMEWORK Then
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Collections.Concurrent
+Imports System.Collections.Generic
+Imports System.Globalization
+Imports System.IO
+Imports System.Linq
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports FastMediaSorterCompanion.AppCommands
+
+' `exchange ask` and `exchange ask-cancel` (FMSWIN-0803, REMOTE-CONTROL 0.25 rule 30): a question with two to four ready
+' answers goes to other devices of the account as `device ask`, the first answer wins and the rest are withdrawn. The devices
+' and their carriers are the External control controller's own (server directory first, Drive for a Drive-only device), so the
+' command line and the window can never disagree about who can be asked. The question text is never written to the log.
+Friend Module ShareManagerAskCli
+
+    Friend Const AskVerb As String = "exchange ask"
+    Friend Const CancelVerb As String = "exchange ask-cancel"
+    ''' <summary>How often the stop file is looked for.</summary>
+    Private Const StopFilePollMs As Integer = 500
+    ''' <summary>What rule 30 adds to the question's timeout for the device's wait over the server.</summary>
+    Private Const ServerSlackSeconds As Integer = 90
+
+    ''' <summary>The questions this manager is waiting on, by question id: `exchange ask-cancel` stops them here.</summary>
+    Private ReadOnly Waiting As New ConcurrentDictionary(Of String, CancellationTokenSource)(StringComparer.Ordinal)
+
+    ''' <summary>Checks the arguments of both verbs before the request leaves the client or reaches a device. Pure.</summary>
+    Friend Function ValidateArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal) As Boolean
+        refusal = Nothing
+        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return True
+        Select Case parsed.Spec.Name
+            Case AskVerb
+                If Values(parsed, "device").Count = 0 Then Return Refuse(refusal, CommandLineParser.DetailMissingValue, "--device")
+                For Each d As String In Values(parsed, "device")
+                    If String.IsNullOrWhiteSpace(d) Then Return Refuse(refusal, CommandLineParser.DetailBadValue, "--device")
+                Next
+                Dim seconds As Integer
+                If Not TryTimeout(parsed, seconds) Then Return Refuse(refusal, CommandLineParser.DetailBadValue, "--timeout")
+                Dim id As String = If(parsed.Has("question-id"), parsed.Value("question-id"), "q")
+                Dim question As RemoteControlPhoneQuestion = Nothing
+                Dim wrong As String = RemoteControlPhoneQuestion.TryCreate(id, If(parsed.Value("question"), ""), Values(parsed, "option"),
+                                                                           RemoteControlPhoneQuestion.DefaultSeconds, question)
+                Select Case wrong
+                    Case "question-id" : Return Refuse(refusal, CommandLineParser.DetailBadValue, "--question-id")
+                    Case "question" : Return Refuse(refusal, CommandLineParser.DetailBadValue, "--question")
+                    Case "options" : Return Refuse(refusal, CommandLineParser.DetailBadValue, "--option")
+                End Select
+                If parsed.Has("default") AndAlso Not question.Options.Contains(If(parsed.Value("default"), "")) Then
+                    Return Refuse(refusal, CommandLineParser.DetailBadValue, "--default")
+                End If
+                If parsed.Has("stop-file") AndAlso String.IsNullOrWhiteSpace(parsed.Value("stop-file")) Then
+                    Return Refuse(refusal, CommandLineParser.DetailBadValue, "--stop-file")
+                End If
+                Return True
+            Case CancelVerb
+                If Not RemoteControlPhoneQuestion.ValidId(parsed.Value("question-id")) Then
+                    Return Refuse(refusal, CommandLineParser.DetailBadValue, "--question-id")
+                End If
+                For Each d As String In Values(parsed, "device")
+                    If String.IsNullOrWhiteSpace(d) Then Return Refuse(refusal, CommandLineParser.DetailBadValue, "--device")
+                Next
+                Return True
+            Case Else
+                Return True
+        End Select
+    End Function
+
+    ''' <summary>The question's timeout in seconds: the default when left out, else 10..480 (the table's bound).</summary>
+    Friend Function TryTimeout(parsed As ParsedCommand, ByRef seconds As Integer) As Boolean
+        seconds = ShareManagerCommandTable.AskDefaultTimeoutSeconds
+        If parsed Is Nothing OrElse Not parsed.Has("timeout") Then Return True
+        Return Integer.TryParse(parsed.Value("timeout"), NumberStyles.None, CultureInfo.InvariantCulture, seconds) AndAlso
+               seconds >= ShareManagerCommandTable.AskMinTimeoutSeconds AndAlso seconds <= ShareManagerCommandTable.AskMaxTimeoutSeconds
+    End Function
+
+    ''' <summary>The bound of every device's wait: the device's own wait over the server (rule 30: timeout + 90 s), which also
+    ''' cuts a Drive wait to what one command of the command line may last (APP-COMMANDS rule 8).</summary>
+    Friend Function CapMs(timeoutSeconds As Integer) As Integer
+        Return (timeoutSeconds + ServerSlackSeconds) * 1000
+    End Function
+
+    ''' <summary>One `--device` query against the devices that take commands: exact id, then exact name (ignoring case), then a
+    ''' unique part of a name. Nothing and the candidates when it is not one device. Pure.</summary>
+    Friend Function ResolveDevice(devices As IReadOnlyList(Of RemoteControlTargetDevice), query As String,
+                                  ByRef candidates As List(Of RemoteControlTargetDevice)) As RemoteControlTargetDevice
+        candidates = New List(Of RemoteControlTargetDevice)()
+        If devices Is Nothing OrElse String.IsNullOrWhiteSpace(query) Then Return Nothing
+        Dim wanted As String = query.Trim()
+        For Each d As RemoteControlTargetDevice In devices
+            If d IsNot Nothing AndAlso String.Equals(d.DeviceId, wanted, StringComparison.Ordinal) Then Return d
+        Next
+        For Each d As RemoteControlTargetDevice In devices
+            If d IsNot Nothing AndAlso String.Equals(If(d.DeviceName, ""), wanted, StringComparison.OrdinalIgnoreCase) Then candidates.Add(d)
+        Next
+        If candidates.Count = 0 Then
+            For Each d As RemoteControlTargetDevice In devices
+                If d IsNot Nothing AndAlso Not String.IsNullOrEmpty(d.DeviceName) AndAlso
+                   d.DeviceName.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0 Then candidates.Add(d)
+            Next
+        End If
+        If candidates.Count = 1 Then
+            Dim only As RemoteControlTargetDevice = candidates(0)
+            candidates.Clear()
+            Return only
+        End If
+        Return Nothing
+    End Function
+
+    Friend Async Function ExecuteAsync(parsed As ParsedCommand, workingDir As String, requestId As String) As Task(Of CommandResponse)
+        Dim refusal As ParseRefusal = Nothing
+        If Not ValidateArguments(parsed, refusal) Then
+            Return CommandResponse.ForReason(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
+        End If
+        If Not ExchangeFeatures.IsEnabled() Then
+            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
+        End If
+        Dim runtime As ExternalControlControllerHost = ExternalControlManagerController.Current().Runtime
+        Dim devices As IReadOnlyList(Of RemoteControlTargetDevice) = If(runtime.Devices Is Nothing, Nothing, runtime.Devices.Invoke())
+        Dim chosen As New List(Of RemoteControlTargetDevice)()
+        For Each query As String In Values(parsed, "device")
+            Dim candidates As List(Of RemoteControlTargetDevice) = Nothing
+            Dim device As RemoteControlTargetDevice = ResolveDevice(devices, query, candidates)
+            If device Is Nothing Then
+                If candidates.Count > 1 Then
+                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                        Localization.TF("Найдено несколько устройств по запросу {0}: {1}", query, Labels(candidates)))
+                End If
+                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.TF("Устройство не найдено: {0}", query))
+            End If
+            If Not chosen.Contains(device) Then chosen.Add(device)
+        Next
+        If String.Equals(parsed.Spec.Name, CancelVerb, StringComparison.Ordinal) Then
+            Return Await CancelAsync(parsed.Value("question-id"), chosen, runtime, requestId).ConfigureAwait(False)
+        End If
+        Return Await AskAsync(parsed, workingDir, requestId, chosen, runtime).ConfigureAwait(False)
+    End Function
+
+    Private Async Function AskAsync(parsed As ParsedCommand, workingDir As String, requestId As String,
+                                    chosen As List(Of RemoteControlTargetDevice), runtime As ExternalControlControllerHost) As Task(Of CommandResponse)
+        Dim seconds As Integer
+        TryTimeout(parsed, seconds)
+        Dim id As String = If(parsed.Has("question-id"), parsed.Value("question-id"), ExchangeIds.NewId())
+        Dim question As RemoteControlPhoneQuestion = Nothing
+        RemoteControlPhoneQuestion.TryCreate(id, parsed.Value("question"), Values(parsed, "option"), seconds, question)
+        ' The stopper is cancelled only to withdraw (ask-cancel, the stop file); the watch has a token of its own to end it.
+        Dim stopper As New CancellationTokenSource()
+        If Not Waiting.TryAdd(id, stopper) Then
+            stopper.Dispose()
+            Return CommandResponse.ForReason(requestId, CommandReasons.Busy, Localization.TF("Вопрос {0} ещё ждёт ответа.", id))
+        End If
+        Dim watchEnd As New CancellationTokenSource()
+        Dim watch As Task = If(parsed.Has("stop-file"),
+                               WatchStopFileAsync(FullPath(workingDir, parsed.Value("stop-file")), stopper, watchEnd.Token),
+                               Task.CompletedTask)
+        Dim result As PhoneQuestionResult = Nothing
+        Try
+            result = Await RemoteControlPhoneAsk.AskAsync(question, chosen, runtime.CarrierOf, CapMs(seconds), stopper.Token).ConfigureAwait(False)
+        Finally
+            Dim removed As CancellationTokenSource = Nothing
+            Waiting.TryRemove(id, removed)
+            watchEnd.Cancel()
+        End Try
+        Await watch.ConfigureAwait(False)
+        watchEnd.Dispose()
+        stopper.Dispose()
+        Return Answer(requestId, question, If(parsed.Has("default"), parsed.Value("default"), Nothing), result)
+    End Function
+
+    ''' <summary>Rule 30's outcome as the answer of the command (the table's exit codes).</summary>
+    Friend Function Answer(requestId As String, question As RemoteControlPhoneQuestion, defaultAnswer As String,
+                           result As PhoneQuestionResult) As CommandResponse
+        Dim data As New JsonObject()
+        Dim answerText As String = result.Answer
+        Dim index As Integer? = result.Index
+        Dim defaulted As Boolean = False
+        If String.Equals(result.Outcome, PhoneQuestionOutcomes.NoReply, StringComparison.Ordinal) AndAlso defaultAnswer IsNot Nothing Then
+            Dim at As Integer = -1
+            For i As Integer = 0 To question.Options.Count - 1
+                If String.Equals(question.Options(i), defaultAnswer, StringComparison.Ordinal) Then at = i
+            Next
+            If at >= 0 Then
+                answerText = defaultAnswer
+                index = at
+                defaulted = True
+            End If
+        End If
+        data.Add("outcome", result.Outcome)
+        data.Add("answer", answerText)
+        If index.HasValue Then data.Add("index", index.Value) Else data.Add("index", Nothing)
+        data.Add("defaulted", defaulted)
+        data.Add("questionId", question.Id)
+        data.Add("deviceId", If(result.AnsweredBy Is Nothing, "", result.AnsweredBy.DeviceId))
+        data.Add("deviceName", If(result.AnsweredBy Is Nothing, "", If(result.AnsweredBy.DeviceName, "")))
+        Dim list As New List(Of Object)()
+        For Each t As PhoneQuestionTarget In result.Targets
+            Dim o As New JsonObject()
+            o.Add("deviceId", t.DeviceId)
+            o.Add("name", If(t.DeviceName, ""))
+            o.Add("outcome", t.Outcome)
+            list.Add(o)
+        Next
+        data.Add("devices", list)
+
+        Dim response As CommandResponse
+        Select Case result.Outcome
+            Case PhoneQuestionOutcomes.Answered
+                Dim who As String = If(result.AnsweredBy Is Nothing, "", Label(result.AnsweredBy))
+                response = CommandResponse.Done(requestId, Localization.TF("Ответ с устройства {0}: {1}", who, answerText), data)
+            Case PhoneQuestionOutcomes.NoReply
+                If defaulted Then
+                    response = CommandResponse.Done(requestId, Localization.TF("Ответа нет, взят ответ по умолчанию: {0}", answerText), data)
+                Else
+                    response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, ShareManagerCommandText.ForReason(CommandReasons.Timeout))
+                End If
+            Case PhoneQuestionOutcomes.Withdrawn
+                response = CommandResponse.ForReason(requestId, CommandReasons.Cancelled, Localization.T("Вопрос отозван."))
+            Case PhoneQuestionOutcomes.Unreachable
+                response = CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Ни одно из устройств не удалось спросить."))
+            Case Else
+                response = CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.ForReason(CommandReasons.OperationFailed))
+        End Select
+        response.Data = data
+        Return response
+    End Function
+
+    ''' <summary>Stops a question this manager waits on; otherwise sends the withdrawal to the named devices.</summary>
+    Private Async Function CancelAsync(id As String, chosen As List(Of RemoteControlTargetDevice), runtime As ExternalControlControllerHost,
+                                       requestId As String) As Task(Of CommandResponse)
+        Dim withdrawn As Boolean = StopWaiting(id)
+        Dim list As New List(Of Object)()
+        If Not withdrawn Then
+            For Each device As RemoteControlTargetDevice In chosen
+                Dim carrier As IRemoteCommandCarrier = If(runtime.CarrierOf Is Nothing, Nothing, runtime.CarrierOf.Invoke(device))
+                Dim cancelled As Boolean = Await RemoteControlPhoneQuestion.WithdrawAsync(device, carrier, id,
+                    RemoteControlPhoneQuestion.WithdrawWaitMs, CancellationToken.None).ConfigureAwait(False)
+                withdrawn = withdrawn OrElse cancelled
+                Dim o As New JsonObject()
+                o.Add("deviceId", device.DeviceId)
+                o.Add("name", If(device.DeviceName, ""))
+                o.Add("cancelled", cancelled)
+                list.Add(o)
+            Next
+        End If
+        Dim data As New JsonObject()
+        data.Add("outcome", If(withdrawn, ShareManagerCommandTable.AskWithdrawn, ShareManagerCommandTable.AskNothingToWithdraw))
+        data.Add("questionId", id)
+        data.Add("devices", list)
+        Return CommandResponse.Done(requestId,
+            If(withdrawn, Localization.T("Вопрос отозван."), Localization.TF("Нет ожидающего вопроса с номером {0}.", id)), data)
+    End Function
+
+    ''' <summary>True when a question of this manager with <paramref name="id"/> was waiting and is now stopped.</summary>
+    Friend Function StopWaiting(id As String) As Boolean
+        Dim stopper As CancellationTokenSource = Nothing
+        If id Is Nothing OrElse Not Waiting.TryGetValue(id, stopper) Then Return False
+        Try
+            stopper.Cancel()
+            Return True
+        Catch ex As ObjectDisposedException
+            Return False
+        End Try
+    End Function
+
+    Private Async Function WatchStopFileAsync(path As String, stopper As CancellationTokenSource, ended As CancellationToken) As Task
+        If path Is Nothing Then Return
+        Try
+            Do
+                If File.Exists(path) Then
+                    stopper.Cancel()
+                    Return
+                End If
+                Await Task.Delay(StopFilePollMs, ended).ConfigureAwait(False)
+            Loop
+        Catch ex As OperationCanceledException
+        Catch ex As ObjectDisposedException
+        End Try
+    End Function
+
+    Private Function Values(parsed As ParsedCommand, name As String) As List(Of String)
+        Dim list As List(Of String) = Nothing
+        If parsed Is Nothing OrElse Not parsed.Options.TryGetValue(name, list) OrElse list Is Nothing Then Return New List(Of String)()
+        Return list
+    End Function
+
+    Private Function Refuse(ByRef refusal As ParseRefusal, detail As String, token As String) As Boolean
+        refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = detail, .Token = token}
+        Return False
+    End Function
+
+    Private Function Label(device As RemoteControlTargetDevice) As String
+        Return If(String.IsNullOrWhiteSpace(device.DeviceName), device.DeviceId, device.DeviceName)
+    End Function
+
+    Private Function Labels(devices As List(Of RemoteControlTargetDevice)) As String
+        Dim parts As New List(Of String)(devices.Count)
+        For Each d As RemoteControlTargetDevice In devices
+            parts.Add(If(String.IsNullOrWhiteSpace(d.DeviceName), d.DeviceId, d.DeviceName & " (" & d.DeviceId & ")"))
+        Next
+        Return String.Join(", ", parts)
+    End Function
+
+    Private Function FullPath(baseDir As String, raw As String) As String
+        Try
+            If String.IsNullOrWhiteSpace(raw) Then Return Nothing
+            Dim root As String = If(String.IsNullOrWhiteSpace(baseDir), Environment.CurrentDirectory, baseDir)
+            Return Path.GetFullPath(If(Path.IsPathRooted(raw), raw, Path.Combine(root, raw)))
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException OrElse
+                                   TypeOf ex Is PathTooLongException OrElse TypeOf ex Is IOException
+            Return Nothing
+        End Try
+    End Function
+
+End Module
+#End If

@@ -407,6 +407,83 @@ Namespace Companion.Tests
             End Using
         End Sub
 
+        ''' <summary>A schedule whose source is a folder of this disk (answered as local) and whose destination is a place.</summary>
+        Private Shared Function CreateLocalSideCopy(kit As Kit) As String
+            Dim op As New ScheduledOperation With {
+                .Name = "local copy", .Action = ScheduledAction.Copy, .AnchorMinutes = 3 * 60 + 30, .IntervalMinutes = 1440,
+                .Source = New ScheduledLocation With {.Kind = ScheduledLocationKind.Path, .Path = kit.Tree.Dir("local-in"), .Recursive = True},
+                .Destination = New ScheduledLocation With {.Kind = ScheduledLocationKind.Resource, .ResourceId = "res-b", .Path = "/share/out"}
+            }
+            Dim id As String = ""
+            Assert.Empty(kit.Engine.Upsert(op, id))
+            Return id
+        End Function
+
+        <Fact>
+        Public Sub Local_side_schedule_accepts_the_four_members_and_applies_them()
+            Using kit As New Kit()
+                Dim id As String = CreateLocalSideCopy(kit)
+
+                Using doc As JsonDocument = JsonDocument.Parse(Send(kit, Change(id, "{""name"":""renamed"",""enabled"":false,""at"":{""hour"":4,""minute"":5},""intervalMinutes"":60}")))
+                    Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                End Using
+
+                Dim stored As ScheduledOperation = kit.Engine.TryGet(id)
+                Assert.Equal("renamed", stored.Name)
+                Assert.False(stored.Enabled)
+                Assert.Equal(4 * 60 + 5, stored.AnchorMinutes)
+                Assert.Equal(60, stored.IntervalMinutes)
+                Assert.Equal(ScheduledLocationKind.Path, stored.Source.Kind)
+            End Using
+        End Sub
+
+        <Theory>
+        <InlineData("""action"":""delete""", "definition.action")>
+        <InlineData("""fileTypes"":""images""", "definition.fileTypes")>
+        <InlineData("""timeFilter"":""last-day""", "definition.timeFilter")>
+        <InlineData("""conditions"":{""nameMask"":""*.jpg""}", "definition.conditions")>
+        <InlineData("""conflict"":""overwrite""", "definition.conflict")>
+        Public Sub Local_side_schedule_refuses_any_other_member_and_changes_nothing(member As String, expectedMember As String)
+            Using kit As New Kit()
+                Dim id As String = CreateLocalSideCopy(kit)
+
+                AssertRefused(Send(kit, Change(id, "{""enabled"":false," & member & "}")), "unsupported", expectedMember)
+
+                Dim stored As ScheduledOperation = kit.Engine.TryGet(id)
+                Assert.True(stored.Enabled)
+                Assert.Equal(ScheduledAction.Copy, stored.Action)
+                Assert.Equal(ScheduledConflict.Skip, stored.Conflict)
+            End Using
+        End Sub
+
+        <Theory>
+        <InlineData("source")>
+        <InlineData("destination")>
+        Public Sub Local_side_schedule_refuses_a_carried_location_by_item_FT_and_changes_nothing(side As String)
+            Using kit As New Kit()
+                Dim id As String = CreateLocalSideCopy(kit)
+                Dim location As String = """" & side & """:{""deviceId"":""dev-local-1"",""resourceId"":""res-a"",""path"":""x""}"
+
+                AssertRefused(Send(kit, Change(id, "{" & location & "}")), "not-found", "definition." & side)
+
+                Dim stored As ScheduledOperation = kit.Engine.TryGet(id)
+                Assert.Equal(ScheduledLocationKind.Path, stored.Source.Kind)
+                Assert.Equal("/share/out", stored.Destination.Path)
+            End Using
+        End Sub
+
+        <Fact>
+        Public Sub Place_only_schedule_keeps_its_full_change_set()
+            Using kit As New Kit()
+                Dim id As String = CreateNightlyCopy(kit)
+
+                Using doc As JsonDocument = JsonDocument.Parse(Send(kit, Change(id, "{""conflict"":""overwrite""}")))
+                    Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString())
+                End Using
+                Assert.Equal(ScheduledConflict.Overwrite, kit.Engine.TryGet(id).Conflict)
+            End Using
+        End Sub
+
         <Fact>
         Public Sub Change_of_an_unknown_operation_is_not_found()
             Using kit As New Kit()
@@ -686,6 +763,7 @@ Namespace Companion.Tests
         <Fact>
         Public Sub Run_starts_the_operation_and_history_reads_the_finished_run()
             Using kit As New Kit()
+                kit.Engine.Start()
                 kit.Tree.Write("in\a.txt", "A")
                 kit.Tree.Write("in\deep\b.txt", "BB")
 
@@ -773,6 +851,7 @@ Namespace Companion.Tests
                 Dim folder As String = Tree.Dir("state")
                 Dim services As New ScheduledServices With {.Clock = AddressOf Clock.Read, .ResourceFacts = facts}
                 Engine = New ScheduledEngine(New ScheduledStore(folder), New ScheduledJournal(folder), services, Timers) With {.CatchUpDelay = TimeSpan.Zero}
+                Engine.Start()
                 Prompt = New StubPrompt(handler)
                 Dispatcher = New ScheduledRemoteDispatcher(Engine, "dev-local-1", True, Prompt) With {
                     .ConsentOverride = ScheduledRemoteConsent.Ask,

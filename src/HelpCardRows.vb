@@ -129,7 +129,7 @@ Friend NotInheritable Class HelpCardRows
         groups.Add(mouse)
 
         Dim panels As New HelpCardGroup("Панели и окна")
-        For Each id As String In {"settings", "imagePanel", "scheduledOperations", "help"}
+        For Each id As String In {"settings", "imagePanel", "scheduledOperations", "saveSortingCheckpoint", "help"}
             AddAction(panels, map, id)
         Next
         panels.Rows.Add(New HelpCardRow("F10", "Клавиатурный режим панелей (Tab и стрелки - выбор, Enter - нажать)"))

@@ -191,6 +191,7 @@ Friend Class FakeAudioSource
     Implements ILiveAudioSource
 
     Public Property PushedChunks As Integer
+    Public Property Stopped As Boolean
     Private _sink As Action(Of LivePcmChunk)
 
     Public ReadOnly Property DisplayName As String Implements ILiveAudioSource.DisplayName
@@ -212,11 +213,13 @@ Friend Class FakeAudioSource
             reason = "no sink"
             Return False
         End If
+        Stopped = False
         _sink = sink
         Return True
     End Function
 
     Public Sub [Stop]() Implements ILiveAudioSource.Stop
+        Stopped = True
         _sink = Nothing
     End Sub
 

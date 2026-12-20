@@ -42,6 +42,7 @@ Namespace Rows
             _caption = KitText.PlainText(group.Caption)
             Me.Description = group.Description
             Me.Collapsible = group.Collapsible
+            Me.ShowRowCount = group.ShowRowCount
             Me.Rows = New ObservableCollection(Of RowModel)()
             Me.DraftBars = New ObservableCollection(Of DraftBarRowModel)()
             Me.HeaderCommands = If(group.HeaderCommands IsNot Nothing,
@@ -79,6 +80,8 @@ Namespace Rows
         End Property
         Public ReadOnly Property Description As String
         Public ReadOnly Property Collapsible As Boolean
+        ''' <summary>FMSWIN-0982: False collapses the header's visible-row count (copied once from the declaration).</summary>
+        Public ReadOnly Property ShowRowCount As Boolean
         Public ReadOnly Property Rows As ObservableCollection(Of RowModel)
         Public ReadOnly Property DraftBars As ObservableCollection(Of DraftBarRowModel)
         Public ReadOnly Property HeaderCommands As IReadOnlyList(Of KitCommand)

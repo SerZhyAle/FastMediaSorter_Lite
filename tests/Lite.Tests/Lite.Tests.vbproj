@@ -529,6 +529,9 @@
     <Compile Include="..\..\src\FileManager.vb">
       <Link>Linked\FileManager.vb</Link>
     </Compile>
+    <Compile Include="..\..\src\FileDoCli.vb">
+      <Link>Linked\FileDoCli.vb</Link>
+    </Compile>
     <!-- The x86 video page's one value from outside - the file name - encoded for its
          attribute (audit 046 D-06). Whole-file "#If NETFRAMEWORK": it and its test run
          on the net48 leg only, which is the shipped shape. -->
@@ -886,6 +889,10 @@
     <!-- L0316: the Share Manager's command table and the composer of docs/CLI.md (both pure). -->
     <Compile Include="..\..\src\AppCommands\ShareManagerCommandTable.vb">
       <Link>Linked\AppCommands\ShareManagerCommandTable.vb</Link>
+    </Compile>
+    <!-- FMSWIN-0907: SIBLING-INVOCATION install record, first-start writer. -->
+    <Compile Include="..\..\src\AppCommands\SiblingInstallRecord.vb">
+      <Link>Linked\AppCommands\SiblingInstallRecord.vb</Link>
     </Compile>
     <Compile Include="..\..\src\AppCommands\CliDocument.vb">
       <Link>Linked\AppCommands\CliDocument.vb</Link>
@@ -1544,13 +1551,15 @@
   <!-- Ticket 180 T-1: the client library of the device exchange. Every file is whole-file "#If Not NETFRAMEWORK", so on the
        net48 leg they compile to nothing (and the net48 viewer project lists none of them - ExchangeClientGuardTests). -->
   <ItemGroup>
-    <Compile Include="..\..\src\Exchange\*.vb" Link="Linked\Exchange\%(Filename)%(Extension)" />
+    <!-- FMSWIN-0900: the folder is the exchange kit project now (net10 leg only); the product host is linked -->
+    <ProjectReference Include="..\..\src\ExchangeKit\Sza.ExchangeKit.vbproj" Condition="'$(TargetFramework)' != 'net48'" />
+    <Compile Include="..\..\src\Exchange_ProductHost.vb" Link="Linked\Exchange_ProductHost.vb" />
   </ItemGroup>
 
   <!-- Ticket FMSWIN-0373 P3: the decision core of the REMOTE-CONTROL target role. Whole-file "#If Not NETFRAMEWORK", so the
        net48 leg compiles it to nothing (and the net48 viewer project lists none of it). -->
   <ItemGroup>
-    <Compile Include="..\..\src\RemoteControl\*.vb" Link="Linked\RemoteControl\%(Filename)%(Extension)" />
+    <!-- FMSWIN-0900: src\RemoteControl is compiled by the exchange kit (ProjectReference above) -->
   </ItemGroup>
 
   <!-- Ticket FMSWIN-0387 P1: the pure model and the words module of the External control window (WINDOW.md sections 4 to 6).
@@ -1562,6 +1571,7 @@
     <Compile Include="..\..\src\ExternalControl\ExternalControlKeys.vb" Link="Linked\ExternalControl\ExternalControlKeys.vb" />
     <Compile Include="..\..\src\ExternalControl\ExternalControlWords.vb" Link="Linked\ExternalControl\ExternalControlWords.vb" />
     <Compile Include="..\..\src\ExternalControl\ExternalControlModel.vb" Link="Linked\ExternalControl\ExternalControlModel.vb" />
+    <Compile Include="..\..\src\ExternalControl\ExternalControlModel.Ports.vb" Link="Linked\ExternalControl\ExternalControlModel.Ports.vb" />
     <!-- FMSWIN-0402 13-C3: the controller and entry values the model names since 13-C3, moved out of the ports file; pure, no WinForms. -->
     <Compile Include="..\..\src\ExternalControl\ExternalControlEntries.vb" Link="Linked\ExternalControl\ExternalControlEntries.vb" />
     <!-- P3: the pure registry of the open consent requests (and the two small types T2 reads); no WinForms. The consent window itself is not linked. -->

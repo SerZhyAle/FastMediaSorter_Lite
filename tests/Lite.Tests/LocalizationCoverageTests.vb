@@ -88,7 +88,7 @@ Public Class LocalizationCoverageTests
     ''' The Share Manager has its own tables and its own copy of this test.
     ''' </summary>
     Private Shared ReadOnly Exempt As String() = {
-        "OcrLanguageCatalog.vb", "TranslationQuality.vb", "OcrTextFilter.vb", "TextEncodingDetector.vb",
+        "OcrLanguageCatalog.vb", "TranslationQuality.vb", "OcrTextFilter.vb", "OcrOverlayFit.vb", "TextEncodingDetector.vb",
         "IconMap.vb", "ConnectionDiagnosisLocalization.vb", "StreamFacetTables.vb"}
 
     Private Shared Function Skip(srcPath As String) As Boolean

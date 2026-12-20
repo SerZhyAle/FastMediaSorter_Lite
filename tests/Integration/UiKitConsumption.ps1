@@ -116,6 +116,7 @@ $clean = @{
     'tests/Ui.Tests/Ui.Tests.vbproj'                  = $uiTestsClean
     'tests/UiKit.NativeConsumer/UiKit.NativeConsumer.vbproj' = $nativeConsumerClean
     'src/FastMediaSorter.vbproj'                       = $net48Clean
+    'src/UiKit/Sza.UiKit.vbproj'                       = "<Project>`n  <Version>0.1.0</Version>`n</Project>`n"
     'nuget.config'                                     = $nugetClean
     'build.ps1'                                        = $buildClean
     '.github/workflows/release.yml'                    = $ymlClean
@@ -198,8 +199,15 @@ jobs:
         'build.ps1: the pack step runs after the first restore'
         '.github\workflows\release.yml: no Pack-UiKit.ps1 step'
         'src\Other\Other.vbproj: references the kit'
-        'Test-UiKitConsumption: FAIL (10 violation(s)'
+        'Test-UiKitConsumption: FAIL (11 violation(s)'
     ) $bad
+
+    # A kit bumped past the pins: the pack step would produce no package they can restore.
+    $stale = $clean.Clone()
+    $stale['src/UiKit/Sza.UiKit.vbproj'] = "<Project>`n  <Version>0.2.0</Version>`n</Project>`n"
+    Invoke-Case 'kit version ahead of the pins fails' 1 @(
+        'consumers pin Sza.UiKit 0.1.0 but src\UiKit is at 0.2.0'
+    ) $stale
 
     # 3. The Ui.Tests suite keeps a source reference while the program switched.
     $badTests = $clean.Clone()

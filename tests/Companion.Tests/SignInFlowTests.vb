@@ -423,23 +423,33 @@ Public Class SignInFlowTests
     End Function
 
     <Fact>
-    Public Sub First_contact_connection_string_fingerprint_mismatch_names_the_invitation_certificate()
-        Dim seen As String = "SHA256:" & New String("S"c, 43)
-        Dim named As String = "SHA256:" & New String("N"c, 43)
-        Dim probes As New Probes(New ExchangeCertificateInfo(seen, False))
-        Dim flow As AccountSignInFlow = FlowWith(probes)
-        flow.ReadString("FMSEXCH1:host=exchange.example:8443&fp=" & named)
-        Dim outcome As AccountSignInFlow.Outcome = flow.SignInAsync(
-            "exchange.example:8443", "alice", AccountSignInFlow.ModePassword, Secure("Not-A-Real-Secret-1"),
-            "PC", False, False, False, CancellationToken.None).GetAwaiter().GetResult()
-        Assert.False(outcome.Succeeded)
-        Assert.False(outcome.NeedsTrust)
-        Assert.Equal(AccountSignInFlow.Field.Trust, outcome.At)
-        Assert.StartsWith(ExchangeDeviceText.TableText(ConnectionDiagnosisMessages.CertificateNotNamed), outcome.Refusal)
-        Assert.Contains(named, outcome.Refusal)
-        Assert.Contains(seen, outcome.Refusal)
-        Assert.Same(ConnectionDiagnosisMessages.CertificateNotNamed, flow.DiagnosisContext().InitialMessage)
-    End Sub
+    Public Async Function First_contact_connection_string_fingerprint_mismatch_names_the_invitation_certificate() As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As New ExchangeDeviceAgentTests.Rig()
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim named As String = "SHA256:" & New String("A"c, 43)
+                    Assert.NotEqual(acc.Fingerprint, named)
+                    Dim built As ExchangeConnectionStringResult = ExchangeConnectionString.Build(acc.Address, named, "Test", "alice", "")
+                    Assert.True(built.Succeeded, built.Reason)
+                    Dim refusal As ExchangeConnectionStringResult = Nothing
+                    Dim connString As String = ExchangeConnectionString.Format(built.Value, refusal)
+                    Assert.NotNull(connString)
+                    Dim flow As New AccountSignInFlow(agent, agent.GetStatus())
+                    flow.ReadString(connString)
+                    Dim outcome As AccountSignInFlow.Outcome = Await flow.SignInAsync(
+                        acc.Address, "alice", AccountSignInFlow.ModePassword, Secure("Not-A-Real-Secret-1"),
+                        "PC", False, False, False, CancellationToken.None)
+                    Assert.False(outcome.Succeeded)
+                    Assert.False(outcome.NeedsTrust)
+                    Assert.Equal(AccountSignInFlow.Field.ConnectionString, outcome.At)
+                    Assert.StartsWith(ExchangeDeviceText.TableText(ConnectionDiagnosisMessages.CertificateNotNamed), outcome.Refusal)
+                    Assert.Contains(named, outcome.Refusal)
+                    Assert.Contains(acc.Fingerprint, outcome.Refusal)
+                    Assert.Same(ConnectionDiagnosisMessages.CertificateNotNamed, flow.DiagnosisContext().InitialMessage)
+                End Using
+            End Using
+        End Using
+    End Function
 
     <Fact>
     Public Sub The_flow_source_names_no_window_type_and_logs_no_secret()

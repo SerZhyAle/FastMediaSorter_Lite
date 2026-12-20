@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "about": "Every FileDO CLI verb the shipped programs call. The build-time verb check (scripts/Test-FileDoPayloadVerbs.ps1, FMSWIN-0975) fails the packaging when the staged filedo.exe does not advertise one of these in `filedo commands --json`. FMSWIN-0976 and FMSWIN-0977 extend this list as they route more operations through the tool.",
+  "verbs": [
+    { "verb": "backup", "why": "scheduled backup runs `filedo backup <source> to <destination>` (src/ScheduledKit/Engine/ScheduledBackup.vb)" },
+    { "verb": "fill", "why": "scheduled free-space fill runs `filedo folder <work> fill <mb> del ...` (src/ScheduledKit/Engine/ScheduledFillFreeSpace.vb FillCommandLine)" },
+    { "verb": "copy", "why": "batch and scheduled file copies run `filedo copy <src> <dst> [--replace] [--permanent] --json nohist` (src/FileDoCli.vb, FMSWIN-0976)" },
+    { "verb": "move", "why": "batch and scheduled file moves run `filedo move <src> <dst> [--replace] --yes [--permanent] --json nohist` (src/FileDoCli.vb, FMSWIN-0976)" },
+    { "verb": "delete", "why": "batch and scheduled file deletes run `filedo delete <target> --yes [--permanent] --json nohist` (src/FileDoCli.vb, FMSWIN-0976)" },
+    { "verb": "hash", "why": "batch and scheduled SHA-256 verification runs `filedo hash <path> --algo sha256 --json nohist` (src/FileDoCli.vb, FMSWIN-0976)" },
+    { "verb": "compare", "why": "directory comparison runs `filedo compare <src> <dst> --strict [--by-hash] --json nohist` (src/FileDoCli.vb, FMSWIN-0976)" },
+    { "verb": "undo", "why": "interactive viewer and file-manager undo runs `filedo undo <run-id> --json nohist` (src/FileDoCli.vb, FMSWIN-0977)" }
+  ]
+}

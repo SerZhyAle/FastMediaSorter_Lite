@@ -7,6 +7,7 @@ Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 Imports Xunit
 
+<Collection("UiSerial")>
 <Trait("Kind", "UiKit")>
 Public NotInheritable Class Stage22DeclarationFacts
     <Fact>

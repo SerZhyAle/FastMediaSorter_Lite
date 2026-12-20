@@ -51,10 +51,22 @@ Public Class LocalizationCoverageTests
         Assert.True(seen > 20, "Only " & seen & " source files scanned - the filter is excluding too much.")
     End Sub
 
+    ''' <summary>FMSWIN-0942: the scheduled engine moved into Sza.ScheduledKit; its sources stay under this scan.</summary>
+    <Fact>
+    Public Sub The_coverage_scanner_inspects_the_scheduled_kit()
+        Dim kit = Sources(FindCompanionSourceDir()).Where(Function(f) f.IndexOf("\ScheduledKit\Engine\", StringComparison.OrdinalIgnoreCase) >= 0).Count()
+        Assert.True(kit > 30, "Only " & kit & " scheduled kit engine files scanned - the library is not under the scan.")
+    End Sub
+
     ' ------------------------------------------------------------------ helpers ----
 
+    ''' <summary>The Share Manager's sources, and the library Sza.ScheduledKit it compiles against (its engine and seam;
+    ''' its Strings folder is the table itself, as the Share Manager's Localization folder is).</summary>
     Private Shared Function Sources(srcDir As String) As IEnumerable(Of String)
+        Dim kitDir As String = Path.Combine(Path.GetDirectoryName(srcDir), "ScheduledKit")
         Return Directory.GetFiles(srcDir, "*.vb", SearchOption.AllDirectories).
+            Concat(Directory.GetFiles(kitDir, "*.vb", SearchOption.AllDirectories).
+                   Where(Function(f) f.IndexOf("\ScheduledKit\Strings\", StringComparison.OrdinalIgnoreCase) < 0)).
             Where(Function(f) f.IndexOf("\obj\", StringComparison.OrdinalIgnoreCase) < 0 AndAlso
                               f.IndexOf("\bin\", StringComparison.OrdinalIgnoreCase) < 0 AndAlso
                               f.IndexOf("\Localization\", StringComparison.OrdinalIgnoreCase) < 0)

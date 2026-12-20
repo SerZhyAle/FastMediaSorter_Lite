@@ -72,8 +72,11 @@ Public Class ShareManagerCommandsTests
         ' 1.21 added REMOTE-CONTROL 0.23 rule 29 fields (`connected`, `server`, `since`, `functions`) to `exchange status` (FMSWIN-0805);
         ' 1.22 added `file send`, `file queue`, and `file cancel` for targeted sealed file transfers (FMSWIN-0801);
         ' 1.23 added `listeners` and `uploadBytesPerSecond` to live entries of `broadcast list` (FMSWIN-0883);
-        ' 1.24 added the six local `schedule remote-*` requester verbs (FMSWIN-0887).
-        Assert.Equal("1.24", ShareManagerCommandTable.CliVersion)
+        ' 1.24 added the six local `schedule remote-*` requester verbs (FMSWIN-0887);
+        ' 1.25 added `exchange ask` and `exchange ask-cancel`, a question with ready answers on another device (FMSWIN-0803).
+        ' 1.26 made `file send` remote (FMSWIN-0914); 1.27 added the local `file received-folder` (FMSWIN-0922);
+        ' 1.28 added `--exclude-dir` and `--exclude-file` to `schedule add` and `excludeDirs`/`excludeFiles` to `schedule list` (FMSWIN-0971).
+        Assert.Equal("1.28", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
         For Each c As CommandSpec In m.Commands
             names.Add(c.Name)
@@ -82,7 +85,7 @@ Public Class ShareManagerCommandsTests
                                    "schedule open", "broadcast open", "broadcast list", "broadcast stop", "clipboard send", "clipboard get",
                                    "share list", "schedule list", "exchange status", "exchange devices", "exchange sign-in", "exchange sign-out",
                                    "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
-                                   "file send", "file queue", "file cancel",
+                                   "file send", "file queue", "file cancel", "file received-folder", "exchange ask", "exchange ask-cancel",
                                    "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive", "setup status",
                                    "schedule add", "schedule remove", "schedule run", "schedule history",
                                    "schedule remote-places", "schedule remote-list", "schedule remote-save",
@@ -122,6 +125,9 @@ Public Class ShareManagerCommandsTests
     <InlineData("file send", "refuse")>
     <InlineData("file queue", "refuse")>
     <InlineData("file cancel", "refuse")>
+    <InlineData("file received-folder", "oneshot")>
+    <InlineData("exchange ask", "refuse")>
+    <InlineData("exchange ask-cancel", "refuse")>
     <InlineData("setup allow-commands", "start")>
     <InlineData("setup listen", "start")>
     <InlineData("setup grant", "start")>
@@ -154,6 +160,8 @@ Public Class ShareManagerCommandsTests
                                    "exchange device-remove:leaves-machine", "exchange password-change:leaves-machine",
                                    "exchange account-delete:leaves-machine", "exchange pairing-code:leaves-machine",
                                    "file send:leaves-machine", "file queue:reads-user-data", "file cancel:leaves-machine",
+                                   "file received-folder:reads-user-data",
+                                   "exchange ask:leaves-machine", "exchange ask-cancel:leaves-machine",
                                    "setup status:reads-user-data",
                                    "schedule add:writes-user-data", "schedule remove:writes-user-data",
                                    "schedule run:writes-user-data", "schedule history:reads-user-data",

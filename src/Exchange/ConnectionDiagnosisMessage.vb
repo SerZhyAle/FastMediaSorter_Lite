@@ -101,6 +101,8 @@ Public NotInheritable Class ConnectionDiagnosisMessages
 
     ' Extended states (item DD & DR)
     Public Shared ReadOnly SharePaused As New ConnectionDiagnosisMessage("share-paused", ConnectionDiagnosisKind.State, Nothing, False)
+    ' DEVICE-EXCHANGE 1.41 section 65 item IL (FMSWIN-0981): Kind: state row when another copy replaces this control stream (not a wire refusal reason).
+    Public Shared ReadOnly SessionReplaced As New ConnectionDiagnosisMessage("session-replaced", ConnectionDiagnosisKind.State, Nothing, False)
     Public Shared ReadOnly E2eMissing As New ConnectionDiagnosisMessage("e2e-missing", ConnectionDiagnosisKind.State, Nothing, False)
     Public Shared ReadOnly NoOtherDevice As New ConnectionDiagnosisMessage("no-other-device", ConnectionDiagnosisKind.State, Nothing, False)
     ' DEVICE-EXCHANGE 1.12 item FB: a local state row, not a wire reason (7.10 does not change). It is shown only by a reader that holds
@@ -133,7 +135,7 @@ Public NotInheritable Class ConnectionDiagnosisMessages
         LimitReachedClipboard, NotPermitted, Declined, Timeout, Unsupported,
         UnreachableServer, UnreachableDevice, Unanswered, TlsFailed, CertificateChanged, CertificateNotNamed,
         EmptyCredential, ServerOffline, ResourceLocked, ClipboardEmpty,
-        SharePaused, E2eMissing, NoOtherDevice, E2eMissingPeer, KeyChanged, ServerNoE2e, SealedFailed, FormatUnsupported, SettingsNotAddressed, AdminDisabled,
+        SharePaused, SessionReplaced, E2eMissing, NoOtherDevice, E2eMissingPeer, KeyChanged, ServerNoE2e, SealedFailed, FormatUnsupported, SettingsNotAddressed, AdminDisabled,
         NotFound, InvalidPayload, AppIdMismatch, VersionIncompatible, NoReceiverFile, LimitReachedFile, CapacityFile, Refused
     }
 

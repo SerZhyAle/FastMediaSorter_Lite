@@ -11,6 +11,21 @@ Imports System.Threading.Tasks
 Imports Xunit
 
 Public Class FilePanelRulesTests
+    Private NotInheritable Class SceneLanguage
+        Implements IDisposable
+        Private ReadOnly _previous As String
+        Private Sub New(code As String)
+            _previous = Localization.CurrentCode
+            Localization.CurrentCode = code
+        End Sub
+        Friend Shared Function Apply(code As String) As IDisposable
+            Return New SceneLanguage(code)
+        End Function
+        Public Sub Dispose() Implements IDisposable.Dispose
+            Localization.CurrentCode = _previous
+        End Sub
+    End Class
+
     Private Shared Function Resource() As ResourceDescriptor
         Return New ResourceDescriptor With {.Id = "one", .Kind = ResourceKind.Sftp, .RootPath = "/root", .Host = "host"}
     End Function

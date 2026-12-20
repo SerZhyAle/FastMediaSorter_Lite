@@ -677,6 +677,12 @@ Friend NotInheritable Class ExchangeDriveQueue
                 Continue For
             End If
 
+            ' item CN: skipped, not deleted here - only its own expiry (above) removes it
+            If ExchangeDrivePackets.LacksRequiredSchemaVersion(manifest) Then
+                skipped += 1
+                Continue For
+            End If
+
             Dim payload As New List(Of ExchangeDriveFile)
             For Each child As ExchangeDriveFile In children
                 If Not child.IsFolder AndAlso Not String.Equals(child.Name, ExchangeDrivePackets.ManifestFileName, StringComparison.Ordinal) Then payload.Add(child)

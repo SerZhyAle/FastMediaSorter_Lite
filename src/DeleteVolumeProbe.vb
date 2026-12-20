@@ -131,34 +131,44 @@ Friend Module DeleteVolumeProbe
     ''' </summary>
     Private Sub ReadBinSettings(root As String, facts As DeleteVolumeFacts)
         Try
-            Dim volume_Guid As String = VolumeGuidOf(root)
-            If volume_Guid <> "" Then
-                Using key As RegistryKey = Registry.CurrentUser.OpenSubKey(Bit_Bucket_Key & "\Volume\" & volume_Guid)
-                    If key IsNot Nothing Then
-                        If ReadDword(key, "NukeOnDelete") = 1 Then facts.BinDisabled = True
-                        Dim capacity_Mb As Integer = ReadDword(key, "MaxCapacity")
-                        ' 0 is a real answer here and means "keeps nothing", not "unknown".
-                        If capacity_Mb >= 0 Then facts.BinQuotaBytes = CLng(capacity_Mb) * 1024L * 1024L
-                    End If
-                End Using
-            End If
-
-            If Not facts.BinDisabled Then
-                Using key As RegistryKey = Registry.CurrentUser.OpenSubKey(Bit_Bucket_Key)
-                    If key IsNot Nothing AndAlso ReadDword(key, "NukeOnDelete") = 1 Then facts.BinDisabled = True
-                End Using
-            End If
-
-            If Not facts.BinDisabled Then
-                If PolicyDisablesBin(Registry.CurrentUser) OrElse PolicyDisablesBin(Registry.LocalMachine) Then
-                    facts.BinDisabled = True
-                End If
-            End If
+#If SCHEDULEDKIT Then
+            Using user As RegistryKey = ScheduledRegistry.OpenUser()
+                ReadBinSettings(root, facts, user)
+            End Using
+#Else
+            ReadBinSettings(root, facts, Registry.CurrentUser)
+#End If
         Catch
             ' A registry we cannot read is not evidence of anything. Leaving the defaults
             ' in place means the deletion is described as recyclable and the shell gets
             ' the final word - §6.1, the prediction only ever picks the wording.
         End Try
+    End Sub
+
+    Private Sub ReadBinSettings(root As String, facts As DeleteVolumeFacts, user As RegistryKey)
+        Dim volume_Guid As String = VolumeGuidOf(root)
+        If volume_Guid <> "" Then
+            Using key As RegistryKey = user.OpenSubKey(Bit_Bucket_Key & "\Volume\" & volume_Guid)
+                If key IsNot Nothing Then
+                    If ReadDword(key, "NukeOnDelete") = 1 Then facts.BinDisabled = True
+                    Dim capacity_Mb As Integer = ReadDword(key, "MaxCapacity")
+                    ' 0 is a real answer here and means "keeps nothing", not "unknown".
+                    If capacity_Mb >= 0 Then facts.BinQuotaBytes = CLng(capacity_Mb) * 1024L * 1024L
+                End If
+            End Using
+        End If
+
+        If Not facts.BinDisabled Then
+            Using key As RegistryKey = user.OpenSubKey(Bit_Bucket_Key)
+                If key IsNot Nothing AndAlso ReadDword(key, "NukeOnDelete") = 1 Then facts.BinDisabled = True
+            End Using
+        End If
+
+        If Not facts.BinDisabled Then
+            If PolicyDisablesBin(user) OrElse PolicyDisablesBin(Registry.LocalMachine) Then
+                facts.BinDisabled = True
+            End If
+        End If
     End Sub
 
     Private Function PolicyDisablesBin(hive As RegistryKey) As Boolean

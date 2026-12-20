@@ -13,6 +13,19 @@ Namespace Model
         Public Property Maximum As Integer = 100
         Public Property Increment As Integer = 1
         Public Property Unit As String
+
+        ''' <summary>A number outside the range is brought to the nearest end; the note says so.</summary>
+        Friend Overrides Function TransferFit(ByRef value As Integer, ByRef note As String) As Boolean
+            If Not MyBase.TransferFit(value, note) Then Return False
+            If value < Minimum Then
+                value = Minimum
+                note = "clamped"
+            ElseIf value > Maximum Then
+                value = Maximum
+                note = "clamped"
+            End If
+            Return True
+        End Function
     End Class
 
     Public NotInheritable Class DecimalSetting
@@ -27,6 +40,18 @@ Namespace Model
         Public Property Increment As Decimal = 1D
         Public Property Decimals As Integer = 1
         Public Property Unit As String
+
+        Friend Overrides Function TransferFit(ByRef value As Decimal, ByRef note As String) As Boolean
+            If Not MyBase.TransferFit(value, note) Then Return False
+            If value < Minimum Then
+                value = Minimum
+                note = "clamped"
+            ElseIf value > Maximum Then
+                value = Maximum
+                note = "clamped"
+            End If
+            Return True
+        End Function
     End Class
 
     Public NotInheritable Class OptionalNumberSetting

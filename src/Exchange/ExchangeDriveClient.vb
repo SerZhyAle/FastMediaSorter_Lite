@@ -238,7 +238,7 @@ Friend NotInheritable Class ExchangeDriveClient
     ''' <summary>A client for the product: one HttpClient with a long timeout (a chunk of 8 MiB on a slow line).</summary>
     Public Shared Function CreateHttpClient() As HttpClient
         Dim client As New HttpClient() With {.Timeout = TimeSpan.FromMinutes(10)}
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("FastMediaSorter-Windows-DriveChannel")
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(ExchangeHost.Current.DriveUserAgent)
         Return client
     End Function
 

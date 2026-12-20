@@ -143,6 +143,10 @@ Friend NotInheritable Class ShareServing
         Else
             If startServing Then Await PreflightOf(caller).EnsureServiceAccessAsync(folders, ask)
             If Not IsAlive(caller) Then Return ServeOutcome.Abandoned()
+            If startServing Then
+                ServerStopRecord.ClearUserStop()
+                WorkerProcess.NoteServerChange("start", ServerStopRecord.OriginUser)
+            End If
             Dim r As ShareController.ShareResult = Await ShareController.ShareFoldersAsync(folders, startServing:=startServing)
             status = r.Status
             refused = r.ErrorText
@@ -176,7 +180,7 @@ Friend NotInheritable Class ShareServing
         If Not IsAlive(caller) Then Return ServeOutcome.Abandoned()
         If st IsNot Nothing AndAlso st.Running Then
             caller?.Progress?.Invoke(Localization.T("Останавливаю раздачу.."))
-            Await ShareController.StopServerAsync()
+            Await ShareController.StopServerAsync(ServerStopRecord.OriginUser)
             Dim after As WorkerStatus = Await ShareController.GetStatusAsync()
             If Not IsAlive(caller) Then Return ServeOutcome.Abandoned()
             LastStatus = after
@@ -185,7 +189,23 @@ Friend NotInheritable Class ShareServing
             Return New ServeOutcome With {.Kind = ServeOutcomeKind.Stopped, .Status = after, .BusyText = WaitText(),
                                           .Hint = Localization.T("Раздача остановлена.")}
         End If
+        Return Await StartListAsync(st, ask, caller, folders, hasExternalRoots)
+    End Function
 
+    ''' <summary>Start only (ticket FMSWIN-0932): the overview's start button of a stopped server with published
+    ''' folders. A server that already runs is left running - this never stops anything.</summary>
+    Friend Async Function StartAsync(ask As Func(Of FolderAccessQuestion, Task(Of Boolean))) As Task(Of ServeOutcome)
+        Dim st As WorkerStatus = Await ShareController.GetStatusAsync()
+        If st IsNot Nothing AndAlso st.Running Then
+            LastStatus = st
+            Return New ServeOutcome With {.Kind = ServeOutcomeKind.Started, .Status = st, .BusyText = WaitText(),
+                                          .Hint = Localization.T("Раздача запущена.")}
+        End If
+        Return Await StartListAsync(st, ask, Nothing, Nothing, Nothing)
+    End Function
+
+    Private Async Function StartListAsync(st As WorkerStatus, ask As Func(Of FolderAccessQuestion, Task(Of Boolean)), caller As ServeCaller,
+                                          folders As Func(Of List(Of ShareFolder)), hasExternalRoots As Func(Of Boolean)) As Task(Of ServeOutcome)
         Dim list As List(Of ShareFolder) = If(folders IsNot Nothing, folders.Invoke(), FoldersFor(FmsHostsOf(st)))
         Dim external As Boolean = If(hasExternalRoots IsNot Nothing, hasExternalRoots.Invoke(), HasExternalRootsIn(st))
         If list.Count = 0 AndAlso Not external Then
@@ -195,6 +215,9 @@ Friend NotInheritable Class ShareServing
         Await PreflightOf(caller).EnsureServiceAccessAsync(list, ask)
         If Not IsAlive(caller) Then Return ServeOutcome.Abandoned()
         caller?.Progress?.Invoke(Localization.T("Включаю раздачу.."))
+        ' The user's own start lifts the user's own stop (FMSWIN-0932): from now on a stopped server is restored.
+        ServerStopRecord.ClearUserStop()
+        WorkerProcess.NoteServerChange("start", ServerStopRecord.OriginUser)
         Dim res As ShareController.ShareResult = Await ShareController.ShareFoldersAsync(list)
         If Not IsAlive(caller) Then Return ServeOutcome.Abandoned()
         LastStatus = res.Status

@@ -159,6 +159,15 @@ Public Class ExternalControlPanelModelTests
     End Sub
 
     <Fact>
+    Public Sub PhoneQuestionVerbs_StandInFindGroup_AndAskCancelNeedsAWaitingQuestion()
+        Assert.Equal(ExternalControlPanelGroupKind.Find, ExternalControlPanelModel.ClassifyGroup("device ask"))
+        Assert.Equal(ExternalControlPanelGroupKind.Find, ExternalControlPanelModel.ClassifyGroup("device ask-cancel"))
+        Assert.True(ExternalControlPanelModel.IsOmittedInPanel("device ask-cancel", False))
+        Assert.False(ExternalControlPanelModel.IsOmittedInPanel("device ask-cancel", False, questionWaiting:=True))
+        Assert.False(ExternalControlPanelModel.IsOmittedInPanel("device ask", False))
+    End Sub
+
+    <Fact>
     Public Sub ParseExchangeState_reads_connected_and_strips_port_and_ipv6_brackets()
         Assert.Equal("exchange.example.net", ExternalControlPanelModel.ParseExchangeState(
             "{""connected"":true,""server"":""exchange.example.net:9443"",""since"":""2026-12-14T00:00:00Z"",""functions"":""files""}"))

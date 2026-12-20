@@ -471,6 +471,11 @@ func wsFrameHeader(op byte, n int) []byte {
 // Write sends p as one binary message. An empty p sends nothing: the empty message means the end of
 // this direction and only CloseWrite says it.
 func (w *wsConn) Write(p []byte) (int, error) {
+	return w.writeWithTimeout(p, writeTimeout)
+}
+
+// writeWithTimeout sends p as one binary message bounded by timeout.
+func (w *wsConn) writeWithTimeout(p []byte, timeout time.Duration) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
@@ -487,7 +492,7 @@ func (w *wsConn) Write(p []byte) (int, error) {
 	if w.halfClosed {
 		return 0, io.ErrClosedPipe
 	}
-	_ = w.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_ = w.conn.SetWriteDeadline(time.Now().Add(timeout))
 	if _, err := w.conn.Write(header); err != nil {
 		_ = w.conn.SetWriteDeadline(time.Time{})
 		return 0, err
@@ -528,6 +533,10 @@ func (w *wsConn) writePong(payload []byte) error {
 
 // writeClose sends the Close frame once; the first code wins.
 func (w *wsConn) writeClose(code uint16) error {
+	return w.writeCloseWithTimeout(code, writeTimeout)
+}
+
+func (w *wsConn) writeCloseWithTimeout(code uint16, timeout time.Duration) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.closeSent.Load() {
@@ -535,7 +544,7 @@ func (w *wsConn) writeClose(code uint16) error {
 	}
 	w.closeSent.Store(true)
 	frame := []byte{0x88, 2, byte(code >> 8), byte(code)}
-	_ = w.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_ = w.conn.SetWriteDeadline(time.Now().Add(timeout))
 	_, w.closeErr = w.conn.Write(frame)
 	_ = w.conn.SetWriteDeadline(time.Time{})
 	return w.closeErr
@@ -563,23 +572,38 @@ func wsCloseReplyCode(payload []byte) uint16 {
 func (w *wsConn) Close() error {
 	w.closeOnce.Do(func() {
 		if w.writeClose(wsCloseNormal) == nil {
-			w.awaitPeerClose()
+			w.awaitPeerCloseWithin(wsCloseWait)
 		}
 		_ = w.conn.Close()
 	})
 	return nil
 }
 
-// awaitPeerClose waits at most wsCloseWait for the peer's Close frame or the end of its transport.
+// closeReplaced ends a superseded WebSocket control stream with Close 1000 under a short bounded
+// deadline (DEVICE-EXCHANGE 1.41 item IJ, WEB-BINDING.md "Close").
+func (w *wsConn) closeReplaced(timeout time.Duration) {
+	w.closeOnce.Do(func() {
+		if w.writeCloseWithTimeout(wsCloseNormal, timeout) == nil {
+			wait := wsCloseWait
+			if wait > timeout {
+				wait = timeout
+			}
+			w.awaitPeerCloseWithin(wait)
+		}
+		_ = w.conn.Close()
+	})
+}
+
+// awaitPeerCloseWithin waits at most wait for the peer's Close frame or the end of its transport.
 // When another goroutine is reading, that reader sees the reply and says so; when nobody reads, this
 // goroutine reads itself, so the wait is never a plain sleep.
-func (w *wsConn) awaitPeerClose() {
+func (w *wsConn) awaitPeerCloseWithin(wait time.Duration) {
 	select {
 	case <-w.peerClosed:
 		return
 	default:
 	}
-	deadline := time.Now().Add(wsCloseWait)
+	deadline := time.Now().Add(wait)
 	if w.rmu.TryLock() {
 		defer w.rmu.Unlock()
 		_ = w.conn.SetReadDeadline(deadline)

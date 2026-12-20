@@ -69,13 +69,26 @@ Friend NotInheritable Class ExchangeRefusalPolicy
 
 End Class
 
-''' <summary>Section 5: "1, 2, 4, 8, 16, 30 s with jitter".</summary>
+''' <summary>Section 5 and DEVICE-EXCHANGE 1.41 section 65 item IK: normal back-off (1, 2, 4, 8, 16, 30 s with jitter),
+''' slow back-off (60, 120, 300 s with jitter) for replaced or chronically unstable sessions, and the 30 s stability window.</summary>
 Friend NotInheritable Class ExchangeBackoff
 
     Private Sub New()
     End Sub
 
     Private Shared ReadOnly Steps As Integer() = {1, 2, 4, 8, 16, 30}
+    Private Shared ReadOnly SlowSteps As Integer() = {60, 120, 300}
+
+    ''' <summary>Minimum connected duration in seconds before reconnect back-off resets (DEVICE-EXCHANGE 1.41 item IK).</summary>
+    Public Const StabilityWindowSeconds As Integer = 30
+    ''' <summary>Consecutive short-lived drops (shorter than the stability window) before escalating to slow back-off (item IK).</summary>
+    Public Const RapidDropEscalationThreshold As Integer = 5
+
+    ''' <summary>Stability window in milliseconds: min(30 s, accepted keepaliveSeconds) scaled by keepaliveUnitMs (1000 in production).</summary>
+    Public Shared Function StabilityWindowMs(keepaliveSeconds As Integer, keepaliveUnitMs As Integer) As Long
+        Dim boundedSeconds As Integer = Math.Min(StabilityWindowSeconds, Math.Max(1, keepaliveSeconds))
+        Return CLng(boundedSeconds) * CLng(Math.Max(1, keepaliveUnitMs))
+    End Function
 
     ''' <summary>The base delay in seconds for the n-th consecutive failure (0 is the first): the steps, then 30 for ever.</summary>
     Public Shared Function BaseSeconds(attempt As Integer) As Integer
@@ -87,6 +100,18 @@ Friend NotInheritable Class ExchangeBackoff
     Public Shared Function Delay(attempt As Integer, random01 As Double) As TimeSpan
         Dim r As Double = Math.Min(Math.Max(random01, 0.0), 0.999999)
         Return TimeSpan.FromSeconds(BaseSeconds(attempt) * (0.8 + 0.4 * r))
+    End Function
+
+    ''' <summary>The slow base delay in seconds after `session-replaced` or repeated rapid drops: 60, 120, 300 s capped at 300.</summary>
+    Public Shared Function SlowBaseSeconds(slowAttempt As Integer) As Integer
+        If slowAttempt < 0 Then slowAttempt = 0
+        Return SlowSteps(Math.Min(slowAttempt, SlowSteps.Length - 1))
+    End Function
+
+    ''' <summary>The slow delay with 0.8..1.2 jitter.</summary>
+    Public Shared Function SlowDelay(slowAttempt As Integer, random01 As Double) As TimeSpan
+        Dim r As Double = Math.Min(Math.Max(random01, 0.0), 0.999999)
+        Return TimeSpan.FromSeconds(SlowBaseSeconds(slowAttempt) * (0.8 + 0.4 * r))
     End Function
 
 End Class

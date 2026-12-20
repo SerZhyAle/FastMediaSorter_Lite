@@ -80,7 +80,8 @@ Partial Public Class Main_Form
             .StatusPinned = modern_Preferences.ChromeStatusPinned,
             .OverlayPinned = modern_Preferences.RecipientsOverlayPinned,
             .WindowControlsPinned = modern_Preferences.ChromeWindowControlsPinned,
-            .DocumentPinned = modern_Preferences.ChromeDocumentPinned}
+            .DocumentPinned = modern_Preferences.ChromeDocumentPinned,
+            .TransportPinned = modern_Preferences.ChromeTransportPinned}
     End Function
 
     ''' <summary>Whether this panel stays up: pinned for all, or pinned on its own.</summary>
@@ -100,6 +101,7 @@ Partial Public Class Main_Form
         Next
         p.Wanted = True
         p.LastActivity = chrome_Clock.ElapsedMilliseconds
+        SyncTransportPin()
         SyncRecipientsOverlayPin()
         ' The global switch may have flipped (the split) - the overlay's own lifecycle follows it,
         ' so re-evaluate it now, not on the next tick.
@@ -123,6 +125,7 @@ Partial Public Class Main_Form
         modern_Preferences.RecipientsOverlayPinned = updated.OverlayPinned
         modern_Preferences.ChromeWindowControlsPinned = updated.WindowControlsPinned
         modern_Preferences.ChromeDocumentPinned = updated.DocumentPinned
+        modern_Preferences.ChromeTransportPinned = updated.TransportPinned
     End Sub
 
     ''' <summary>The recipients overlay's own pin button (2026-10-04 revision of 117 Ф-2). The same
@@ -135,6 +138,7 @@ Partial Public Class Main_Form
             SyncChromePin(other)
             other.Host.Surface.Invalidate()
         Next
+        SyncTransportPin()
         SyncRecipientsOverlayPin()
         ' Land in the phase the cycle is in right now: pinning shows the overlay at once, unpinning
         ' keeps it up while the pointer is over it and hands it to the countdown after that.
@@ -565,19 +569,6 @@ Partial Public Class Main_Form
         If caption.Length = 0 Then Return If(index >= 0 AndAlso index < cmbox_Sort.Items.Count, cmbox_Sort.Items(index).ToString(), "")
         Return caption
     End Function
-
-    ''' <summary>Every caption the sort button can show in the current language, built once per language: the button reserves
-    ''' the width of the widest, so choosing another order never moves what stands beside it (BUTTONS 2.0 section 4 rule 3;
-    ''' 243 T-9). A language switch runs <c>ChromeConfigure</c>, which syncs the items again and picks the new list up.</summary>
-    Private Function SortReservedCaptions() As String()
-        If chrome_Sort_Captions Is Nothing OrElse chrome_Sort_Captions_Language <> Localization.CurrentCode Then
-            chrome_Sort_Captions = ChromeMenuRules.SortCaptions(AddressOf Localization.T)
-            chrome_Sort_Captions_Language = Localization.CurrentCode
-        End If
-        Return chrome_Sort_Captions
-    End Function
-    Private chrome_Sort_Captions As String()
-    Private chrome_Sort_Captions_Language As String = ""
 
     Private Sub ChromeApplySort(index As Integer)
         ' This is an explicit command, including choosing the current order again.
@@ -1119,8 +1110,8 @@ Partial Public Class Main_Form
             If carrier Is lbl_Zoom Then visible = caption.Length > 0
             If carrier Is lbl_Slideshow_Time Then visible = Is_slide_show_mode AndAlso caption.Length > 0
         ElseIf carrier Is cmbox_Sort Then
-            caption = SortDisplayText(cmbox_Sort.SelectedIndex)
-            item.GlyphId = ""
+            caption = ""
+            item.GlyphId = "action.filter"
         ElseIf carrier Is btn_ToVideo Then
             ' The carrier's own text is a private-use code point of an icon font - a box in the panel's font.
             caption = Localization.T("Преобразовать в видео")
@@ -1173,14 +1164,12 @@ Partial Public Class Main_Form
         End If
         ' The folder box has a menu on the right button that nothing on screen announced (125 UX-306).
         If carrier Is cmbox_Media_Folder Then tip &= vbLf & Localization.T("Правая кнопка - меню: папка, файл, архив, ресурсы, раздача")
-        If carrier Is cmbox_Sort Then tip = Localization.TF("Порядок сортировки файлов: {0}", caption)
+        If carrier Is cmbox_Sort Then tip = Localization.TF("Порядок сортировки файлов: {0}", SortDisplayText(cmbox_Sort.SelectedIndex))
         If carrier Is btn_ToVideo Then name = Localization.T("Преобразовать в видео")
         ' A counter or a zoom value keeps its slot while its text changes length (125 UX-313b).
         If carrier Is lbl_File_Number Then item.ReservedText = Localization.TF("{0} из {1}", 9999, 9999)
         If carrier Is lbl_Zoom Then item.ReservedText = "1600 %"
         If carrier Is lbl_Slideshow_Time Then item.ReservedText = "99.9s"
-        ' The sort button keeps the room of its widest caption, so a change of order moves no neighbour (243 T-9).
-        If carrier Is cmbox_Sort Then item.ReservedTexts = SortReservedCaptions()
         ' A button that comes and goes with the kind of the file keeps its place while it is away, so the ones after
         ' it do not jump when paging reaches a video (125 UX-313b).
         item.KeepsSlotWhenHidden = ChromeMenuRules.KeepsSlotWhenHidden(carrier.Name, DocHtmlTranslate.IsAvailableCached())
@@ -1208,11 +1197,10 @@ Partial Public Class Main_Form
         End If
         ' While a file operation holds the status panel up (RevealStatusOnFileOperation) the hold owns its end:
         ' the text this operation is about to write must not start a second, five-second countdown behind it.
-        If changed AndAlso (carrier Is lbl_File_Number OrElse carrier Is lbl_Zoom OrElse carrier Is lbl_Status) AndAlso
+        If changed AndAlso carrier Is lbl_Status AndAlso
            Not FileOperationRevealHeld(chrome_Clock.ElapsedMilliseconds) Then
-            ' Paging or wheel-zooming raised both toolbar rows over the picture for five seconds (and a slideshow
-            ' under five seconds kept them up). Only the status panel is the readout of these three; the rows
-            ' come from the pointer, a pin or F10 (125 UX-309).
+            ' Only status-line warnings/errors reveal the status panel on text change; file counter and zoom
+            ' wait for the pointer or a pin (FMSWIN-0991).
             For Each panel In chrome_Panels
                 If Not ChromeMenuRules.PanelRevealsOnTextChange(panel.Name) Then Continue For
                 panel.Wanted = True
@@ -2001,10 +1989,11 @@ Partial Public Class Main_Form
     ''' (see <see cref="ChromeAutoHide.HoldsForEmptyWindow"/>).</summary>
     Private chrome_Empty_Since As Long = -1L
 
-    ''' <summary>A picture, a text, a page or a playing video/audio fills the media area. The first-run label
-    ''' and the empty-folder message do not count: they are what the empty window shows.</summary>
+    ''' <summary>A picture, a text, a page, a playing video/audio, or a file list being opened fills the media area.
+    ''' The first-run label and the empty-folder message do not count: they are what the empty window shows.</summary>
     Private Function ChromeMediaOnScreen() As Boolean
-        Return is_PictureBox1_Visible OrElse is_PictureBox2_Visible OrElse is_Vlc_Playing
+        Return is_PictureBox1_Visible OrElse is_PictureBox2_Visible OrElse is_Vlc_Playing OrElse
+               (current_File_List IsNot Nothing AndAlso current_File_List.Count > 0)
     End Function
 
     ''' <summary>Cheap fingerprint of the folder box's list: its size and its two ends. The list only ever changes by
@@ -2077,6 +2066,8 @@ Partial Public Class Main_Form
     Private recipients_AppliedOpacity As Double = -1.0R
     ''' <summary>The overlay's own pin button, built with the overlay (nothing on net48).</summary>
     Private recipients_Overlay_Pin As RecipientsPinButton
+    ''' <summary>The header strip's mode button (FMSWIN-0989): cycles Normal -> Micro -> Hide before the pin.</summary>
+    Private recipients_Overlay_ModeBtn As RecipientsModeButton
     ''' <summary>The header strip's edit button (219 §4): the settings door at the strip's left end
     ''' (nothing on net48).</summary>
     Private recipients_Overlay_Edit As RecipientsEditButton
@@ -2112,6 +2103,18 @@ Partial Public Class Main_Form
                 recipients_ToolTip.SetToolTip(recipients_Overlay_Edit, Localization.T("Настройки таблицы получателей"))
             End If
             recipients_Overlay_Edit.Invalidate()
+        End If
+        If recipients_Overlay_ModeBtn IsNot Nothing AndAlso Not recipients_Overlay_ModeBtn.IsDisposed AndAlso Not recipients_Overlay_ModeBtn.Disposing Then
+            Dim micro As Boolean = IsRecipientsOverlayMicro()
+            recipients_Overlay_ModeBtn.MicroMode = micro
+            Dim modeTip As String = If(micro,
+                Localization.T("Режим таблицы получателей: микро (нажмите, чтобы скрыть)"),
+                Localization.T("Режим таблицы получателей: нормальный (нажмите для микро-режима)"))
+            recipients_Overlay_ModeBtn.AccessibleName = modeTip
+            If recipients_ToolTip IsNot Nothing Then
+                recipients_ToolTip.SetToolTip(recipients_Overlay_ModeBtn, modeTip)
+            End If
+            recipients_Overlay_ModeBtn.Invalidate()
         End If
     End Sub
 

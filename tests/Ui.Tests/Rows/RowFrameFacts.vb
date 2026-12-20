@@ -88,6 +88,40 @@ Public NotInheritable Class RowFrameFacts
     End Sub
 
     <Fact>
+    Public Sub Group_header_count_opt_out_defaults_to_visible_and_hides_only_when_asked()
+        Sta.Run(
+            Sub()
+                Dim shown As New SettingGroup("g_shown", "Shown") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b1", "Option 1") With {
+                            .Read = Function() True,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+                Dim hidden As New SettingGroup("g_hidden", "Hidden") With {
+                    .InitiallyOpen = True,
+                    .ShowRowCount = False,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b2", "Option 2") With {
+                            .Read = Function() False,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {shown, hidden}, 744.0)
+                Assert.True(bench.Groups(0).ShowRowCount)
+                Assert.Equal("1", bench.Groups(0).RowCountText)
+                Assert.False(bench.Groups(1).ShowRowCount)
+                Assert.Equal("1", bench.Groups(1).RowCountText)
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Collapsed_group_has_no_row_element_and_marker_angle_follows_rtl()
         Sta.Run(
             Sub()
@@ -329,9 +363,9 @@ Public NotInheritable Class RowFrameFacts
                         }
                     }
                 }
-                Dim page As New PageNode("p1", "Page", "app.settings",
-                                         Function() New SettingsPage With {.Groups = New SettingGroup() {g1, g2}})
-                Dim tree As New NavTree(New NavSection() {New NavSection("s1", "Section", New PageNode() {page})})
+                Dim page As New PageNode("p1", "Page", "app.settings") With {.Content =
+                                         Function() New SettingsPage With {.Groups = New SettingGroup() {g1, g2}}}
+                Dim tree As New NavTree With {.Sections = New NavSection() {New NavSection("s1", "Section") With {.Entries = New NavEntry() {page}}}}
                 Dim win As New WindowSpec("test-headers", Function() "Headers", Function() tree)
 
                 Dim bench As RowBench = RowBench.ShowPage(win, "p1", 744.0, 600.0, host)

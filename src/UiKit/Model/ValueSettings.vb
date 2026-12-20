@@ -42,6 +42,32 @@ Namespace Model
 
         Public Property Choices As Func(Of ChoiceItem())
         Public Property Style As ChoiceStyle = ChoiceStyle.DropDown
+
+        ''' <summary>A token the row does not offer is refused, so the local value stays.</summary>
+        Friend Overrides Function TransferFit(ByRef value As String, ByRef note As String) As Boolean
+            If Not MyBase.TransferFit(value, note) Then Return False
+            If Choices Is Nothing Then Return True
+            Dim items As ChoiceItem() = Choices.Invoke()
+            If items Is Nothing OrElse items.Length = 0 Then Return True
+            For Each item As ChoiceItem In items
+                If item IsNot Nothing AndAlso String.Equals(item.Id, value, StringComparison.Ordinal) Then Return True
+            Next
+            Return False
+        End Function
+
+        Friend Overrides Function ResetText(value As String, words As Host.IKitResetStrings) As String
+            If Choices IsNot Nothing Then
+                Dim items As ChoiceItem() = Choices.Invoke()
+                If items IsNot Nothing Then
+                    For Each item As ChoiceItem In items
+                        If item IsNot Nothing AndAlso String.Equals(item.Id, value, StringComparison.Ordinal) Then
+                            Return item.ToString()
+                        End If
+                    Next
+                End If
+            End If
+            Return MyBase.ResetText(value, words)
+        End Function
     End Class
 
     Public NotInheritable Class TextSetting
@@ -74,6 +100,11 @@ Namespace Model
         Public Property PathKind As PathKind = PathKind.Folder
         Public Property Filter As String
         Public Property MustExist As Boolean
+
+        ''' <summary>A local path never goes into a settings file (the contract's "localPaths" category).</summary>
+        Friend Overrides Function TransferAdapter() As TransferAdapter
+            Return Nothing
+        End Function
     End Class
 
     Public NotInheritable Class SliderSetting
@@ -88,6 +119,27 @@ Namespace Model
         Public Property TickEvery As Integer
         Public Property ValueText As Func(Of Integer, String)
         Public Property Live As Boolean
+
+        ''' <summary>A number outside the slider's range is brought to the nearest end; the note says so.</summary>
+        Friend Overrides Function TransferFit(ByRef value As Integer, ByRef note As String) As Boolean
+            If Not MyBase.TransferFit(value, note) Then Return False
+            If value < Minimum Then
+                value = Minimum
+                note = "clamped"
+            ElseIf value > Maximum Then
+                value = Maximum
+                note = "clamped"
+            End If
+            Return True
+        End Function
+
+        Friend Overrides Function ResetText(value As Integer, words As Host.IKitResetStrings) As String
+            If ValueText IsNot Nothing Then
+                Dim text As String = ValueText.Invoke(value)
+                If Not String.IsNullOrEmpty(text) Then Return text
+            End If
+            Return MyBase.ResetText(value, words)
+        End Function
     End Class
 
 End Namespace

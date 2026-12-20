@@ -1,5 +1,6 @@
 Option Strict On
 
+Imports System.Collections.Generic
 Imports System.Linq
 Imports FastMediaSorterCompanion
 Imports Xunit
@@ -180,6 +181,29 @@ Public Class ExchangeDiagnosisTextTests
         InEnglish(Sub()
                       Assert.Equal("The password is too simple. Use at least 10 characters, with capital and small Latin letters and digits.",
                                    ExchangePasswordChangeText.Failure(ExchangeRefusal.PasswordPolicy))
+                  End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub A_replaced_control_stream_says_the_canonical_item_IL_sentence_verbatim()
+        InEnglish(Sub()
+                      Const expected As String = "This device is connected from another copy of the program. Close the other copy to restore the connection here."
+                      Assert.Equal(expected, ExchangeDeviceText.StateLine(Status(ExchangeAgentState.Reconnecting, "session-replaced")))
+                      Dim card As OverviewCard = OverviewState.BuildAccountCard(New OverviewInputs With {
+                          .AccountOffered = True,
+                          .AccountConfigured = True,
+                          .AccountState = ExchangeAgentState.Reconnecting,
+                          .AccountLastReason = "session-replaced"})
+                      Assert.Equal(OverviewMark.Problem, card.Mark)
+                      Assert.Equal(expected, card.StateLine)
+                      Dim lines As List(Of DiagnosticLine) = DiagnosticsModel.Checks(New DiagnosticReadings With {
+                          .AccountOffered = True,
+                          .AccountConfigured = True,
+                          .AccountState = ExchangeAgentState.Reconnecting,
+                          .AccountLastReason = "session-replaced"})
+                      Dim accountLine As DiagnosticLine = lines.Single(Function(l) l.Check = DiagnosticCheck.Account)
+                      Assert.Equal(DiagnosticVerdict.Fails, accountLine.Verdict)
+                      Assert.Equal(expected, accountLine.Reason)
                   End Sub)
     End Sub
 

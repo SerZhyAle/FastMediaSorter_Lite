@@ -35,6 +35,7 @@ var registry = map[string]func() Envelope{
 	TypeRefused:               func() Envelope { return new(Refused) },
 	TypeKeepalive:             func() Envelope { return new(Keepalive) },
 	TypeBye:                   func() Envelope { return new(Bye) },
+	TypeSessionReplaced:       func() Envelope { return new(SessionReplaced) },
 	TypeList:                  func() Envelope { return new(List) },
 	TypeDirectory:             func() Envelope { return new(Directory) },
 	TypeSubscribe:             func() Envelope { return new(Subscribe) },
@@ -136,7 +137,7 @@ var registry = map[string]func() Envelope{
 
 // Types lists every type this wire defines, sorted as the table of ticket 161 section 4.
 func Types() []string {
-	return []string{TypeEnroll, TypeEnrolled, TypeHello, TypeWelcome, TypeRefused, TypeKeepalive, TypeBye,
+	return []string{TypeEnroll, TypeEnrolled, TypeHello, TypeWelcome, TypeRefused, TypeKeepalive, TypeBye, TypeSessionReplaced,
 		TypeList, TypeDirectory, TypeSubscribe, TypeChanged, TypePublish, TypePublished, TypeUnpublish,
 		TypeBroadcastStart, TypeBroadcastStarted, TypeBroadcastUpdate, TypeBroadcastEnd, TypeBroadcastKeyframeHint,
 		TypePairingRequest, TypePairingCode, TypeRevoke, TypeGrant, TypeGranted, TypeUngrant,

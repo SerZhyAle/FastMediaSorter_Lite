@@ -100,7 +100,7 @@ Public Class DefaultOutsideVisibilityProbe
     ''' down) and the person sees one sentence for all of them, so the cause goes to the log: a report can then tell
     ''' a refused request from a timeout. No host, address or id is written - only what went wrong.</summary>
     Private Shared Function CouldNotCheck(reason As String) As OutsideVisibilityVerdict
-        AppFileLogger.WriteLine("Outside visibility check: could not check (" & reason & ")")
+        ExchangeHost.Current.Log("Outside visibility check: could not check (" & reason & ")")
         Return OutsideVisibilityVerdict.CouldNotCheck
     End Function
 

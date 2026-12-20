@@ -49,12 +49,13 @@ Friend NotInheritable Class FirstStepsGroup
                         If(isPackaged(),
                            Localization.T("Автозапуск установленной версии из Store управляется в настройках Windows."),
                            Localization.T("Без автозапуска программу запускаете вы.")),
-                        done:=Function() f().AutostartOn OrElse f().AutostartPackaged,
+                        done:=Function() FirstStepsModel.AutostartIsDone(f()),
                         visible:=Function() True,
                         command:=StepCommand("step-autostart-act", Localization.T("Включить запуск при входе"),
                                              ShellAction.EnableAutostart,
                                              enabled:=Function() Not isPackaged(),
-                                             reason:=Function(c) If(isPackaged(), Localization.T("Автозапуск установленной версии из Store управляется в настройках Windows."), Nothing))),
+                                             reason:=Function(c) If(isPackaged(), Localization.T("Автозапуск установленной версии из Store управляется в настройках Windows."), Nothing),
+                                             visible:=Function() FirstStepsModel.AutostartCommandIsVisible(f()))),
                 StepRow("step.first-operation", Localization.T("Создать первую операцию по расписанию"),
                         Localization.T("Программа копирует, перемещает, удаляет и архивирует файлы по расписанию, пока работает в вашем сеансе входа."),
                         done:=Function() f().AnyOperation,
@@ -90,11 +91,13 @@ Friend NotInheritable Class FirstStepsGroup
 
     Private Shared Function StepCommand(id As String, caption As String, action As ShellAction,
                                         Optional enabled As Func(Of Boolean) = Nothing,
-                                        Optional reason As Func(Of CommandContext, String) = Nothing) As KitCommand
+                                        Optional reason As Func(Of CommandContext, String) = Nothing,
+                                        Optional visible As Func(Of Boolean) = Nothing) As KitCommand
         Return New KitCommand(id, caption, Function(c) ShellActions.Run(action, New KitShellSession(c.Session))) With {
             .Elevated = ShellActions.IsElevated(action),
             .CanRun = Function(c) If(enabled IsNot Nothing, enabled(), ShellActions.CanRun(action)),
-            .DisabledReason = Function(c) If(reason IsNot Nothing, reason(c), ShellActions.DisabledReason(action))}
+            .DisabledReason = Function(c) If(reason IsNot Nothing, reason(c), ShellActions.DisabledReason(action)),
+            .Visible = visible}
     End Function
 
     ''' <summary>6.1: two lines where sharing is installed, the second only in set B.</summary>

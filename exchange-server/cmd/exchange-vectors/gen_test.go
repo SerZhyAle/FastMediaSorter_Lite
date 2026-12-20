@@ -659,6 +659,17 @@ func TestTheFramesCoverEveryEnvelopeEveryReasonAndEveryOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc.Transcripts = append(doc.Transcripts, commandExtra.Transcripts...)
+	// the file frames (1.36, items HT to HZ, ticket FMSWIN-0801) are produced only by the separate files transcript,
+	// accepted here in the same way (ticket FMSWIN-0958)
+	filesJSON, err := generateFilesTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var filesExtra framesDoc
+	if err := json.Unmarshal(filesJSON, &filesExtra); err != nil {
+		t.Fatal(err)
+	}
+	doc.Transcripts = append(doc.Transcripts, filesExtra.Transcripts...)
 	types, reasons := map[string]bool{}, map[string]bool{}
 	var plain, tlsStreams int
 	statuses := map[int]bool{}
@@ -700,6 +711,17 @@ func TestTheFramesCoverEveryEnvelopeEveryReasonAndEveryOpening(t *testing.T) {
 	// reasons `no-receiver` and `duplicate` have no transcript yet.
 	for _, typ := range wire.Types() {
 		if strings.HasPrefix(typ, "ticket-") {
+			continue
+		}
+		// `broadcast-keyframe-hint` (1.34, item HR) is timing-driven and rate-limited; it has no frame in the pinned
+		// frames-v2 corpus and is proven by the rendezvous relay keyframe-hint test (ticket FMSWIN-0958)
+		if typ == wire.TypeBroadcastKeyframeHint {
+			continue
+		}
+		// `session-replaced` (1.41, item IJ) ships in the standalone replaced-control-stream transcript
+		// (`--replaced-control-stream`), not the pinned frames-v2 corpus, and is proven by
+		// TestReplacedControlStreamTranscriptIsDeterministicAndCoversReplacementAndCarryover.
+		if typ == wire.TypeSessionReplaced {
 			continue
 		}
 		if !types[typ] {

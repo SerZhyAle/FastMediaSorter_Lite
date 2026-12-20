@@ -32,9 +32,11 @@ func (e *Engine) Control(cs *ControlStream, first wire.Envelope) {
 	if first == nil && e.hasNewerCtl(sess.DeviceID, sess.AuthSeq) {
 		e.ctlMu.Unlock()
 		unlock()
+		cs.CloseReplacedSync()
 		return
 	}
-	if !e.cfg.Dir.Online(sess.Account, sess.DeviceID, cs) {
+	ok, replaced := e.cfg.Dir.OnlineReplaced(sess.Account, sess.DeviceID, cs)
+	if !ok {
 		e.ctlMu.Unlock()
 		unlock()
 		return // the device was revoked between its hello and now
@@ -49,10 +51,21 @@ func (e *Engine) Control(cs *ControlStream, first wire.Envelope) {
 	unlock()
 	ev := logx.AuditEvent{Op: "device.connect", Remote: cs.st.raw.RemoteAddr().String(), Transport: cs.st.Transport()}
 	auditSession(&ev, sess)
-	e.audit(ev)
-	defer func() { ev.Op = "device.disconnect"; e.audit(ev) }()
+	emitLog, summaries := e.connectLog.AllowConnect(sess.DeviceID, cs.Addr(), ev, e.now())
+	for _, s := range summaries {
+		e.emitConnectSummary(s)
+	}
+	if emitLog {
+		e.audit(ev)
+	}
 	e.cfg.Accounts.Touch(sess.DeviceID)
-	e.cfg.Log.State("online", logx.Device(sess.DeviceID), logx.Addr(cs.Addr()))
+	if emitLog {
+		if replaced {
+			e.cfg.Log.State("online", logx.Device(sess.DeviceID), logx.Addr(cs.Addr()), logx.Text("replaced", "true"))
+		} else {
+			e.cfg.Log.State("online", logx.Device(sess.DeviceID), logx.Addr(cs.Addr()))
+		}
+	}
 	defer func() {
 		e.dropCtl(cs)
 		var heard time.Time
@@ -60,7 +73,12 @@ func (e *Engine) Control(cs *ControlStream, first wire.Envelope) {
 			heard = time.Unix(0, n)
 		}
 		e.cfg.Dir.OfflineAt(sess.Account, sess.DeviceID, cs, heard) // lastSeen = when the device was last heard
-		if !e.cfg.Dir.DeviceOnline(sess.Account, sess.DeviceID) {
+		wentOffline := !e.cfg.Dir.DeviceOnline(sess.Account, sess.DeviceID)
+		if emitLog || wentOffline {
+			ev.Op = "device.disconnect"
+			e.audit(ev)
+		}
+		if wentOffline {
 			e.castDeviceGone(sess.DeviceID) // a replaced stream leaves the device online: its offers stand
 			e.cfg.Log.State("offline", logx.Device(sess.DeviceID))
 		}
@@ -170,7 +188,7 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			status = logx.AuditRefusal("rate-limited")
 			return cs.Send(wire.Refuse(wire.ReasonRateLimited)) == nil
 		}
-		id, err := e.cfg.Dir.BroadcastStartWithHint(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint)
+		id, err := e.cfg.Dir.BroadcastStartFull(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint, m.ListenersFull)
 		if err != nil {
 			e.cfg.Log.Info("broadcast-refused", logx.Device(dev), logx.Text("why", publishWhy(err)))
 			status = logx.AuditRefusal(publishWhy(err))
@@ -185,7 +203,7 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			target, _ = rec.Str("broadcastId")
 		}
 		_, owner, exists := e.cfg.Dir.LiveBroadcast(acct, target)
-		if err := e.cfg.Dir.BroadcastUpdateWithHint(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint); err != nil {
+		if err := e.cfg.Dir.BroadcastUpdateFull(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint, m.ListenersFull); err != nil {
 			status = logx.AuditRefusal(publishWhy(err))
 			return e.refuseOrClose(cs, err)
 		}

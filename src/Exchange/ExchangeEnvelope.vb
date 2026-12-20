@@ -321,6 +321,8 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         ' --- the control stream (7.3, 7.4) ---
         Row("keepalive")
         Row("bye", T("offlineReason", omit:=WhenEmpty))
+        ' DEVICE-EXCHANGE 1.41 section 65 item IJ (FMSWIN-0981): server-to-client notice on a superseded control stream.
+        Row("session-replaced")
         Row("list")
         Row("directory", N("revision"), RL("devices"), RL("resources"), RL("broadcasts"), RL("grants", ExchangeOmit.WhenEmpty))
         Row("subscribe")

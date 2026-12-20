@@ -805,12 +805,8 @@ Friend Module TransferExecutor
         Next
     End Sub
 
-    Private Function HashFile(path As String) As Byte()
-        Using stream As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920)
-            Using sha As SHA256 = SHA256.Create()
-                Return sha.ComputeHash(stream)
-            End Using
-        End Using
+    Private Function HashFile(filePath As String) As Byte()
+        Return FileDoCli.ComputeFileSha256(filePath)
     End Function
 
     ''' <summary>The backup of a replaced destination is no longer needed (the undo window is

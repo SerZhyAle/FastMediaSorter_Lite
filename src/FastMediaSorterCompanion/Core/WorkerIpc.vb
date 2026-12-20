@@ -77,15 +77,26 @@ Public NotInheritable Class WorkerIpc
         If String.IsNullOrEmpty(pipeName) Then Throw New ArgumentNullException(NameOf(pipeName))
         request.schemaVersion = RequestSchema(request)
 
-        Using deadline As New CancellationTokenSource(Math.Max(250, timeoutMs))
-            Try
-                Return SendAsync(request, timeoutMs, pipeName, deadline.Token).GetAwaiter().GetResult()
-            Catch ex As OperationCanceledException
-                ' Cancellation here only ever means our own deadline.
-                Throw New TimeoutException("Companion worker did not answer within " & timeoutMs.ToString() & " ms.", ex)
-            End Try
-        End Using
+        ' FMSWIN-0924: the transport is the kit's (ShareWorkerPipe, the one exchange point of every
+        ' share-worker host); what this host trusts and how it reads the answer stay here.
+        Dim schema As Integer = RequestSchema(request)
+        Dim payload As Byte() = SerializeRequest(request)
+        Dim respText As String
+        Try
+            respText = ShareWorkerPipe.Exchange(payload, timeoutMs, pipeName,
+                                                Sub(pipe) VerifyBeforeWrite(pipe, pipeName, request),
+                                                If(schema = 2, 256 * 1024, 0))
+        Catch ex As InvalidDataException
+            Throw New WorkerExchangeException(WorkerExchangeProblem.Malformed, "Disk response exceeds 256 KiB.", ex)
+        End Try
+        Return ParseResponse(respText, schema)
     End Function
+
+    ''' <summary>The checks this host runs after the connect and before a byte is written.</summary>
+    Private Shared Sub VerifyBeforeWrite(pipe As NamedPipeClientStream, pipeName As String, request As WorkerRequest)
+        VerifyServer(pipe, pipeName)
+        If Not String.IsNullOrEmpty(request.password) AndAlso pipeName = WorkerIpc.PipeName Then VerifyCredentialServer(pipe)
+    End Sub
 
     ''' <summary>
     ''' The exact bytes this host puts on the pipe for <paramref name="request"/> - the ONE
@@ -175,25 +186,6 @@ Public NotInheritable Class WorkerIpc
     ''' </summary>
     Friend Shared ReadOnly ServerVerifierOverrides As New System.Collections.Concurrent.ConcurrentDictionary(Of String, Func(Of Integer, Boolean))(StringComparer.Ordinal)
 
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GetNamedPipeServerProcessId(pipe As SafePipeHandle, ByRef serverProcessId As UInteger) As Boolean
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function OpenProcess(desiredAccess As UInteger, inheritHandle As Boolean, processId As Integer) As IntPtr
-    End Function
-
-    <DllImport("advapi32.dll", SetLastError:=True)>
-    Private Shared Function OpenProcessToken(process As IntPtr, desiredAccess As UInteger, ByRef token As IntPtr) As Boolean
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function CloseHandle(handle As IntPtr) As Boolean
-    End Function
-
-    Private Const PROCESS_QUERY_LIMITED_INFORMATION As UInteger = &H1000UI
-    Private Const TOKEN_QUERY As UInteger = &H8UI
-
     ''' <summary>
     ''' The pipe name is machine-wide, and before the worker creates it (logon, after a crash)
     ''' ANY local account can - with a DACL of its choosing. The client then sent that process
@@ -214,75 +206,18 @@ Public NotInheritable Class WorkerIpc
     ''' <summary>The account a process runs as, or "" when it cannot be read - another
     ''' account's process usually cannot, which is exactly the answer "not ours".</summary>
     Friend Shared Function ProcessOwnerSid(pid As Integer) As String
-        Dim proc As IntPtr = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        If proc = IntPtr.Zero Then Return ""
-        Try
-            Dim token As IntPtr = IntPtr.Zero
-            If Not OpenProcessToken(proc, TOKEN_QUERY, token) Then Return ""
-            Try
-                Using id As New WindowsIdentity(token)
-                    Return If(id.User?.Value, "")
-                End Using
-            Finally
-                CloseHandle(token)
-            End Try
-        Catch
-            Return ""
-        Finally
-            CloseHandle(proc)
-        End Try
+        Return ShareWorkerPipe.ProcessOwnerSid(pid)
     End Function
 
     ''' <summary>Refuses the exchange BEFORE a byte of the request is written when the
     ''' server is not one we trust.</summary>
     Private Shared Sub VerifyServer(pipe As NamedPipeClientStream, pipeName As String)
-        Dim pid As UInteger
-        Dim known As Boolean = GetNamedPipeServerProcessId(pipe.SafePipeHandle, pid)
+        Dim pid As Integer = ShareWorkerPipe.ServerProcessId(pipe)
         Dim verifier As Func(Of Integer, Boolean) = Nothing
         If Not ServerVerifierOverrides.TryGetValue(pipeName, verifier) Then verifier = AddressOf IsTrustedServer
-        If known AndAlso verifier(CInt(pid)) Then Return
+        If pid > 0 AndAlso verifier(pid) Then Return
         Throw New WorkerExchangeException(WorkerExchangeProblem.NotOurWorker, "The control pipe is held by an untrusted process.")
     End Sub
-
-    ''' <summary>The exchange itself, fully asynchronous so the deadline can actually
-    ''' interrupt it - a synchronous pipe Read cannot be cancelled.</summary>
-    Private Shared Async Function SendAsync(request As WorkerRequest,
-                                            timeoutMs As Integer,
-                                            pipeName As String,
-                                            ct As CancellationToken) As Task(Of WorkerResponse)
-        Using pipe As New NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous)
-            Await pipe.ConnectAsync(timeoutMs, ct).ConfigureAwait(False)
-            VerifyServer(pipe, pipeName)
-            If Not String.IsNullOrEmpty(request.password) AndAlso pipeName = WorkerIpc.PipeName Then VerifyCredentialServer(pipe)
-
-            Dim payload As Byte() = SerializeRequest(request)
-            Try
-                Await pipe.WriteAsync(payload, 0, payload.Length, ct).ConfigureAwait(False)
-                Await pipe.FlushAsync(ct).ConfigureAwait(False)
-            Finally
-                Array.Clear(payload)
-            End Try
-
-            ' No length prefix - read until the worker closes its end.
-            Dim respText As String
-            Using ms As New MemoryStream()
-                Dim buffer(8191) As Byte
-                Do
-                    Dim n As Integer = Await pipe.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(False)
-                    If n <= 0 Then Exit Do
-                    If RequestSchema(request) = 2 AndAlso ms.Length + n > 256 * 1024 Then Throw New WorkerExchangeException(WorkerExchangeProblem.Malformed, "Disk response exceeds 256 KiB.")
-                    ms.Write(buffer, 0, n)
-                Loop
-                respText = Encoding.UTF8.GetString(ms.ToArray())
-            End Using
-
-            If String.IsNullOrEmpty(respText) Then
-                Throw New IOException("Companion worker closed the pipe without a response.")
-            End If
-
-            Return ParseResponse(respText, RequestSchema(request))
-        End Using
-    End Function
 
     ''' <summary>
     ''' WORKER-IPC section 6 rule 3: a <c>schemaVersion</c> above the reader's own is refused
@@ -318,34 +253,21 @@ Public NotInheritable Class WorkerIpc
         Throw New WorkerVersionRefusedException(response.SchemaVersion, understoodSchema)
     End Sub
 
+    ''' <summary>A request that carries a password goes only to the bundled worker image: this account's own
+    ''' fms-share-worker.exe, or the service's copy when it runs from Program Files.</summary>
     Private Shared Sub VerifyCredentialServer(pipe As NamedPipeClientStream)
-        Dim pid As UInteger
-        If GetNamedPipeServerProcessId(pipe.SafePipeHandle, pid) Then
-            Try
-                Dim handle As IntPtr = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, CInt(pid))
-                If handle = IntPtr.Zero Then Throw New IOException("Cannot query the worker image.")
-                Try
-                    Dim pathBuffer As New StringBuilder(32768)
-                    Dim length As Integer = pathBuffer.Capacity
-                    If Not QueryFullProcessImageName(handle, 0, pathBuffer, length) Then Throw New IOException("Cannot read the worker image.")
-                    Dim path As String = pathBuffer.ToString()
-                    If String.Equals(IO.Path.GetFileName(path), "fms-share-worker.exe", StringComparison.OrdinalIgnoreCase) Then
-                        If ServiceControl.ServiceProcessId() <> CInt(pid) OrElse
-                           path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) & "\", StringComparison.OrdinalIgnoreCase) OrElse
-                           path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) & "\", StringComparison.OrdinalIgnoreCase) Then Return
-                    End If
-                Finally
-                    CloseHandle(handle)
-                End Try
-            Catch
-            End Try
-        End If
+        Try
+            Dim pid As Integer = ShareWorkerPipe.ServerProcessId(pipe)
+            Dim path As String = ShareWorkerPipe.ProcessImagePath(pid)
+            If path.Length > 0 AndAlso String.Equals(IO.Path.GetFileName(path), "fms-share-worker.exe", StringComparison.OrdinalIgnoreCase) Then
+                If ServiceControl.ServiceProcessId() <> pid OrElse
+                   path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) & "\", StringComparison.OrdinalIgnoreCase) OrElse
+                   path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) & "\", StringComparison.OrdinalIgnoreCase) Then Return
+            End If
+        Catch
+        End Try
         Throw New WorkerExchangeException(WorkerExchangeProblem.NotOurWorker, "Credential receiver identity could not be verified.")
     End Sub
-
-    <DllImport("kernel32.dll", CharSet:=CharSet.Unicode, SetLastError:=True)>
-    Private Shared Function QueryFullProcessImageName(process As IntPtr, flags As UInteger, path As StringBuilder, ByRef size As Integer) As Boolean
-    End Function
 
 End Class
 

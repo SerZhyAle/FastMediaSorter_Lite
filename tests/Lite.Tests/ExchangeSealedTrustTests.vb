@@ -878,15 +878,15 @@ Public Class ExchangeSealedTrustTests
     <Fact>
     Public Sub HasOtherDevice_and_NoRecipientMessage_separate_no_other_device_from_e2e_missing()
         Dim r As New Rig()
-        Dim emptyDir As ExchangeDirectorySnapshot = Snap(1, r.SelfRec())
+        r.Show(1, r.SelfRec())
         Assert.False(ExchangeSealedRecipients.HasOtherDevice(Nothing))
-        Assert.False(ExchangeSealedRecipients.HasOtherDevice(emptyDir))
-        Assert.Same(ConnectionDiagnosisMessages.NoOtherDevice, ExchangeSealedRecipients.NoRecipientMessage(True, emptyDir))
-        Assert.Same(ConnectionDiagnosisMessages.E2eMissing, ExchangeSealedRecipients.NoRecipientMessage(False, emptyDir))
+        Assert.False(ExchangeSealedRecipients.HasOtherDevice(r.Recipients))
+        Assert.Same(ConnectionDiagnosisMessages.NoOtherDevice, ExchangeSealedRecipients.NoRecipientMessage(True, r.Recipients))
+        Assert.Same(ConnectionDiagnosisMessages.E2eMissing, ExchangeSealedRecipients.NoRecipientMessage(False, r.Recipients))
 
-        Dim withPhone As ExchangeDirectorySnapshot = Snap(2, r.SelfRec(), Rec(Phone, "Phone", ""))
-        Assert.True(ExchangeSealedRecipients.HasOtherDevice(withPhone))
-        Assert.Same(ConnectionDiagnosisMessages.E2eMissing, ExchangeSealedRecipients.NoRecipientMessage(True, withPhone))
+        r.Show(2, r.SelfRec(), Rec(Phone, "Phone", ""))
+        Assert.True(ExchangeSealedRecipients.HasOtherDevice(r.Recipients))
+        Assert.Same(ConnectionDiagnosisMessages.E2eMissing, ExchangeSealedRecipients.NoRecipientMessage(True, r.Recipients))
     End Sub
 
 End Class

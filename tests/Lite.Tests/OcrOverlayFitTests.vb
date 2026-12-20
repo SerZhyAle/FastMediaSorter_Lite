@@ -253,4 +253,73 @@ Public Class OcrOverlayFitTests
         Assert.Equal(55, OcrOverlayFit.MedianLineHeight(noBoxes))
     End Sub
 
+    ' --- type size (em), not ink height ---------------------------------------
+
+    <Theory>
+    <InlineData("so", OcrOverlayFit.XHeightInk)>
+    <InlineData("Kate", OcrOverlayFit.OneExtensionInk)>
+    <InlineData("you", OcrOverlayFit.OneExtensionInk)>
+    <InlineData("by", OcrOverlayFit.BothExtensionsInk)>
+    <InlineData("мама", OcrOverlayFit.XHeightInk)>
+    <InlineData("мой", OcrOverlayFit.OneExtensionInk)>
+    <InlineData("to", 0.0)>
+    <InlineData("me,", 0.0)>
+    <InlineData("漢字", 0.0)>
+    <InlineData("...", 0.0)>
+    Public Sub InkShare_ReadsTheLettersOfTheWord(sample As String, expected As Double)
+        Assert.Equal(expected, OcrOverlayFit.InkShareOfEm(sample), 6)
+    End Sub
+
+    Private Shared Function Spelled(boxHeight As Integer, left As Integer, right As Integer,
+                                    ParamArray words As String()) As OcrLine
+        Dim l As New OcrLine With {.Box = New Rectangle(left, 0, right - left, boxHeight)}
+        For i As Integer = 0 To words.Length - 1 Step 2
+            l.Words.Add(New OcrWord With {.Text = words(i), .Box = New Rectangle(0, 0, 20, Integer.Parse(words(i + 1)))})
+        Next
+        Return l
+    End Function
+
+    <Fact>
+    Public Sub TypeSize_IsTheSourceEm_NotTheInkHeight()
+        ' Measured on a real page set at about 70 px: ink heights 39, 52 and 65.
+        Dim b As New OcrBlock
+        b.Lines.Add(Spelled(65, 0, 500, "so", "39", "has", "52", "by", "67"))
+
+        Assert.InRange(OcrOverlayFit.EstimateTypeSize(b), 66.0, 74.0)
+    End Sub
+
+    <Fact>
+    Public Sub TypeSize_WithNoWordThatCanTell_KeepsTheInkMedian()
+        Dim b As New OcrBlock
+        b.Lines.Add(Spelled(40, 0, 500, "漢字", "40"))
+
+        Assert.Equal(40.0, OcrOverlayFit.EstimateTypeSize(b), 6)
+    End Sub
+
+    ' --- alignment (OCR-PIPELINE 1.9 D) ----------------------------------------
+
+    Private Shared Function Paragraph(ParamArray edges As Integer()) As OcrBlock
+        Dim b As New OcrBlock
+        For i As Integer = 0 To edges.Length - 1 Step 2
+            b.Lines.Add(Spelled(40, edges(i), edges(i + 1), "text", "40"))
+        Next
+        Return b
+    End Function
+
+    <Fact>
+    Public Sub Alignment_RaggedRightProse_IsStartAligned()
+        Assert.True(OcrOverlayFit.IsStartAligned(Paragraph(100, 900, 104, 820, 101, 950)))
+    End Sub
+
+    <Fact>
+    Public Sub Alignment_CentredLettering_AndASingleLine_StayCentred()
+        Assert.False(OcrOverlayFit.IsStartAligned(Paragraph(100, 900, 200, 800, 150, 850, 260, 740)))
+        Assert.False(OcrOverlayFit.IsStartAligned(Paragraph(100, 900)))
+    End Sub
+
+    <Fact>
+    Public Sub Alignment_AnIndentedOrGluedFirstLine_DoesNotCentreTheParagraph()
+        Assert.True(OcrOverlayFit.IsStartAligned(Paragraph(780, 1330, 113, 1870, 118, 1817, 117, 1996, 118, 1642)))
+    End Sub
+
 End Class

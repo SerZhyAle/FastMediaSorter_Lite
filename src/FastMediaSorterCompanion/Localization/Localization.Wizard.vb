@@ -202,10 +202,6 @@ Partial Public NotInheritable Class Localization
             "Hidden", "Приховані", "Versteckte", "Nascosti", "Ocultos", "Masqués", "Ocultos",
             "المخفية", "छिपे हुए", "লুকানো", "پوشیدہ", "隐藏")
 
-        Add("Только чтение",
-            "Read-only", "Лише читання", "Schreibgeschützt", "Sola lettura", "Solo lectura",
-            "Lecture seule", "Somente leitura", "للقراءة فقط", "केवल पढ़ने योग्य",
-            "শুধু পঠনযোগ্য", "صرف پڑھنے کے لیے", "只读")
 
         Add("RO-подсказка",
             "RO hint", "RO-підказка", "RO-Hinweis", "Suggerimento RO", "Indicación RO",

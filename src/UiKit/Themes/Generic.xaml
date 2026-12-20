@@ -1352,7 +1352,8 @@
                                         <Binding Path="Caption" />
                                     </TextBlock.Text>
                                 </TextBlock>
-                                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center"
+                                            Visibility="{Binding ShowRowCount, Converter={StaticResource Rows.BoolToVis}}">
                                     <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
                                     <TextBlock Foreground="{DynamicResource Theme.BandMuted}"
                                                FontSize="{DynamicResource Metric.Text}"
@@ -2531,6 +2532,13 @@
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
                                 <Condition Property="IsCapturing" Value="True" />
+                                <Condition Property="Text" Value="" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="PART_Prompt" Property="Visibility" Value="Visible" />
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="TestsKeys" Value="True" />
                                 <Condition Property="Text" Value="" />
                             </MultiTrigger.Conditions>
                             <Setter TargetName="PART_Prompt" Property="Visibility" Value="Visible" />

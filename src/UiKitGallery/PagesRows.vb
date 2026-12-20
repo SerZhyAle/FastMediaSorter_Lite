@@ -139,4 +139,101 @@ Friend NotInheritable Class RowPages
         }
     End Function
 
+    ''' <summary>FMSWIN-0895: the page-level "Reset this page" with its one confirmation and its Undo. Change a row,
+    ''' press the command in the header: the list names what returns to its default; Undo brings it all back.</summary>
+    Friend Shared Function ResetThisPage() As PageNode
+        Dim notify As Boolean = False
+        Dim folder As String = "D:\Gallery\Captures"
+        Dim quality As Integer = 60
+        Dim format As String = "jpg"
+        Dim kept As String = "Not part of the reset: this row states no default."
+
+        Dim page As New SettingsPage With {
+            .ResetThisPage = True,
+            .Groups = New SettingGroup() {
+                New SettingGroup("reset-rows", "Rows with a stated default") With {
+                    .Rows = New SettingBase() {
+                        New BoolSetting("reset-notify", "Show a notice when a capture is saved") With {
+                            .Read = Function() notify, .Write = Sub(v) notify = v, .DefaultValue = Function() True},
+                        New PathSetting("reset-folder", "Capture folder") With {
+                            .PathKind = PathKind.Folder,
+                            .Read = Function() folder, .Write = Sub(v) folder = If(v, folder),
+                            .DefaultValue = Function() "D:\Gallery\Captures"},
+                        New SliderSetting("reset-quality", "Quality") With {
+                            .Minimum = 10, .Maximum = 100, .TickEvery = 10,
+                            .ValueText = Function(v) v & " %",
+                            .Read = Function() quality, .Write = Sub(v) quality = v, .DefaultValue = Function() 80},
+                        New ChoiceSetting("reset-format", "File format") With {
+                            .Choices = Function() New ChoiceItem() {
+                                New ChoiceItem("png", "PNG picture"), New ChoiceItem("jpg", "JPEG picture")},
+                            .Read = Function() format, .Write = Sub(v) format = v, .DefaultValue = Function() "png"}
+                    }
+                },
+                New SettingGroup("reset-left", "Rows the reset leaves alone") With {
+                    .Rows = New SettingBase() {
+                        New TextSetting("reset-kept", "A row with no stated default") With {
+                            .Description = "Nothing to return to, so the reset does not touch it.",
+                            .Read = Function() kept, .Write = Sub(v) kept = v}
+                    }
+                }
+            }
+        }
+        Return New PageNode("page-reset", "Reset this page", "action.undo") With {
+            .Purpose = "The first three rows start away from their defaults. Press Reset this page: one question lists what returns to its default; Undo reset brings it back.",
+            .Content = Function() page
+        }
+    End Function
+
+    ''' <summary>FMSWIN-0896: "Export all settings" and "Import settings" with its preview and Undo. Only the rows declared
+    ''' portable go into the file; the folder row is declared too and still never does (a local path), and the last row is
+    ''' not declared. Export, change a row, import the file back: the preview names what would change.</summary>
+    Friend Shared Function SettingsTransfer() As PageNode
+        Dim notify As Boolean = False
+        Dim folder As String = "D:\Gallery\Captures"
+        Dim quality As Integer = 60
+        Dim format As String = "jpg"
+        Dim recent As String = "Not in the file: this row is not declared portable."
+
+        Dim page As New SettingsPage With {
+            .Groups = New SettingGroup() {
+                New SettingGroup("transfer-rows", "Rows that travel in the file") With {
+                    .Rows = New SettingBase() {
+                        New BoolSetting("transfer-notify", "Show a notice when a capture is saved") With {
+                            .Portable = True,
+                            .Read = Function() notify, .Write = Sub(v) notify = v, .DefaultValue = Function() True},
+                        New SliderSetting("transfer-quality", "Quality") With {
+                            .Portable = True, .Minimum = 10, .Maximum = 100, .TickEvery = 10,
+                            .ValueText = Function(v) v & " %",
+                            .Read = Function() quality, .Write = Sub(v) quality = v, .DefaultValue = Function() 80},
+                        New ChoiceSetting("transfer-format", "File format") With {
+                            .Portable = True,
+                            .Choices = Function() New ChoiceItem() {
+                                New ChoiceItem("png", "PNG picture"), New ChoiceItem("jpg", "JPEG picture")},
+                            .Read = Function() format, .Write = Sub(v) format = v, .DefaultValue = Function() "png"}
+                    }
+                },
+                New SettingGroup("transfer-left", "Rows that never travel") With {
+                    .Rows = New SettingBase() {
+                        New PathSetting("transfer-folder", "Capture folder") With {
+                            .Portable = True, .PathKind = PathKind.Folder,
+                            .Description = "A local path: never written to the file, even though it is declared.",
+                            .Read = Function() folder, .Write = Sub(v) folder = If(v, folder)},
+                        New TextSetting("transfer-recent", "Last capture") With {
+                            .Description = "A history: not declared, so never written.",
+                            .Read = Function() recent, .Write = Sub(v) recent = v}
+                    }
+                }
+            }
+        }
+        Dim controller As New Sza.UiKit.Shell.SettingsTransferController(
+            New TransferPart() {New TransferPart("gallery", "Showcase page", page)}, "uikit-gallery",
+            Function() Nothing, Function() Nothing)
+        page.Commands = controller.Commands
+
+        Return New PageNode("page-transfer", "Export and import settings", "action.undo") With {
+            .Purpose = "Export all settings writes one readable file. Import settings previews it, takes all or the ticked pages (merged, or replacing), and Undo import takes it back. Passwords, window positions, caches, history and folder paths never go into the file.",
+            .Content = Function() page
+        }
+    End Function
+
 End Class

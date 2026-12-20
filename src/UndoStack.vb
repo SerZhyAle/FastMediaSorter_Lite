@@ -108,6 +108,7 @@ Friend NotInheritable Class BatchUndoItem
     ''' was not in the list on screen.</summary>
     Public Property ListIndex As Integer = -1
     Public Property DeletedAtUtc As DateTime
+    Public Property FileDoUndoRunId As Long
     Public Property PermanentDeleteReason As PermanentReason
 End Class
 
@@ -170,6 +171,7 @@ Friend Module BatchUndoPlanner
                         .Kind = FileOpKind.MoveUndo,
                         .Source = item.Destination,
                         .Destination = item.Source,
+                        .FileDoUndoRunId = item.FileDoUndoRunId,
                         .ListIndex = item.ListIndex})
                 Case UndoPlan.DeleteTheCopy
                     plan.Inverse.Add(New BatchOp With {
@@ -183,6 +185,7 @@ Friend Module BatchUndoPlanner
                         .Source = item.Source,
                         .Destination = If(resolveFreeName Is Nothing, item.Source, resolveFreeName(item.Source)),
                         .DeletedAtUtc = item.DeletedAtUtc,
+                        .FileDoUndoRunId = item.FileDoUndoRunId,
                         .ListIndex = item.ListIndex})
                 Case UndoPlan.RefusePermanent
                     plan.NotReturnable.Add(item)

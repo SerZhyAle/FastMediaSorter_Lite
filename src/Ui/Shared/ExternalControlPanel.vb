@@ -245,6 +245,15 @@ Friend NotInheritable Class ExternalControlPanel
         For Each item As ExternalControlPanelVerb In grp.Verbs
             Dim verb As RemoteControlOfferedVerb = item.Verb
             If verb Is Nothing Then Continue For
+            If String.Equals(verb.Name, RemoteControlPhoneQuestion.CancelVerb, StringComparison.Ordinal) Then
+                ' listed only while a question waits; the withdrawal carries the question-id itself (rule 30)
+                cmds.Add(New KitCommand(ExternalControlElementIds.DoCommand(verb.Name), item.ButtonCaption,
+                    Function(c)
+                        runtime.WithdrawQuestion(chosen.DeviceId)
+                        Return c.Session.RefreshAsync()
+                    End Function))
+                Continue For
+            End If
             Select Case item.Kind
                 Case ExternalControlVerbKind.MediaButtons
                     For Each act As String In New String() {"previous", "play-pause", "next", "stop"}
@@ -295,6 +304,10 @@ Friend NotInheritable Class ExternalControlPanel
                                         chosen As RemoteControlTargetDevice,
                                         item As ExternalControlPanelVerb)
         Dim verb As RemoteControlOfferedVerb = item.Verb
+        If String.Equals(verb.Name, RemoteControlPhoneQuestion.AskVerb, StringComparison.Ordinal) Then
+            AppendQuestionForm(rows, runtime, chosen, item)
+            Return
+        End If
         Dim fields As New List(Of ExternalControlPanelField)(item.RequiredFields)
         If runtime.ShowMoreArgs() Then fields.AddRange(item.OptionalFields)
         For Each f As ExternalControlPanelField In fields
@@ -362,6 +375,67 @@ Friend NotInheritable Class ExternalControlPanel
             .SearchOnlyCaption = True,
             .Commands = actions.ToArray()})
     End Sub
+
+    ''' <summary>The `device ask` fields (rule 30): the question, two to four answers (the manifest's one string array, one row
+    ''' per answer) and, behind `more`, the timeout. No `question-id` field: the controller chooses it.</summary>
+    Private Shared Sub AppendQuestionForm(rows As List(Of SettingBase),
+                                          runtime As ExternalControlControllerHost,
+                                          chosen As RemoteControlTargetDevice,
+                                          item As ExternalControlPanelVerb)
+        Const QuestionArg As String = "question"
+        Const OptionsArg As String = "options"
+        Const TimeoutArg As String = "timeout-seconds"
+        Dim verbName As String = item.Verb.Name
+        Dim answerArgs As String() = Enumerable.Range(1, RemoteControlPhoneQuestion.MaxOptions).Select(
+            Function(n) OptionsArg & "-" & n.ToString(CultureInfo.InvariantCulture)).ToArray()
+
+        rows.Add(QuestionRow(runtime, verbName, QuestionArg, ExternalControlWords.StandardFieldCaption(QuestionArg),
+                             RemoteControlPhoneQuestion.MaxQuestionChars, String.Empty))
+        For i As Integer = 0 To answerArgs.Length - 1
+            rows.Add(QuestionRow(runtime, verbName, answerArgs(i),
+                                 String.Format(CultureInfo.CurrentCulture, "{0} {1}", ExternalControlWords.StandardFieldCaption(OptionsArg), i + 1),
+                                 RemoteControlPhoneQuestion.MaxOptionChars, String.Empty))
+        Next
+        Dim defaultSeconds As String = RemoteControlPhoneQuestion.DefaultSeconds.ToString(CultureInfo.InvariantCulture)
+        If runtime.ShowMoreArgs() Then
+            rows.Add(QuestionRow(runtime, verbName, TimeoutArg, ExternalControlWords.StandardFieldCaption(TimeoutArg), 4, defaultSeconds))
+        End If
+
+        Dim more As New KitCommand(ExternalControlKeys.More, W(ExternalControlKeys.More),
+            Function(c)
+                runtime.ToggleShowMoreArgs()
+                Return c.Session.RefreshAsync()
+            End Function) With {
+            .Checked = Function() runtime.ShowMoreArgs()}
+        Dim send As New KitCommand(ExternalControlKeys.Send, W(ExternalControlKeys.Send),
+            Function(c)
+                Dim answers As List(Of String) = answerArgs.Select(Function(a) runtime.ArgText(verbName, a).Trim()).
+                                                           Where(Function(t) t.Length > 0).ToList()
+                Dim secondsText As String = runtime.ArgText(verbName, TimeoutArg).Trim()
+                If secondsText.Length = 0 Then secondsText = defaultSeconds
+                Dim seconds As Integer
+                If Not Integer.TryParse(secondsText, NumberStyles.None, CultureInfo.InvariantCulture, seconds) Then seconds = 0
+                Dim ignore = runtime.AskQuestionAsync(runtime.ArgText(verbName, QuestionArg).Trim(), answers, seconds)
+                Return c.Session.RefreshAsync()
+            End Function) With {
+            .Rank = CommandRank.Primary,
+            .Glyph = "action.confirm",
+            .CanRun = Function(c) Not runtime.IsQuestionWaiting(chosen.DeviceId)}
+        rows.Add(New ActionSetting("arg-actions." & ExternalControlElementIds.VerbSlug(verbName), item.Caption) With {
+            .SearchOnlyCaption = True,
+            .Commands = New KitCommand() {more, send}})
+    End Sub
+
+    Private Shared Function QuestionRow(runtime As ExternalControlControllerHost, verbName As String, argName As String,
+                                        caption As String, maxLength As Integer, fallback As String) As SettingBase
+        Return New TextSetting(ExternalControlElementIds.Arg(verbName, argName), caption) With {
+            .Read = Function()
+                        Dim txt As String = runtime.ArgText(verbName, argName)
+                        Return If(txt.Length > 0, txt, fallback)
+                    End Function,
+            .Write = Sub(text) runtime.SetArgText(verbName, argName, text),
+            .MaxLength = maxLength}
+    End Function
 
     Private Shared Sub AppendListRows(rows As List(Of SettingBase),
                                       runtime As ExternalControlControllerHost,
@@ -457,7 +531,7 @@ Friend NotInheritable Class ExternalControlPanel
                     Function(r) SentVerbLabel(runtime, r.Verb, ports.VerbSummary)) With {
                     .Weight = 3, .MinWidth = 160, .Sortable = False},
                 New ListColumn(Of RemoteControlSentCommand)("result", Localization.T("Результат"),
-                    Function(r) ExternalControlWords.OutcomeWord(r.OutcomeToken)) With {
+                    Function(r) If(r.Detail.Length > 0, r.Detail, ExternalControlWords.OutcomeWord(r.OutcomeToken))) With {
                     .Weight = 1, .MinWidth = 110, .Sortable = False, .Tone = Function(r) OutcomeTone(r.OutcomeToken)}},
             .Empty = Function() New EmptyState(W(ExternalControlKeys.C3Empty)) With {.AutomationId = ExternalControlKeys.C3Empty}}
         Return New SettingGroup(ExternalControlKeys.C3, W(ExternalControlKeys.C3)) With {
@@ -491,7 +565,8 @@ Friend NotInheritable Class ExternalControlPanel
             manifest,
             ExternalControlWords.ProgramDisplayName(rawProgram),
             runtime.IsPowerCountdownActive(chosen.DeviceId),
-            PanelText())
+            PanelText(),
+            runtime.IsQuestionWaiting(chosen.DeviceId))
     End Function
 
     Private Shared Function PanelText() As ExternalControlPanelText
@@ -539,6 +614,11 @@ Friend NotInheritable Class ExternalControlPanel
 
     Private Shared Function AnswerTone(outcome As RemoteControlSendOutcome) As Tone
         If outcome Is Nothing OrElse outcome.Answer Is Nothing Then Return Tone.Neutral
+        ' a question nobody answered or the person withdrew is no error
+        If outcome.Sent IsNot Nothing Then
+            If outcome.Sent.OutcomeToken = ExternalControlKeys.OutcomeAskWithdrawn Then Return Tone.Neutral
+            If outcome.Sent.OutcomeToken = ExternalControlKeys.OutcomeNoReply Then Return Tone.Warning
+        End If
         Select Case outcome.Answer.Status
             Case RemoteControlStatus.Done, RemoteControlStatus.Accepted : Return Tone.Ok
             Case RemoteControlStatus.Failed, RemoteControlStatus.Refused : Return Tone.Danger
@@ -550,7 +630,7 @@ Friend NotInheritable Class ExternalControlPanel
         Select Case token
             Case ExternalControlKeys.OutcomeDone, ExternalControlKeys.OutcomeAccepted : Return Tone.Ok
             Case ExternalControlKeys.OutcomeFailed, ExternalControlKeys.OutcomeSealedFailed : Return Tone.Danger
-            Case ExternalControlKeys.OutcomeDeclined : Return Tone.Neutral
+            Case ExternalControlKeys.OutcomeDeclined, ExternalControlKeys.OutcomeAskWithdrawn : Return Tone.Neutral
             Case Else : Return Tone.Warning
         End Select
     End Function

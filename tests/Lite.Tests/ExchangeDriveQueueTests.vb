@@ -303,6 +303,19 @@ Public Class ExchangeDriveQueueTests
     End Function
 
     <Fact>
+    Public Async Function A_version_2_kind_without_schema_version_2_is_skipped_and_kept() As Task
+        Dim rig As New DriveRig()
+        Dim b As Device = NewDevice(rig, IdB, "Laptop")
+        For Each kind As String In {"FILES", "CLIPBOARD", "REQUEST", "REPLY", "COMMAND_REQUEST", "COMMAND_RESULT"}
+            Dim id As String = "bare-" & kind
+            SeedPacket(rig, id, "{""packetId"":""" & id & """,""createdAtEpochMs"":1,""senderDeviceName"":""Pixel"",""targetDeviceName"":null,""payloadKind"":""" & kind & """,""fileNames"":[],""totalSizeBytes"":0,""ttlDays"":3,""status"":""PENDING""}")
+        Next
+        Dim poll As ExchangeDriveQueuePoll = Await PollOf(b)
+        Assert.Empty(poll.Packets)
+        Assert.Equal(6, rig.Drive.Children(QueueFolder(rig).Id).Count())
+    End Function
+
+    <Fact>
     Public Async Function The_person_can_delete_any_packet_of_the_queue() As Task
         Dim rig As New DriveRig()
         Dim a As Device = NewDevice(rig, IdA, "Office PC")

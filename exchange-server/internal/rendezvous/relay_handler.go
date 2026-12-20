@@ -491,7 +491,7 @@ func (r *Relay) Listen(st *Stream, id string) {
 		return
 	}
 
-	b, ct, adm := r.admit(id, t.MaxListeners)
+	b, ct, adm := r.admit(id, t.MaxListeners, t.ListenersFull)
 	switch adm {
 	case noUpload: // a live broadcast whose upload is not attached (yet): the producer sends broadcast-start before it uploads
 		_ = st.WriteRaw(wire.HTTPResponse(503, 1))
@@ -637,13 +637,18 @@ func (r *Relay) pairMatches(verifiers []wire.Verifier, user, password string) bo
 
 // admit counts a listener in, unless the broadcast has no upload, or its `maxListeners` (counting the
 // tunnels brokered for it, item M), the deployment's per-broadcast ceiling or the deployment's total of
-// relay listeners is reached. `0` means no cap of the producer's own.
-func (r *Relay) admit(id string, maxListeners int) (*bcast, string, admission) {
+// relay listeners is reached. `0` means no cap of the producer's own. listenersFull (item IF) is the producer's
+// "no room": while true no new listener is admitted, whatever maxListeners says, and a listener already connected
+// is not touched (this is the admission step only).
+func (r *Relay) admit(id string, maxListeners int, listenersFull bool) (*bcast, string, admission) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b := r.bc[id]
 	if r.closed || b == nil || b.ended || b.upload == nil {
 		return nil, "", noUpload
+	}
+	if listenersFull {
+		return nil, "", full
 	}
 	limit := r.cfg.ListenersPerBcast
 	if maxListeners > 0 && maxListeners < limit {

@@ -64,82 +64,38 @@ Friend Module ShareManagerObserve
         Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(count), data)
     End Function
 
+    ' --- file received-folder ---------------------------------------------------------------------------
+
+    ''' <summary>The answer of <c>file received-folder</c>, the same in a running manager and in the one-shot process: the folder
+    ''' the received files land in (<see cref="ClipboardSettings.ReceivedFolder"/>). The message is the path itself, so the plain
+    ''' output is usable as it is. It reads the setting and nothing else.</summary>
+    Friend Function ReceivedFolderResponse(requestId As String) As CommandResponse
+        Dim folder As String = ClipboardSettings.ReceivedFolder()
+        Dim data As New JsonObject()
+        data.Add("folder", folder)
+        Return CommandResponse.Done(requestId, folder, data)
+    End Function
+
     ' --- schedule list ----------------------------------------------------------------------------------
 
     Friend Function ActionToken(action As ScheduledAction) As String
-        Select Case action
-            Case ScheduledAction.Copy : Return ShareManagerCommandTable.ActionCopy
-            Case ScheduledAction.Move : Return ShareManagerCommandTable.ActionMove
-            Case ScheduledAction.Delete : Return ShareManagerCommandTable.ActionDelete
-            Case ScheduledAction.Archive : Return ShareManagerCommandTable.ActionArchive
-            Case ScheduledAction.FillFreeSpace : Return ShareManagerCommandTable.ActionFillFreeSpace
-            Case ScheduledAction.Backup : Return ShareManagerCommandTable.ActionBackup
-            Case Else : Return ShareManagerCommandTable.ActionUnknown
-        End Select
+        Return ScheduledCommandLogic.ActionToken(action)
     End Function
 
     Friend Function ResultToken(outcome As ScheduledRunOutcome) As String
-        Select Case outcome
-            Case ScheduledRunOutcome.None : Return ShareManagerCommandTable.ResultNone
-            Case ScheduledRunOutcome.Ok : Return ShareManagerCommandTable.ResultOk
-            Case ScheduledRunOutcome.Failed : Return ShareManagerCommandTable.ResultFailed
-            Case ScheduledRunOutcome.Refused : Return ShareManagerCommandTable.ResultRefused
-            Case ScheduledRunOutcome.Wall : Return ShareManagerCommandTable.ResultWall
-            Case ScheduledRunOutcome.Cancelled : Return ShareManagerCommandTable.ResultCancelled
-            Case ScheduledRunOutcome.Skipped : Return ShareManagerCommandTable.ResultSkipped
-            Case Else : Return ShareManagerCommandTable.ResultUnknown
-        End Select
+        Return ScheduledCommandLogic.ResultToken(outcome)
     End Function
 
-    ''' <summary>The next run as ISO 8601 with the zone's offset, or Nothing while the scheduler does not arm the operation (it
-    ''' is off, or parked until someone edits it). Computed by the one next-slot function the arming and the editor use, from the
-    ''' clock - never read from the record, which is only as fresh as the last time a manager ran.</summary>
     Friend Function NextRunText(op As ScheduledOperation, now As DateTime, zone As TimeZoneInfo) As String
-        If op Is Nothing OrElse Not op.IsArmable Then Return Nothing
-        Dim tz As TimeZoneInfo = If(zone, TimeZoneInfo.Local)
-        Dim slot As DateTime = DateTime.SpecifyKind(ScheduleMath.NextSlot(op, now, tz), DateTimeKind.Unspecified)
-        Return New DateTimeOffset(slot, tz.GetUtcOffset(slot)).ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)
+        Return ScheduledCommandLogic.NextRunText(op, now, zone)
     End Function
 
-    Friend Function RetentionToken(op As ScheduledOperation) As String
-        If op Is Nothing OrElse op.BackupRetention <> BackupRetentionMode.Dated Then
-            Return ShareManagerCommandTable.RetentionGenerations
-        End If
-        Return If(op.BackupKeepMonthly, ShareManagerCommandTable.RetentionKeepDaysMonthly, ShareManagerCommandTable.RetentionKeepDays)
-    End Function
-
-    ''' <summary>One object per operation: its id, the name its owner gave it, the action and last result as closed tokens, the
-    ''' source and destination (as the Scheduled operations window shows them), the switch, daily time and interval, the next run
-    ''' and, for backups, retention settings. No file name, credential or error text of the record is read.</summary>
+    ''' <summary>The data of <c>schedule list</c>; the rows and their member names are the library's (FMSWIN-0964).</summary>
     Friend Function ScheduleListData(operations As IEnumerable(Of ScheduledOperation), now As DateTime, zone As TimeZoneInfo) As JsonObject
         Dim list As New List(Of Object)()
-        If operations IsNot Nothing Then
-            For Each op As ScheduledOperation In operations
-                If op Is Nothing Then Continue For
-                Dim row As New JsonObject()
-                row.Add("id", If(op.Id, ""))
-                row.Add("name", If(op.Name, "").Trim())
-                row.Add("action", ActionToken(op.Action))
-                row.Add("source", If(op.Source IsNot Nothing, If(op.Source.Describe(), ""), ""))
-                row.Add("destination", If(op.NeedsDestination AndAlso op.Destination IsNot Nothing, If(op.Destination.Describe(), ""), ""))
-                row.Add("enabled", op.Enabled)
-                row.Add("startTime", ScheduledText.TimeOfDay(op.AnchorMinutes))
-                row.Add("intervalMinutes", CLng(ScheduleMath.NormalizeInterval(op.IntervalMinutes)))
-                row.Add("nextRun", NextRunText(op, now, zone))
-                row.Add("lastResult", ResultToken(If(op.Record Is Nothing, ScheduledRunOutcome.None, op.Record.LastOutcome)))
-                If op.Action = ScheduledAction.Backup Then
-                    row.Add("retention", RetentionToken(op))
-                    If op.BackupRetention = BackupRetentionMode.Dated Then
-                        row.Add("keepDays", CLng(op.BackupKeepDays))
-                    Else
-                        row.Add("keep", CLng(op.BackupKeepCount))
-                    End If
-                    row.Add("keepMonthly", op.BackupKeepMonthly)
-                    row.Add("skipLinks", op.BackupSkipLinks)
-                End If
-                list.Add(row)
-            Next
-        End If
+        For Each row As ScheduledOperationRow In ScheduledCommandLogic.ListRows(operations, now, zone)
+            list.Add(ShareManagerScheduleCli.ToJson(row.Members()))
+        Next
         Dim data As New JsonObject()
         data.Add("operations", list)
         Return data
@@ -148,6 +104,9 @@ Friend Module ShareManagerObserve
     ''' <summary>The answer of <c>schedule list</c>, the same in a running manager and in the one-shot process that has no manager:
     ''' read the operation files and answer. It constructs no engine, arms no timer and runs nothing.</summary>
     Friend Function ScheduleListResponse(requestId As String) As CommandResponse
+        ' Rule 12: with scheduling off the store folder is never read or created.
+        Dim off As CommandResponse = ShareManagerScheduleCli.CheckInstalled(requestId, "schedule list")
+        If off IsNot Nothing OrElse Not ScheduledHost.IsOffered() Then Return off
         Try
             Dim operations As List(Of ScheduledOperation) = New ScheduledStore(ScheduledStore.DefaultFolder()).LoadAll()
             Dim data As JsonObject = ScheduleListData(operations, DateTime.Now, TimeZoneInfo.Local)

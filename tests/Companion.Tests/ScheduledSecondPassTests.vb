@@ -500,23 +500,28 @@ Public Class ScheduledSecondPassTests
     ' =====================================================================================================
 
     <Fact>
-    Public Sub The_machine_switch_migrates_into_each_operation_exactly_once()
+    Public Sub The_machine_switch_applies_in_memory_until_a_save_writes_it()
         Using tree As New ScratchTree()
             Using hive As New ScratchHive()
                 ScheduledSettings.MissedRuns = MissedRunPolicy.Skip
-                Dim store As New ScheduledStore(tree.Dir("state"))
+                Dim folder As String = tree.Dir("state")
+                Dim store As New ScheduledStore(folder)
                 Dim legacy As New ScheduledOperation With {.Id = "aaa", .Name = "old", .CreatedAt = New DateTime(2026, 10, 1)}
                 legacy.Source.Path = tree.Dir("s")
                 legacy.Destination.Path = tree.Dir("d")
                 store.SaveDefinition(legacy)
                 Assert.False(legacy.HasExplicitRetryMissedRuns)
+                Dim file As String = Path.Combine(folder, "aaa.json")
+                Dim before As String = System.IO.File.ReadAllText(file)
 
+                ' SCHEDULED-OPERATIONS rule 4: loading applies the machine value in memory and writes nothing.
                 Dim first As ScheduledOperation = store.LoadAll().Single()
                 Assert.False(first.RetryMissedRunsAtStart)
                 Assert.True(first.HasExplicitRetryMissedRuns)
-                Assert.True(ScheduledSettings.MissedRunsMigrated)
+                Assert.Equal(before, System.IO.File.ReadAllText(file))
 
-                ' The machine value changes afterwards: the operation keeps what it took.
+                ' The person's save writes what the editor showed; a later machine value no longer reaches it.
+                store.SaveDefinition(first)
                 ScheduledSettings.MissedRuns = MissedRunPolicy.RunOnceAtStart
                 Dim second As ScheduledOperation = store.LoadAll().Single()
                 Assert.False(second.RetryMissedRunsAtStart)
@@ -729,7 +734,7 @@ Public Class ScheduledSecondPassTests
                 store.SaveRunState(op.Id, op.Record, op.Halt, op.HaltDetail)
 
                 Dim file As String = Path.Combine(tree.Dir("export"), "ops.json")
-                ShareSettingsTransfer.ExportToFile(store, file)
+                ScheduledExportPackage.ExportToFile(store, file)
                 Dim text As String = System.IO.File.ReadAllText(file)
 
                 Using doc As JsonDocument = JsonDocument.Parse(text)
@@ -768,10 +773,10 @@ Public Class ScheduledSecondPassTests
                 op.Record.LastOutcome = ScheduledRunOutcome.Ok
                 source.SaveDefinition(op)
                 source.SaveRunState(op.Id, op.Record, op.Halt, op.HaltDetail)
-                Dim json As String = ShareSettingsTransfer.ExportToJson(source)
+                Dim json As String = ScheduledExportPackage.ExportToJson(source)
 
                 Dim fresh As New ScheduledStore(tree.Dir("state-b"))
-                Dim result As ShareSettingsImportResult = ShareSettingsTransfer.ImportFromJson(json, fresh,
+                Dim result As ScheduledExportImportResult = ScheduledExportPackage.ImportFromJson(json, fresh,
                     Function(id As String) New ScheduledResourceFacts With {.Exists = True, .DisplayName = "Phone", .RootPath = "/data"})
 
                 Assert.True(result.Readable)
@@ -797,10 +802,10 @@ Public Class ScheduledSecondPassTests
             Using hive As New ScratchHive()
                 Dim source As New ScheduledStore(tree.Dir("state-a"))
                 source.SaveDefinition(ResourceOperation("aaa", tree))
-                Dim json As String = ShareSettingsTransfer.ExportToJson(source)
+                Dim json As String = ScheduledExportPackage.ExportToJson(source)
 
                 Dim fresh As New ScheduledStore(tree.Dir("state-b"))
-                Dim result As ShareSettingsImportResult = ShareSettingsTransfer.ImportFromJson(json, fresh,
+                Dim result As ScheduledExportImportResult = ScheduledExportPackage.ImportFromJson(json, fresh,
                     Function(id As String) New ScheduledResourceFacts With {.Exists = False})
 
                 Assert.Equal(1, result.Imported)
@@ -820,11 +825,11 @@ Public Class ScheduledSecondPassTests
         Using tree As New ScratchTree()
             Using hive As New ScratchHive()
                 Dim store As New ScheduledStore(tree.Dir("state"))
-                Dim notAnExport As ShareSettingsImportResult = ShareSettingsTransfer.ImportFromJson("this is not json", store)
+                Dim notAnExport As ScheduledExportImportResult = ScheduledExportPackage.ImportFromJson("this is not json", store)
                 Assert.False(notAnExport.Readable)
                 Assert.Equal(0, notAnExport.Imported)
 
-                Dim package As New ShareSettingsPackageDto()
+                Dim package As New ScheduledExportPackageDto()
                 Dim good As ScheduledOperationDto = ScheduledJson.ToDto(ResourceOperation("good", tree))
                 Dim bad As ScheduledOperationDto = ScheduledJson.ToDto(ResourceOperation("bad", tree))
                 bad.Id = ""
@@ -832,7 +837,7 @@ Public Class ScheduledSecondPassTests
                 package.Operations.Add(good)
                 Dim json As String = JsonSerializer.Serialize(package)
 
-                Dim result As ShareSettingsImportResult = ShareSettingsTransfer.ImportFromJson(json, store,
+                Dim result As ScheduledExportImportResult = ScheduledExportPackage.ImportFromJson(json, store,
                     Function(id As String) New ScheduledResourceFacts With {.Exists = True, .DisplayName = "Phone", .RootPath = "/data"})
                 Assert.True(result.Readable)
                 Assert.Equal(1, result.Imported)

@@ -64,11 +64,11 @@ Public Class LiveCastFlowTests
         Dim devices As New List(Of ExchangeDeviceRecord) From {phonePlaysAudioOnly, legacyTablet, offlinePhone}
 
         Dim audioDesc As String = "{""endpoints"":[{""transport"":""RELAY""}]}"
-        Dim audioMatches As List(Of ExchangeDeviceRecord) = LiveCastFlow.FilterCastCandidates(devices, "AUDIO_ONLY", audioDesc)
+        Dim audioMatches As List(Of ExchangeDeviceRecord) = ExchangeDeviceAgent.FilterCastCandidates(devices, "AUDIO_ONLY", audioDesc)
         Assert.Single(audioMatches)
         Assert.Equal("dev-phone", audioMatches(0).DeviceId)
 
-        Dim videoMatches As List(Of ExchangeDeviceRecord) = LiveCastFlow.FilterCastCandidates(devices, "VIDEO_AUDIO", audioDesc)
+        Dim videoMatches As List(Of ExchangeDeviceRecord) = ExchangeDeviceAgent.FilterCastCandidates(devices, "VIDEO_AUDIO", audioDesc)
         Assert.Single(videoMatches)
         Assert.Equal("dev-tab", videoMatches(0).DeviceId)
     End Sub

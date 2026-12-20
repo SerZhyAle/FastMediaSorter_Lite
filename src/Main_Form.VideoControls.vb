@@ -38,6 +38,9 @@ Partial Public Class Main_Form
     Private WithEvents btn_Video_Speed As NonFocusButton
     ''' <summary>The "more operations" button (121 Ф-2): it opens the SAME menu the right click on the video opens.</summary>
     Private WithEvents btn_Video_Menu As NonFocusButton
+    ''' <summary>The corner pin button (FMSWIN-0984): the same pin the other panels carry, at the row's end
+    ''' after the move handle. A pinned bar never auto-hides.</summary>
+    Private WithEvents btn_Video_Pin As NonFocusButton
     Private WithEvents video_Seek As FlatSlider
     Private WithEvents video_Volume As FlatSlider
     Private WithEvents lbl_Video_Time As BarLabel
@@ -86,7 +89,7 @@ Partial Public Class Main_Form
         End If
 
         If video_Controls IsNot Nothing AndAlso video_Controls.Parent Is Nothing Then
-            video_Chrome_Host = New ChromeHost(False) With {.Name = "chrome_Transport", .Owner = Me}
+            video_Chrome_Host = New ChromeHost(False) With {.Name = Transport_Panel_Name, .Owner = Me}
             video_Chrome_Host.Controls.Add(video_Controls)
             ConfigureFloatingMediaChrome()
         End If
@@ -156,9 +159,11 @@ Partial Public Class Main_Form
         video_Controls.Controls.Add(btn_Video_Menu)
         SetVideoGlyph(btn_Video_Menu, "nav.more")
 
-        ' The move handle at the row's end (L0281 T-5b): the bar is movable like the other panels; the gesture is in
+        ' The move handle (L0281 T-5b): the bar is movable like the other panels; the gesture is in
         ' Main_Form.TransportMove.vb. Built before the mouse-move hook below so it keeps the bar up like any other part.
         BuildTransportMoveHandle(bar_H)
+        ' The corner pin after it (FMSWIN-0984): the same pin the other panels carry, in the same hook for the same reason.
+        BuildTransportPinButton(bar_H)
 
         lbl_Video_Time = New BarLabel With {
             .Name = "lbl_Video_Time",
@@ -208,6 +213,63 @@ Partial Public Class Main_Form
         b.FlatAppearance.BorderSize = 0
         Return b
     End Function
+
+    ''' <summary>Builds the corner pin at the row's end, after the move handle (called by the bar's builder,
+    ''' before the bar's mouse-move hook is wired). The glyph and the words follow the stored switch -
+    ''' see <see cref="SyncTransportPin"/>.</summary>
+    Private Sub BuildTransportPinButton(barHeight As Integer)
+        btn_Video_Pin = NewBarButton("btn_Video_Pin", UiScale.Px(ChromeMetrics.TransportButtonWidth, ChromeScale()), barHeight)
+        video_Controls.Controls.Add(btn_Video_Pin)
+        SetVideoGlyph(btn_Video_Pin, "action.pin--off")
+    End Sub
+
+    ''' <summary>The bar's effective pin: the global keep-visible switch, or its own pin.</summary>
+    Private Function TransportBarPinned() As Boolean
+        Return ChromeAutoHide.PanelPinned(ChromePinSnapshot(), Transport_Panel_Name)
+    End Function
+
+    ''' <summary>The pin button's glyph and words follow the preference (a language switch re-reads them).
+    ''' The words are the panels' own pin words, so no new localization string is needed.</summary>
+    Private Sub SyncTransportPin()
+        If btn_Video_Pin Is Nothing Then Return
+        Dim pinned As Boolean = TransportBarPinned()
+        SetVideoGlyph(btn_Video_Pin, If(pinned, "action.pin", "action.pin--off"))
+        btn_Video_Pin.AccessibleName = If(pinned, Localization.T("Открепить панель"), Localization.T("Закрепить панель"))
+        If toolTip IsNot Nothing Then
+            toolTip.SetToolTip(btn_Video_Pin, If(pinned, Localization.T("Панель закреплена и не скрывается. Нажмите, чтобы открепить."),
+                                                        Localization.T("Закрепить панель: она перестанет скрываться.")))
+        End If
+    End Sub
+
+    ''' <summary>The pin button's click: toggles the bar's own pin exactly like a panel's pin click,
+    ''' splitting the global switch the same way, and persists it the same way.</summary>
+    Private Sub Btn_Video_Pin_Click(sender As Object, e As EventArgs) Handles btn_Video_Pin.Click
+        ChromeToggleTransportPin()
+        ShowVideoControls()
+    End Sub
+
+    ''' <summary>Toggles the transport bar's pin (FMSWIN-0984). While "keep visible" is on for every panel,
+    ''' unpinning the bar turns that all-switch into the individual pins of the rest minus the bar -
+    ''' otherwise the click would do nothing visible.</summary>
+    Private Sub ChromeToggleTransportPin()
+        If modern_Preferences Is Nothing Then Return
+        WriteChromePinState(ChromeAutoHide.TogglePin(ChromePinSnapshot(), Transport_Panel_Name))
+        For Each other As ChromePanel In chrome_Panels
+            SyncChromePin(other)
+            other.Host.Surface.Invalidate()
+        Next
+        SyncTransportPin()
+        SyncRecipientsOverlayPin()
+        ' The global switch may have flipped (the split) - the overlay's own lifecycle follows it,
+        ' so re-evaluate it now, not on the next tick.
+        ChromeSyncRecipientsOverlayLifecycle()
+        Try
+            modern_Preferences.Save()
+        Catch ex As Exception
+            AppFileLogger.LogException("Chrome: persisting the transport bar pin", ex)
+            MarkSettingsDirty()
+        End Try
+    End Sub
 
     ''' <summary>What each bar button's glyph was last rendered as - id, ink and size (L0303 S-4, R-14): a picture
     ''' change that leaves the ink alone renders nothing again.</summary>
@@ -303,7 +365,8 @@ Partial Public Class Main_Form
             .BadgeWidth = If(badge.Length = 0, 0, MeasureBarText(badge, If(lbl_Video_Ab.RowFont, lbl_Video_Ab.Font)) + 2 * UiScale.Px(ChromeMetrics.CaptionPadding, factor)),
             .VolumeWidth = UiScale.Px(ChromeMetrics.TransportVolumeWidth, factor),
             .SeekMinimum = UiScale.Px(ChromeMetrics.TransportSeekMinimum, factor),
-            .HandleWidth = If(btn_Video_Move Is Nothing, 0, UiScale.Px(ChromeMetrics.MinTarget, factor))}
+            .HandleWidth = If(btn_Video_Move Is Nothing, 0, UiScale.Px(ChromeMetrics.MinTarget, factor)),
+            .PinWidth = If(btn_Video_Pin Is Nothing, 0, UiScale.Px(ChromeMetrics.TransportButtonWidth, factor))}
         Dim row As TransportRules.RowLayout = TransportRules.ArrangeRow(input)
 
         PlaceBarPart(btn_Video_Play, row.Play, False)
@@ -316,6 +379,7 @@ Partial Public Class Main_Form
         PlaceBarPart(video_Volume, row.Volume, True)
         PlaceBarPart(btn_Video_Menu, row.More, False)
         If btn_Video_Move IsNot Nothing Then PlaceBarPart(btn_Video_Move, row.Handle, False)
+        If btn_Video_Pin IsNot Nothing Then PlaceBarPart(btn_Video_Pin, row.Pin, False)
     End Sub
 
     ''' <summary>Pins the bar to the bottom of the media panel, or stands it at the user's own height (L0281 T-5b, the stored
@@ -369,6 +433,7 @@ Partial Public Class Main_Form
         lbl_Video_Time.AccessibleName = Localization.T("Время")
         lbl_Video_Time.AccessibleDescription = clock_Tip
         LocalizeTransportMoveHandle()
+        SyncTransportPin()
         RefreshBarAccessibleNames()
     End Sub
 
@@ -436,6 +501,13 @@ Partial Public Class Main_Form
         If video_Controls Is Nothing OrElse Not video_Controls.Visible Then Return
 
         If IsAudioNowPlaying() AndAlso (modern_Preferences Is Nothing OrElse modern_Preferences.AudioControlsAlwaysVisible) Then Return
+
+        ' A pinned bar skips the hide countdown (FMSWIN-0984) but keeps every hold rule below: the pin is one
+        ' more reason to stay up, not a replacement. The countdown restarts so unpinning hides the bar on time.
+        If TransportBarPinned() Then
+            video_Controls_Hide_Timer.Start()
+            Return
+        End If
 
         ' Never disappear while the user is holding a slider, while the pointer rests on the bar,
         ' while a menu opened from it (or from any panel) is up, while the F10 ring stands in it, or
@@ -883,8 +955,9 @@ Partial Public Class Main_Form
     Private Function TransportRingStops() As List(Of Control)
         Dim stops As New List(Of Control)()
         If video_Controls Is Nothing OrElse Not video_Controls.Visible Then Return stops
-        ' The move handle is the last stop, after "more" (L0281 T-5b): Enter on it starts the keyboard move of the bar.
-        For Each part As Control In New Control() {btn_Video_Play, video_Seek, lbl_Video_Time, btn_Video_Speed, btn_Video_Mute, video_Volume, btn_Video_Menu, btn_Video_Move}
+        ' The move handle and the pin are the last stops, after "more" (L0281 T-5b, FMSWIN-0984): Enter on the
+        ' handle starts the keyboard move of the bar, Enter on the pin toggles it.
+        For Each part As Control In New Control() {btn_Video_Play, video_Seek, lbl_Video_Time, btn_Video_Speed, btn_Video_Mute, video_Volume, btn_Video_Menu, btn_Video_Move, btn_Video_Pin}
             If part.Visible AndAlso part.Enabled Then stops.Add(part)
         Next
         Return stops

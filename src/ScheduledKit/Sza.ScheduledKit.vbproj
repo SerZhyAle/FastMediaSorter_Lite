@@ -1,0 +1,213 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-0941 (phase P1 of FMSWIN-0927): scheduled file operations of the SZA product family as one versioned
+       package that any host program plugs into through IScheduledKitHost. Like Sza.ExchangeKit (FMSWIN-0900) it
+       compiles its sources IN PLACE (no file move): the viewer keeps compiling the same shared files into its own
+       assembly, the Share Manager references this project instead of linking them.
+       RootNamespace is Sza.ScheduledKit, not empty: the viewer still carries its own Public copies of MediaKind,
+       FolderScan, PathFailure and DpapiSecrets, so global names here would shadow fmsl.* in every assembly that sees
+       both (Ui.Tests). Consumers import the namespace at project level.
+       The linked files name Localization, AppFileLogger, App_name and Second_App_Name; inside this library those
+       resolve to the internal shims of Sza.ScheduledKit.Shims (imported below for this project only), which forward
+       to the host seam, so no consumer ever sees a second Localization or logger. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Library</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Sza.ScheduledKit</RootNamespace>
+    <AssemblyName>Sza.ScheduledKit</AssemblyName>
+    <MyType>Empty</MyType>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <DefineConstants>SCHEDULEDKIT=True</DefineConstants>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- SemVer over the catalog's compatibility rules: below 1.0 the kit is a draft that may still change shape. -->
+    <!-- 0.7.0 (FMSWIN-0986): public new-operation editor prefill and canonical folder seam. -->
+    <Version>0.7.0</Version>
+    <PackageId>Sza.ScheduledKit</PackageId>
+    <Authors>Serhii Zhyhunenko (SZA)</Authors>
+    <Description>Scheduled file operations of the SZA product family: the delete and Recycle Bin rules, the folder scan, the free-name rule and the SFTP/SMB resource provider layer behind one host seam.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- the list of the two viewer projects on 2026-11-25; when it changes there, it changes here -->
+    <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Import Include="Sza.ScheduledKit.Shims" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the host seam and the library-internal shims -->
+    <Compile Include="ScheduledKitHost.vb" />
+    <Compile Include="ScheduledKitShims.vb" />
+    <Compile Include="ScheduledRegistry.vb" />
+    <Compile Include="ScheduledServiceRuntime.vb" />
+    <Compile Include="ScheduledServiceProtocol.vb" />
+    <Compile Include="ScheduledServiceCredentials.vb" />
+    <Compile Include="ScheduledServiceScm.vb" />
+    <Compile Include="ScheduledServiceRegistration.vb" />
+    <Compile Include="Strings\ScheduledKitStrings.Service.vb" />
+    <Compile Include="Ui\ScheduledPage.Service.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FMSWIN-0942 (FMSWIN-0927 P2): the scheduled engine (was the Share Manager's Core\Scheduled) and the Drive request
+         consumer its Drive side runs on. They reach the host only through IScheduledKitHost, the shims and the two Drive
+         hooks of ScheduledDriveRegistry; the remote consent prompt and the tray stay the host's. -->
+    <Compile Include="Engine\DriveRequestConsumer.vb" />
+    <Compile Include="Engine\ScheduledArchive.vb" />
+    <Compile Include="Engine\ScheduledAutostartState.vb" />
+    <Compile Include="Engine\ScheduledBackup.vb" />
+    <Compile Include="Engine\ScheduledBackupCredentialStore.vb" />
+    <Compile Include="Engine\ScheduledBackupRemote.vb" />
+    <Compile Include="Engine\ScheduledBackupRestore.vb" />
+    <Compile Include="Engine\ScheduledChoiceLists.vb" />
+    <Compile Include="Engine\ScheduledCommandPolicy.vb" />
+    <Compile Include="Engine\ScheduledConditions.vb" />
+    <Compile Include="Engine\ScheduledDriveSide.vb" />
+    <Compile Include="Engine\ScheduledEditorNotes.vb" />
+    <Compile Include="Engine\ScheduledEditorShape.vb" />
+    <Compile Include="Engine\ScheduledElection.vb" />
+    <Compile Include="Engine\ScheduledEngine.Hosting.vb" />
+    <Compile Include="Engine\ScheduledEngine.Service.vb" />
+    <Compile Include="Engine\ScheduledEngine.vb" />
+    <Compile Include="Engine\ScheduledExecutor.vb" />
+    <Compile Include="Engine\ScheduledFailure.vb" />
+    <Compile Include="Engine\ScheduledFailureEndpoint.vb" />
+    <Compile Include="Engine\ScheduledFillFreeSpace.vb" />
+    <Compile Include="Engine\ScheduledHistoryRows.vb" />
+    <Compile Include="Engine\ScheduledHost.vb" />
+    <Compile Include="Engine\ScheduledImport.vb" />
+    <Compile Include="Engine\ScheduledIssueRows.vb" />
+    <Compile Include="Engine\ScheduledJournal.vb" />
+    <Compile Include="Engine\ScheduledJson.vb" />
+    <Compile Include="Engine\ScheduledListRows.vb" />
+    <Compile Include="Engine\ScheduledLocationEditor.vb" />
+    <Compile Include="Engine\ScheduledModel.vb" />
+    <Compile Include="Engine\ScheduledOperationDraft.vb" />
+    <Compile Include="Engine\ScheduledPaths.vb" />
+    <Compile Include="Engine\ScheduledPreviewService.vb" />
+    <Compile Include="Engine\ScheduledRemote.vb" />
+    <Compile Include="Engine\ScheduledRemotePublic.vb" />
+    <Compile Include="Engine\ScheduledRemoteText.vb" />
+    <Compile Include="Engine\ScheduledResources.vb" />
+    <Compile Include="Engine\ScheduledSaveService.vb" />
+    <Compile Include="Engine\ScheduledServiceRecord.vb" />
+    <Compile Include="Engine\ScheduledServiceConditions.vb" />
+    <Compile Include="Engine\ScheduledUncOffer.vb" />
+    <Compile Include="Engine\ScheduledSides.vb" />
+    <Compile Include="Engine\ScheduledStore.vb" />
+    <Compile Include="Engine\ScheduledStoreFiles.vb" />
+    <Compile Include="Engine\ScheduledText.vb" />
+    <Compile Include="Engine\ScheduledTransfer.vb" />
+    <Compile Include="Engine\ScheduleMath.vb" />
+    <!-- the verified ZIP writer of the archive action, compiled in place like the linked group below -->
+    <Compile Include="..\Archives\ArchiveWriteManifest.vb" Link="Linked\Archives\ArchiveWriteManifest.vb" />
+    <Compile Include="..\Archives\VerifiedZipWriter.vb" Link="Linked\Archives\VerifiedZipWriter.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FMSWIN-0943 (FMSWIN-0927 P3): the scheduled windows and dialogs (were the Share Manager's Ui\Pages\Scheduled*,
+         Ui\Dialogs\Scheduled*, Ui\ScheduledFileDialogs.vb, Ui\ScheduledWindow.vb and the ManagerPageContext.Scheduled
+         partial). They use only the Sza.UiKit public API, the seam and the hooks of ScheduledUiContext, which the host
+         fills; the FMS kit-host adapter (src\UiKitHost) stays with each program. -->
+    <Compile Include="Ui\ScheduledUiContext.vb" />
+    <Compile Include="Ui\ScheduledWindowSpecs.vb" />
+    <Compile Include="Ui\ScheduledWindow.vb" />
+    <Compile Include="Ui\ScheduledPage.vb" />
+    <Compile Include="Ui\ScheduledHistoryPage.vb" />
+    <Compile Include="Ui\ScheduledOperationEditor.vb" />
+    <Compile Include="Ui\ScheduledEditorSides.vb" />
+    <Compile Include="Ui\ScheduledOutcomeDialogs.vb" />
+    <Compile Include="Ui\ScheduledBackupRestoreDialog.vb" />
+    <Compile Include="Ui\ScheduledRemoteDialog.vb" />
+    <Compile Include="Ui\ScheduledFileDialogs.vb" />
+    <Compile Include="Ui\ScheduledDialogScenes.vb" />
+    <!-- FMSWIN-0944: the public door for a second host -->
+    <Compile Include="Ui\ScheduledKitSession.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FMSWIN-0964: the public command surface of the schedule verbs, one implementation for both hosts -->
+    <Compile Include="Commands\ScheduledCommandAnswers.vb" />
+    <Compile Include="Commands\ScheduledCommandLogic.vb" />
+    <Compile Include="Commands\ScheduledKitSession.Commands.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FMSWIN-0942: the library's own words - the scheduled and remote schedule tables in 13 languages and their lookup -->
+    <Compile Include="Strings\ScheduledKitStrings.Commands.vb" />
+    <Compile Include="Strings\ScheduledKitStrings.RemoteSchedule.vb" />
+    <Compile Include="Strings\ScheduledKitStrings.Scheduled.vb" />
+    <Compile Include="Strings\ScheduledKitStrings.Shared.vb" />
+    <Compile Include="Strings\ScheduledKitStrings.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Ticket 222: what scheduled operations share with the viewer, compiled in place (was the "Linked" group of the
+         Share Manager project): the media classifier, the delete policy and volume probe, the Recycle Bin I/O and
+         index, the folder scan, the free-name rule, the provider layer of src/Resources with its checked transfer,
+         the manager location types, the worker state directory and the DPAPI helpers. -->
+    <Compile Include="..\MediaKind.vb" Link="Linked\MediaKind.vb" />
+    <Compile Include="..\DeletePolicy.vb" Link="Linked\DeletePolicy.vb" />
+    <Compile Include="..\DeleteVolumeProbe.vb" Link="Linked\DeleteVolumeProbe.vb" />
+    <Compile Include="..\RecycleBinIo.vb" Link="Linked\RecycleBinIo.vb" />
+    <Compile Include="..\RecycleBinIndex.vb" Link="Linked\RecycleBinIndex.vb" />
+    <Compile Include="..\FolderScan.vb" Link="Linked\FolderScan.vb" />
+    <Compile Include="..\PathFailure.vb" Link="Linked\PathFailure.vb" />
+    <Compile Include="..\FileDoCli.vb" Link="Linked\FileDoCli.vb" />
+    <Compile Include="..\FreeNameRule.vb" Link="Linked\FreeNameRule.vb" />
+    <Compile Include="..\Resources\IFileSystemProvider.vb" Link="Linked\IFileSystemProvider.vb" />
+    <Compile Include="..\Resources\IManagerDirectoryProvider.vb" Link="Linked\IManagerDirectoryProvider.vb" />
+    <Compile Include="..\FileManager\ManagerLocation.vb" Link="Linked\FileManager\ManagerLocation.vb" />
+    <Compile Include="..\Resources\WorkerStateDir.vb" Link="Linked\WorkerStateDir.vb" />
+    <!-- the monotonic clock EndpointResolver throttles with; the Share Manager uses this copy too -->
+    <Compile Include="..\MonotonicClock.vb" Link="Linked\MonotonicClock.vb" />
+    <Compile Include="..\Resources\ResourceRegistry.vb" Link="Linked\Resources\ResourceRegistry.vb" />
+    <Compile Include="..\Resources\ResourceFailure.vb" Link="Linked\Resources\ResourceFailure.vb" />
+    <Compile Include="..\Resources\NetworkChangeTracker.vb" Link="Linked\Resources\NetworkChangeTracker.vb" />
+    <Compile Include="..\Resources\ResourceConnect.vb" Link="Linked\Resources\ResourceConnect.vb" />
+    <Compile Include="..\Resources\EndpointResolver.vb" Link="Linked\Resources\EndpointResolver.vb" />
+    <Compile Include="..\Resources\HostKeyGate.vb" Link="Linked\Resources\HostKeyGate.vb" />
+    <Compile Include="..\Resources\SshFingerprint.vb" Link="Linked\Resources\SshFingerprint.vb" />
+    <Compile Include="..\Resources\SftpProvider.vb" Link="Linked\Resources\SftpProvider.vb" />
+    <Compile Include="..\Resources\SmbProvider.vb" Link="Linked\Resources\SmbProvider.vb" />
+    <Compile Include="..\Resources\SmbConnectionLease.vb" Link="Linked\Resources\SmbConnectionLease.vb" />
+    <Compile Include="..\Resources\ResourcePolicy.vb" Link="Linked\Resources\ResourcePolicy.vb" />
+    <Compile Include="..\Resources\ResourceCommit.vb" Link="Linked\Resources\ResourceCommit.vb" />
+    <Compile Include="..\Resources\LocalProvider.vb" Link="Linked\Resources\LocalProvider.vb" />
+    <Compile Include="..\Resources\FmsConfigReader.vb" Link="Linked\Resources\FmsConfigReader.vb" />
+    <Compile Include="..\Resources\ExchangeTunnel.vb" Link="Linked\Resources\ExchangeTunnel.vb" />
+    <Compile Include="..\Resources\FmsTunnelPaths.vb" Link="Linked\Resources\FmsTunnelPaths.vb" />
+    <Compile Include="..\Resources\ExchangeAttach.vb" Link="Linked\Resources\ExchangeAttach.vb" />
+    <Compile Include="..\Resources\TransferPlan.vb" Link="Linked\Resources\TransferPlan.vb" />
+    <Compile Include="..\Resources\ResourceTransfer.vb" Link="Linked\Resources\ResourceTransfer.vb" />
+    <Compile Include="..\Security\DpapiSecrets.vb" Link="Linked\Resources\DpapiSecrets.vb" />
+    <Compile Include="..\Resources\ClipboardPaste.vb" Link="Linked\ClipboardPaste.vb" />
+    <Compile Include="..\Resources\QrCodeDecoder.vb" Link="Linked\QrCodeDecoder.vb" />
+    <Compile Include="..\Imaging\ImageSignature.vb" Link="Linked\Imaging\ImageSignature.vb" />
+    <Compile Include="..\Imaging\AnimationHeader.vb" Link="Linked\Imaging\AnimationHeader.vb" />
+    <Compile Include="..\Imaging\MagickReadGate.vb" Link="Linked\Imaging\MagickReadGate.vb" />
+    <Compile Include="..\Imaging\MagickResourceLimits.vb" Link="Linked\Imaging\MagickResourceLimits.vb" />
+    <Compile Include="..\Resources\PhoneConnectionIntake.vb" Link="Linked\PhoneConnectionIntake.vb" />
+    <Compile Include="..\Resources\FmsImportRules.vb" Link="Linked\FmsImportRules.vb" />
+    <Compile Include="..\Resources\ResourceImport.vb" Link="Linked\ResourceImport.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ExchangeKit\Sza.ExchangeKit.vbproj" />
+    <!-- the same versions the Share Manager carried for these files -->
+    <!-- FMSWIN-0943: the scheduled windows are built on the kit's public API, the same version the Share Manager takes -->
+    <PackageReference Include="Sza.UiKit" Version="0.16.0" />
+    <PackageReference Include="SSH.NET" Version="2026.0.0" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.16" />
+    <PackageReference Include="Magick.NET-Q8-x64" Version="15.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FastMediaSorterCompanion" />
+    <InternalsVisibleTo Include="Companion.Tests" />
+    <InternalsVisibleTo Include="Ui.Tests" />
+    <InternalsVisibleTo Include="ExchangeFirstRunScenes" />
+    <InternalsVisibleTo Include="ResourceAddScenes" />
+    <InternalsVisibleTo Include="ContextHelpCaptures" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\dist\nuget\LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+  </ItemGroup>
+</Project>

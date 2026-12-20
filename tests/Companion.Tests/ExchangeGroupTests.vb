@@ -398,4 +398,49 @@ Public Class ExchangeGroupTests
         Assert.Contains("If RotateIfOversized(p) AndAlso _sessionStarted Then File.AppendAllText(p, _sessionHeader)", logger)
     End Sub
 
+    <Fact>
+    Public Sub Account_connection_string_follows_device_exchange_5_5()
+        Dim pin As String = "SHA256:" & New String("A"c, 43)
+        Dim pinned As New ExchangeDeviceStatus(True, ExchangeAgentState.Online, "", Array.Empty(Of String)(),
+            "dev-1", "W25", "sza", "127.0.0.1:22022", ExchangeCertificateKind.Pinned, pin, "exchange.example.org:22022")
+
+        Dim built = ExchangeAccountPage.BuildConnectionString(pinned, "", "")
+        Assert.Equal(ExchangeProcess.ConnectionStringOutcome.Made, built.Outcome)
+        Dim parsed = ExchangeConnectionString.Parse(built.Text)
+        Assert.True(parsed.Succeeded)
+        Assert.Equal("exchange.example.org:22022", parsed.Value.Endpoint)
+        Assert.Equal(pin, parsed.Value.Fingerprint)
+        Assert.Equal("", parsed.Value.Name)
+        Assert.Equal("", parsed.Value.Login)
+        Assert.Equal("", parsed.Value.Invitation)
+
+        Dim withHints = ExchangeAccountPage.BuildConnectionString(pinned, "Home Server", "Bob")
+        Assert.Equal(ExchangeProcess.ConnectionStringOutcome.Made, withHints.Outcome)
+        Dim parsedHints = ExchangeConnectionString.Parse(withHints.Text)
+        Assert.True(parsedHints.Succeeded)
+        Assert.Equal("Home Server", parsedHints.Value.Name)
+        Assert.Equal("bob", parsedHints.Value.Login)
+        Assert.Equal("", parsedHints.Value.Invitation)
+
+        Dim platform As New ExchangeDeviceStatus(True, ExchangeAgentState.Online, "", Array.Empty(Of String)(),
+            "dev-1", "W25", "sza", "exchange.example.org:22022", ExchangeCertificateKind.CaSigned, pin, "exchange.example.org:22022")
+        Dim caBuilt = ExchangeAccountPage.BuildConnectionString(platform, "", "")
+        Assert.Equal(ExchangeProcess.ConnectionStringOutcome.Made, caBuilt.Outcome)
+        Assert.Equal("", ExchangeConnectionString.Parse(caBuilt.Text).Value.Fingerprint)
+
+        For Each bad As String In {"", "   ", "127.0.0.1:22022", "[::1]:22022", "localhost:22022", "0.0.0.0:22022", "[::]:22022", "not-an-endpoint"}
+            Assert.False(ExchangeAccountPage.HasAnnouncedEndpoint(bad))
+            Dim noEp As New ExchangeDeviceStatus(True, ExchangeAgentState.Online, "", Array.Empty(Of String)(),
+                "dev-1", "W25", "sza", "exchange.example.org:22022", ExchangeCertificateKind.Pinned, pin, bad)
+            Dim refused = ExchangeAccountPage.BuildConnectionString(noEp, "", "")
+            Assert.Equal(ExchangeProcess.ConnectionStringOutcome.Refused, refused.Outcome)
+            Assert.Equal("", refused.Text)
+        Next
+
+        Assert.Equal(ExchangeProcess.ConnectionStringOutcome.Refused, ExchangeAccountPage.BuildConnectionString(Nothing, "", "").Outcome)
+        Dim signedOut As New ExchangeDeviceStatus(False, ExchangeAgentState.NotConfigured, "", Array.Empty(Of String)(),
+            "", "", "", "", ExchangeCertificateKind.None, "", "exchange.example.org:22022")
+        Assert.Equal(ExchangeProcess.ConnectionStringOutcome.Refused, ExchangeAccountPage.BuildConnectionString(signedOut, "", "").Outcome)
+    End Sub
+
 End Class

@@ -68,10 +68,6 @@ Partial Public NotInheritable Class Localization
             "Folders for the phone (SFTP)", "Папки для телефону (SFTP)", "Ordner für das Telefon (SFTP)", "Cartelle per il telefono (SFTP)",
             "Carpetas para el teléfono (SFTP)", "Dossiers pour le téléphone (SFTP)", "Pastas para o celular (SFTP)", "مجلدات للهاتف (SFTP)",
             "फ़ोन के लिए फ़ोल्डर (SFTP)", "ফোনের জন্য ফোল্ডার (SFTP)", "فون کے لیے فولڈرز (SFTP)", "供手机使用的文件夹 (SFTP)")
-        Add("выключено",
-            "off", "вимкнено", "aus", "disattivato",
-            "desactivado", "désactivé", "desligado", "معطّل",
-            "बंद", "বন্ধ", "بند", "已关闭")
         Add("Включить..",
             "Turn on..", "Увімкнути..", "Einschalten..", "Attiva..",
             "Activar..", "Activer..", "Ativar..", "تشغيل..",
@@ -92,10 +88,6 @@ Partial Public NotInheritable Class Localization
             "stopped", "зупинено", "angehalten", "fermato",
             "detenido", "arrêté", "parado", "متوقف",
             "रुका हुआ", "থামানো", "رکا ہوا", "已停止")
-        Add("не запущено",
-            "not started", "не запущено", "nicht gestartet", "non avviato",
-            "no iniciado", "non démarré", "não iniciado", "لم يبدأ",
-            "शुरू नहीं हुआ", "চালু হয়নি", "شروع نہیں ہوا", "未启动")
         Add("Настройки сети..",
             "Network settings..", "Налаштування мережі..", "Netzwerkeinstellungen..", "Impostazioni di rete..",
             "Configuración de red..", "Paramètres réseau..", "Configurações de rede..", "إعدادات الشبكة..",

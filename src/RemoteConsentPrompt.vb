@@ -186,6 +186,7 @@ Friend NotInheritable Class RemoteConsentPrompt
             Case "slideshow start" : Return Localization.T("начать слайд-шоу")
             Case "slideshow stop" : Return Localization.T("остановить слайд-шоу")
             Case "exchange status" : Return Localization.T("состояние обмена")
+            Case "file send" : Return Localization.T("отправить файл с этого компьютера на другое устройство")
             Case "resource list" : Return Localization.T("список ресурсов")
             Case "share list" : Return Localization.T("список общих папок")
             Case "share add" : Return Localization.T("открыть общую папку")
@@ -228,7 +229,12 @@ Friend NotInheritable Class RemoteConsentPrompt
                     Return lines
                 End If
                 For Each prop As JsonProperty In doc.RootElement.EnumerateObject()
-                    Dim formattedValue As String = FormatJsonValue(prop.Name, prop.Value)
+                    ' FMSWIN-0914: the file that would leave the computer is shown whole - a cut path could hide its name.
+                    Dim formattedValue As String = If(String.Equals(verb, "file send", StringComparison.Ordinal) AndAlso
+                                                      String.Equals(prop.Name, "file", StringComparison.OrdinalIgnoreCase) AndAlso
+                                                      prop.Value.ValueKind = JsonValueKind.String,
+                                                      Localization.LtrValue(Clean(prop.Value.GetString(), 1024)),
+                                                      FormatJsonValue(prop.Name, prop.Value))
                     If formattedValue.Length = 0 Then Continue For
                     Dim label As String = ConsentArgLabel(verb, prop.Name)
                     lines.Add(Localization.SafeFormat("{0}: {1}", New Object() {label, formattedValue}))

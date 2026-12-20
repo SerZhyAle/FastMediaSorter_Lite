@@ -165,26 +165,32 @@ func authDecap(enc []byte, skR *ecdh.PrivateKey, pkS *ecdh.PublicKey, aad, wk []
 
 // SealBox seals one JSON payload under DEVICE-EXCHANGE item DH for the named recipients.
 func SealBox(fromID string, from *DeviceKey, to []Recipient, context string, payload []byte) (json.RawMessage, error) {
+	box, _, err := sealBoxWithKey(fromID, from, to, context, payload)
+	return box, err
+}
+
+// sealBoxWithKey is SealBox that also hands back the content key.
+func sealBoxWithKey(fromID string, from *DeviceKey, to []Recipient, context string, payload []byte) (json.RawMessage, []byte, error) {
 	if from == nil || from.Priv == nil {
-		return nil, errors.New("sealer: sender key is nil")
+		return nil, nil, errors.New("sealer: sender key is nil")
 	}
 	if len(payload) == 0 || payload[0] != '{' || !json.Valid(payload) {
-		return nil, errors.New("sealer: payload must be a JSON object")
+		return nil, nil, errors.New("sealer: payload must be a JSON object")
 	}
 	if len(to) == 0 {
-		return nil, errors.New("sealer: at least one recipient is required")
+		return nil, nil, errors.New("sealer: at least one recipient is required")
 	}
 	ck := make([]byte, 32)
 	n := make([]byte, 12)
 	if _, err := io.ReadFull(rand.Reader, ck); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := io.ReadFull(rand.Reader, n); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	contentAEAD, err := newAEAD(ck)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	doc := boxDoc{
 		V:       1,
@@ -196,19 +202,19 @@ func SealBox(fromID string, from *DeviceKey, to []Recipient, context string, pay
 	for _, r := range to {
 		rawKey, err := b64.DecodeString(r.KEM)
 		if err != nil {
-			return nil, fmt.Errorf("recipient %s key: %w", r.DeviceID, err)
+			return nil, nil, fmt.Errorf("recipient %s key: %w", r.DeviceID, err)
 		}
 		pkR, err := ecdh.P256().NewPublicKey(rawKey)
 		if err != nil {
-			return nil, fmt.Errorf("recipient %s public key: %w", r.DeviceID, err)
+			return nil, nil, fmt.Errorf("recipient %s public key: %w", r.DeviceID, err)
 		}
 		skE, err := ecdh.P256().GenerateKey(rand.Reader)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		enc, wk, err := authEncap(skE, from.Priv, pkR, []byte(context), ck)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		doc.Keys = append(doc.Keys, boxKey{
 			To:  r.DeviceID,
@@ -218,22 +224,28 @@ func SealBox(fromID string, from *DeviceKey, to []Recipient, context string, pay
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return json.RawMessage(raw), nil
+	return json.RawMessage(raw), ck, nil
 }
 
 // OpenBox opens an item-DH box as meID/me trusting trustedFromKey under context.
 func OpenBox(box json.RawMessage, meID string, me *ecdh.PrivateKey, trustedFromKey, context string) ([]byte, error) {
+	payload, _, err := openBoxWithKey(box, meID, me, trustedFromKey, context)
+	return payload, err
+}
+
+// openBoxWithKey is OpenBox that also hands back the content key.
+func openBoxWithKey(box json.RawMessage, meID string, me *ecdh.PrivateKey, trustedFromKey, context string) ([]byte, []byte, error) {
 	var doc boxDoc
 	if err := json.Unmarshal(box, &doc); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if doc.V != 1 {
-		return nil, errors.New("unknown box version")
+		return nil, nil, errors.New("unknown box version")
 	}
 	if trustedFromKey != "" && doc.FromKey != trustedFromKey {
-		return nil, errors.New("untrusted fromKey")
+		return nil, nil, errors.New("untrusted fromKey")
 	}
 	var entry *boxKey
 	for i := range doc.Keys {
@@ -243,45 +255,45 @@ func OpenBox(box json.RawMessage, meID string, me *ecdh.PrivateKey, trustedFromK
 		}
 	}
 	if entry == nil {
-		return nil, errors.New("no key entry for recipient")
+		return nil, nil, errors.New("no key entry for recipient")
 	}
 	rawS, err := b64.DecodeString(doc.FromKey)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pkS, err := ecdh.P256().NewPublicKey(rawS)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	enc, err := b64.DecodeString(entry.Enc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	wk, err := b64.DecodeString(entry.WK)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ck, err := authDecap(enc, me, pkS, []byte(context), wk)
 	if err != nil {
-		return nil, fmt.Errorf("bad wrap tag: %w", err)
+		return nil, nil, fmt.Errorf("bad wrap tag: %w", err)
 	}
 	n, err := b64.DecodeString(doc.N)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ct, err := b64.DecodeString(doc.CT)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	contentAEAD, err := newAEAD(ck)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	payload, err := contentAEAD.Open(nil, n, ct, []byte(context))
 	if err != nil {
-		return nil, fmt.Errorf("bad content tag: %w", err)
+		return nil, nil, fmt.Errorf("bad content tag: %w", err)
 	}
-	return payload, nil
+	return payload, ck, nil
 }
 
 // TamperBoxCT flips the last byte of ct so AEAD verification fails while the outer envelope stays valid.

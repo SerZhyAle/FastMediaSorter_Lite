@@ -6,7 +6,7 @@ Imports Microsoft.Win32
 ' Ticket 180 section 3. The account entry of this Windows user: which server, which login, the pin, the device id and
 ' name. None of it is secret (the token is, and it lives in ExchangeCredentialStore under DPAPI).
 '
-' The values are kept beside the product's other settings (HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter,
+' The values are kept beside the product's other settings (the host's registry key, IExchangeHost.RegistryKeyPath;
 ' the hive the VB SaveSetting/GetSetting calls of both programs use) under names of their own. They are NEVER added to
 ' the log package's allow-list (LogPackage.SafeSettingNames): a new setting is withheld from a report until someone adds
 ' it on purpose, and these are the kind that should stay withheld.
@@ -25,7 +25,11 @@ End Interface
 Friend NotInheritable Class ExchangeRegistrySettings
     Implements IExchangeSettingsPort
 
-    Private Const KeyPath As String = "Software\VB and VBA Program Settings\SZA\FastMediaSorter"
+    Private Shared ReadOnly Property KeyPath As String
+        Get
+            Return ExchangeHost.Current.RegistryKeyPath
+        End Get
+    End Property
 
     Public Function GetValue(name As String) As String Implements IExchangeSettingsPort.GetValue
         Try

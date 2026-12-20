@@ -263,10 +263,6 @@ Partial Public NotInheritable Class Localization
             "এই পিসি এক্সচেঞ্জ সার্ভার হয়: ঠিকানা, প্রথম অ্যাকাউন্ট ও সার্টিফিকেট ধাপে ধাপে সেট আপ হয়।",
             "یہ پی سی ایکسچینج سرور بنتا ہے: پتہ، پہلا اکاؤنٹ اور سرٹیفکیٹ مرحلہ وار سیٹ اپ ہوتے ہیں۔",
             "这台电脑成为交换服务器：地址、第一个帐户和证书逐步设置。")
-        Add("Создать операцию..",
-            "Create an operation..", "Створити операцію..", "Operation erstellen..", "Crea un'operazione..",
-            "Crear una operación..", "Créer une opération..", "Criar uma operação..", "إنشاء عملية..",
-            "ऑपरेशन बनाएँ..", "অপারেশন তৈরি করুন..", "آپریشن بنائیں..", "创建操作..")
         Add("Настроить сервер обмена..",
             "Set up the exchange server..", "Налаштувати сервер обміну..", "Austauschserver einrichten..", "Configura il server di scambio..",
             "Configurar el servidor de intercambio..", "Configurer le serveur d'échange..", "Configurar o servidor de troca..", "إعداد خادم التبادل..",
@@ -464,11 +460,6 @@ Partial Public NotInheritable Class Localization
             "क्लिपबोर्ड विनिमय", "ক্লিপবোর্ড বিনিময়", "کلپ بورڈ کا تبادلہ", "剪贴板交换")
 
         ' --- 10-F: tray menu and tooltip ---
-        Add("Расписание возобновлено.",
-            "The schedule is resumed.", "Розклад відновлено.", "Der Zeitplan läuft wieder.",
-            "La pianificazione è ripresa.", "La programación se ha reanudado.", "La planification a repris.",
-            "O agendamento foi retomado.", "تم استئناف الجدول الزمني.",
-            "शेड्यूल फिर से शुरू हो गया है।", "সময়সূচি আবার চালু হয়েছে।", "شیڈول دوبارہ شروع ہو گیا ہے۔", "计划已恢复。")
         Add(" · доступ закрыт",
             " · access blocked", " · доступ закрито", " · Zugriff gesperrt",
             " · accesso bloccato", " · acceso bloqueado", " · accès bloqué",

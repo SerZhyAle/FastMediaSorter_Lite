@@ -196,9 +196,8 @@ Friend NotInheritable Class ExchangePublishPlan
         ' item DP: a folder goes through the server sealed or not at all - there is no clear fallback. The folder keeps serving on the
         ' person's own network (the .fmscfg and the QR are not touched by this).
         If Not inputs.ServerSealed Then Return New ExchangePublishPlan(ExchangePublishBlock.ServerNoE2e, none, state, "")
-        If Not inputs.OwnKeyReady Then
-            Return New ExchangePublishPlan(If(inputs.HasOtherDevices, ExchangePublishBlock.NoOwnKey, ExchangePublishBlock.NoOtherDevice), none, state, "")
-        End If
+        If Not inputs.OwnKeyReady Then Return New ExchangePublishPlan(ExchangePublishBlock.NoOwnKey, none, state, "")
+        If Not inputs.HasOtherDevices Then Return New ExchangePublishPlan(ExchangePublishBlock.NoOtherDevice, none, state, "")
 
         For Each r As ShareFolder In roots
             If (inputs.HasPin(If(r.hostPath, "")) OrElse r.pinProtected) AndAlso

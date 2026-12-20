@@ -255,7 +255,10 @@ Public Class AppCommandsConformanceTests
 
     <Fact>
     Public Sub C10_start_verbs_bring_up_a_first_instance_that_runs_them()
-        Assert.Equal({"show", "open", "phone-code receive", "settings open", "page open"}, VerbsOf("start"))
+        Assert.Equal({"show", "open", "phone-code receive", "settings open",
+                      "exchange sign-in", "exchange sign-out",
+                      "setup allow-commands", "setup listen", "setup grant", "setup revoke",
+                      "page open"}, VerbsOf("start"))
         For Each spec As CommandSpec In Manifest().Commands
             If spec.ColdStart = "start" Then Assert.True(spec.TimeoutMs >= CommandBounds.ColdStartMs, spec.Name & " has no room for a start")
         Next
@@ -297,13 +300,15 @@ Public Class AppCommandsConformanceTests
         ' running viewer, never by starting it); FMSWIN-0630 adds `device screenshot` and `device exec` (0.12 rules 26 and 27).
         Dim refuse As String() = VerbsOf("refuse")
         Assert.Equal({"status", "file current", "file next", "file previous", "file first", "file last", "file goto",
-                      "slideshow start", "slideshow stop", "screenshot window",
+                      "slideshow start", "slideshow stop", "screenshot window", "setup status",
                       "device status", "device volume-get", "device volume-set", "device media-control",
                       "device lock", "device screen-off", "device keep-awake", "device brightness-set",
                       "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
                       "device power-cancel", "device restart", "device shutdown", "device exec"}, refuse)
         Dim noTarget As String = Slice(Client(), "Case Delivery.NoTarget", "Case Delivery.OlderCopy")
-        Dim otherwise As String = Slice(noTarget, "Case Else", "End Select")
+        Dim outerElseAt As Integer = noTarget.LastIndexOf("Case Else", StringComparison.Ordinal)
+        Assert.True(outerElseAt >= 0)
+        Dim otherwise As String = noTarget.Substring(outerElseAt)
         Assert.Contains("CommandReasons.NotRunning", otherwise)
         Assert.Equal(CommandExit.NotReady, CommandReasons.ExitOf(CommandReasons.NotRunning))
         ' Every declared mode is one of the three the contract names.
@@ -338,8 +343,8 @@ Public Class AppCommandsConformanceTests
         Finally
             Directory.Delete(dir, True)
         End Try
-        ' A failed command writes no result file: the client hands --result over only for exit 0.
-        Assert.Contains("If(response.ExitCode = CommandExit.Done, request.ResultPath, Nothing)", Client())
+        ' A failed command writes no result file unless it carries diagnostic data (e.g. untrusted fingerprint).
+        Assert.Contains("If(response.ExitCode = CommandExit.Done OrElse response.Data IsNot Nothing, request.ResultPath, Nothing)", Client())
     End Sub
 
     ' --- C12 -----------------------------------------------------------------------------------------

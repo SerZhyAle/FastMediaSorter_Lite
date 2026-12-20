@@ -120,7 +120,8 @@ Friend NotInheritable Class RemoteCommandRunner
         "broadcast open", "schedule open",
         "exchange status", "share list", "share add", "share remove",
         "broadcast list", "broadcast stop",
-        "schedule list", "schedule add", "schedule remove", "schedule run", "schedule history"}
+        "schedule list", "schedule add", "schedule remove", "schedule run", "schedule history",
+        ShareManagerFileCli.SendVerb}
 
     Private ReadOnly _hostSource As Func(Of IRemoteCommandHost)
     Private ReadOnly _manifest As CommandManifest
@@ -140,7 +141,32 @@ Friend NotInheritable Class RemoteCommandRunner
         If String.Equals(verb, "share add", StringComparison.Ordinal) Then
             Return RemoteShareAdd.ValidateFolder(RemoteShareAdd.ExtractFolderArg(argsJson), _protection)
         End If
+        ' FMSWIN-0914: a relative path would be read against this process's working folder, which the controller cannot know
+        ' and the person asked could not judge.
+        If String.Equals(verb, ShareManagerFileCli.SendVerb, StringComparison.Ordinal) AndAlso Not NamesFullPath(argsJson, "file") Then
+            Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
+        End If
         Return Nothing
+    End Function
+
+    Private Shared Function NamesFullPath(argsJson As String, argName As String) As Boolean
+        If String.IsNullOrWhiteSpace(argsJson) Then Return False
+        Try
+            Using doc As System.Text.Json.JsonDocument = System.Text.Json.JsonDocument.Parse(argsJson)
+                If doc.RootElement.ValueKind <> System.Text.Json.JsonValueKind.Object Then Return False
+                ' Every member of the name, not only the last one: each of them becomes a --file word.
+                Dim found As Boolean = False
+                For Each member As System.Text.Json.JsonProperty In doc.RootElement.EnumerateObject()
+                    If Not String.Equals(member.Name, argName, StringComparison.OrdinalIgnoreCase) Then Continue For
+                    If member.Value.ValueKind <> System.Text.Json.JsonValueKind.String OrElse
+                       Not System.IO.Path.IsPathFullyQualified(member.Value.GetString()) Then Return False
+                    found = True
+                Next
+                Return found
+            End Using
+        Catch ex As System.Text.Json.JsonException
+            Return False
+        End Try
     End Function
 
     Public Function RunCommandsAsync(argsJson As String, controller As RemoteControlControllerRef,
@@ -211,10 +237,12 @@ Friend NotInheritable Class RemoteCommandRunner
                 End If
         End Select
 
-        If String.Equals(parsed.Spec.Name, "share add", StringComparison.Ordinal) Then
-            Dim preRefusal As RemoteControlAnswer = ValidateBeforeConsent(parsed.Spec.Name, argsJson)
-            If preRefusal IsNot Nothing Then Return preRefusal
-        End If
+        ' The judge already refused what the catalogue does not offer; the runner asks again, as it does for the verb.
+        For Each arg As CommandArg In parsed.Spec.Args
+            If arg.LocalOnly AndAlso parsed.Has(arg.Name) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
+        Next
+        Dim preRefusal As RemoteControlAnswer = ValidateBeforeConsent(parsed.Spec.Name, argsJson)
+        If preRefusal IsNot Nothing Then Return preRefusal
 
         Dim host As IRemoteCommandHost = If(_hostSource Is Nothing, Nothing, _hostSource.Invoke())
         If host Is Nothing Then Return RemoteCommandAnswers.FromReason(CommandReasons.NotRunning)

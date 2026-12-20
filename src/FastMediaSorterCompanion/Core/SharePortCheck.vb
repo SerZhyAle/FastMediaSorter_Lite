@@ -313,7 +313,7 @@ Public Module SharePortCheck
         End SyncLock
     End Sub
 
-    Private Function AcceptsLocalConnection(port As Integer, lanAddress As String) As Boolean
+    Friend Function AcceptsLocalConnection(port As Integer, lanAddress As String) As Boolean
         Dim targets As New List(Of IPAddress) From {IPAddress.Loopback, IPAddress.IPv6Loopback}
         Dim lan As IPAddress = Nothing
         If Not String.IsNullOrWhiteSpace(lanAddress) AndAlso IPAddress.TryParse(lanAddress.Trim(), lan) Then targets.Add(lan)

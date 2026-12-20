@@ -44,7 +44,7 @@
     {
       "id": "filedo", "label": "FileDO disk hosting", "payload": "always", "stage": ["filedo"],
       "requires": "share",
-      "user":   { "component": "share\\filedo", "default": "unticked" },
+      "user":   { "component": "share\\filedo", "default": "fixed" },
       "server": { "component": "filedo", "default": "ticked", "root": "" }
     },
     {

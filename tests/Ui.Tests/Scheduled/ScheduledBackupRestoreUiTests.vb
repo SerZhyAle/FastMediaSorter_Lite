@@ -72,6 +72,9 @@ Public Class ScheduledBackupRestoreUiTests
 
         Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
         End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+        End Sub
     End Class
 
     Private Shared Function LocalBackupOperation(Optional id As String = "op-local-backup") As ScheduledOperation
@@ -127,24 +130,24 @@ Public Class ScheduledBackupRestoreUiTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim localOp As ScheduledOperation = LocalBackupOperation()
-            Dim existing As List(Of ScheduledOperationState) = ctx.LastRows.Select(Function(r) r.State).ToList()
+            Dim existing As List(Of ScheduledOperationState) = ctx.Scheduled.LastRows.Select(Function(r) r.State).ToList()
             existing.Add(New ScheduledOperationState(localOp, False, False))
-            ctx.ReadScheduledSnapshot = Function() existing
-            ctx.LoadScheduledRows()
+            ctx.Scheduled.ReadScheduledSnapshot = Function() existing
+            ctx.Scheduled.LoadScheduledRows()
 
-            Dim list = DirectCast(ScheduledPage.Build(ctx).List, ListSpec(Of ScheduledListRow))
+            Dim list = DirectCast(ScheduledPage.Build(ctx.Scheduled).List, ListSpec(Of ScheduledListRow))
             Dim restoreCmd As KitCommand = list.Commands.Single(Function(c) c.Id = "managerSchedRestoreBackup")
             Assert.Equal(CommandPlace.Bar Or CommandPlace.RowMenu, restoreCmd.Place)
 
-            Dim localRow As ScheduledListRow = ctx.LastRows.Single(Function(r) r.Id = localOp.Id)
+            Dim localRow As ScheduledListRow = ctx.Scheduled.LastRows.Single(Function(r) r.Id = localOp.Id)
             Assert.True(restoreCmd.CanRun.Invoke(New CommandContext({localRow.Id}, {CObj(localRow)}, Nothing)))
 
-            Dim uncRow As ScheduledListRow = ctx.LastRows.Single(Function(r) r.Id = ManagerScheduled.WallId)
+            Dim uncRow As ScheduledListRow = ctx.Scheduled.LastRows.Single(Function(r) r.Id = ManagerScheduled.WallId)
             Dim uncCtx As New CommandContext({uncRow.Id}, {CObj(uncRow)}, Nothing)
             Assert.False(restoreCmd.CanRun.Invoke(uncCtx))
             Assert.False(String.IsNullOrWhiteSpace(restoreCmd.DisabledReason.Invoke(uncCtx)))
 
-            Dim copyRow As ScheduledListRow = ctx.LastRows.Single(Function(r) r.Id = ManagerScheduled.CopyId)
+            Dim copyRow As ScheduledListRow = ctx.Scheduled.LastRows.Single(Function(r) r.Id = ManagerScheduled.CopyId)
             Assert.False(restoreCmd.CanRun.Invoke(New CommandContext({copyRow.Id}, {CObj(copyRow)}, Nothing)))
         End Using
     End Sub
@@ -154,10 +157,10 @@ Public Class ScheduledBackupRestoreUiTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim localOp As ScheduledOperation = LocalBackupOperation()
-            Dim existing As List(Of ScheduledOperationState) = ctx.LastRows.Select(Function(r) r.State).ToList()
+            Dim existing As List(Of ScheduledOperationState) = ctx.Scheduled.LastRows.Select(Function(r) r.State).ToList()
             existing.Add(New ScheduledOperationState(localOp, False, False))
-            ctx.ReadScheduledSnapshot = Function() existing
-            ctx.LoadScheduledRows()
+            ctx.Scheduled.ReadScheduledSnapshot = Function() existing
+            ctx.Scheduled.LoadScheduledRows()
 
             Dim localEntry As New JournalEntry With {
                 .Timestamp = New DateTime(2026, 11, 25, 3, 0, 0),
@@ -167,13 +170,13 @@ Public Class ScheduledBackupRestoreUiTests
                 .OperationName = localOp.Name,
                 .Destination = "D:\Fixture\Backups\Source-oplocalb_002.zip"}
 
-            Dim list = DirectCast(ScheduledHistoryPage.Build(ctx).List, ListSpec(Of JournalEntry))
+            Dim list = DirectCast(ScheduledHistoryPage.Build(ctx.Scheduled).List, ListSpec(Of JournalEntry))
             Dim restoreCmd As KitCommand = list.Commands.Single(Function(c) c.Id = "managerSchedHistoryRestoreBackup")
             Assert.Equal(CommandPlace.Bar Or CommandPlace.RowMenu, restoreCmd.Place)
 
             Assert.True(restoreCmd.CanRun.Invoke(New CommandContext({"k1"}, {CObj(localEntry)}, Nothing)))
 
-            Dim uncEntry As JournalEntry = ctx.LoadHistory().First(Function(e) e.OperationId = ManagerScheduled.WallId)
+            Dim uncEntry As JournalEntry = ctx.Scheduled.LoadHistory().First(Function(e) e.OperationId = ManagerScheduled.WallId)
             Assert.False(restoreCmd.CanRun.Invoke(New CommandContext({"k2"}, {CObj(uncEntry)}, Nothing)))
         End Using
     End Sub
@@ -185,7 +188,7 @@ Public Class ScheduledBackupRestoreUiTests
             Dim op As ScheduledOperation = LocalBackupOperation()
             Dim emptyScan As New ScheduledBackupScanResult With {.DestinationFolder = op.Destination.Path, .DestinationMissing = True}
 
-            Dim picker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx, op, emptyScan)
+            Dim picker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx.Scheduled, op, emptyScan)
             Assert.True(Visible(RowOf(picker, "restore-empty")))
             Assert.False(Visible(RowOf(picker, "restore-copy")))
             Assert.False(Visible(GroupOf(picker, "restore-target-group")))
@@ -201,7 +204,7 @@ Public Class ScheduledBackupRestoreUiTests
     Public Sub Picker_updates_summary_live_and_validates_target_before_restore()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            ctx.ValidateBackupRestoreHook = Function(opArg, copyArg, rawTarget)
+            ctx.Scheduled.ValidateBackupRestoreHook = Function(opArg, copyArg, rawTarget)
                                                 If String.IsNullOrWhiteSpace(rawTarget) Then
                                                     Return BackupRestoreValidationResult.Failed(BackupRestoreFailureCode.TargetMissing, "restore-target")
                                                 End If
@@ -210,7 +213,7 @@ Public Class ScheduledBackupRestoreUiTests
 
             Dim op As ScheduledOperation = LocalBackupOperation()
             Dim scan As ScheduledBackupScanResult = SampleCopies()
-            Dim picker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx, op, scan, scan.Copies(1).FullPath)
+            Dim picker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx.Scheduled, op, scan, scan.Copies(1).FullPath)
 
             Dim copySetting = DirectCast(RowOf(picker, "restore-copy"), ChoiceSetting)
             Assert.Equal("Source-oplocalb_001.zip", copySetting.Read.Invoke())
@@ -225,7 +228,7 @@ Public Class ScheduledBackupRestoreUiTests
             picker.Draft.SetValue("restore-target", "D:\Restored\Check")
             Assert.Contains("D:\Restored\Check", summaryTarget.Value.Invoke())
 
-            Dim invalidPicker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx, op, scan)
+            Dim invalidPicker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx.Scheduled, op, scan)
             Dim validation As DraftResult = invalidPicker.Validate.Invoke(invalidPicker.Draft)
             Assert.False(validation.IsApplied)
             Assert.Contains(validation.Issues, Function(i) i.RowId = "restore-target")
@@ -239,7 +242,7 @@ Public Class ScheduledBackupRestoreUiTests
     Public Sub Picker_disables_restore_when_FileDO_is_missing()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("backup-no-filedo", "sharing")
-            Dim picker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx, LocalBackupOperation(), SampleCopies())
+            Dim picker As EditorDialog = ScheduledBackupRestoreDialog.BuildPicker(ctx.Scheduled, LocalBackupOperation(), SampleCopies())
             Assert.True(Visible(RowOf(picker, "restore-filedo")))
             Assert.False(picker.Answers.Single(Function(a) a.Id = "restore").Enabled)
         End Using
@@ -250,11 +253,11 @@ Public Class ScheduledBackupRestoreUiTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim opened As String = ""
-            ctx.OpenRestoredFolderHook = Function(path, session)
+            ctx.Scheduled.OpenRestoredFolderHook = Function(path, session)
                                              opened = path
                                              Return Task.CompletedTask
                                          End Function
-            ctx.RunBackupRestoreHook = Function(opArg, copyArg, targetArg, report, ct)
+            ctx.Scheduled.RunBackupRestoreHook = Function(opArg, copyArg, targetArg, progressSink, ct)
                                            Return Task.FromResult(New BackupRestoreRunResult With {
                                                .Code = BackupRestoreFailureCode.None,
                                                .TargetFolder = targetArg,
@@ -265,10 +268,10 @@ Public Class ScheduledBackupRestoreUiTests
 
             Dim op As ScheduledOperation = LocalBackupOperation()
             Dim copy As ScheduledBackupCopy = SampleCopies().Copies(0)
-            Dim progress As ProgressDialog = ScheduledBackupRestoreDialog.BuildProgress(ctx, op, copy, "D:\Restored\Final")
+            Dim progress As ProgressDialog = ScheduledBackupRestoreDialog.BuildProgress(ctx.Scheduled, op, copy, "D:\Restored\Final")
 
             Dim report As ReportDialog = ScheduledBackupRestoreDialog.BuildSuccessReport(
-                ctx, op, copy, New BackupRestoreRunResult With {
+                ctx.Scheduled, op, copy, New BackupRestoreRunResult With {
                     .Code = BackupRestoreFailureCode.None,
                     .TargetFolder = "D:\Restored\Final",
                     .ArchivePath = copy.FullPath,
@@ -279,7 +282,7 @@ Public Class ScheduledBackupRestoreUiTests
             Await openCmd.Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New RecordingSession()))
             Assert.Equal("D:\Restored\Final", opened)
 
-            Dim scenes = ScheduledDialogScenes.All(ctx)
+            Dim scenes = ScheduledDialogScenes.All(ctx.Scheduled)
             For Each id As String In {"scheduled-backup-restore", "scheduled-backup-restore-run", "scheduled-backup-restore-result"}
                 Dim scene As DialogScene = scenes.Single(Function(s) s.Id = id)
                 For Each st As String In scene.States

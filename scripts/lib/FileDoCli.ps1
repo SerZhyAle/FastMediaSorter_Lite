@@ -99,6 +99,28 @@ function ConvertTo-FileDoDurationMs {
     return 10000
 }
 
+function Invoke-FileDoExe {
+    # FileDO writes UTF-8; PowerShell decodes a native program with the console encoding (cp866 damages non-ASCII).
+    param(
+        [Parameter(Mandatory)][string]$Exe,
+        [Parameter(Mandatory)][string[]]$Arguments
+    )
+    $saved = $null
+    try {
+        $saved = [Console]::OutputEncoding
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    } catch {
+        $saved = $null
+    }
+    try {
+        & $Exe @Arguments 2>&1
+    } finally {
+        if ($null -ne $saved) {
+            try { [Console]::OutputEncoding = $saved } catch { }
+        }
+    }
+}
+
 function Resolve-FileDoCli {
     if ($env:FILEDO_CLI_DISABLE -eq '1') {
         return $null
@@ -112,7 +134,10 @@ function Resolve-FileDoCli {
     if (-not [string]::IsNullOrWhiteSpace($env:FILEDO_CLI_EXE)) {
         [void]$candidates.Add($env:FILEDO_CLI_EXE)
     }
-    $cmd = Get-Command filedo -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    # An extensionless 'filedo' (Git Bash shim) opens the "Select an app" dialog: keep entries with an extension.
+    $cmd = Get-Command filedo -CommandType Application -All -ErrorAction SilentlyContinue |
+        Where-Object { $env:OS -ne 'Windows_NT' -or [IO.Path]::GetExtension($_.Source) } |
+        Select-Object -First 1
     if ($cmd -and $cmd.Source) {
         [void]$candidates.Add($cmd.Source)
     }
@@ -136,7 +161,7 @@ function Resolve-FileDoCli {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
-        $raw = & $exe commands --json 2>&1
+        $raw = Invoke-FileDoExe -Exe $exe -Arguments @('commands', '--json')
         $code = $LASTEXITCODE
         $ErrorActionPreference = $prevEap
         $text = ($raw | Out-String).Trim()
@@ -265,7 +290,7 @@ function Invoke-FileDoJson {
     $prevEap = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
-        $rawLines = @(& $cli.Exe @($argv.ToArray()) 2>&1)
+        $rawLines = @(Invoke-FileDoExe -Exe $cli.Exe -Arguments @($argv.ToArray()))
         $exitCode = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $prevEap

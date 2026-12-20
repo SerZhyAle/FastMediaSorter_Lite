@@ -91,6 +91,7 @@ Public Class ExchangeAccountGroupTests
             Assert.False(String.IsNullOrWhiteSpace(lines(state)), state.ToString())
         Next
         Assert.Equal(lines.Count, lines.Values.Distinct().Count())   ' no two states share a sentence
+        Assert.NotEqual(lines(ExchangeAgentState.Reconnecting), ExchangeDeviceText.StateLine(Status(ExchangeAgentState.Reconnecting, Nothing, "session-replaced")))
         Assert.NotEqual(lines(ExchangeAgentState.Reconnecting), ExchangeDeviceText.StateLine(Status(ExchangeAgentState.Reconnecting, Nothing, "rate-limited")))
         Assert.NotEqual(ExchangeDeviceText.StateLine(Status(ExchangeAgentState.Reconnecting, Nothing, "rate-limited")), ExchangeDeviceText.StateLine(Status(ExchangeAgentState.Reconnecting, Nothing, "capacity")))
         Assert.Contains("alice", lines(ExchangeAgentState.Online))

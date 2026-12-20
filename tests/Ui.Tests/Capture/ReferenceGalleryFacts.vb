@@ -128,7 +128,10 @@ Public NotInheritable Class ReferenceGalleryFacts
                 If String.Equals(kind, "dialog", StringComparison.Ordinal) Then
                     Dim route As ProductRoute = ProductRoute.Find(windowId, entryId, targetState, isDialog:=True)
                     Assert.True(route IsNot Nothing, $"dialog {windowId}/{entryId} ({targetState}) has no ProductRoute")
-                    Dim prog As String = Catalogs.ProgramOfDialog(windowId, entryId)
+                    Dim progProp As JsonElement = Nothing
+                    Dim prog As String = If(target.TryGetProperty("program", progProp),
+                                            progProp.GetString(),
+                                            Catalogs.ProgramOfDialog(windowId, entryId))
                     Dim cat As KitCatalog = If(prog = Catalogs.Viewer, viewer, manager)
                     Assert.Contains(cat.Dialogs,
                                     Function(d) d IsNot Nothing AndAlso

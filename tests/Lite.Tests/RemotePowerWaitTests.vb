@@ -233,7 +233,7 @@ Public Class RemotePowerWaitTests
             Await p.UntilStandingAsync()
             Select Case how
                 Case "revoked" : p.Rig.Target.UpdateSettings(Function(s) s.WithoutController(RemoteControlTestKit.KitEntryId, CommandRig.ControllerId))
-                Case "class" : p.Rig.Target.UpdateSettings(Function(s) s.WithController(RemoteControlTestKit.KitEntryId, s.Controller(RemoteControlTestKit.KitEntryId, CommandRig.ControllerId).WithoutClass(RemoteControlRisk.DevicePower)))
+                Case "class" : p.Rig.Target.UpdateSettings(Function(s) s.WithController(RemoteControlTestKit.KitEntryId, s.Controller(RemoteControlTestKit.KitEntryId, CommandRig.ControllerId).WithClassLevel(RemoteControlRisk.DevicePower, RemoteControlGrantLevel.NoAccess, DirectCast(p.Rig.Ports.Catalogue, RemoteControlVerbCatalogue).Verbs())))
                 Case "switch" : p.Rig.CommandSwitch.SetForTest(False)
                 Case "key" : p.Rig.Channel.Distrust(CommandRig.ControllerId)
             End Select

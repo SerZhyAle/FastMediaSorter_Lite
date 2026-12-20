@@ -64,6 +64,7 @@ Public Class ExchangeControlSessionTests
             .ProductVersion = "26.10.7.1",
             .KeepaliveUnitMs = unitMs,
             .Backoff = Function(attempt) TimeSpan.FromSeconds(ExchangeBackoff.BaseSeconds(attempt)),
+            .SlowBackoff = Function(attempt) TimeSpan.FromSeconds(ExchangeBackoff.SlowBaseSeconds(attempt)),
             .Delay = AddressOf waits.Delay}
     End Function
 
@@ -362,21 +363,77 @@ Public Class ExchangeControlSessionTests
     End Class
 
     <Fact>
-    Public Async Function A_welcome_resets_the_backoff() As Task
+    Public Async Function A_welcome_resets_the_backoff_only_after_the_stability_window() As Task
         Using acc As New ExchangeStubAccount()
             Dim token As String = acc.PreEnroll(DeviceId)
             Dim waits As New Waits()
+            Dim clockMs As Long = 0L
             Dim options As ExchangeControlOptions = MakeOptions(acc, token, waits)
+            options.Clock = Function() Interlocked.Read(clockMs)
             options.Transport = New FlakyTransport(2)
             Dim session As New ExchangeControlSession(options, New Hooks())
             Using cts As New CancellationTokenSource()
                 Dim task As Task = Run(session, cts)
-                Assert.True(Await WaitStateAsync(session, ExchangeAgentState.Online))
+                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.ReceivedOn(1).Contains("subscribe"), 10))
                 Assert.Equal({1.0, 2.0}, waits.Seconds())   ' two failures, two steps
+                ' DEVICE-EXCHANGE 1.41 item IK: dropping before the stability window (30 * 50 ms = 1500 ms) does not reset back-off
                 acc.DropAll()
-                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.Received().Contains("2:hello"), 10))
-                Assert.True(Await WaitStateAsync(session, ExchangeAgentState.Online))
-                Assert.Equal({1.0, 2.0, 1.0}, waits.Seconds())   ' after the welcome the first step again, not the third
+                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.ReceivedOn(2).Contains("subscribe"), 10))
+                Assert.Equal({1.0, 2.0, 4.0}, waits.Seconds())
+                ' Staying connected past the stability window resets back-off to step 0 on the next drop
+                Interlocked.Add(clockMs, 2000L)
+                acc.DropAll()
+                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.ReceivedOn(3).Contains("subscribe"), 10))
+                Assert.Equal({1.0, 2.0, 4.0, 1.0}, waits.Seconds())
+                cts.Cancel()
+                Await task
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Session_replaced_enters_slow_backoff_and_reports_canonical_reason() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim token As String = acc.PreEnroll(DeviceId)
+            Dim waits As New Waits()
+            Dim options As ExchangeControlOptions = MakeOptions(acc, token, waits)
+            options.Clock = Function() 0L
+            Dim session As New ExchangeControlSession(options, New Hooks())
+            Dim states As New ConcurrentQueue(Of String)
+            AddHandler session.StateChanged, Sub(s, e) states.Enqueue(session.State.ToString() & ":" & session.LastReason)
+            Using cts As New CancellationTokenSource()
+                Dim task As Task = Run(session, cts)
+                For i As Integer = 1 To 4
+                    Dim connIndex As Integer = i
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.ReceivedOn(connIndex).Contains("subscribe"), 10))
+                    Await acc.PushAsync(ExchangeMessages.Simple(ExchangeEnvelopeTypes.SessionReplaced))
+                Next
+                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.ReceivedOn(5).Contains("subscribe"), 10))
+                Assert.Equal({60.0, 120.0, 300.0, 300.0}, waits.Seconds().Take(4).ToArray())
+                Assert.Contains("Reconnecting:session-replaced", states.ToArray())
+                cts.Cancel()
+                Await task
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Repeated_rapid_silent_drops_escalate_to_slow_backoff_against_older_servers() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim token As String = acc.PreEnroll(DeviceId)
+            Dim waits As New Waits()
+            Dim options As ExchangeControlOptions = MakeOptions(acc, token, waits)
+            options.Clock = Function() 0L
+            Dim session As New ExchangeControlSession(options, New Hooks())
+            Using cts As New CancellationTokenSource()
+                Dim task As Task = Run(session, cts)
+                For i As Integer = 1 To 7
+                    Dim connIndex As Integer = i
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.ReceivedOn(connIndex).Contains("subscribe"), 10))
+                    acc.DropAll()
+                Next
+                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.ReceivedOn(8).Contains("subscribe"), 10))
+                Assert.Equal({1.0, 2.0, 4.0, 8.0, 60.0, 120.0, 300.0}, waits.Seconds().Take(7).ToArray())
                 cts.Cancel()
                 Await task
             End Using
@@ -538,7 +595,7 @@ Public Class ExchangeControlSessionTests
     <Fact>
     Public Async Function Welcome_stamps_connected_since_utc_and_disconnect_clears_it() As Task
         Using acc As New ExchangeStubAccount()
-            Dim token As String = Await acc.EnrollAsync(DeviceId)
+            Dim token As String = acc.PreEnroll(DeviceId)
             Dim stamp As New DateTimeOffset(2026, 12, 13, 14, 2, 11, TimeSpan.Zero)
             Dim options As ExchangeControlOptions = MakeOptions(acc, token, New Waits())
             options.UtcClock = Function() stamp

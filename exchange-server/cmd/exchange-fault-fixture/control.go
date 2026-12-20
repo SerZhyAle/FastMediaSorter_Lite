@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -283,6 +284,43 @@ func NewControlHandler(f *Fixture, onShutdown func()) http.Handler {
 		writeJSON(w, http.StatusOK, res)
 	})
 
+	mux.HandleFunc("GET /files", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"files": f.Peer.ReceivedFiles(), "dir": f.Peer.inboxDir})
+	})
+
+	mux.HandleFunc("POST /files/send", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ToDeviceID   string `json:"toDeviceId"`
+			ToDeviceName string `json:"toDeviceName"`
+			Name         string `json:"name"`
+			Text         string `json:"text"`
+			Data         []byte `json:"data"` // base64; wins over text
+		}
+		if err := decodeBody(r, &req); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		target, err := f.FindFileTarget(req.ToDeviceID, req.ToDeviceName)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		data := req.Data
+		if data == nil {
+			data = []byte(req.Text)
+		}
+		sent, err := f.Peer.SendFile(target, req.Name, data)
+		var refusal *fileRefusal
+		switch {
+		case errors.As(err, &refusal):
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": refusal.Error(), "reason": refusal.Reason})
+		case err != nil:
+			writeErr(w, http.StatusBadGateway, err.Error())
+		default:
+			writeJSON(w, http.StatusOK, sent)
+		}
+	})
+
 	mux.HandleFunc("POST /broadcast/publish", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Title     string            `json:"title"`
@@ -329,6 +367,8 @@ func NewControlHandler(f *Fixture, onShutdown func()) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ended": []string{req.BroadcastID}})
 	})
+
+	registerProducerRoutes(mux, f)
 
 	mux.HandleFunc("POST /reset", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

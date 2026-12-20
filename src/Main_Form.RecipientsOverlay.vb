@@ -130,6 +130,7 @@ Partial Public Class Main_Form
 #If Not NETFRAMEWORK Then
         ' The strip's buttons and the rows host die with the window; drop the stale references.
         recipients_Overlay_Pin = Nothing
+        recipients_Overlay_ModeBtn = Nothing
         recipients_Overlay_Edit = Nothing
         recipients_Overlay_Strip = Nothing
         recipients_Overlay_Rows = Nothing
@@ -255,11 +256,21 @@ Partial Public Class Main_Form
         ' Held in a field so the NEXT rebuild can dispose it (see ApplyRecipientsOverlay).
 #If NETFRAMEWORK Then
         Dim ui_Font As New Font(Me.Font.FontFamily, RecipientsOverlayFontSize(), Me.Font.Style)
+        Dim isMicro As Boolean = False
 #Else
-        Dim ui_Font As Font = CreateRecipientChromeFont()
+        Dim isMicro As Boolean = IsRecipientsOverlayMicro()
+        Dim ui_Font As Font
+        If isMicro Then
+            Dim baseFont As Font = CreateRecipientChromeFont()
+            Dim microPt As Single = Math.Max(7.0F, baseFont.Size * 0.82F)
+            ui_Font = New Font(baseFont.FontFamily, microPt, baseFont.Style)
+            baseFont.Dispose()
+        Else
+            ui_Font = CreateRecipientChromeFont()
+        End If
 #End If
         recipients_Overlay_Font = ui_Font
-        Dim rowH As Integer = ui_Font.Height + RecipientPx(10)
+        Dim rowH As Integer = ui_Font.Height + RecipientPx(If(isMicro, 4, 10))
 
         ' Width from the widest caption, capped so it never eats more than half the
         ' media panel (longer paths ellipsize; full path stays in the tooltip).
@@ -268,10 +279,15 @@ Partial Public Class Main_Form
             Dim w As Integer = TextRenderer.MeasureText(r.Item2, ui_Font).Width
             If w > maxTextW Then maxTextW = w
         Next
-        Dim desiredW As Integer = RecipientPx(RecipientsOverlayWidth())
-        Dim capW As Integer = Math.Min(RecipientPx(480), CInt(panel_Media.ClientSize.Width * 0.5))
-        If capW < RecipientPx(120) Then capW = RecipientPx(120)   ' usable floor on tiny windows
-        Dim panelW As Integer = Math.Min(desiredW, capW)
+        Dim panelW As Integer
+        If isMicro Then
+            panelW = Math.Min(RecipientPx(150), Math.Max(RecipientPx(96), maxTextW + RecipientPx(28)))
+        Else
+            Dim desiredW As Integer = RecipientPx(RecipientsOverlayWidth())
+            Dim capW As Integer = Math.Min(RecipientPx(480), CInt(panel_Media.ClientSize.Width * 0.5))
+            If capW < RecipientPx(120) Then capW = RecipientPx(120)   ' usable floor on tiny windows
+            panelW = Math.Min(desiredW, capW)
+        End If
 
         ' WinForms does not alpha-compose a normal child Panel over its sibling
         ' PictureBox/VideoView, so the overlay needs a layered window to let the
@@ -301,18 +317,21 @@ Partial Public Class Main_Form
         ' global copy-mode checkbox there decides (SPECIFICATION_COPY_ACTIONS_REWORK.md §4.3).
         Dim copy_Caption As String = ""
         Dim copyW As Integer = 0
+        Dim move_Verb As String = ""
 #If Not NETFRAMEWORK Then
-        ' The move zone says its verb too, at its end, dimmed (125 UX-332): the copy zone had a word and the move
-        ' zone, which is most of the row, had only its tooltip. Drawn only while the folder still has room.
-        Dim move_Verb As String = Localization.T("переместить")
-        copy_Caption = Localization.T("копия")
-        If move_Verb.Length > 0 Then move_Verb = Char.ToUpperInvariant(move_Verb(0)) & move_Verb.Substring(1)
-        If copy_Caption.Length > 0 Then copy_Caption = Char.ToUpperInvariant(copy_Caption(0)) & copy_Caption.Substring(1)
-        copyW = Math.Max(RecipientPx(42), MeasureRowText(copy_Caption, ui_Font) + RecipientPx(16) +
-                         If(recipients_Row_Glyphs, RecipientsOverlayRows.GlyphSide(rowH) + RecipientPx(ButtonGlyphs.GapLogicalSize), 0))
-        ' A narrow window must not lose the path to the copy zone: below a usable width the
-        ' row goes back to move-only, and the copy stays reachable by Shift+digit.
-        If copyW > panelW - RecipientPx(80) Then copyW = 0
+        If Not isMicro Then
+            ' The move zone says its verb too, at its end, dimmed (125 UX-332): the copy zone had a word and the move
+            ' zone, which is most of the row, had only its tooltip. Drawn only while the folder still has room.
+            move_Verb = Localization.T("переместить")
+            copy_Caption = Localization.T("копия")
+            If move_Verb.Length > 0 Then move_Verb = Char.ToUpperInvariant(move_Verb(0)) & move_Verb.Substring(1)
+            If copy_Caption.Length > 0 Then copy_Caption = Char.ToUpperInvariant(copy_Caption(0)) & copy_Caption.Substring(1)
+            copyW = Math.Max(RecipientPx(42), MeasureRowText(copy_Caption, ui_Font) + RecipientPx(16) +
+                             If(recipients_Row_Glyphs, RecipientsOverlayRows.GlyphSide(rowH) + RecipientPx(ButtonGlyphs.GapLogicalSize), 0))
+            ' A narrow window must not lose the path to the copy zone: below a usable width the
+            ' row goes back to move-only, and the copy stays reachable by Shift+digit.
+            If copyW > panelW - RecipientPx(80) Then copyW = 0
+        End If
 #End If
 
         Dim y As Integer = 0
@@ -356,6 +375,15 @@ Partial Public Class Main_Form
         AddHandler edit.Click, Sub() RecipientsOverlayEditRequested()
         strip.Controls.Add(edit)
         recipients_Overlay_Edit = edit
+        ' Mode switch button right before the pin button (FMSWIN-0989).
+        Dim modeBtn As New RecipientsModeButton(Me) With {
+            .Name = "recipients_Overlay_Mode",
+            .Size = New Size(pinSize, pinSize),
+            .Cursor = Cursors.Default,
+            .Location = New Point(Math.Max(0, panelW - (pinSize * 2) - RecipientPx(4)), 0)}
+        AddHandler modeBtn.Click, Sub() CycleRecipientsOverlayMode()
+        strip.Controls.Add(modeBtn)
+        recipients_Overlay_ModeBtn = modeBtn
         ' Two px off the end edge keep the hover box clear of the window's rounded corner.
         Dim pin As New RecipientsPinButton(Me) With {
             .Name = "recipients_Overlay_Pin",
@@ -1484,6 +1512,57 @@ Partial Public Class Main_Form
             End Try
         End Sub
     End Class
+
+    ''' <summary>Header button before the pin (FMSWIN-0989): cycles Normal -> Micro -> Hide.</summary>
+    Private NotInheritable Class RecipientsModeButton
+        Inherits RecipientsStripButton
+
+        Public Property MicroMode As Boolean
+
+        Public Sub New(form As Main_Form)
+            MyBase.New(form)
+            AccessibleRole = AccessibleRole.PushButton
+        End Sub
+
+        Protected Overrides Sub PaintGlyph(g As Graphics, bounds As Rectangle, ink As Color, scale As Single)
+            Using p As New Pen(ink, Math.Max(1.0F, scale * 1.4F))
+                Dim pad As Integer = Math.Max(2, bounds.Width \ 5)
+                Dim r As New Rectangle(bounds.Left + pad, bounds.Top + pad,
+                                       Math.Max(4, bounds.Width - pad * 2),
+                                       Math.Max(4, bounds.Height - pad * 2))
+                g.DrawRectangle(p, r)
+                If MicroMode Then
+                    ' Compact inner box in the top-left to indicate micro mode.
+                    Dim inner As New Rectangle(r.Left + 2, r.Top + 2, Math.Max(2, r.Width \ 2), Math.Max(2, r.Height \ 2))
+                    Using b As New SolidBrush(ink)
+                        g.FillRectangle(b, inner)
+                    End Using
+                Else
+                    ' Horizontal divider lines to indicate full/normal list mode.
+                    Dim y1 As Integer = r.Top + r.Height \ 3
+                    Dim y2 As Integer = r.Top + (r.Height * 2) \ 3
+                    g.DrawLine(p, r.Left + 2, y1, r.Right - 2, y1)
+                    g.DrawLine(p, r.Left + 2, y2, r.Right - 2, y2)
+                End If
+            End Using
+        End Sub
+    End Class
+
+    Private Function IsRecipientsOverlayMicro() As Boolean
+        Return String.Equals(GetSetting(App_name, Second_App_Name, "RecipientsOverlayMode", "normal"),
+                             "micro", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Sub CycleRecipientsOverlayMode()
+        If IsRecipientsOverlayMicro() Then
+            Is_Show_Recipients_Overlay = False
+            SaveSetting(App_name, Second_App_Name, "ShowRecipientsOverlay", "0")
+            SaveSetting(App_name, Second_App_Name, "RecipientsOverlayMode", "normal")
+        Else
+            SaveSetting(App_name, Second_App_Name, "RecipientsOverlayMode", "micro")
+        End If
+        ApplyRecipientsOverlay()
+    End Sub
 #End If
 
     ''' <summary>

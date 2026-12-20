@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-0902: a host with no FMS_Win code. It references ONLY the Sza.ExchangeKit package from the local feed
+       (scripts/Pack-ExchangeKit.ps1). Run it with scripts/Run-ExchangeKitSample.ps1. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <MyType>Empty</MyType>
+    <RootNamespace>ExchangeKitSample</RootNamespace>
+    <AssemblyName>ExchangeKit.SampleHost</AssemblyName>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sza.ExchangeKit" Version="0.7.0" />
+    <PackageReference Include="SSH.NET" Version="2026.0.0" />
+  </ItemGroup>
+</Project>

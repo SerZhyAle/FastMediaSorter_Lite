@@ -101,6 +101,23 @@ Public Class AccountTextMovesTests
         Assert.Equal(expected, ExchangeDeviceText.LastSeen("2026-01-02T03:04:05"))
     End Sub
 
+    ' --- DeviceLastSeen (FMSWIN-0982) ---------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub DeviceLastSeen_of_an_online_device_is_empty_whatever_time_it_carries()
+        Dim online As New ExchangeDeviceRecord("{}", "d1", "PC", "fms", "1", "windows", New List(Of String)(), "online", "2026-12-17T23:22:00Z")
+        Assert.Equal("", ExchangeDeviceText.DeviceLastSeen(online))
+    End Sub
+
+    <Fact>
+    Public Sub DeviceLastSeen_of_an_offline_device_keeps_the_formatted_time_and_an_empty_time_reads_as_nothing()
+        Dim offline As New ExchangeDeviceRecord("{}", "d2", "Phone", "fms", "1", "windows", New List(Of String)(), "offline", "2026-01-02T03:04:05Z")
+        Assert.Equal(ExchangeDeviceText.LastSeen("2026-01-02T03:04:05Z"), ExchangeDeviceText.DeviceLastSeen(offline))
+        Dim silent As New ExchangeDeviceRecord("{}", "d3", "Watch", "fms", "1", "windows", New List(Of String)(), "offline", "")
+        Assert.Equal("", ExchangeDeviceText.DeviceLastSeen(silent))
+        Assert.Equal("", ExchangeDeviceText.DeviceLastSeen(Nothing))
+    End Sub
+
     ' --- LocalJoinFlow ----------------------------------------------------------------------------------------------
 
     <Fact>

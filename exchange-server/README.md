@@ -53,7 +53,15 @@ never the protocol core).
 ```powershell
 .\exchange-server\build.ps1 [-Version 26.10.6.1630] [-OutDir <dir>] [-Linux]   # exe + .sha256, exit 0 / 1 / 2 (2 = no 64-bit Go)
 .\scripts\Run-AllTests.ps1 -SkipGo                                               # includes the exchange-go row
+.\exchange-server\package-unix.ps1 [-Version ..] [-OutDir <dir>] [-Target linux/amd64,..]   # Linux/macOS .tar.gz + .sha256, exit 0 / 1 / 2
 ```
+
+Deploy guide (text, unpublished): [DEPLOY_LINUX_MACOS.md](DEPLOY_LINUX_MACOS.md). `package-unix.ps1` (ticket FMSWIN-0903) packs the program for linux and darwin, amd64 and arm64, with
+the files of `package/unix/`: `install.sh` (Linux: a systemd service under the system user `fms-exchange`,
+data in `/var/lib/fms-exchange` through `FMS_EXCHANGE_DATA_DIR`, the helper `fms-exchange`; macOS: a
+LaunchAgent of the signed-in user, data in `~/.config/fms-exchange`), `uninstall.sh` and the user's
+`README.txt`. Those files are LF only (`.gitattributes`); the packager refuses a CR byte. No release
+step calls it: it is behind the same shipping gate as the rest of the module.
 
 `build.ps1` resolves a **64-bit** Go (the `go` first on PATH can be 32-bit), pins `GOARCH=amd64`,
 stamps the exe with the version twice (`-X main.version` and a PE version resource from goversioninfo
@@ -204,7 +212,9 @@ It prints one startup JSON object (connection string, fingerprint, generated acc
 * `GET /admin/limits`, `POST /admin/limits` - set and read back own `notesPerAccount` and `notesMaxBytes` (including `0`) via a separate real remote-admin TLS client.
 * `POST /command/send` - send `valid`, `bad-seal`, `bad-wk`, `wrong-context`, `corrupt-box`, or `pair` (`bad-seal` + `valid`) sealed remote commands from the fixture peer.
 * `POST /broadcast/publish`, `POST /broadcast/end` - publish the 4-entry unlabelled HTTPS / sealed HTTP / RTSP / HTTP AAC descriptor pointing at `10.0.2.2` (or custom endpoints) and end it afterwards.
-* `POST /reset`, `POST /shutdown` - restore faults, notes, limits, broadcasts, and events cleanly or stop the fixture and remove its temporary directory.
+* `GET /files`, `POST /files/send` - the fixture peer also holds the `file-inbox` role: list the files delivered to it (`name`, `size`, sender), or make it send one file to a device (`toDeviceId` or `toDeviceName`, `name`, and `text` or base64 `data`).
+* `POST /resources/create`, `GET /resources`, `POST /resources/fault`, `POST /resources/remove` (FMSWIN-0946) - the fixture peer also holds the `resource-producer` role and publishes `sftp-share` resources into the consumer's own account the way the real producer does: the record carries `sealedAccess` (a box to every keyed device of the account, context `access:<resourceId>`, re-sealed within about 250 ms when another keyed device enrols), no clear `access`, plus `hostKeyFingerprint`, `root` and `shareId`. The sealed `access.descriptor` is an `FMSSFTP2:` code (`h`, `p`, `u`, `pw`, SHA256 `fp`, `x` = the public endpoint, `sid` = the share id) and the SFTP behind it is real: a built-in SFTP v3 host over `golang.org/x/crypto/ssh` (no new dependency), confined to a scratch folder, on a loopback listener per resource and through the server tunnel (`open` / `attach`). `create` takes `name`, optional `resourceId`, `rootName` (the first segment of `access.root`, default the name), `root` (a scratch folder you own, it is never deleted; default a new one in the fixture's data directory, removed with the resource), `files` (`path` plus `text`, base64 `data` or a `size` of pattern bytes), `user`, `password` (random when empty), `hosts` (advertised instead of `127.0.0.1`), `direct` (`loopback`, the default; `none`, or `tunnelOnly: true`, an empty host list so the tunnel is the only way; `dead`, a port nobody answers on) and `pin` (adds `protection {scheme: pin-v1}`; the host then answers keyboard-interactive `Resource` / `Password` / `PIN` only and refuses a wrong PIN, at most 5 tries per connection). `fault` takes `resourceId` and any of `hostKey` (`true`: new connections show a rotated host key while the record and code keep the old fingerprint; `false` restores it), `dropAfterBytes` (+ `dropTimes`: a connection ends with a FIN after exactly that many bytes of file data, once per connection; `0` clears) and `unsupported` (republishes with the kind `sftp-share-future`, which the kit lists and cannot open; an unknown `protection.scheme` cannot be used instead, the server itself refuses it with `protection-unsupported`). Every call answers `{ok, resource}` with the resource's view: ids, scratch path, user, password, PIN, hosts, port, code, published and current fingerprint, armed faults, the number of devices it is sealed to and connection counters. `remove` without a `resourceId` removes all.
+* `POST /reset`, `POST /shutdown` - restore faults, notes, files, limits, broadcasts, resources, and events cleanly or stop the fixture and remove its temporary directory.
 
 ## Settled behaviour worth knowing before changing it
 
@@ -354,6 +364,14 @@ broadcast has at that moment: the relay's listeners plus the tunnels of the broa
 nobody listens to, an ended one and a server without a relay say `0`. `bitrateEstimateKbps` is absent on purpose: the relay counts the bytes
 of a broadcast over its life, not a rate, and a number is not invented. Tests: `TestBroadcastListShowsTheRelayListenersThatAreAttachedNow`,
 `TestBroadcastListCountsTunnelsWithTheRelayListenersAndSurvivesAnEnd`, `TestBroadcastListCountsListenersFromTheHostAndZeroWithoutOne`.
+
+**A producer can say "no room"** (DEVICE-EXCHANGE 1.38, item IF; ticket FMSWIN-0933). `broadcast-start` and `broadcast-update` may carry the
+boolean `listenersFull`, absent is `false`, and the latest message decides: an update that omits it clears it (unlike `keyframeHint`). While it is
+`true` the relay answers a new listener `503` with `Retry-After` at the step of the `maxListeners` check (`Relay.admit`) and `connect` by
+`broadcastId` is `refused {reason:"unavailable"}` after the minimum delay; a listener or tunnel already connected is never cut, `HEAD` costs no
+slot, and `true` is honoured whatever `maxListeners` says (nothing is refused for the pair). The value lives in the directory with the broadcast
+(`Target.ListenersFull`) and is never in a record, a `directory` or `changed` frame or an admin view. The two server vectors are the separate
+transcript of `go run ./cmd/exchange-vectors -listeners-full`.
 
 **A protected broadcast is checked at the relay** (DEVICE-EXCHANGE items BF and DV; ticket 263 T-3, server half). `broadcast-start` and
 `broadcast-update` may carry an envelope-level `verifiers` array (`user`, `salt` 16 bytes, `hash` 32 bytes of PBKDF2-HMAC-SHA256 at 600000

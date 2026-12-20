@@ -13,10 +13,134 @@ Imports Sza.UiKit.Model
 
 ''' <summary>What Share Manager declarations may touch.</summary>
 Friend NotInheritable Class ManagerPageContext
+
+    ''' <summary>The scheduled windows' context of the library (FMSWIN-0943, FMSWIN-0927 P3): built with this context and
+    ''' filled with the Share Manager's live hooks; a fixture overrides its readers as before.</summary>
+    Friend ReadOnly Property Scheduled As ScheduledUiContext
+
+    Friend Sub New()
+        Scheduled = New ScheduledUiContext With {
+            .ReadIsFixture = Function() IsFixture,
+            .ReadIsPackaged = Function() IsPackaged,
+            .ReadTurnOnAutostart = Function() TurnOnAutostart,
+            .HostWindowCommand = AddressOf OpenShareManagerCommand,
+            .RunConnectionDiagnosis = AddressOf RunConnectionDiagnosisAsync,
+            .ReadRemoteAccount = AddressOf ScheduledRemoteAccountNow,
+            .ReadRemoteSender = AddressOf ScheduledRemoteSenderNow,
+            .ReadLiveDriveDirectory = AddressOf DriveChannelHosts.ListedDirectory,
+            .OpenWindow = Function(owner, spec, pageId) KitWindows.Open(owner, spec, pageId),
+            .HostSettingName = Function(name) "Share_" & name,
+            .ServiceProgramFolder = ShareManagerScheduledHost.ServiceProgramFolder}
+    End Sub
+
     Friend Property Engine As ScheduledEngine
+        Get
+            Return Scheduled.Engine
+        End Get
+        Set(value As ScheduledEngine)
+            Scheduled.Engine = value
+        End Set
+    End Property
+
     Friend Property AutostartEnabled As Func(Of Boolean)
+        Get
+            Return Scheduled.AutostartEnabled
+        End Get
+        Set(value As Func(Of Boolean))
+            Scheduled.AutostartEnabled = value
+        End Set
+    End Property
+
     Friend Property FeatureEnabled As Func(Of Boolean)
+        Get
+            Return Scheduled.FeatureEnabled
+        End Get
+        Set(value As Func(Of Boolean))
+            Scheduled.FeatureEnabled = value
+        End Set
+    End Property
+
     Friend Property SetFeatureEnabled As Action(Of Boolean)
+        Get
+            Return Scheduled.SetFeatureEnabled
+        End Get
+        Set(value As Action(Of Boolean))
+            Scheduled.SetFeatureEnabled = value
+        End Set
+    End Property
+
+    ''' <summary>The tray's own way to the Share Manager's main window, which honours the switch of that window
+    ''' (ticket FMSWIN-0466); Nothing without a tray. Was <c>ScheduledPage.OpenShareManager</c> before FMSWIN-0943.</summary>
+    Friend Shared Property OpenShareManager As Action
+
+    ''' <summary>The Share Manager's button in the header of the scheduled page: its main window.</summary>
+    Private Shared Function OpenShareManagerCommand() As KitCommand
+        Return New KitCommand("managerSchedOpenShare", Localization.T("Открыть менеджер общего доступа"),
+            Function(c)
+                If OpenShareManager IsNot Nothing Then
+                    OpenShareManager.Invoke()
+                Else
+                    c.Session?.OpenWindow("share-main", "overview")
+                End If
+                Return Task.CompletedTask
+            End Function) With {.Glyph = "nav.open-external"}
+    End Function
+
+    ''' <summary>The exchange account as the remote-schedule requester of the library needs it (FMSWIN-0887 rules).</summary>
+    Private Function ScheduledRemoteAccountNow() As ScheduledRemoteAccount
+        ' The reads happen in the old order and stop where the old checks stopped: no account read behind a shut gate,
+        ' no directory read without an online control stream.
+        If Not ExchangeGateOpen Then Return New ScheduledRemoteAccount()
+        Dim status As ExchangeDeviceStatus = AccountStatus()
+        Dim account As New ScheduledRemoteAccount With {
+            .GateOpen = True,
+            .Configured = status IsNot Nothing AndAlso status.Configured,
+            .Online = status IsNot Nothing AndAlso status.State = ExchangeAgentState.Online,
+            .OwnDeviceId = If(status Is Nothing, String.Empty, If(status.DeviceId, String.Empty))}
+        If account.Configured AndAlso account.Online Then account.Devices = AccountDevices()
+        Return account
+    End Function
+
+    Private Function ScheduledRemoteSenderNow() As IScheduledRemoteSender
+        Dim current As ExchangeDeviceAgent = Agent()
+        Return If(current Is Nothing, Nothing, New AgentScheduleSender(current))
+    End Function
+
+    ''' <summary>The exchange device agent as the library's remote-schedule sender.</summary>
+    Private NotInheritable Class AgentScheduleSender
+        Implements IScheduledRemoteSender
+
+        Private ReadOnly _agent As ExchangeDeviceAgent
+
+        Friend Sub New(agent As ExchangeDeviceAgent)
+            _agent = agent
+        End Sub
+
+        Public Function SendSchedulePlacesAsync(targetDeviceId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply) Implements IScheduledRemoteSender.SendSchedulePlacesAsync
+            Return _agent.SendSchedulePlacesAsync(targetDeviceId, ct)
+        End Function
+
+        Public Function SendScheduleListAsync(targetDeviceId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply) Implements IScheduledRemoteSender.SendScheduleListAsync
+            Return _agent.SendScheduleListAsync(targetDeviceId, ct)
+        End Function
+
+        Public Function SendScheduleSaveAsync(targetDeviceId As String, operationId As String, definition As RemoteScheduleDefinition, ct As CancellationToken) As Task(Of RemoteScheduleReply) Implements IScheduledRemoteSender.SendScheduleSaveAsync
+            Return _agent.SendScheduleSaveAsync(targetDeviceId, operationId, definition, ct)
+        End Function
+
+        Public Function SendScheduleDeleteAsync(targetDeviceId As String, operationId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply) Implements IScheduledRemoteSender.SendScheduleDeleteAsync
+            Return _agent.SendScheduleDeleteAsync(targetDeviceId, operationId, ct)
+        End Function
+
+        Public Function SendScheduleRunAsync(targetDeviceId As String, operationId As String, ct As CancellationToken) As Task(Of RemoteScheduleReply) Implements IScheduledRemoteSender.SendScheduleRunAsync
+            Return _agent.SendScheduleRunAsync(targetDeviceId, operationId, ct)
+        End Function
+
+        Public Function SendScheduleHistoryAsync(targetDeviceId As String, operationId As String, limit As Integer?, ct As CancellationToken) As Task(Of RemoteScheduleReply) Implements IScheduledRemoteSender.SendScheduleHistoryAsync
+            Return _agent.SendScheduleHistoryAsync(targetDeviceId, operationId, limit, ct)
+        End Function
+    End Class
+
     Friend Property Session As IPageSession
     Friend Property Snapshot As ManagerSnapshotService
     Friend Property Parts As IInstalledParts

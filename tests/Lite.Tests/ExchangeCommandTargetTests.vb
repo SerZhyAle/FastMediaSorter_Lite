@@ -228,7 +228,9 @@ Friend NotInheritable Class CommandRig
 
     ''' <summary>Grants the class to the ticked controller with the consent given.</summary>
     Public Sub Grant(risk As RemoteControlRisk, consent As RemoteControlConsent)
-        Assert.True(Target.UpdateSettings(Function(s) s.WithController(RemoteControlTestKit.KitEntryId, s.Controller(RemoteControlTestKit.KitEntryId, ControllerId).WithClass(risk, consent))))
+        Dim level As RemoteControlGrantLevel = If(consent = RemoteControlConsent.Always, RemoteControlGrantLevel.Always, RemoteControlGrantLevel.Ask)
+        Dim verbs As IEnumerable(Of RemoteControlVerbInfo) = DirectCast(Ports.Catalogue, RemoteControlVerbCatalogue).Verbs()
+        Assert.True(Target.UpdateSettings(Function(s) s.WithController(RemoteControlTestKit.KitEntryId, s.Controller(RemoteControlTestKit.KitEntryId, ControllerId).WithClassLevel(risk, level, verbs))))
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose

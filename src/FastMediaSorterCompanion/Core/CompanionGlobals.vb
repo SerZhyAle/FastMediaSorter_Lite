@@ -8,7 +8,18 @@
 Public Module CompanionGlobals
 
     ' Tests and scene harnesses use an isolated VB settings hive; product calls retain the frozen coordinates.
+    ' FMSWIN-0941: setting it also installs the Share Manager's scheduled-kit host, so the resource layer compiled by
+    ' Sza.ScheduledKit reads the same isolated hive in a harness that never runs Program.Main.
+    Private _settingsAppNameOverride As String
     Friend Property SettingsAppNameOverride As String
+        Get
+            Return _settingsAppNameOverride
+        End Get
+        Set(value As String)
+            _settingsAppNameOverride = value
+            ShareManagerScheduledHost.Install()
+        End Set
+    End Property
     Public ReadOnly Property App_name As String
         Get
             Return If(SettingsAppNameOverride, "SZA")

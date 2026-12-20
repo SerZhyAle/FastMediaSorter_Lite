@@ -29,7 +29,7 @@ Public Class RemoteVerbCatalogueTests
     Private Shared ReadOnly ManagerBeforeDevice As String() = {
         "commands", "version", "status", "show", "quit", "share add", "share remove", "schedule open",
         "broadcast open", "broadcast list", "broadcast stop", "share list", "schedule list", "exchange status",
-        "schedule add", "schedule remove", "schedule run", "schedule history"}
+        "file send", "schedule add", "schedule remove", "schedule run", "schedule history"}
 
     ''' <summary>The viewer's own window verbs marked remote by FMSWIN-0630 (0.12 rule 6), in manifest order: `open` (the
     ''' rule 6 path-as-data case), the six file moves and the two slideshow verbs.</summary>
@@ -123,6 +123,20 @@ Public Class RemoteVerbCatalogueTests
         Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
     End Sub
 
+    ''' <summary>FMSWIN-0914: a remote `file send` names the receiver and the file; waiting stays on the local command line, so
+    ''' a request never holds the target's one-at-a-time queue until a delivery.</summary>
+    <Fact>
+    Public Sub A_remote_file_send_takes_the_device_and_the_file_and_never_waits()
+        Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
+        Dim info As RemoteControlVerbInfo = RemoteVerbCatalogue.Build(manifest).TryGet("file send")
+        Assert.Equal(RemoteControlRisk.LeavesMachine, info.Risk)
+        Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
+        Assert.Equal({"device", "file"}, info.ArgNames.OrderBy(Function(n) n, StringComparer.Ordinal).ToArray())
+        Dim entry As CommandSpec = RemoteVerbCatalogue.RemoteEntry(manifest.Find("file send"))
+        Assert.Equal({"device", "file"}, entry.Args.Select(Function(a) a.Name).ToArray())
+        Assert.Equal("file send --device <name-or-id> --file <path> [--file <path>..]", entry.Synopsis)
+    End Sub
+
     ''' <summary>FMSWIN-0630 (0.12 rule 6): `open`'s `target` is the path-as-data case, admitted by its explicit RemoteData
     ''' marker - and `--target-file`, which names a file of the target, never reaches a remote request.</summary>
     <Fact>
@@ -169,7 +183,7 @@ Public Class RemoteVerbCatalogueTests
     Public Sub The_option_names_are_the_args_of_the_entry_without_the_two_local_output_options()
         Dim viewer As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(ViewerCommandTable.Build())
         Assert.Empty(viewer.TryGet("status").ArgNames)
-        Assert.Empty(viewer.TryGet("commands").ArgNames)
+        Assert.Equal({"lang"}, viewer.TryGet("commands").ArgNames.ToArray())
         Assert.False(viewer.TryGet("commands").AllowsArg("developer"))
         Assert.Empty(viewer.TryGet("version").ArgNames)
         Assert.Empty(viewer.TryGet("quit").ArgNames)
@@ -389,6 +403,7 @@ Public Class RemoteVerbCatalogueTests
     Private Shared Function ArgNamesOf(spec As CommandSpec) As String()
         Dim names As New List(Of String)()
         For Each arg As CommandArg In spec.Args
+            If arg.LocalOnly Then Continue For
             names.Add(arg.Name)
         Next
         Return names.ToArray()
@@ -623,7 +638,7 @@ Public Class RemoteVerbCatalogueTests
                 If entry.TryGetProperty("args", argsEl) Then
                     For Each arg As JsonElement In argsEl.EnumerateArray()
                         Dim argTitleEl As JsonElement = Nothing
-                        Assert.True(arg.TryGetProperty("title", argTitleEl), "missing arg.title")
+                        Assert.True(arg.TryGetProperty("title", argTitleEl), "missing arg.title for " & entry.GetProperty("name").GetString() & "." & arg.GetProperty("name").GetString())
                         Assert.False(String.IsNullOrWhiteSpace(argTitleEl.GetString()))
                         Assert.DoesNotContain("--", argTitleEl.GetString())
                     Next

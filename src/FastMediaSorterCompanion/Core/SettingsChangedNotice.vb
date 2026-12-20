@@ -10,11 +10,14 @@ Friend Module SettingsChangedNotice
     Friend Event Raised As EventHandler
 
     Friend Sub Raise()
-        Try
-            RaiseEvent Raised(Nothing, EventArgs.Empty)
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings changed notice", ex)
-        End Try
+        Dim handlers As [Delegate]() = If(RaisedEvent Is Nothing, Array.Empty(Of [Delegate])(), RaisedEvent.GetInvocationList())
+        For Each handler As [Delegate] In handlers
+            Try
+                DirectCast(handler, EventHandler)(Nothing, EventArgs.Empty)
+            Catch ex As Exception
+                AppFileLogger.LogException("Settings changed notice", ex)
+            End Try
+        Next
     End Sub
 
 End Module

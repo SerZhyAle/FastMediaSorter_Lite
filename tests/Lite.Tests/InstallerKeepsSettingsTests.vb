@@ -74,10 +74,12 @@ Public Class InstallerKeepsSettingsTests
         Next
         ' Both scripts remove the autostart value at least; zero means the scan above read nothing.
         Assert.True(deletions > 0, script & ": no RegDelete call found in [Code] - the section reader is blind")
-        ' A [Registry] entry (none today) must never write into, or remove on uninstall, the settings hive.
+        ' A [Registry] entry must never write into, or remove on uninstall, the settings hive.
+        ' SIBLING-INVOCATION 0.1 rule 1 (FMSWIN-0907) writes per-program install records under Software\SZA\Programs\SerZhyAle.* only.
         For Each line As String In SectionLines(iss, "Registry")
-            Assert.DoesNotContain("SZA", line)
+            Assert.DoesNotContain("SZA\FastMediaSorter", line)
             Assert.DoesNotContain("VB and VBA Program Settings", line)
+            If line.Contains("SZA") Then Assert.Contains("Software\SZA\Programs\SerZhyAle.", line)
         Next
     End Sub
 

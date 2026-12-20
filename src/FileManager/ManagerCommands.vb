@@ -194,7 +194,9 @@ Friend NotInheritable Class ManagerOperation
             Case FileOpKind.RecycleDelete
                 If Not source.Capabilities.HasRecycleBin OrElse source.Place.IsRemotePosix Then Throw ManagerCommandPlanner.Failure(Op.Source, ManagerFailure.Permission)
                 Op.DeletedAtUtc = DateTime.UtcNow
-                Op.RecycleFellThrough = RecycleBinIo.SendToBinChecked(Op.Source, Op.DeletedAtUtc)
+                Dim undoRunId As Long = 0L
+                Op.RecycleFellThrough = FileManager.RecycleDeleteViaFileDo(Op.Source, Op.DeletedAtUtc, undoRunId)
+                Op.FileDoUndoRunId = undoRunId
                 If source.Directory.StatEntry(Op.Source).Outcome <> StatOutcome.Missing Then Throw ManagerCommandPlanner.Failure(Op.Source, ManagerFailure.MissingOrDenied)
                 If Not Op.RecycleFellThrough Then UndoData = New ManagerUndoData(Me, source, source, Expected, Nothing)
                 If Op.RecycleFellThrough Then
@@ -260,6 +262,7 @@ Friend NotInheritable Class ManagerUndoData
     Private ReadOnly record As UndoRecord
     Private ReadOnly kind As FileOpKind
     Private ReadOnly deletedAt As DateTime
+    Private ReadOnly fileDoUndoRunId As Long
 
     Friend Sub New(operation As ManagerOperation, source As ManagerEndpointLease, destination As ManagerEndpointLease,
                    version As ResourceEntry, record As UndoRecord)
@@ -269,6 +272,7 @@ Friend NotInheritable Class ManagerUndoData
         Me.record = record
         Me.kind = operation.Op.Kind
         Me.deletedAt = operation.Op.DeletedAtUtc
+        Me.fileDoUndoRunId = operation.Op.FileDoUndoRunId
         Me.SourcePath = operation.Op.Source
         Me.TargetPath = If(kind = FileOpKind.RecycleDelete OrElse kind = FileOpKind.RemoveEmptyDirectory, SourcePath, operation.Op.Destination)
         Me.EntryId = operation.EntryId
@@ -320,7 +324,7 @@ Friend NotInheritable Class ManagerUndoData
             If Not source.Capabilities.CanWrite Then Throw ManagerCommandPlanner.Failure(SourcePath, ManagerFailure.Permission)
             ManagerTreePlan.ValidatePath(source, source.Directory.ParentOf(SourcePath), allowRoot:=True)
             If source.Directory.StatEntry(SourcePath).Outcome <> StatOutcome.Missing Then Throw ManagerCommandPlanner.Failure(SourcePath, ManagerFailure.Conflict)
-            If RecycleBinIo.TryRestore(SourcePath, deletedAt, SourcePath) <> BinRestoreResult.Restored Then Throw ManagerCommandPlanner.Failure(SourcePath, ManagerFailure.MissingOrDenied)
+            If FileManager.RestoreFromBinViaFileDo(SourcePath, deletedAt, SourcePath, fileDoUndoRunId) <> BinRestoreResult.Restored Then Throw ManagerCommandPlanner.Failure(SourcePath, ManagerFailure.MissingOrDenied)
             Return
         End If
         ManagerTreePlan.ValidatePath(destination, TargetPath, allowRoot:=False)

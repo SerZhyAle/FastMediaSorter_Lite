@@ -208,6 +208,7 @@ Friend NotInheritable Class CompanionDeviceVerbSurface
     Public Sub Notify(title As String, text As String, sound As Boolean) Implements IDeviceVerbSurface.Notify
         Dim joined As String = title
         If Not String.IsNullOrEmpty(text) Then joined &= Environment.NewLine & text
+        KitWindows.EnsureApp()
         Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec("device-notify", Sza.UiKit.Model.NoticeKind.Toast,
                                                                          Function() joined) With {.Timeout = TimeSpan.FromSeconds(10)})
         If sound Then System.Media.SystemSounds.Asterisk.Play()

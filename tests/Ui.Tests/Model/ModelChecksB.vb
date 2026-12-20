@@ -156,6 +156,7 @@ Public Class ModelChecksB
                     For Each g As SettingGroup In ModelWalk.GroupsOf(content)
                         For Each r As SettingBase In ModelWalk.Rows(g)
                             If ModelWalk.StateOf(r, parts).State <> PartState.Ready Then Continue For
+                            If r.VisibleWhen IsNot Nothing AndAlso Not r.VisibleWhen.Invoke() Then Continue For
                             CheckWriteReadRow(lines, window.Id, page.Id, setId, r)
                         Next
                     Next

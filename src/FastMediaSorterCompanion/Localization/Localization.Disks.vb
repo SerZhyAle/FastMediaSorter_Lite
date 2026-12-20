@@ -85,7 +85,6 @@ Partial Public NotInheritable Class Localization
         Add("Да", "Yes", "Так", "Ja", "Sì", "Sí", "Oui", "Sim", "نعم", "हाँ", "হ্যাঁ", "ہاں", "是")
         Add("Ошибка", "Error", "Помилка", "Fehler", "Errore", "Error", "Erreur", "Erro", "خطأ", "त्रुटि", "ত্রুটি", "خرابی", "错误")
         Add("ОК", "OK", "ОК", "OK", "OK", "OK", "OK", "OK", "موافق", "ठीक", "ঠিক", "ٹھیک", "确定")
-        Add("Пароль", "Password", "Пароль", "Passwort", "Password", "Contraseña", "Mot de passe", "Senha", "كلمة المرور", "पासवर्ड", "পাসওয়ার্ড", "پاس ورڈ", "密码")
         Add("Проверьте состояние диска в FileDO, доступ к файлу и работу сервера, затем обновите список и повторите.",
             "Check the disk in FileDO, file access and server availability, then refresh and retry.",
             "Перевірте стан диска у FileDO, доступ до файлу та сервер, потім оновіть список і повторіть.",

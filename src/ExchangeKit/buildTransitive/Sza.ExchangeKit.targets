@@ -1,0 +1,15 @@
+<Project>
+  <!-- FMSWIN-0957: copy the prebuilt share worker beside a package host's output so
+       ExchangeKitShareWorker.PackagedWorkerPath() resolves it without FMS_Win (WORKER-LAUNCH). -->
+  <ItemGroup>
+    <_SzaExchangeKitWorkerFiles Include="$(MSBuildThisFileDirectory)..\tools\fms-share-worker\fms-share-worker.exe" Condition="Exists('$(MSBuildThisFileDirectory)..\tools\fms-share-worker\fms-share-worker.exe')" />
+    <_SzaExchangeKitWorkerFiles Include="$(MSBuildThisFileDirectory)..\tools\fms-share-worker\fms-share-worker.exe.sha256" Condition="Exists('$(MSBuildThisFileDirectory)..\tools\fms-share-worker\fms-share-worker.exe.sha256')" />
+    <None Include="@(_SzaExchangeKitWorkerFiles)">
+      <Link>fms-share-worker\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <Visible>false</Visible>
+    </None>
+  </ItemGroup>
+</Project>

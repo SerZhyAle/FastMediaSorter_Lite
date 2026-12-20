@@ -6,11 +6,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoNotices.ps1')
 
 # Both editions must use the exact files selected for the User package. In particular,
 # preparing FileDO a second time can fetch a different upstream release mid-build.
 foreach ($relative in @('FastMediaSorterCompanion.exe', 'companion\fms-share-worker.exe',
-                        'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json')) {
+                        'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json',
+                        'filedo\filedo.carried', 'filedo\LICENSE', 'filedo\THIRD-PARTY-NOTICES.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $UserStage $relative) -PathType Leaf)) {
         throw "Missing $relative in User stage '$UserStage'. Build the matching User installer first and retry."
     }
@@ -37,4 +39,5 @@ foreach ($directory in @('companion', 'filedo')) {
     $target = Join-Path $Destination $directory
     Copy-FileDoItem -Source (Join-Path $UserStage $directory) -Destination $target -Replace -Permanent
 }
+Add-FileDoNotices -PackageRoot $Destination
 Write-Host 'Staged Share Manager, worker and FileDO from the matching User stage.'

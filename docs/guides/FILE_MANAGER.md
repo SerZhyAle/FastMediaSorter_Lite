@@ -4,6 +4,8 @@ The modern viewer includes an integrated file manager mode in the Grid panel (F3
 
 File manager mode is exclusive to the modern .NET 10 viewer. The legacy .NET Framework 4.8 viewer retains its established triage and thumbnail grid behavior unchanged.
 
+For a dedicated two-panel file manager, see [FileDO Commander](https://serzhyale.github.io/FileDO/commander/) in the SZA App Suite. Commander comes with the separate FileDO installer.
+
 ## Overview and mode selection
 
 Opening the Grid panel (F3) starts in triage mode by default, displaying the current folder's media items. A mode dropdown at the left end of the toolbar switches between:

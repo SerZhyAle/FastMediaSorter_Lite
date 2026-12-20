@@ -43,7 +43,7 @@ Public Class ScheduledPageModelTests
 
     <Fact, Trait("Kind", "Unit")>
     Public Sub Every_command_answers_the_engine_reason_while_the_engine_is_missing()
-        Dim reason As String = Localization.T("Механизм выполнения не запущен. Закройте менеджер общего доступа и откройте его снова.")
+        Dim reason As String = Localization.TF("Механизм выполнения не запущен. Закройте программу {0} и откройте её снова.", ScheduledKitHost.Current.ProductName)
         Dim selected As ScheduledListRow = One(Op("a"))
         Dim listed As IReadOnlyList(Of ScheduledListRow) = New List(Of ScheduledListRow) From {selected}
         For Each command As ScheduledPageCommand In [Enum].GetValues(GetType(ScheduledPageCommand))

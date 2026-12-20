@@ -23,7 +23,7 @@ Public Class AppCommandsRemoteManifestTests
     Private Shared ReadOnly ManagerBeforeDevice As String() = {
         "commands", "version", "status", "show", "quit", "share add", "share remove", "schedule open",
         "broadcast open", "broadcast list", "broadcast stop", "share list", "schedule list", "exchange status",
-        "schedule add", "schedule remove", "schedule run", "schedule history"}
+        "file send", "schedule add", "schedule remove", "schedule run", "schedule history"}
 
     ''' <summary>The viewer's own window verbs marked remote by FMSWIN-0630 (REMOTE-CONTROL 0.12 rule 6), in manifest order:
     ''' <c>open</c> (the rule 6 path-as-data case), the six file moves and the two slideshow verbs.</summary>
@@ -94,7 +94,8 @@ Public Class AppCommandsRemoteManifestTests
             Assert.Equal(expectedConfirm, pair.Value.GetString("confirm"))
             Dim since As String = If(Array.IndexOf(WindowsDeviceVerbs, pair.Key) >= 0, ShareManagerCommandTable.DeviceSince,
                                      If(Array.IndexOf(ManagerExchangeVerbs, pair.Key) >= 0, ShareManagerCommandTable.ExchangeSince,
-                                     If(Array.IndexOf(ManagerNormalVerbs, pair.Key) >= 0, ShareManagerCommandTable.NormalSince, ShareManagerCommandTable.RemoteSince)))
+                                     If(Array.IndexOf(ManagerNormalVerbs, pair.Key) >= 0, ShareManagerCommandTable.NormalSince,
+                                     If(pair.Key = "file send", ShareManagerCommandTable.FileSendRemoteSince, ShareManagerCommandTable.RemoteSince))))
             Assert.Equal(since, pair.Value.GetString("since"))
         Next
     End Sub
@@ -161,6 +162,10 @@ Public Class AppCommandsRemoteManifestTests
         ' FMSWIN-0801: manager moves to 1.22 (`file send`, `file queue`, `file cancel`).
         ' FMSWIN-0883: manager moves to 1.23 (`broadcast list` live entries add `listeners` and `uploadBytesPerSecond`).
         ' FMSWIN-0887: manager moves to 1.24 (six local `schedule remote-*` requester verbs).
+        ' FMSWIN-0803: manager moves to 1.25 (local `exchange ask` and `exchange ask-cancel`).
+        ' FMSWIN-0914: manager moves to 1.26 (`file send` becomes remote).
+        ' FMSWIN-0922: manager moves to 1.27 (local `file received-folder`).
+        ' FMSWIN-0971: manager moves to 1.28 (`schedule add` excludes, `schedule list` exclude fields).
         Assert.Equal("1.14", ViewerCommandTable.CliVersion)
         Assert.Equal("1.2", ViewerCommandTable.RemoteSince)
         Assert.Equal("1.5", ViewerCommandTable.DeviceSince)
@@ -168,13 +173,13 @@ Public Class AppCommandsRemoteManifestTests
         Assert.Equal("1.8", ViewerCommandTable.ExchangeSince)
         Assert.Equal("1.9", ViewerCommandTable.PageSince)
         Assert.Equal("1.12", ViewerCommandTable.PictureSince)
-        Assert.Equal("1.24", ShareManagerCommandTable.CliVersion)
+        Assert.Equal("1.28", ShareManagerCommandTable.CliVersion)
         Assert.Equal("1.4", ShareManagerCommandTable.RemoteSince)
         Assert.Equal("1.6", ShareManagerCommandTable.DeviceSince)
         Assert.Equal("1.7", ShareManagerCommandTable.NormalSince)
         Assert.Equal("1.11", ShareManagerCommandTable.ExchangeSince)
         Assert.Equal("1.14", ViewerCommandTable.Build().CliVersion)
-        Assert.Equal("1.24", ShareManagerCommandTable.Build().CliVersion)
+        Assert.Equal("1.28", ShareManagerCommandTable.Build().CliVersion)
         ' Rule 18 of the profile: a verb is never newer than its manifest.
         For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             Dim cli As Version = Version.Parse(manifest.CliVersion)
@@ -196,7 +201,7 @@ Public Class AppCommandsRemoteManifestTests
         Dim viewerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.json"))
         Assert.Equal("1.14", viewerRoot.GetString("cliVersion"))
         Dim managerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
-        Assert.Equal("1.24", managerRoot.GetString("cliVersion"))
+        Assert.Equal("1.28", managerRoot.GetString("cliVersion"))
     End Sub
 
     <Fact>

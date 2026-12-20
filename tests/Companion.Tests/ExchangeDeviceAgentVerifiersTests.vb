@@ -250,7 +250,7 @@ Public Class ExchangeDeviceAgentVerifiersTests
                 Dim hub As LiveBroadcastHub = NewHub()
 
                 ' AUDIO_ONLY omits keyframeHint and ignores any server hint frame.
-                agent.OnBroadcastStarted(StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.Empty(), "", "AUDIO_ONLY"), hub, hub)
+                agent.OnBroadcastStarted(StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.None(), "", "AUDIO_ONLY"), hub, hub)
                 Try
                     Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.BroadcastKeyframeHintsLog().Count >= 1))
                     Assert.Equal("broadcast-start|absent", acc.BroadcastKeyframeHintsLog()(0))
@@ -263,7 +263,7 @@ Public Class ExchangeDeviceAgentVerifiersTests
 
                 ' VIDEO_ONLY sends keyframeHint: true on broadcast-start and delivers matching hint id only.
                 Dim videoStartIndex As Integer = acc.BroadcastKeyframeHintsLog().Count
-                agent.OnBroadcastStarted(StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.Empty(), "", "VIDEO_ONLY"), hub, hub)
+                agent.OnBroadcastStarted(StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.None(), "", "VIDEO_ONLY"), hub, hub)
                 Try
                     Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.BroadcastKeyframeHintsLog().Count > videoStartIndex))
                     Assert.Equal("broadcast-start|true", acc.BroadcastKeyframeHintsLog()(videoStartIndex))

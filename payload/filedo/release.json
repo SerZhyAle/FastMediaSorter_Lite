@@ -1,6 +1,8 @@
 {
-  "version": "26.12.14.1256",
-  "origin": "local build",
-  "source": "P:\\WINDOWS\\FileDo\\exe_to_download\\filedo.exe",
-  "binarySha256": "b6c7661f2dba36f2ce01e74a6102d8ece5372eb496108c07635e8b95cb083e11"
+  "version": "v2612161400",
+  "origin": "github release",
+  "asset": "FileDO-2612161400-windows-x64.zip",
+  "archiveSha256": "f62117e3075945a32719128c502bb309b1ab1e9c1f6e7f3ae093451efdcc5ce4",
+  "binarySha256": "d9127c78f60eba593f7d6ea8413866d6bb2983fcd99437e9973fd3ed25e47901",
+  "source": "https://github.com/SerZhyAle/FileDO/releases/download/v2612161400/FileDO-2612161400-windows-x64.zip"
 }

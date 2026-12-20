@@ -18,7 +18,7 @@ Friend NotInheritable Class ManagerUiCatalog
             Concat(ShellDialogScenes.All(ctx)).
             Concat(FolderDialogScenes.All(ctx)).
             Concat(SettingsDialogScenes.All(ctx)).
-            Concat(ScheduledDialogScenes.All(ctx)).
+            Concat(ScheduledDialogScenes.All(ctx.Scheduled)).
             Concat(AccountDialogScenes.All(ctx)).
             Concat(BroadcastDialogScenes.All(ctx)).
             Concat(ServerWindowSpec.Dialogs(ctx)).
@@ -170,44 +170,16 @@ Friend NotInheritable Class ManagerUiCatalog
         Return If(count > 0, count.ToString(CultureInfo.CurrentCulture), "")
     End Function
 
-    ''' <summary>W2 «Операции по расписанию» (structure/sm-scheduled.md 2.1; ticket FMSWIN-0403, slice 14-B): one page, no
-    ''' tree. The journal and the main window are buttons of the page header.</summary>
+    ''' <summary>W2 «Операции по расписанию»: the library's window spec (FMSWIN-0943), placement and context keys under the
+    ''' Share Manager's names (<c>Share_ScheduledWindowBounds</c>, <c>Share_ScheduledSettingsContext</c>).</summary>
     Friend Shared Function ScheduledManager(ctx As ManagerPageContext) As WindowSpec
-        Return New WindowSpec("scheduled-manager",
-                              Function() Localization.T("Операции по расписанию"),
-                              Function() NavTree.[Single](ScheduledPage.Node(ctx))) With {
-            .Kind = WindowKind.SinglePage,
-            .Modal = False,
-            .DefaultWidth = 1100,
-            .DefaultHeight = 720,
-            .MinWidth = 900,
-            .MinHeight = 480,
-            .PlacementKey = "Share_ScheduledWindowBounds",
-            .ContextKey = "Share_ScheduledSettingsContext",
-            .HelpSurface = "scheduled-manager",
-            .Searchable = False,
-            .FirstPage = "scheduled",
-            .StatusLine = Function() New StatusLine With {
-                .Text = ScheduledListRows.StatusLine(ctx.LastRows),
-                .Tone = If(ctx.ScheduleLastFailure() IsNot Nothing, Tone.Danger, Tone.Neutral)}}
+        Return ScheduledWindowSpecs.Manager(ctx.Scheduled)
     End Function
 
-    ''' <summary>The journal of the scheduled operations, in a window of its own, opened by the «Журнал» button.</summary>
+    ''' <summary>The journal window of the «Журнал» button: the library's window spec (FMSWIN-0943), keys
+    ''' <c>Share_ScheduledJournalBounds</c> and <c>Share_ScheduledJournalContext</c>.</summary>
     Friend Shared Function ScheduledJournal(ctx As ManagerPageContext) As WindowSpec
-        Return New WindowSpec("scheduled-history",
-                              Function() Localization.T("Журнал операций по расписанию"),
-                              Function() NavTree.[Single](ScheduledHistoryPage.Node(ctx))) With {
-            .Kind = WindowKind.SinglePage,
-            .Modal = False,
-            .DefaultWidth = 1000,
-            .DefaultHeight = 640,
-            .MinWidth = 860,
-            .MinHeight = 420,
-            .PlacementKey = "Share_ScheduledJournalBounds",
-            .ContextKey = "Share_ScheduledJournalContext",
-            .HelpSurface = "scheduled-manager",
-            .Searchable = False,
-            .FirstPage = "scheduled-history"}
+        Return ScheduledWindowSpecs.Journal(ctx.Scheduled)
     End Function
 
 End Class

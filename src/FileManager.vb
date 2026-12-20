@@ -217,17 +217,16 @@ Public Module FileManager
     ''' </summary>
     Public Function RenameFile(currentFileName As String, newFileNameWithExtension As String) As String
 #If Not NETFRAMEWORK Then
-        ' A file of an open remote resource is renamed THERE (006 PV-4); for anything else
-        ' this returns False at once and the rename below is unchanged.
-        Dim routed As String = Nothing
-        If ResourceRouting.TryRename(currentFileName, newFileNameWithExtension, routed) Then Return routed
-#End If
+        Dim ignoredRunId As Long = 0L
+        Return RenameFileViaFileDo(currentFileName, newFileNameWithExtension, ignoredRunId, keepUndo:=False)
+#Else
         Dim directory As String = Path.GetDirectoryName(currentFileName)
         Dim newFullPath As String = Path.Combine(directory, newFileNameWithExtension)
         ' Ordinal on purpose: a case-only rename (photo -> Photo) is a real rename.
         If String.Equals(newFullPath, currentFileName, StringComparison.Ordinal) Then Return currentFileName
         File.Move(currentFileName, newFullPath)
         Return newFullPath
+#End If
     End Function
 
     ''' <summary>
@@ -274,6 +273,292 @@ Public Module FileManager
     Friend Sub CopyFileTracked(sourceFile As String, destFile As String, overwrite As Boolean, ByRef outcome As TransferOutcome)
         If ResourceRouting.TryCopy(sourceFile, destFile, overwrite, outcome) Then Return
         CopyFile(sourceFile, destFile, overwrite)
+    End Sub
+
+    ''' <summary>Move routed through filedo.exe --json with in-process fallback (FMSWIN-0976, FMSWIN-0977).</summary>
+    Friend Sub MoveFileTrackedViaFileDo(sourceFile As String, destFile As String, overwrite As Boolean, ByRef outcome As TransferOutcome)
+        Dim ignoredRunId As Long = 0L
+        MoveFileTrackedViaFileDo(sourceFile, destFile, overwrite, outcome, ignoredRunId, keepUndo:=False)
+    End Sub
+
+    ''' <summary>Move routed through filedo.exe --json, optionally preserving the FileDO undo run number (FMSWIN-0977).</summary>
+    Friend Sub MoveFileTrackedViaFileDo(sourceFile As String, destFile As String, overwrite As Boolean, ByRef outcome As TransferOutcome,
+                                        ByRef undoRunId As Long, Optional keepUndo As Boolean = False)
+        undoRunId = 0L
+        If ResourceRouting.TryMove(sourceFile, destFile, overwrite, outcome) Then Return
+        MoveFileViaFileDo(sourceFile, destFile, overwrite, undoRunId, keepUndo)
+    End Sub
+
+    ''' <summary>Copy routed through filedo.exe --json with in-process fallback (FMSWIN-0976, FMSWIN-0977).</summary>
+    Friend Sub CopyFileTrackedViaFileDo(sourceFile As String, destFile As String, overwrite As Boolean, ByRef outcome As TransferOutcome)
+        If ResourceRouting.TryCopy(sourceFile, destFile, overwrite, outcome) Then Return
+        CopyFileViaFileDo(sourceFile, destFile, overwrite)
+    End Sub
+
+    ''' <summary>
+    ''' Renames a file through filedo.exe --json with in-process fallback (FMSWIN-0977).
+    ''' Uses a two-step intermediate move for case-only renames on Windows (workaround for filedo:FILEDO-0607)
+    ''' and captures the FileDO undo run number on standard renames when <paramref name="keepUndo"/> is True.
+    ''' </summary>
+    Friend Function RenameFileViaFileDo(currentFileName As String, newFileNameWithExtension As String,
+                                        ByRef undoRunId As Long, Optional keepUndo As Boolean = False) As String
+        undoRunId = 0L
+        Dim routed As String = Nothing
+        If ResourceRouting.TryRename(currentFileName, newFileNameWithExtension, routed) Then Return routed
+
+        Dim directory As String = Path.GetDirectoryName(currentFileName)
+        Dim newFullPath As String = Path.Combine(directory, newFileNameWithExtension)
+        ' Ordinal on purpose: a case-only rename (photo -> Photo) is a real rename.
+        If String.Equals(newFullPath, currentFileName, StringComparison.Ordinal) Then Return currentFileName
+
+        Dim caseOnly As Boolean = String.Equals(newFullPath, currentFileName, StringComparison.OrdinalIgnoreCase)
+        If Not caseOnly Then
+            Dim verdict As FileDoCliVerdict = Nothing
+            If FileDoCli.TryMoveFile(currentFileName, newFullPath, overwrite:=False, permanentReplace:=Not keepUndo, Threading.CancellationToken.None, verdict) Then
+                If keepUndo AndAlso verdict.UndoAvailable AndAlso verdict.UndoRunId > 0L Then
+                    undoRunId = verdict.UndoRunId
+                End If
+                Return newFullPath
+            End If
+            File.Move(currentFileName, newFullPath)
+            Return newFullPath
+        End If
+
+        Dim intermediate As String = Path.Combine(directory, "." & Guid.NewGuid().ToString("N") & ".fms-rename")
+        Dim firstVerdict As FileDoCliVerdict = Nothing
+        If Not FileDoCli.TryMoveFile(currentFileName, intermediate, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, firstVerdict) Then
+            File.Move(currentFileName, newFullPath)
+            Return newFullPath
+        End If
+
+        Try
+            Dim secondVerdict As FileDoCliVerdict = Nothing
+            If Not FileDoCli.TryMoveFile(intermediate, newFullPath, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, secondVerdict) Then
+                File.Move(intermediate, newFullPath)
+            End If
+        Catch
+            Try
+                If File.Exists(intermediate) AndAlso Not File.Exists(newFullPath) Then
+                    Dim rollbackVerdict As FileDoCliVerdict = Nothing
+                    If Not FileDoCli.TryMoveFile(intermediate, currentFileName, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, rollbackVerdict) Then
+                        File.Move(intermediate, currentFileName)
+                    End If
+                End If
+            Catch
+            End Try
+            Throw
+        End Try
+        Return newFullPath
+    End Function
+
+    ''' <summary>Staged local copy routed through filedo.exe --json, falling back to in-process staging when FileDO is unavailable (FMSWIN-0976).</summary>
+    Friend Sub CopyFileViaFileDo(sourceFile As String, destFile As String, Optional overwrite As Boolean = False)
+        If ResourceRouting.TryCopy(sourceFile, destFile, overwrite) Then Return
+        If overwrite Then ThrowIfSameFile(sourceFile, destFile)
+        If Not overwrite AndAlso File.Exists(destFile) Then Throw DestinationExists()
+        CopyThroughStagingViaFileDo(sourceFile, destFile, overwrite)
+    End Sub
+
+    Private Sub CopyThroughStagingViaFileDo(sourceFile As String, destFile As String, overwrite As Boolean)
+        Dim staging As String = destFile & Partial_Move_Suffix
+        Try
+            If File.Exists(staging) Then
+                ClearReadOnly(staging)
+                File.Delete(staging)
+            End If
+            Dim copyVerdict As FileDoCliVerdict = Nothing
+            If Not FileDoCli.TryCopyFile(sourceFile, staging, overwrite:=True, permanentReplace:=True, Threading.CancellationToken.None, copyVerdict) Then
+                File.Copy(sourceFile, staging, True)
+            End If
+            If File.Exists(destFile) Then
+                If Not overwrite Then Throw DestinationExists()
+                ThrowIfSameFile(sourceFile, destFile)
+            End If
+            Dim moveVerdict As FileDoCliVerdict = Nothing
+            If Not FileDoCli.TryMoveFile(staging, destFile, overwrite:=overwrite, permanentReplace:=True, Threading.CancellationToken.None, moveVerdict) Then
+                If File.Exists(destFile) Then
+                    If Not overwrite Then Throw DestinationExists()
+                    File.Delete(destFile)
+                End If
+                File.Move(staging, destFile)
+            End If
+        Catch
+            Try
+                If File.Exists(staging) Then
+                    ClearReadOnly(staging)
+                    File.Delete(staging)
+                End If
+            Catch
+            End Try
+            Throw
+        End Try
+    End Sub
+
+    ''' <summary>Local move routed through filedo.exe --json, preserving same-file guards and cross-volume staging with in-process fallback (FMSWIN-0976).</summary>
+    Friend Sub MoveFileViaFileDo(sourceFile As String, destFile As String, Optional overwrite As Boolean = False)
+        Dim ignoredRunId As Long = 0L
+        MoveFileViaFileDo(sourceFile, destFile, overwrite, ignoredRunId, keepUndo:=False)
+    End Sub
+
+    ''' <summary>Local move routed through filedo.exe --json, optionally preserving FileDO's undo run number on same-volume moves (FMSWIN-0977).</summary>
+    Friend Sub MoveFileViaFileDo(sourceFile As String, destFile As String, overwrite As Boolean, ByRef undoRunId As Long,
+                                 Optional keepUndo As Boolean = False)
+        undoRunId = 0L
+        If ResourceRouting.TryMove(sourceFile, destFile, overwrite) Then Return
+        If overwrite AndAlso File.Exists(destFile) Then ThrowIfSameFile(sourceFile, destFile)
+        If Not overwrite AndAlso File.Exists(destFile) Then Throw DestinationExists()
+
+        If IsSameVolume(sourceFile, destFile) Then
+            Dim moveVerdict As FileDoCliVerdict = Nothing
+            If FileDoCli.TryMoveFile(sourceFile, destFile, overwrite:=overwrite, permanentReplace:=Not keepUndo, Threading.CancellationToken.None, moveVerdict) Then
+                If keepUndo AndAlso moveVerdict.UndoAvailable AndAlso moveVerdict.UndoRunId > 0L Then
+                    undoRunId = moveVerdict.UndoRunId
+                End If
+                Return
+            End If
+            File.Move(sourceFile, destFile, overwrite)
+            Return
+        End If
+
+        CopyThroughStagingViaFileDo(sourceFile, destFile, overwrite)
+
+        If IsSameFile(sourceFile, destFile) Then
+            Throw New IOException("The source and the destination are the same file; it was left in place.")
+        End If
+
+        Dim source_Attributes As FileAttributes? = Nothing
+        Try
+            source_Attributes = File.GetAttributes(sourceFile)
+            ClearReadOnly(sourceFile)
+            Dim delVerdict As FileDoCliVerdict = Nothing
+            If Not FileDoCli.TryDeleteFile(sourceFile, permanent:=True, Threading.CancellationToken.None, delVerdict) Then
+                File.Delete(sourceFile)
+            End If
+        Catch
+            Try
+                If File.Exists(sourceFile) Then
+                    If Not overwrite AndAlso File.Exists(destFile) Then
+                        ClearReadOnly(destFile)
+                        File.Delete(destFile)
+                    End If
+                    If source_Attributes.HasValue Then File.SetAttributes(sourceFile, source_Attributes.Value)
+                End If
+            Catch
+            End Try
+            Throw
+        End Try
+    End Sub
+
+    ''' <summary>Permanent local delete routed through filedo.exe --json with in-process fallback (FMSWIN-0976).</summary>
+    Friend Sub DeleteFileViaFileDo(filePath As String)
+        If ResourceRouting.TryDelete(filePath) Then Return
+        If Not File.Exists(filePath) Then Return
+        Dim verdict As FileDoCliVerdict = Nothing
+        If Not FileDoCli.TryDeleteFile(filePath, permanent:=True, Threading.CancellationToken.None, verdict) Then
+            File.Delete(filePath)
+        End If
+    End Sub
+
+    ''' <summary>Copy-undo delete routed through filedo.exe --json with in-process fallback (FMSWIN-0976).</summary>
+    Friend Sub DeleteCopyForUndoViaFileDo(copyPath As String)
+        If ResourceRouting.TryDelete(copyPath) Then Return
+        If Not File.Exists(copyPath) Then Return
+        ClearReadOnly(copyPath)
+        Dim verdict As FileDoCliVerdict = Nothing
+        If Not FileDoCli.TryDeleteFile(copyPath, permanent:=True, Threading.CancellationToken.None, verdict) Then
+            File.Delete(copyPath)
+        End If
+    End Sub
+
+    ''' <summary>Recycle Bin delete routed through filedo.exe --json with RecycleBinIo fallback (FMSWIN-0976).
+    ''' Returns True when the file was deleted permanently instead of entering the Recycle Bin.</summary>
+    Friend Function RecycleDeleteViaFileDo(filePath As String, sentAtUtc As DateTime) As Boolean
+        Dim ignoredRunId As Long = 0L
+        Return RecycleDeleteViaFileDo(filePath, sentAtUtc, ignoredRunId)
+    End Function
+
+    ''' <summary>Recycle Bin delete routed through filedo.exe --json, capturing FileDO's undo run number (FMSWIN-0977).</summary>
+    Friend Function RecycleDeleteViaFileDo(filePath As String, sentAtUtc As DateTime, ByRef undoRunId As Long) As Boolean
+        undoRunId = 0L
+        Dim verdict As FileDoCliVerdict = Nothing
+        If FileDoCli.TryDeleteFile(filePath, permanent:=False, Threading.CancellationToken.None, verdict) Then
+            If verdict.UndoAvailable AndAlso verdict.UndoRunId > 0L Then undoRunId = verdict.UndoRunId
+            If String.Equals(verdict.UndoStorage, "recycle-bin", StringComparison.OrdinalIgnoreCase) Then Return False
+            Return Not File.Exists(filePath) AndAlso Not Directory.Exists(filePath) AndAlso Not RecycleBinIo.IsInBin(filePath, sentAtUtc)
+        End If
+        Return RecycleBinIo.SendToBinChecked(filePath, sentAtUtc)
+    End Function
+
+    ''' <summary>
+    ''' Restores a recycled file or folder via <c>filedo undo &lt;runId&gt;</c> when a run number was captured
+    ''' and the original path is free, falling back to <see cref="RecycleBinIo.TryRestore"/> when FileDO is
+    ''' unavailable or the destination was collision-renamed (FMSWIN-0977). Never recreates a deleted parent folder.
+    ''' </summary>
+    Friend Function RestoreFromBinViaFileDo(originalPath As String, deletedAtUtc As DateTime,
+                                            destinationPath As String, undoRunId As Long) As BinRestoreResult
+        If String.IsNullOrEmpty(originalPath) Then Return BinRestoreResult.NotInBin
+        Dim target As String = If(String.IsNullOrEmpty(destinationPath), originalPath, destinationPath)
+        Dim folder As String = ""
+        Try
+            folder = Path.GetDirectoryName(target)
+        Catch
+        End Try
+        If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then Return BinRestoreResult.SourceFolderGone
+
+        If undoRunId > 0L AndAlso String.Equals(target, originalPath, StringComparison.OrdinalIgnoreCase) Then
+            Dim verdict As FileDoCliVerdict = Nothing
+            Select Case FileDoCli.TryUndoRun(undoRunId, Threading.CancellationToken.None, verdict)
+                Case FileDoUndoOutcome.Restored
+                    Return If(File.Exists(target) OrElse Directory.Exists(target), BinRestoreResult.Restored, BinRestoreResult.NotInBin)
+                Case FileDoUndoOutcome.Lost
+                    Return BinRestoreResult.NotInBin
+                Case FileDoUndoOutcome.Conflict, FileDoUndoOutcome.Failed
+                    Throw FileDoCli.ToException(verdict, target)
+                Case FileDoUndoOutcome.Unavailable
+                    ' Fall back to RecycleBinIo when filedo.exe is missing, quarantined, or blocked.
+            End Select
+        End If
+        Return RecycleBinIo.TryRestore(originalPath, deletedAtUtc, target)
+    End Function
+
+    ''' <summary>
+    ''' Reverses a local move via <c>filedo undo &lt;runId&gt;</c> when a run number was recorded,
+    ''' falling back to <see cref="MoveFileViaFileDo"/> (and in-process move) when FileDO is unavailable
+    ''' or no run number exists (e.g. cross-volume staged moves) (FMSWIN-0977).
+    ''' </summary>
+    Friend Sub UndoMoveViaFileDo(sourcePath As String, destPath As String, undoRunId As Long)
+        If undoRunId > 0L Then
+            Dim verdict As FileDoCliVerdict = Nothing
+            Select Case FileDoCli.TryUndoRun(undoRunId, Threading.CancellationToken.None, verdict)
+                Case FileDoUndoOutcome.Restored
+                    If File.Exists(destPath) OrElse Directory.Exists(destPath) Then Return
+                Case FileDoUndoOutcome.Conflict, FileDoUndoOutcome.Lost, FileDoUndoOutcome.Failed
+                    Throw FileDoCli.ToException(verdict, sourcePath)
+                Case FileDoUndoOutcome.Unavailable
+                    ' Fall back below.
+            End Select
+        End If
+        MoveFileViaFileDo(sourcePath, destPath)
+    End Sub
+
+    ''' <summary>
+    ''' Reverses a local rename via <c>filedo undo &lt;runId&gt;</c> when a run number was recorded,
+    ''' falling back to <see cref="RenameFileViaFileDo"/> (handling case-only renames and missing FileDO) (FMSWIN-0977).
+    ''' </summary>
+    Friend Sub UndoRenameViaFileDo(currentPath As String, originalPath As String, undoRunId As Long)
+        If undoRunId > 0L Then
+            Dim verdict As FileDoCliVerdict = Nothing
+            Select Case FileDoCli.TryUndoRun(undoRunId, Threading.CancellationToken.None, verdict)
+                Case FileDoUndoOutcome.Restored
+                    If File.Exists(originalPath) OrElse Directory.Exists(originalPath) Then Return
+                Case FileDoUndoOutcome.Conflict, FileDoUndoOutcome.Lost, FileDoUndoOutcome.Failed
+                    Throw FileDoCli.ToException(verdict, currentPath)
+                Case FileDoUndoOutcome.Unavailable
+                    ' Fall back below.
+            End Select
+        End If
+        Dim ignoredRunId As Long = 0L
+        RenameFileViaFileDo(currentPath, Path.GetFileName(originalPath), ignoredRunId, keepUndo:=False)
     End Sub
 #End If
 

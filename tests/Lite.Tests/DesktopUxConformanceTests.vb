@@ -71,7 +71,29 @@ Public Class DesktopUxConformanceTests
         ("ProbeStage.vb", "ex.Message",
          "internal UiKit layout probe diagnostic exception wrapper for test harness only"),
         ("ProbeStage.vb", "failure.Message",
-         "internal UiKit layout probe diagnostic exception wrapper for test harness only")
+         "internal UiKit layout probe diagnostic exception wrapper for test harness only"),
+        ("FileDoCli.vb", "result.Message = ReadString(root, ""message"")",
+         "FileDO CLI JSON envelope member 'message', not a .NET exception"),
+        ("FileDoCli.vb", "verdict.Message",
+         "FileDO CLI JSON envelope verdict message mapped to a typed exception, not an exception shown to the user"),
+        ("Main_Form.AppCommands.vb", "ShowAppCommandNotice(response.Message)",
+         "APP-COMMANDS response message (localized app-owned status text), not an exception"),
+        ("DeviceVerbs.vb", "ByRef m As System.Windows.Forms.Message",
+         "WinForms WndProc message parameter type, not an exception"),
+        ("RemoteCommandAnswers.vb", "baseAnswer.Message",
+         "RemoteControlAnswer DTO localized message, not an exception"),
+        ("ConnectionDiagnosisActions.vb", "ExchangeHost.Current.Log(",
+         "written to log only, never shown to the user"),
+        ("ExchangeKitDrive.vb", "MyBase.New(inner.Message)",
+         "internal Drive exception wrapper re-exposing the typed kit exception message"),
+        ("ScheduledServiceProtocol.vb", "Me.Message = message",
+         "ScheduledServiceResult DTO property assignment, not an exception"),
+        ("ScheduledServiceProtocol.vb", "result.Message",
+         "ScheduledServiceResult DTO serialized over the local service pipe, not an exception"),
+        ("ScheduledCommandLogic.vb", "answer.Message = detailText",
+         "CommandResponse DTO message field set to localized detail text, not an exception"),
+        ("ScheduledPage.Service.vb", "ScheduledKitHost.Current.Log(",
+         "written to log only, never shown to the user")
     }
 
     <Fact>

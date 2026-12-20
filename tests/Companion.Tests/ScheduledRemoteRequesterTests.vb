@@ -87,19 +87,25 @@ Namespace Companion.Tests
         <Fact>
         Public Sub SealedRequesterResponderRoundTrip_DeliversPlainCopyAndRejectsUnsupported()
             Dim tempDir As String = Path.Combine(Path.GetTempPath(), "fms_sched_req_test_" & Guid.NewGuid().ToString("N"))
-            Directory.CreateDirectory(tempDir)
+            Dim srcDir As String = Path.Combine(tempDir, "src")
+            Dim dstDir As String = Path.Combine(tempDir, "dst")
+            Directory.CreateDirectory(srcDir)
+            Directory.CreateDirectory(dstDir)
             Try
                 Dim journal As New ScheduledJournal(tempDir)
+                Dim facts As Func(Of String, ScheduledResourceFacts) =
+                    Function(id)
+                        If id = "res-src" Then Return New ScheduledResourceFacts With {.Exists = True, .DisplayName = "Camera", .RootPath = srcDir}
+                        If id = "res-dst" Then Return New ScheduledResourceFacts With {.Exists = True, .DisplayName = "Backup", .RootPath = dstDir}
+                        Return New ScheduledResourceFacts With {.Exists = False, .DisplayName = "", .RootPath = ""}
+                    End Function
                 Dim services As ScheduledServices = ScheduledServices.ForProduct(journal)
+                services.ResourceFacts = facts
                 Dim store As New ScheduledStore(tempDir)
                 Dim engine As New ScheduledEngine(store, journal, services)
                 Dim dispatcher As New ScheduledRemoteDispatcher(engine, "dev-phone") With {
                     .ConsentOverride = ScheduledRemoteConsent.Always,
-                    .ResourceFacts = Function(id)
-                                         If id = "res-src" Then Return New ScheduledResourceFacts(True, "Camera", tempDir, False, False)
-                                         If id = "res-dst" Then Return New ScheduledResourceFacts(True, "Backup", tempDir, False, False)
-                                         Return New ScheduledResourceFacts(False, "", "", False, False)
-                                     End Function
+                    .ResourceFacts = facts
                 }
 
                 Using pcKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate(),
@@ -210,15 +216,15 @@ Namespace Companion.Tests
             Dim prev As String = Localization.CurrentCode
             Try
                 For Each row As String() In expected
-                    Localization.Apply("en")
+                    Localization.CurrentCode = "en"
                     Assert.Equal(row(1), ScheduledRemoteText.ItemFuText(row(0)))
-                    Localization.Apply("ru")
+                    Localization.CurrentCode = "ru"
                     Assert.Equal(row(2), ScheduledRemoteText.ItemFuText(row(0)))
-                    Localization.Apply("uk")
+                    Localization.CurrentCode = "uk"
                     Assert.Equal(row(3), ScheduledRemoteText.ItemFuText(row(0)))
                 Next
 
-                Localization.Apply("en")
+                Localization.CurrentCode = "en"
                 Dim keepBothDef As New RemoteScheduleDefinition With {.Conflict = "keep-both"}
                 Dim keepBothReply As New RemoteScheduleReply(RemoteScheduleReplyKind.RefusedByTarget, "r1", "dev-phone", "unsupported", "definition.conflict")
                 Dim keepBothMsg As String = ScheduledRemoteText.DescribeReplyFailure(keepBothReply, keepBothDef)
@@ -238,7 +244,7 @@ Namespace Companion.Tests
                 Assert.NotEqual(ScheduledRemoteText.DescribeReplyFailure(guestServerReply),
                                 ScheduledRemoteText.DescribeReplyFailure(targetNeverReply))
             Finally
-                Localization.Apply(prev)
+                Localization.CurrentCode = prev
             End Try
         End Sub
 

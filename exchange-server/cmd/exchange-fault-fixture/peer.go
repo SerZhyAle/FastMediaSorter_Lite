@@ -56,7 +56,18 @@ type PeerClient struct {
 	fr   *wire.FrameReader
 	fw   *wire.FrameWriter
 
+	token    string
+	dial     func() (net.Conn, error)
+	keyOf    func(deviceID string) string
+	inboxDir string
+	received []PeerFile
+	arrived  chan struct{}
+
+	inboxDone chan struct{}
+	onOpen    func(*wire.Open) // the producer's tunnel handler (producer.go), under mu
+
 	sendMu     sync.Mutex
+	reqMu      sync.Mutex
 	mu         sync.Mutex
 	replyWait  chan wire.Envelope
 	cmdWait    map[string]chan *wire.CommandResult
@@ -66,7 +77,7 @@ type PeerClient struct {
 }
 
 // ConnectPeer dials addr over TLS pinned to fingerprint, enrolls as a peer device, and starts the control loop.
-func ConnectPeer(addr, fingerprint, login, password string, events *FaultController) (*PeerClient, error) {
+func ConnectPeer(addr, fingerprint, login, password, inboxDir string, keyOf func(deviceID string) string, events *FaultController) (*PeerClient, error) {
 	key, err := GenerateDeviceKey()
 	if err != nil {
 		return nil, err
@@ -83,7 +94,10 @@ func ConnectPeer(addr, fingerprint, login, password string, events *FaultControl
 			return nil
 		},
 	}
-	conn, err := (&tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second}, Config: cfg}).Dial("tcp", addr)
+	dial := func() (net.Conn, error) {
+		return (&tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second}, Config: cfg}).Dial("tcp", addr)
+	}
+	conn, err := dial()
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +112,7 @@ func ConnectPeer(addr, fingerprint, login, password string, events *FaultControl
 		Product:          "fms-windows",
 		ProductVersion:   "1.0.0",
 		Platform:         "fixture",
-		Roles:            []string{wire.RoleNotes, "resource-producer", "broadcaster"},
+		Roles:            []string{wire.RoleNotes, "resource-producer", "broadcaster", wire.RoleFileInbox},
 		Capabilities:     []string{wire.E2ECapability},
 		KeepaliveSeconds: 20,
 		E2EKey:           key.WireKey(),
@@ -113,7 +127,8 @@ func ConnectPeer(addr, fingerprint, login, password string, events *FaultControl
 		_ = conn.Close()
 		return nil, err
 	}
-	if _, ok := env.(*wire.Enrolled); !ok {
+	enrolled, ok := env.(*wire.Enrolled)
+	if !ok {
 		_ = conn.Close()
 		return nil, fmt.Errorf("peer: expected enrolled, got %s", env.TypeName())
 	}
@@ -143,7 +158,14 @@ func ConnectPeer(addr, fingerprint, login, password string, events *FaultControl
 		cmdWait:    map[string]chan *wire.CommandResult{},
 		broadcasts: map[string]struct{}{},
 		done:       make(chan struct{}),
+		token:      enrolled.DeviceToken,
+		dial:       dial,
+		keyOf:      keyOf,
+		inboxDir:   inboxDir,
+		arrived:    make(chan struct{}, 1),
+		inboxDone:  make(chan struct{}),
 	}
+	go p.inboxLoop()
 	go p.readLoop()
 	go p.keepaliveLoop()
 	return p, nil
@@ -179,6 +201,21 @@ func (p *PeerClient) readLoop() {
 		switch m := env.(type) {
 		case *wire.Keepalive, *wire.Changed, *wire.NotesChanged:
 			continue
+		case *wire.Open:
+			p.mu.Lock()
+			h := p.onOpen
+			p.mu.Unlock()
+			if h != nil {
+				go h(m)
+			}
+			continue
+		case *wire.FileArrived:
+			select {
+			case p.arrived <- struct{}{}:
+			default: // a pass is already due
+			}
+		case *wire.FileStatus:
+			p.record(Event{Kind: "file-status", RequestID: m.TransferID, Status: m.Stage})
 		case *wire.CommandResult:
 			if p.events != nil {
 				p.events.Record(Event{
@@ -230,15 +267,15 @@ func (p *PeerClient) keepaliveLoop() {
 }
 
 func (p *PeerClient) requestSync(env wire.Envelope, timeout time.Duration) (wire.Envelope, error) {
+	// one synchronous request at a time: the inbox pass runs beside the control handlers
+	p.reqMu.Lock()
+	defer p.reqMu.Unlock()
+
 	ch := make(chan wire.Envelope, 1)
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
 		return nil, errors.New("peer: control stream is closed")
-	}
-	if p.replyWait != nil {
-		p.mu.Unlock()
-		return nil, errors.New("peer: concurrent synchronous request")
 	}
 	p.replyWait = ch
 	p.mu.Unlock()
@@ -578,4 +615,5 @@ func (p *PeerClient) Close() {
 	_ = p.send(&wire.Bye{})
 	_ = p.conn.Close()
 	<-p.done
+	<-p.inboxDone
 }

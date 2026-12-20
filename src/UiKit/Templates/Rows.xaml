@@ -39,11 +39,6 @@
                   AutomationProperties.AutomationId="{Binding Id}"
                   AutomationProperties.Name="{Binding PlainCaption}"
                   AutomationProperties.HelpText="{Binding EffectiveHelpText}">
-            <ComboBox.ItemContainerStyle>
-                <Style TargetType="{x:Type ComboBoxItem}">
-                    <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                </Style>
-            </ComboBox.ItemContainerStyle>
             <ComboBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type model:ChoiceItem}">
                     <Grid VerticalAlignment="Center">
@@ -667,6 +662,49 @@
         </StackPanel>
     </DataTemplate>
     <!-- 03-H end: Shortcut -->
+
+    <!-- 03-H begin: KeyTester -->
+    <DataTemplate DataType="{x:Type rows:KeyTesterRowModel}">
+        <Grid VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <rows:ShortcutBox Grid.Column="0"
+                              TestsKeys="True"
+                              IsCapturing="{Binding IsListening, Mode=TwoWay}"
+                              PromptText="{Binding PromptText}"
+                              ChordCommand="{Binding TestCommand}"
+                              MinWidth="{DynamicResource Metric.KeyBoxMinWidth}"
+                              AutomationProperties.AutomationId="{Binding Id}"
+                              AutomationProperties.Name="{Binding PlainCaption}"
+                              AutomationProperties.HelpText="{Binding EffectiveHelpText}">
+                <rows:ShortcutBox.Text>
+                    <Binding Path="Shown" />
+                </rows:ShortcutBox.Text>
+            </rows:ShortcutBox>
+            <Border Grid.Column="1" Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+            <TextBlock x:Name="PART_TesterResult"
+                       Grid.Column="2"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource Theme.TextPrimary}"
+                       AutomationProperties.AutomationId="{Binding ResultId}"
+                       AutomationProperties.LiveSetting="Polite"
+                       Visibility="{Binding HasResult, Converter={StaticResource Rows.BoolToVis}}">
+                <TextBlock.Text>
+                    <Binding Path="Result" Mode="OneWay" />
+                </TextBlock.Text>
+            </TextBlock>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsBound}" Value="False">
+                <Setter TargetName="PART_TesterResult" Property="Foreground" Value="{DynamicResource Theme.TextMuted}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+    <!-- 03-H end: KeyTester -->
 
     <!-- 03-I begin: Info -->
     <DataTemplate DataType="{x:Type rows:InfoRowModel}">

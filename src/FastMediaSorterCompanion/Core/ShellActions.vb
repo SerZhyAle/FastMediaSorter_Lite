@@ -6,7 +6,8 @@ Option Infer On
 Imports System.Threading
 Imports System.Threading.Tasks
 
-''' <summary>The 22 repair and navigation actions of the Share Manager shell (structure/sm-shell.md 5.5).</summary>
+''' <summary>The repair and navigation actions of the Share Manager shell (structure/sm-shell.md 5.5; StartServer
+''' added by FMSWIN-0932).</summary>
 Friend Enum ShellAction
     None = 0
     EnableServerFeatures
@@ -31,6 +32,8 @@ Friend Enum ShellAction
     ConnectPhone
     AddScheduledOperation
     SetUpExchangeServer
+    ''' <summary>Starts a stopped server that has published folders, never stops one (FMSWIN-0932).</summary>
+    StartServer
 End Enum
 
 ''' <summary>
@@ -70,6 +73,7 @@ Friend Module ShellActions
             Case DiagnosticAction.RevealScheduled : Return ShellAction.OpenScheduled
             Case DiagnosticAction.RevealAccount : Return ShellAction.ShowAccount
             Case DiagnosticAction.RevealExchangeService : Return ShellAction.ShowExchangeService
+            Case DiagnosticAction.StartServer : Return ShellAction.StartServer
             Case Else : Return ShellAction.None
         End Select
     End Function
@@ -92,6 +96,7 @@ Friend Module ShellActions
             Case OverviewAction.EnableAutostart : Return ShellAction.EnableAutostart
             Case OverviewAction.ResumeSchedule : Return ShellAction.ResumeSchedule
             Case OverviewAction.ExchangeServerSettings : Return ShellAction.ShowExchangeService
+            Case OverviewAction.StartServer : Return ShellAction.StartServer
             Case Else : Return ShellAction.None
         End Select
     End Function
@@ -111,7 +116,7 @@ Friend Module ShellActions
                 Return False
             Case ShellAction.EnableAutostart
                 Return Not isPackaged
-            Case ShellAction.AddFolder, ShellAction.ConnectPhone
+            Case ShellAction.AddFolder, ShellAction.ConnectPhone, ShellAction.StartServer
                 Return serverFeaturesOn
             Case Else
                 Return True
@@ -126,7 +131,7 @@ Friend Module ShellActions
         Select Case action
             Case ShellAction.EnableAutostart
                 If isPackaged Then Return Localization.T("Автозапуск установленной версии из Store управляется в настройках Windows.")
-            Case ShellAction.AddFolder, ShellAction.ConnectPhone
+            Case ShellAction.AddFolder, ShellAction.ConnectPhone, ShellAction.StartServer
                 If Not serverFeaturesOn Then Return Localization.T("Сначала включите функции сервера.")
         End Select
         Return ""
@@ -193,12 +198,17 @@ Friend Module ShellActions
                 Await ManagerSnapshotService.Instance.RefreshLocalAsync(ct).ConfigureAwait(False)
 
             Case ShellAction.ResumeSchedule
-                ScheduledHost.Engine.Paused = False
+                If Not Await Task.Run(Function() ScheduledHost.Engine.TrySetPaused(False), ct).ConfigureAwait(False) Then
+                    session?.Notify(ScheduledText.IssueText(New ScheduledIssue(ScheduledIssueCode.StoreBusy)), True)
+                End If
                 Await ManagerSnapshotService.Instance.RefreshLocalAsync(ct).ConfigureAwait(False)
 
             Case ShellAction.PauseSchedule
-                ScheduledHost.Engine.Paused = True
-                session?.Notify(Localization.T("Расписание приостановлено."), False)
+                If Await Task.Run(Function() ScheduledHost.Engine.TrySetPaused(True), ct).ConfigureAwait(False) Then
+                    session?.Notify(Localization.T("Расписание приостановлено."), False)
+                Else
+                    session?.Notify(ScheduledText.IssueText(New ScheduledIssue(ScheduledIssueCode.StoreBusy)), True)
+                End If
                 Await ManagerSnapshotService.Instance.RefreshLocalAsync(ct).ConfigureAwait(False)
 
             Case ShellAction.StopLive
@@ -260,6 +270,19 @@ Friend Module ShellActions
 
             Case ShellAction.SetUpExchangeServer
                 session?.OpenWindow("exchange-server", "setup")
+
+            Case ShellAction.StartServer
+                If Not CanRun(ShellAction.StartServer) Then
+                    session?.Notify(DisabledReason(ShellAction.StartServer), True)
+                    Return
+                End If
+                ' The folders were served before, so their access is already granted: no question is asked here.
+                ' Stays on the caller's context: ShareServing.Changed listeners refresh the window.
+                Dim outcome As ServeOutcome = Await ShareServing.Current.StartAsync(Nothing)
+                If outcome IsNot Nothing AndAlso outcome.Hint.Length > 0 Then
+                    session?.Notify(outcome.Hint, outcome.Refused.Length > 0 OrElse outcome.Kind = ServeOutcomeKind.NothingToServe)
+                End If
+                Await ManagerSnapshotService.Instance.RefreshLocalAsync(ct).ConfigureAwait(False)
         End Select
     End Function
 

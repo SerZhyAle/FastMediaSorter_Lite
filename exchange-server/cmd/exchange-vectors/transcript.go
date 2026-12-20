@@ -241,6 +241,26 @@ func (s *sess) sendFrame(frame []byte) {
 	}
 }
 
+// sendFrameBeforeClose writes a frame the server is expected to reject by closing the stream. A write
+// error is tolerated: on Windows the server's close can reset the connection while the client still
+// writes the rest of the frame (ticket FMSWIN-0958); the following expectClosed is the check.
+// The attempted frame is recorded directly once so a partial/reset write never drops the step or
+// shifts the following tr.note onto the previous stream (FMSWIN-1018).
+func (s *sess) sendFrameBeforeClose(frame []byte) {
+	s.tap.mu.Lock()
+	wasParsing := s.tap.parsing
+	s.tap.parsing = false
+	s.tap.mu.Unlock()
+	_ = s.c.SendRaw(frame)
+	s.tap.mu.Lock()
+	s.tap.parsing = wasParsing
+	s.tap.out.buf = nil
+	s.tap.mu.Unlock()
+	if wasParsing {
+		s.tr.addFrame(s.id, c2s, frame)
+	}
+}
+
 func (s *sess) recv() wire.Envelope {
 	e, err := s.c.Recv(5 * time.Second)
 	if err != nil {

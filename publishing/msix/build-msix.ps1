@@ -189,11 +189,10 @@ $net48OnlyFiles = @(
 $x86OnlyTrees = @('x86\', 'libvlc\win-x86\', 'runtimes\win-x86\')
 # The exchange server (specification 133) is not part of the Store package in v1: the Store channel
 # is the viewer edition's and stays lean. A local build deploys its tree into bin\Release for
-# development, so it is excluded here by name rather than by luck. The same holds for the FileDO
-# disk-hosting tree (filedo\, a capability of sharing; specification 249): build.ps1 stages it into
-# bin\Release, the Store listing says the Store version does not carry it, and the availability
-# matrix of scripts/site-facts.json says 'absent' for the Store.
-$notInThisPackageTrees = @('exchange\', 'filedo\')
+# development, so it is excluded here by name rather than by luck.
+# The FileDO tool tree (filedo\, a capability of sharing; FMSWIN-0975) ships in every package:
+# build.ps1 stages it into bin\Release and the loop below copies it into the stage with the rest.
+$notInThisPackageTrees = @('exchange\')
 # <name>.previous-<stamp>.exe is build.ps1's local rollback copy of an exe it replaced - an old
 # program, never part of a package (the same filter as Build-Installer.ps1).
 Get-ChildItem $ReleaseDir -Recurse -File |
@@ -294,8 +293,8 @@ if (-not $SkipOcrPayload) {
 if (Test-Path -LiteralPath (Join-Path $Stage 'exchange')) {
     throw "The MSIX stage carries an exchange\ folder - the exchange server is not part of the Store package."
 }
-if (Test-Path -LiteralPath (Join-Path $Stage 'filedo')) {
-    throw "The MSIX stage carries a filedo\ folder - FileDO disk hosting is not part of the Store package."
+if (-not (Test-Path -LiteralPath (Join-Path $Stage 'filedo\filedo.exe'))) {
+    throw "The MSIX stage carries no filedo\filedo.exe - FileDO ships in every package (FMSWIN-0975)."
 }
 # Specification 270: no ImageSharp in the staged programs or bundles, Magick.Native beside the
 # mainline and inside the Share Manager's bundle, notices that name what ships.

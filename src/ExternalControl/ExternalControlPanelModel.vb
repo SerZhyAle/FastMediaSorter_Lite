@@ -236,7 +236,7 @@ Public NotInheritable Class ExternalControlPanelModel
         "slideshow stop",
         "device lock", "device screen-off", "device sleep", "device hibernate",
         "device restart", "device shutdown", "device ring", "device screenshot",
-        "device power-cancel", "device flashlight", "device dnd-set"}
+        "device power-cancel", "device flashlight", "device dnd-set", "device ask-cancel"}
 
     Private Shared ReadOnly ListRowActionVerbs As New HashSet(Of String)(StringComparer.Ordinal) From {
         "broadcast stop", "share remove", "schedule run", "schedule remove"}
@@ -322,7 +322,7 @@ Public NotInheritable Class ExternalControlPanelModel
                 Return ExternalControlPanelGroupKind.Screen
             Case "device power-cancel", "device lock", "device sleep", "device hibernate", "device restart", "device shutdown"
                 Return ExternalControlPanelGroupKind.Power
-            Case "device ring", "device notify", "device screenshot", "device dnd-set"
+            Case "device ring", "device notify", "device screenshot", "device dnd-set", "device ask", "device ask-cancel"
                 Return ExternalControlPanelGroupKind.Find
             Case "broadcast list", "broadcast stop", "broadcast open"
                 Return ExternalControlPanelGroupKind.Broadcasts
@@ -337,11 +337,14 @@ Public NotInheritable Class ExternalControlPanelModel
         End Select
     End Function
 
-    ''' <summary>True when a verb should not appear as a button in C2 (meta/reading verbs, or inactive power-cancel).</summary>
-    Public Shared Function IsOmittedInPanel(verbName As String, powerCountdownActive As Boolean) As Boolean
+    ''' <summary>True when a verb should not appear as a button in C2 (meta/reading verbs, inactive power-cancel, or
+    ''' ask-cancel while no question waits).</summary>
+    Public Shared Function IsOmittedInPanel(verbName As String, powerCountdownActive As Boolean,
+                                            Optional questionWaiting As Boolean = False) As Boolean
         If String.IsNullOrEmpty(verbName) Then Return True
         If OmittedVerbs.Contains(verbName) Then Return True
         If String.Equals(verbName, "device power-cancel", StringComparison.Ordinal) Then Return Not powerCountdownActive
+        If String.Equals(verbName, "device ask-cancel", StringComparison.Ordinal) Then Return Not questionWaiting
         Return False
     End Function
 
@@ -349,7 +352,8 @@ Public NotInheritable Class ExternalControlPanelModel
     Public Shared Function BuildPanel(manifest As RemoteControlOfferedManifest,
                                       targetProgramName As String,
                                       powerCountdownActive As Boolean,
-                                      Optional text As ExternalControlPanelText = Nothing) As ExternalControlPanelPlan
+                                      Optional text As ExternalControlPanelText = Nothing,
+                                      Optional questionWaiting As Boolean = False) As ExternalControlPanelPlan
         Dim buckets As New Dictionary(Of ExternalControlPanelGroupKind, List(Of ExternalControlPanelVerb))()
         For Each kind As ExternalControlPanelGroupKind In [Enum].GetValues(GetType(ExternalControlPanelGroupKind))
             buckets(kind) = New List(Of ExternalControlPanelVerb)()
@@ -358,7 +362,7 @@ Public NotInheritable Class ExternalControlPanelModel
 
         If manifest IsNot Nothing AndAlso manifest.Verbs IsNot Nothing Then
             For Each v As RemoteControlOfferedVerb In manifest.Verbs
-                If v Is Nothing OrElse IsOmittedInPanel(v.Name, powerCountdownActive) Then Continue For
+                If v Is Nothing OrElse IsOmittedInPanel(v.Name, powerCountdownActive, questionWaiting) Then Continue For
                 Dim grp As ExternalControlPanelGroupKind = ClassifyGroup(v.Name)
                 Dim verbKind As ExternalControlVerbKind = ClassifyVerbKind(v)
                 Dim usedFallback As Boolean = False
@@ -466,6 +470,8 @@ Public NotInheritable Class ExternalControlPanelModel
         If verb Is Nothing OrElse verb.Args Is Nothing Then Return
         For Each a As RemoteControlOfferedArg In verb.Args
             If a Is Nothing OrElse a.Name.Length = 0 Then Continue For
+            ' rule 30: the controller chooses the question-id itself; the person never types one
+            If a.Name = "question-id" AndAlso verb.Name = "device ask" Then Continue For
             Dim label As String = Nothing
             If text IsNot Nothing AndAlso text.StandardFieldCaption IsNot Nothing Then
                 label = text.StandardFieldCaption.Invoke(a.Name)

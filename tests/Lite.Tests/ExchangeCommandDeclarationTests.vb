@@ -242,6 +242,7 @@ Public Class ExchangeCommandDeclarationTests
         Dim root As String = Path.Combine(RepoRoot(), "src")
         Dim allowed As String() = {"Exchange" & Path.DirectorySeparatorChar & "ExchangeCommandSwitch.vb",
                                    "Exchange" & Path.DirectorySeparatorChar & "ExchangeCommandDeclaration.vb",
+                                   "ExchangeKit" & Path.DirectorySeparatorChar & "ExchangeKitCommands.vb",
                                    "ProfileReset" & Path.DirectorySeparatorChar & "ProfileResetScope.vb"}
         Dim offenders As New List(Of String)
         For Each sourceFile As String In Directory.EnumerateFiles(root, "*.vb", SearchOption.AllDirectories)

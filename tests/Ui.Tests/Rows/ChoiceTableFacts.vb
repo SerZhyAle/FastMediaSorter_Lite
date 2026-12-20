@@ -225,21 +225,40 @@ Public NotInheritable Class ChoiceTableFacts
                         .IsRightToLeft = rtlPair.Item1,
                         .LanguageCode = rtlPair.Item2
                     }
+                    Fixtures.PageBodyGuard.RestoreDefaultSettingsBody()
                     KitApp.EnsureForTest(host, New KitCatalog("test", {win}, Array.Empty(Of DialogScene)()))
                     Dim scene As New ProbeScene With {.Language = rtlPair.Item2, .Size = "560x640", .Profile = KitProfile.Compact}
                     Dim faults = LayoutProbe.Check(win, "p", scene, host)
                     Assert.Empty(faults)
                 Next
 
-                ' Verify sticky header tracks ancestor ScrollViewer offset
+                ' Verify sticky header tracks ancestor ScrollViewer offset (needs a loaded Window host so IsLoaded is True).
                 Dim bench As RowBench = RowBench.ShowPage(win, "p", 560.0, 420.0)
-                Dim sv As ScrollViewer = RowBench.Descendants(Of ScrollViewer)(bench.Root).First()
-                Dim view As ChoiceTableView = RowBench.Descendants(Of ChoiceTableView)(bench.Root).First()
-                Assert.Equal(0.0, view.StickyHeaderOffset, 1)
-                sv.ScrollToVerticalOffset(160.0)
-                bench.Root.UpdateLayout()
-                Sta.PumpDispatcher()
-                Assert.True(view.StickyHeaderOffset > 100.0, $"Expected sticky header offset > 100, got {view.StickyHeaderOffset}")
+                Dim hostWin As New Window With {
+                    .Width = 560.0,
+                    .Height = 420.0,
+                    .ShowInTaskbar = False,
+                    .ShowActivated = False,
+                    .WindowStyle = WindowStyle.None,
+                    .Left = -4000.0,
+                    .Top = -4000.0,
+                    .Content = bench.Root
+                }
+                Try
+                    hostWin.Show()
+                    hostWin.UpdateLayout()
+                    Sta.PumpDispatcher()
+                    Dim sv As ScrollViewer = RowBench.Descendants(Of ScrollViewer)(bench.Root).First()
+                    Dim view As ChoiceTableView = RowBench.Descendants(Of ChoiceTableView)(bench.Root).First()
+                    Assert.Equal(0.0, view.StickyHeaderOffset, 1)
+                    sv.ScrollToVerticalOffset(160.0)
+                    hostWin.UpdateLayout()
+                    Sta.PumpDispatcher()
+                    Assert.True(view.StickyHeaderOffset > 100.0, $"Expected sticky header offset > 100, got {view.StickyHeaderOffset}")
+                Finally
+                    hostWin.Content = Nothing
+                    hostWin.Close()
+                End Try
             End Sub)
     End Sub
 
@@ -322,7 +341,7 @@ Public NotInheritable Class ChoiceTableFacts
                 Dim askBtn As ChoiceTableCellButton = RowBench.Descendants(Of ChoiceTableCellButton)(bench.Root).
                     First(Function(b) AutomationProperties.GetAutomationId(b) = "t3.R:c20.ask")
                 askBtn.IsChecked = True
-                selectDone.Task.GetAwaiter().GetResult()
+                WaitForTaskOnDispatcher(selectDone.Task)
                 Sta.PumpDispatcher()
                 Assert.True(targetBtn.IsChecked)
                 Assert.False(askBtn.IsChecked)
@@ -333,12 +352,22 @@ Public NotInheritable Class ChoiceTableFacts
                 failNext = True
                 selectDone = New TaskCompletionSource(Of Boolean)()
                 askBtn.IsChecked = True
-                selectDone.Task.GetAwaiter().GetResult()
+                WaitForTaskOnDispatcher(selectDone.Task)
                 Sta.PumpDispatcher()
                 Assert.True(targetBtn.IsChecked)
                 Assert.False(askBtn.IsChecked)
                 Assert.True(modelBefore.IsRefused)
             End Sub)
+    End Sub
+
+    Private Shared Sub WaitForTaskOnDispatcher(t As Task)
+        Dim deadline As Long = Environment.TickCount64 + 10000L
+        While Not t.IsCompleted AndAlso Environment.TickCount64 < deadline
+            Sta.PumpDispatcher()
+            System.Threading.Thread.Sleep(5)
+        End While
+        Assert.True(t.IsCompleted, "Timed out waiting for ChoiceTable SelectCell task")
+        t.GetAwaiter().GetResult()
     End Sub
 
     <Fact>

@@ -30,6 +30,14 @@ Namespace Model
         Public Property Clear As Action
         Public Property Reset As Action
         Public Property IsDefault As Func(Of Boolean)         ' True = already at its factory binding; hides per-row Reset
+
+        Friend Overrides Function ResetText(value As String, words As Host.IKitResetStrings) As String
+            If Display IsNot Nothing AndAlso Not String.IsNullOrEmpty(value) Then
+                Dim text As String = Display.Invoke(value)
+                If Not String.IsNullOrEmpty(text) Then Return text
+            End If
+            Return MyBase.ResetText(value, words)
+        End Function
     End Class
 
     Public NotInheritable Class ValuePicker(Of T)

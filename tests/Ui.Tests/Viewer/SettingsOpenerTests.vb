@@ -31,8 +31,21 @@ Public NotInheritable Class SettingsOpenerTests
     End Function
 
     Private Shared Function Open(spec As WindowSpec, host As ShellFixtureHost, pageId As String, rowId As String,
-                                 stubs As List(Of Tuple(Of String, StubPageBody))) As KitWindow
-        PageHost.RegisterBody(GetType(SettingsPage),
+                                 stubs As List(Of Tuple(Of String, StubPageBody)),
+                                 ByRef restore As Action) As KitWindow
+        Dim factoriesField As FieldInfo = GetType(PageHost).GetField("BodyFactories", BindingFlags.NonPublic Or BindingFlags.Static)
+        Dim factories As System.Collections.IDictionary = DirectCast(factoriesField.GetValue(Nothing), System.Collections.IDictionary)
+        Dim settingsKey As Type = GetType(SettingsPage)
+        Dim hadPrevious As Boolean = factories.Contains(settingsKey)
+        Dim previous As Object = If(hadPrevious, factories(settingsKey), Nothing)
+        restore = Sub()
+                      If hadPrevious Then
+                          factories(settingsKey) = previous
+                      Else
+                          factories.Remove(settingsKey)
+                      End If
+                  End Sub
+        PageHost.RegisterBody(settingsKey,
                               Function(p, c, s, h)
                                   Dim st As New StubPageBody(p, c)
                                   stubs.Add(Tuple.Create(p.Id, st))
@@ -50,11 +63,14 @@ Public NotInheritable Class SettingsOpenerTests
             Sub()
                 KitApp.CloseAll()
                 Dim stubs As New List(Of Tuple(Of String, StubPageBody))()
-                Dim w As KitWindow = Open(SpecOf("general", "devices", "history"), New ShellFixtureHost(), "resources/devices", Nothing, stubs)
+                Dim restore As Action = Nothing
+                Dim w As KitWindow = Nothing
                 Try
+                    w = Open(SpecOf("general", "devices", "history"), New ShellFixtureHost(), "resources/devices", Nothing, stubs, restore)
                     Assert.Equal("devices", w.CurrentPageId)
                 Finally
-                    w.Close()
+                    w?.Close()
+                    restore?.Invoke()
                 End Try
 
                 ' KIT REQUEST (section 6 R-10): the alias files/history -> history/history has a "page/group" value;
@@ -69,11 +85,14 @@ Public NotInheritable Class SettingsOpenerTests
             Sub()
                 KitApp.CloseAll()
                 Dim stubs As New List(Of Tuple(Of String, StubPageBody))()
-                Dim w As KitWindow = Open(SpecOf("general"), New ShellFixtureHost(), "resources/devices", Nothing, stubs)
+                Dim restore As Action = Nothing
+                Dim w As KitWindow = Nothing
                 Try
+                    w = Open(SpecOf("general"), New ShellFixtureHost(), "resources/devices", Nothing, stubs, restore)
                     Assert.Equal("general", w.CurrentPageId)
                 Finally
-                    w.Close()
+                    w?.Close()
+                    restore?.Invoke()
                 End Try
             End Sub)
     End Sub
@@ -85,8 +104,10 @@ Public NotInheritable Class SettingsOpenerTests
                 KitApp.CloseAll()
                 Dim stubs As New List(Of Tuple(Of String, StubPageBody))()
                 Dim spec As WindowSpec = SpecOf("general", "devices")
-                Dim w As KitWindow = Open(spec, New ShellFixtureHost(), Nothing, Nothing, stubs)
+                Dim restore As Action = Nothing
+                Dim w As KitWindow = Nothing
                 Try
+                    w = Open(spec, New ShellFixtureHost(), Nothing, Nothing, stubs, restore)
                     Assert.Equal("general", w.CurrentPageId)
                     Dim again As KitWindow = KitApp.OpenWindow(spec, IntPtr.Zero, "devices", Nothing)
                     Assert.Same(w, again)
@@ -95,7 +116,8 @@ Public NotInheritable Class SettingsOpenerTests
                     Assert.Same(w, KitWindows.Find(SettingsWindow.Id))
                     Assert.True(SettingsWindowOpener.IsOpen)
                 Finally
-                    w.Close()
+                    w?.Close()
+                    restore?.Invoke()
                 End Try
                 Assert.False(SettingsWindowOpener.IsOpen)
             End Sub)

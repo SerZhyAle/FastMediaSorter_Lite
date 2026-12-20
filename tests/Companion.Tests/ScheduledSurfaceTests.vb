@@ -69,6 +69,7 @@ Public Class ScheduledSurfaceTests
         Dim pattern As New Regex("\b(?:" & String.Join("|", EngineTypes) & ")\b", RegexOptions.Compiled)
         For Each sourceFile As String In Directory.EnumerateFiles(Path.Combine(root, "src"), "*.vb", SearchOption.AllDirectories)
             If sourceFile.IndexOf(Path.DirectorySeparatorChar & "FastMediaSorterCompanion" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
+            If sourceFile.IndexOf(Path.DirectorySeparatorChar & "ScheduledKit" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
             If sourceFile.IndexOf(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
             If sourceFile.IndexOf(Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
             Dim text As String = File.ReadAllText(sourceFile)
@@ -109,13 +110,15 @@ Public Class ScheduledSurfaceTests
     <Fact>
     Public Sub The_feature_is_not_behind_the_share_opt_in()
         Dim root As String = RepositoryRoot()
-        For Each rel As String In {Path.Combine("Ui", "Pages", "ScheduledPage.vb"),
-                                   Path.Combine("Ui", "Pages", "ScheduledHistoryPage.vb"),
-                                   Path.Combine("Ui", "Dialogs", "ScheduledOperationEditor.vb")}
-            Dim text As String = File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", rel))
+        ' FMSWIN-0943: the windows are compiled by the library from src/ScheduledKit/Ui.
+        For Each rel As String In {"ScheduledPage.vb", "ScheduledHistoryPage.vb", "ScheduledOperationEditor.vb"}
+            Dim text As String = File.ReadAllText(Path.Combine(root, "src", "ScheduledKit", "Ui", rel))
             Assert.DoesNotContain("ServerFeatures", text)
         Next
-        For Each sourceFile As String In Directory.GetFiles(Path.Combine(root, "src", "FastMediaSorterCompanion", "Core", "Scheduled"), "*.vb")
+        ' FMSWIN-0942: the engine is compiled by the library Sza.ScheduledKit from src/ScheduledKit/Engine.
+        Dim engineFiles As String() = Directory.GetFiles(Path.Combine(root, "src", "ScheduledKit", "Engine"), "*.vb")
+        Assert.True(engineFiles.Length > 30, "The scheduled engine was not found under src/ScheduledKit/Engine.")
+        For Each sourceFile As String In engineFiles
             Dim text As String = File.ReadAllText(sourceFile)
             Assert.DoesNotContain("ServerFeatures", text)
         Next

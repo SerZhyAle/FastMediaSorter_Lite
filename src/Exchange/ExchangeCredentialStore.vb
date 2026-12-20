@@ -8,7 +8,7 @@ Imports System.Text
 ' Ticket 180 T-1 and section 3 of the ticket. Where the secret of an enrolled device lives.
 '
 '   - The DEVICE TOKEN is stored under DPAPI (current-user scope) in a file under
-'     %LOCALAPPDATA%\SZA\FastMediaSorter\exchange\ and NEVER in the registry. The password is never stored at all:
+'     the host secrets folder (IExchangeHost.SecretsDirectory)\ and NEVER in the registry. The password is never stored at all:
 '     it exists in the enrollment dialog's field and in the `enroll` frame, and that frame's buffer is overwritten
 '     once sent (ExchangeFrameWriter).
 '   - The server's host:port, the login, the pin and the device id are NOT secrets and live in the registry
@@ -58,9 +58,9 @@ Friend NotInheritable Class ExchangeCredentialStore
         _cipher = If(cipher, ExchangeDpapiCipher.Instance)
     End Sub
 
-    ''' <summary>%LOCALAPPDATA%\SZA\FastMediaSorter\exchange. Nothing is created by asking for the path.</summary>
+    ''' <summary>the host secrets folder (IExchangeHost.SecretsDirectory). Nothing is created by asking for the path.</summary>
     Public Shared Function DefaultDirectory() As String
-        Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SZA", "FastMediaSorter", "exchange")
+        Return ExchangeHost.Current.SecretsDirectory
     End Function
 
     Public Shared Function CreateDefault() As ExchangeCredentialStore

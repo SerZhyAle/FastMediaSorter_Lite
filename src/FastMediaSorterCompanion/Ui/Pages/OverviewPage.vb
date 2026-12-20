@@ -169,8 +169,8 @@ Friend NotInheritable Class OverviewPage
     Private Shared Function ProgramRow(ctx As ManagerPageContext, snap As ManagerSnapshot) As SettingBase
         Dim hasSharing As Boolean = ctx IsNot Nothing AndAlso ctx.Parts IsNot Nothing AndAlso ctx.Parts.Has("sharing")
         Dim description As String = If(hasSharing,
-            Localization.T("Закрытие окон ничего не останавливает: общий доступ и трансляции работают в фоне, пока работает менеджер в трее или служба Windows. Операции по расписанию выполняются только пока запущен менеджер."),
-            Localization.T("Закрытие окон ничего не останавливает. Операции по расписанию выполняются только пока запущен менеджер."))
+            Localization.T("Закрытие окон ничего не останавливает: общий доступ и трансляции работают в фоне, пока работает менеджер в трее или служба Windows. Операции по расписанию выполняются только пока запущен менеджер.") & " " & Localization.T("Если включить службу расписания, операции выполняются и без запущенной программы."),
+            Localization.T("Закрытие окон ничего не останавливает. Операции по расписанию выполняются только пока запущен менеджер.") & " " & Localization.T("Если включить службу расписания, операции выполняются и без запущенной программы."))
         Return New StateSetting("state.program", Localization.T("Программа")) With {
             .HelpAnchor = "overview-state",
             .Description = description,

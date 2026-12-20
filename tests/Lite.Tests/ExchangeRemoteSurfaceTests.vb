@@ -278,9 +278,10 @@ Public Class ExchangeRemoteSurfaceTests
 
         Dim g1 As RemoteControlGrant = settings.Controller("entry-1", "dev-1")
         Assert.NotNull(g1)
-        Assert.Equal(RemoteControlConsent.Always, g1.ConsentOf(RemoteControlRisk.Safe))
-        Assert.Null(g1.ConsentOf(RemoteControlRisk.ReadsUserData))
-        Assert.Null(g1.ConsentOf(RemoteControlRisk.WritesUserData))
+        Assert.True(g1.IsGranted(RemoteControlRisk.Safe))
+        Assert.Equal(RemoteControlConsent.Always, g1.ConsentFor(RemoteControlRisk.Safe))
+        Assert.False(g1.IsGranted(RemoteControlRisk.ReadsUserData))
+        Assert.False(g1.IsGranted(RemoteControlRisk.WritesUserData))
 
         ' Newly joined device is offered once without auto-ticking.
         Dim joined1 As IReadOnlyList(Of ExternalControlController) = ExternalControlFirstSignIn.ProcessDirectorySnapshot(
@@ -315,7 +316,8 @@ Public Class ExchangeRemoteSurfaceTests
             device:=dev2))
         Dim g2 As RemoteControlGrant = settings.Controller("entry-1", "dev-2")
         Assert.NotNull(g2)
-        Assert.Equal(RemoteControlConsent.Always, g2.ConsentOf(RemoteControlRisk.Safe))
+        Assert.True(g2.IsGranted(RemoteControlRisk.Safe))
+        Assert.Equal(RemoteControlConsent.Always, g2.ConsentFor(RemoteControlRisk.Safe))
     End Sub
 
     <Fact>

@@ -35,18 +35,19 @@ Friend NotInheritable Class InstallComponentSelection
         End Get
     End Property
 
-    Friend Shared Function Read(installDirectory As String) As InstallComponentSelection
+    Friend Shared Function Read(installDirectory As String, Optional openUser As Func(Of RegistryView, RegistryKey) = Nothing) As InstallComponentSelection
         If String.IsNullOrWhiteSpace(installDirectory) Then Return Bundled
         For Each hive In {RegistryHive.CurrentUser, RegistryHive.LocalMachine}
             For Each view In {RegistryView.Registry64, RegistryView.Registry32}
                 Try
-                    Using root As RegistryKey = RegistryKey.OpenBaseKey(hive, view)
+                    Using root As RegistryKey = If(hive = RegistryHive.CurrentUser AndAlso openUser IsNot Nothing,
+                                                   openUser.Invoke(view), RegistryKey.OpenBaseKey(hive, view))
                         Dim selection As InstallComponentSelection = ReadEntry(root, UserEditionKey, installDirectory, False)
                         If selection Is Nothing Then selection = ReadEntry(root, ServerEditionKey, installDirectory, True)
                         If selection IsNot Nothing Then Return selection
                     End Using
                 Catch ex As Exception When TypeOf ex Is SecurityException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
-                    TypeOf ex Is IOException
+                    TypeOf ex Is IOException OrElse TypeOf ex Is ComponentModel.Win32Exception
                     ' Without a readable registration, callers use the files shipped with this copy.
                 End Try
             Next

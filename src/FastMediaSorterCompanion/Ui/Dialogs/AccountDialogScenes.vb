@@ -76,6 +76,9 @@ Friend NotInheritable Class AccountDialogScenes
             New DialogScene("dlg-ec-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlPage.AlwaysQuestion("Pixel 8")) With {
                 .States = New String() {"default"}},
+            New DialogScene("dlg-ec-bulk-always", ExternalControlPage.WindowId,
+                            Function(state) ExternalControlDialogs.BulkAlwaysQuestion("Pixel 8", New String() {Localization.T("Безопасные команды")})) With {
+                .States = New String() {"default"}},
             New DialogScene("dlg-ec-log", ExternalControlPage.WindowId, Function(state) ExternalControlLogScene(state)) With {
                 .States = New String() {"default", "empty"}},
             New DialogScene("dlg-drv-signout", "share-main",

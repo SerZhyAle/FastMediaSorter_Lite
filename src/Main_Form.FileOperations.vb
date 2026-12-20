@@ -115,6 +115,9 @@ Partial Public Class Main_Form
         ''' refusal, ready for the status line. Finishing without an exception and without
         ''' having done anything - the same shape as CopyUndoRefused.</summary>
         Public Property UndoRefusal As String
+        ''' <summary>FileDO undo run number returned by a local FileDO move, rename, or Recycle Bin
+        ''' delete (0 when none or when executed via in-process fallback) (FMSWIN-0977).</summary>
+        Public Property FileDoUndoRunId As Long
 #End If
     End Class
 
@@ -157,37 +160,27 @@ Partial Public Class Main_Form
         Select Case op.Kind
             Case FileOpKind.Copy
                 EnsureDestinationFolder(op)
-#If Not NETFRAMEWORK Then
                 ' Kept, as a move's is: a copy carried by a resource transfer (into the open
                 ' resource, or into a server folder named by a slot) is taken back only through
                 ' its record - a plain local copy leaves this Nothing and keeps its own rule.
                 Dim copied As TransferOutcome = Nothing
-                CopyFileTracked(op.Source, op.Destination, op.ReplaceExisting, copied)
+                CopyFileTrackedViaFileDo(op.Source, op.Destination, op.ReplaceExisting, copied)
                 op.OpOutcome = copied
-#Else
-                CopyFile(op.Source, op.Destination, op.ReplaceExisting)
-#End If
             Case FileOpKind.Move
                 EnsureDestinationFolder(op)
-#If Not NETFRAMEWORK Then
                 Dim done As TransferOutcome = Nothing
-                MoveFileTracked(op.Source, op.Destination, op.ReplaceExisting, done)
+                Dim moveUndoRunId As Long = 0L
+                MoveFileTrackedViaFileDo(op.Source, op.Destination, op.ReplaceExisting, done, moveUndoRunId, keepUndo:=True)
                 op.OpOutcome = done
-#Else
-                MoveFile(op.Source, op.Destination, op.ReplaceExisting)
-#End If
+                op.FileDoUndoRunId = moveUndoRunId
             Case FileOpKind.Delete
-#If Not NETFRAMEWORK Then
                 Using target As ResourceDeleteTarget = op.RemoteDelete
                     If target Is Nothing Then
-                        DeleteFile(op.Source)
+                        DeleteFileViaFileDo(op.Source)
                     Else
                         target.Execute()
                     End If
                 End Using
-#Else
-                DeleteFile(op.Source)
-#End If
             Case FileOpKind.DeleteUndo
                 ' A resource copy's inverse is conditional on its record (100 §15.6 item 5):
                 ' the created object must still be exactly as it was left, and only a
@@ -207,33 +200,33 @@ Partial Public Class Main_Form
                 If Not CopyUndoMayDelete(original_Path, op.Source) Then
                     op.CopyUndoRefused = True
                 Else
-                    DeleteCopyForUndo(op.Source)
+                    DeleteCopyForUndoViaFileDo(op.Source)
                 End If
             Case FileOpKind.RecycleDelete
-                ' Stamped HERE, just before the shell call, not at queue time: the bin's
+                ' Stamped HERE, just before the delete call, not at queue time: the bin's
                 ' record is matched against this within a two-second tolerance, and an op
                 ' that waited behind a slow copy would otherwise be too old to find it.
                 op.DeletedAtUtc = DateTime.UtcNow
-                ' The shell call, on its own STA thread - this consumer is a pool thread.
-                ' "Sent to the bin" is a claim the shell does not check for us: where it
-                ' cannot recycle, it deletes for good without a word (audit 047, C-09).
-                ' Believe it only once the bin holds the record.
-                op.RecycleFellThrough = RecycleBinIo.SendToBinChecked(op.Source, op.DeletedAtUtc)
+                ' Routed through filedo.exe --json (capturing FileDO's undo run number), with
+                ' RecycleBinIo STA fallback when filedo.exe is missing or blocked (FMSWIN-0977).
+                Dim deleteUndoRunId As Long = 0L
+                op.RecycleFellThrough = RecycleDeleteViaFileDo(op.Source, op.DeletedAtUtc, deleteUndoRunId)
+                op.FileDoUndoRunId = deleteUndoRunId
             Case FileOpKind.RestoreFromBin
                 ' Source is where the file was deleted from (what the bin's record names);
                 ' Destination is where it goes now, which differs only if the name was taken
                 ' back in the meantime. The outcome rides home on the op - see FinishFileOp.
-                op.RestoreOutcome = RecycleBinIo.TryRestore(op.Source, op.DeletedAtUtc, op.Destination)
+                op.RestoreOutcome = RestoreFromBinViaFileDo(op.Source, op.DeletedAtUtc, op.Destination, op.FileDoUndoRunId)
             Case FileOpKind.RenameUndo
                 ' Same folder, so this is a metadata move - but a share that stopped
                 ' answering blocks it just as long as any other, hence the queue.
-                MoveFile(op.Source, op.Destination)
+                UndoRenameViaFileDo(op.Source, op.Destination, op.FileDoUndoRunId)
             Case FileOpKind.MoveUndo
                 If op.UndoRecord IsNot Nothing Then
                     UndoByRecord(op)
                     Return
                 End If
-                MoveFile(op.Source, op.Destination)
+                UndoMoveViaFileDo(op.Source, op.Destination, op.FileDoUndoRunId)
         End Select
     End Sub
 
@@ -839,8 +832,11 @@ Partial Public Class Main_Form
             ' the two used to diverge, and the list kept a name that was not on disk.
 #If Not NETFRAMEWORK Then
             Dim original_Path As String = source_Path
-#End If
+            Dim rename_Undo_Run_Id As Long = 0L
+            Dim renamed_Path As String = RenameFileViaFileDo(source_Path, new_File_Name & current_File_Extension, rename_Undo_Run_Id, keepUndo:=True)
+#Else
             Dim renamed_Path As String = RenameFile(source_Path, new_File_Name & current_File_Extension)
+#End If
 
             ' By value, not by current_File_Index - the index can point elsewhere.
             If renamed_At >= 0 Then
@@ -856,11 +852,12 @@ Partial Public Class Main_Form
 #If Not NETFRAMEWORK Then
             ' The one recorded operation that does not go through the queue: a rename is a
             ' same-folder metadata move that has already returned by this line, so "push on
-            ' success only" is satisfied here - RenameFile either threw or it did not.
+            ' success only" is satisfied here - RenameFileViaFileDo either threw or it did not.
             RecordUndo(New FileOp With {.Kind = FileOpKind.Rename,
                                         .Source = original_Path,
                                         .Destination = renamed_Path,
                                         .ListIndex = renamed_At,
+                                        .FileDoUndoRunId = rename_Undo_Run_Id,
                                         .ListGeneration = file_List_Generation})
 #End If
 
@@ -882,7 +879,9 @@ Partial Public Class Main_Form
                 End Try
             End If
             ReportOperationError("E011", ex, FolderOfFile(source_Path))
+#If NETFRAMEWORK Then
             lbl_Status.Text = Localization.T("! Ошибка переименования")
+#End If
         End Try
     End Sub
 
@@ -1220,6 +1219,7 @@ Partial Public Class Main_Form
                         .Destination = entry.Source,
                         .UndoOrigin = entry,
                         .UndoRecord = entry.UndoRecord,
+                        .FileDoUndoRunId = entry.FileDoUndoRunId,
                         .ListGeneration = file_List_Generation
                     }
                     SayProgress(Localization.TF("!Ждите. Возвращается в каталог {0}", entry.Source))
@@ -1260,6 +1260,7 @@ Partial Public Class Main_Form
                         .Destination = entry.Source,
                         .ListIndex = entry.ListIndex,
                         .UndoOrigin = entry,
+                        .FileDoUndoRunId = entry.FileDoUndoRunId,
                         .ListGeneration = file_List_Generation
                     }
                     SayProgress(Localization.T("!Ждите. Возвращается прежнее имя.."))
@@ -1293,6 +1294,7 @@ Partial Public Class Main_Form
                         .Destination = ResolveDestinationCollision(entry.Source),
                         .ListIndex = If(entry.ListIndex >= 0, entry.ListIndex, current_File_Index),
                         .DeletedAtUtc = entry.DeletedAtUtc,
+                        .FileDoUndoRunId = entry.FileDoUndoRunId,
                         .UndoOrigin = entry,
                         .ListGeneration = entry.ListGeneration}
                     SayProgress(Localization.T("!Ждите. Файл возвращается из Корзины.."))

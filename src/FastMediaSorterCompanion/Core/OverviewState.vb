@@ -49,6 +49,7 @@ Friend Enum OverviewAction
     EnableAutostart
     ResumeSchedule
     ExchangeServerSettings
+    StartServer
 End Enum
 
 ''' <summary>The SFTP side of a scheduled operation's last run, reduced to what the card says.</summary>
@@ -81,6 +82,7 @@ Friend NotInheritable Class OverviewInputs
     Friend Property AccountOffered As Boolean
     Friend Property AccountConfigured As Boolean
     Friend Property AccountState As ExchangeAgentState = ExchangeAgentState.NotConfigured
+    Friend Property AccountLastReason As String = ""
     ' Live broadcast
     Friend Property LiveOffered As Boolean
     Friend Property LiveRunning As Boolean
@@ -155,7 +157,7 @@ Friend Module OverviewState
         If inputs Is Nothing Then Return model
         Dim snapshot As ManagerSnapshot = ManagerSnapshotBuilder.Build(ManagerSnapshotInputs.FromOverviewInputs(inputs), inputs.Now)
         model.BackgroundLine = snapshot.BackgroundLine & " · " & AutostartLineFragment(inputs.AutostartOn)
-        model.BackgroundHelp = Localization.T("Закрытие окон ничего не останавливает: общий доступ и трансляции работают в фоне, пока работает менеджер в трее или служба Windows. Операции по расписанию выполняются только пока запущен менеджер.")
+        model.BackgroundHelp = Localization.T("Закрытие окон ничего не останавливает: общий доступ и трансляции работают в фоне, пока работает менеджер в трее или служба Windows. Операции по расписанию выполняются только пока запущен менеджер.") & " " & Localization.T("Если включить службу расписания, операции выполняются и без запущенной программы.")
 
         If inputs.SftpInstalled Then model.Cards.Add(BuildSftpCard(inputs))
         If inputs.AccountOffered Then model.Cards.Add(BuildAccountCard(inputs))
@@ -215,6 +217,8 @@ Friend Module OverviewState
         ElseIf inputs.WorkerAnswered Then
             card.Mark = OverviewMark.Off
             card.StateLine = Localization.T("остановлено")
+            ' A stopped server with published folders is started from where it is reported (FMSWIN-0932).
+            If inputs.FolderCount > 0 Then AddButton(card, OverviewAction.StartServer, Localization.T("Запустить сервер"))
             AddButton(card, OverviewAction.OpenFolders, Localization.T("Папки.."))
             AddButton(card, OverviewAction.SharingDetails, Localization.T("Подробнее.."))
         Else
@@ -249,8 +253,14 @@ Friend Module OverviewState
                     card.Mark = OverviewMark.Working
                     card.StateLine = Localization.T("подключено")
                 Case ExchangeAgentState.Connecting, ExchangeAgentState.Reconnecting
-                    card.Mark = OverviewMark.Attention
-                    card.StateLine = Localization.T("подключение..")
+                    If inputs.AccountState = ExchangeAgentState.Reconnecting AndAlso
+                       String.Equals(inputs.AccountLastReason, ConnectionDiagnosisMessages.SessionReplaced.Code, StringComparison.Ordinal) Then
+                        card.Mark = OverviewMark.Problem
+                        card.StateLine = ExchangeDeviceText.TableText(ConnectionDiagnosisMessages.SessionReplaced)
+                    Else
+                        card.Mark = OverviewMark.Attention
+                        card.StateLine = Localization.T("подключение..")
+                    End If
                 Case ExchangeAgentState.SignInAgain
                     card.Mark = OverviewMark.Problem
                     card.StateLine = Localization.T("нужно войти снова")
@@ -402,7 +412,8 @@ Friend Module OverviewState
         If op.Record Is Nothing Then Return Nothing
         Select Case op.Record.LastOutcome
             Case ScheduledRunOutcome.Failed, ScheduledRunOutcome.Wall, ScheduledRunOutcome.Refused
-                Return ""
+                ' FMSWIN-0932: a failure that names its file says so here too; any other keeps the journal pointer.
+                Return ScheduledText.NamedFileFailure(op.Record)
             Case Else
                 Return Nothing
         End Select

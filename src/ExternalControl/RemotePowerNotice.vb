@@ -119,9 +119,12 @@ Friend NotInheritable Class RemotePowerGuard
                 If Not shown Then
                     shown = True
                     notice = New PostedNotice(_post)
-                    notice.Show(Function() Sza.UiKit.Dialogs.KitNotices.Show(
-                                    RemotePowerNotice.Notice(title, startedAt, runAt, _clock,
-                                                             Sub() RemotePowerPending.Cancel(RemotePowerCancelReason.NoticeButton))))
+                    notice.Show(Function()
+                                    KitWindows.EnsureApp()
+                                    Return Sza.UiKit.Dialogs.KitNotices.Show(
+                                        RemotePowerNotice.Notice(title, startedAt, runAt, _clock,
+                                                                 Sub() RemotePowerPending.Cancel(RemotePowerCancelReason.NoticeButton)))
+                                End Function)
                 End If
                 Await Task.Delay(PollMs, ct).ConfigureAwait(False)
                 If Not RemotePowerPending.Standing Then Return False

@@ -205,12 +205,16 @@ Public Class ExchangeClientGuardTests
     End Sub
 
     <Fact>
-    Public Sub The_share_manager_links_the_whole_folder_and_the_viewer_gets_it_by_its_glob()
+    Public Sub The_kit_compiles_the_whole_folder_and_both_programs_reference_it()
+        ' FMSWIN-0900: src\Exchange is compiled once, by Sza.ExchangeKit; no program compiles it a second time
+        Dim kit As String = File.ReadAllText(Path.Combine(Root(), "src", "ExchangeKit", "Sza.ExchangeKit.vbproj"))
+        Assert.Contains("..\Exchange\*.vb", kit)
         Dim companion As String = File.ReadAllText(Path.Combine(Root(), "src", "FastMediaSorterCompanion", "FastMediaSorterCompanion.vbproj"))
-        Assert.Contains("..\Exchange\*.vb", companion)
+        Assert.Contains("..\ExchangeKit\Sza.ExchangeKit.vbproj", companion)
+        Assert.DoesNotContain("..\Exchange\*.vb", companion)
         Dim modern As String = File.ReadAllText(Path.Combine(Root(), "src", "Modern", "FastMediaSorter.Modern.vbproj"))
-        Assert.Contains("Include=""..\**\*.vb""", modern)
-        Assert.DoesNotContain("..\Exchange", modern.Replace("Include=""..\**\*.vb""", ""))   ' by the glob, never by a list
+        Assert.Contains("..\ExchangeKit\Sza.ExchangeKit.vbproj", modern)
+        Assert.Contains("Exclude=""..\Exchange\**;", modern)
     End Sub
 
     <Fact>
@@ -322,7 +326,9 @@ Public Class ExchangeClientGuardTests
     Public Sub No_client_surface_reads_the_server_administration_module()
         Dim problems As New List(Of String)
         For Each f As String In ClientSurfacesOfBothPrograms()
-            If File.ReadAllText(f).Contains("ExchangeProcess") Then problems.Add(Path.GetFileName(f))
+            ' ConnectionStringResult / ConnectionStringOutcome are pure DTOs (no server binary or service administration).
+            Dim stripped As String = Regex.Replace(File.ReadAllText(f), "ExchangeProcess\.ConnectionString(?:Result|Outcome)\b", "")
+            If stripped.Contains("ExchangeProcess") Then problems.Add(Path.GetFileName(f))
         Next
         Assert.True(problems.Count = 0,
                     "a client surface references ExchangeProcess (the server-administration module of the Share Manager; the client of a remote server never reads it):" & vbLf & String.Join(vbLf, problems))

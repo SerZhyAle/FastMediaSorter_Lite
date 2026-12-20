@@ -181,10 +181,10 @@ Partial Public NotInheritable Class Localization
         Add("остановить слайд-шоу", "stop slideshow", "зупинити слайд-шоу", "Diashow anhalten",
             "fermare presentazione", "detener presentación", "arrêter le diaporama", "parar apresentação",
             "إيقاف عرض الشرائح", "स्लाइडशो रोकें", "স্লাইডশো থামান", "سلائیڈ شو روکیں", "停止幻灯片放映")
-        Add("состояние обмена", "exchange status", "стан обміну", "Austauschstatus",
+        Add("состояние обмена", "check exchange status", "стан обміну", "Austauschstatus",
             "stato dello scambio", "estado del intercambio", "état de l'échange", "estado da troca",
             "حالة التبادل", "एक्सचेंज स्थिति", "এক্সচেঞ্জ অবস্থা", "ایکسچینج کی حالت", "交换状态")
-        Add("список ресурсов", "resource list", "список ресурсів", "Ressourcenliste",
+        Add("список ресурсов", "list resources", "список ресурсів", "Ressourcenliste",
             "elenco risorse", "lista de recursos", "liste des ressources", "lista de recursos",
             "قائمة الموارد", "संसाधन सूची", "রিসোর্স তালিকা", "وسائل کی فہرست", "资源列表")
         Add("список общих папок", "list shared folders", "список спільних тек", "freigegebene Ordner auflisten",
@@ -286,7 +286,10 @@ Partial Public NotInheritable Class Localization
         Add("журнал расписания", "scheduled task history", "журнал розкладу", "Verlauf geplanter Aufgaben",
             "cronologia attività pianificate", "historial de tareas programadas", "journal des tâches planifiées", "histórico de tarefas agendadas",
             "سجل المهام المجدولة", "शेड्यूल कार्य इतिहास", "নির্ধারিত কাজের ইতিহাস", "شیڈول کاموں کی تاریخ", "计划任务历史")
-        Add("запустить задачу расписания", "run scheduled task", "запустити завдання розкладу", "geplante Aufgabe starten",
+        Add("отправить файл с этого компьютера на другое устройство", "send a file from this computer to another device", "надіслати файл із цього комп'ютера на інший пристрій", "eine Datei von diesem Computer an ein anderes Gerät senden",
+            "inviare un file da questo computer a un altro dispositivo", "enviar un archivo de este equipo a otro dispositivo", "envoyer un fichier de cet ordinateur vers un autre appareil", "enviar um arquivo deste computador para outro dispositivo",
+            "إرسال ملف من هذا الكمبيوتر إلى جهاز آخر", "इस कंप्यूटर से किसी दूसरे डिवाइस पर फ़ाइल भेजें", "এই কম্পিউটার থেকে অন্য ডিভাইসে ফাইল পাঠান", "اس کمپیوٹر سے دوسرے آلے پر فائل بھیجیں", "将此电脑上的文件发送到另一台设备")
+        Add("запустить задачу расписания", "run scheduled task","запустити завдання розкладу", "geplante Aufgabe starten",
             "avviare attività pianificata", "ejecutar tarea programada", "lancer une tâche planifiée", "executar tarefa agendada",
             "تشغيل مهمة مجدولة", "शेड्यूल कार्य चलाएँ", "নির্ধারিত কাজ চালান", "شیڈول کام چلائیں", "运行计划任务")
         Add("добавить задачу расписания", "add scheduled task", "додати завдання розкладу", "geplante Aufgabe hinzufügen",

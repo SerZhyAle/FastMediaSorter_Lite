@@ -171,6 +171,16 @@ Public Class ExternalControlModelTests
     End Sub
 
     <Fact>
+    Public Sub NobodyAllowed_HoldsNoGrants()
+        Assert.False(ExternalControlModel.HoldsGrants(ExternalControlModel.GrantOf(RemoteControlSettings.Off, Entry1, Device1, Key1)))
+        Dim allDenied As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        For Each risk As RemoteControlRisk In RemoteControlRisks.All
+            allDenied = ExternalControlModel.ApplyChoice(allDenied, Entry1, Device1, risk, ExternalControlChoice.NoAccess)
+        Next
+        Assert.False(ExternalControlModel.HoldsGrants(ExternalControlModel.GrantOf(allDenied, Entry1, Device1, Key1)))
+    End Sub
+
+    <Fact>
     Public Sub Untick_DropsTheDeviceWithAllItsGrants()
         Dim ticked As RemoteControlSettings = ExternalControlModel.ApplyChoice(RemoteControlTestKit.Ticked(), Entry1, Device1, RemoteControlRisk.WritesUserData, ExternalControlChoice.Ask)
         Dim cleared As RemoteControlSettings = ExternalControlModel.Untick(ticked, Entry1, Device1)
@@ -352,7 +362,7 @@ Public Class ExternalControlModelTests
         Assert.DoesNotContain(ExternalControlWords.TextF(ExternalControlKeys.LastSeen, formatted), commandCaption)
 
         ' Target rows (C1) always declare command-v1 and keep offline-since.
-        Dim target As New RemoteControlTargetDevice("entry-1", "Home", Device1, "Phone", "fms-android", False, "2026-11-20T12:00:00Z", RemoteControlTransportKind.Server)
+        Dim target As New RemoteControlTargetDevice(Device1, "Phone", "fms-android", RemoteControlTransportKind.Server, False, "2026-11-20T12:00:00Z", "")
         Dim targetCaption As String = ExternalControlModel.TargetDeviceCaption(target)
         Assert.Contains(ExternalControlWords.TextF(ExternalControlKeys.OfflineSince, formatted), targetCaption)
     End Sub
@@ -564,7 +574,7 @@ Public Class ExternalControlModelTests
         Assert.Equal(2, groups(0).Rows.Count)
         Assert.Equal(ExternalControlAccessModel.BasicsRowId, groups(0).Rows(0).RowId)
         Assert.Equal(4, groups(0).Rows(0).Verbs.Count)
-        Assert.Equal("resource list", groups(0).Rows(1).RowId)
+        Assert.Equal("resource-list", groups(0).Rows(1).RowId)
         Assert.True(groups(2).AllDeviceConfirm)
         Assert.True(groups(2).Rows(0).IsDeviceConfirm)
     End Sub
@@ -580,7 +590,7 @@ Public Class ExternalControlModelTests
 
         Dim safeOnlyGrant As RemoteControlGrant = RemoteControlGrant.EmptyController("dev-1", "k1", "Phone", verbs) _
             .WithClassLevel(RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, verbs)
-        Assert.Equal(ExternalControlDeviceSummary.SafeOnly, ExternalControlAccessModel.SummarizeDevice(safeOnlyGrant, verbs))
+        Assert.Equal(ExternalControlDeviceSummary.Safe, ExternalControlAccessModel.SummarizeDevice(safeOnlyGrant, verbs))
 
         Dim oneGrantedMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal) From {
             {"entry-1", RemoteControlSettings.Off.WithController("entry-1", safeOnlyGrant)}}

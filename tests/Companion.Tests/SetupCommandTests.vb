@@ -391,7 +391,7 @@ Public Class SetupCommandTests
     <Fact>
     Public Sub Status_reports_ticket_receive_state_and_role_declared_without_path()
         Using rig As New ExchangeDeviceAgentTests.Rig()
-            Dim ownId As String = "dev-own-1"
+            Dim ownId As String = ExchangeIds.NewId()
             rig.Ports.Accounts.Save(New ExchangeAccount("ex.example:443", "alice", "SHA256:00", ExchangeCertificateKind.Pinned, ownId, "PC"))
             Dim ticketPort As New ExchangeDeviceAgentTests.MemoryPort()
             Dim existing As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"D:\SecretInbox\Tickets"}

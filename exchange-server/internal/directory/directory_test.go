@@ -323,11 +323,25 @@ func TestAReplacedControlStreamKeepsResourcesAccessAndBroadcasts(t *testing.T) {
 	rev := e.d.Revision(alice)
 
 	s2 := &fakeSink{}
-	if !e.d.Online(alice, devA1, s2) {
-		t.Fatal("online")
+	ok, replaced := e.d.OnlineReplaced(alice, devA1, s2)
+	if !ok || !replaced {
+		t.Fatalf("online replaced: ok=%v replaced=%v", ok, replaced)
 	}
 	if !s1.isClosed() {
 		t.Fatal("the old control stream must be closed")
+	}
+	s1.mu.Lock()
+	var sawReplaced bool
+	for _, fr := range s1.frames {
+		if env, err := wire.NewFrameReader(bytes.NewReader(fr), wire.MaxFrameAuth).Read(); err == nil {
+			if _, isRep := env.(*wire.SessionReplaced); isRep {
+				sawReplaced = true
+			}
+		}
+	}
+	s1.mu.Unlock()
+	if !sawReplaced {
+		t.Fatal("the replaced control stream must receive session-replaced before closing")
 	}
 	if e.d.Revision(alice) != rev {
 		t.Fatal("replacing a stream is not a directory change")
@@ -1403,5 +1417,72 @@ func TestBroadcastKeyframeHintFollowsStartAndUpdate(t *testing.T) {
 	}
 	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || tg.KeyframeHint {
 		t.Fatalf("false hint on update must clear flag: ok=%v hint=%v", ok, tg.KeyframeHint)
+	}
+}
+
+// DEVICE-EXCHANGE 1.38 item IF: `listenersFull` is held in memory with the broadcast and the latest start or update
+// decides it. An update that omits the member clears it (unlike keyframeHint), a restart without it clears it, and
+// the value is honoured as it came whatever maxListeners says.
+func TestBroadcastListenersFullLatestMessageDecides(t *testing.T) {
+	e := newEnv(t, nil)
+	e.online(alice, devA1)
+	yes, no := true, false
+	one, zero := 1, 0
+
+	if _, err := e.d.BroadcastStartFull(alice, devA1, broadcast(broB1, ""), nil, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || tg.ListenersFull {
+		t.Fatalf("an absent member must resolve false: ok=%v full=%v", ok, tg.ListenersFull)
+	}
+	// start with true, beside no cap and beside a cap of 0: nothing is refused for the pair
+	if _, err := e.d.BroadcastStartFull(alice, devA1, broadcast(broB1, `,"title":"Full"`), &zero, nil, nil, &yes); err != nil {
+		t.Fatalf("listenersFull true beside maxListeners 0 must be accepted: %v", err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || !tg.ListenersFull || tg.MaxListeners != 0 {
+		t.Fatalf("a start with true must resolve true and keep the figure: %+v", tg)
+	}
+	// an update that repeats true keeps it, whatever the cap says
+	if err := e.d.BroadcastUpdateFull(alice, devA1, broadcast(broB1, `,"title":"Still full"`), &one, nil, nil, &yes); err != nil {
+		t.Fatal(err)
+	}
+	if tg, _ := e.d.ResolveBroadcast(broB1); !tg.ListenersFull || tg.MaxListeners != 1 {
+		t.Fatalf("an update with true must keep true: %+v", tg)
+	}
+	// an update that omits the member clears it, and leaves the cap alone (item M)
+	if err := e.d.BroadcastUpdateFull(alice, devA1, broadcast(broB1, `,"title":"Room again"`), nil, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tg, _ := e.d.ResolveBroadcast(broB1); tg.ListenersFull || tg.MaxListeners != 1 {
+		t.Fatalf("an update that omits the member must clear it and keep the cap: %+v", tg)
+	}
+	// true again, then an explicit false clears it too
+	if err := e.d.BroadcastUpdateFull(alice, devA1, broadcast(broB1, `,"title":"Full 2"`), nil, nil, nil, &yes); err != nil {
+		t.Fatal(err)
+	}
+	if tg, _ := e.d.ResolveBroadcast(broB1); !tg.ListenersFull {
+		t.Fatalf("true on an update must resolve true: %+v", tg)
+	}
+	if err := e.d.BroadcastUpdateFull(alice, devA1, broadcast(broB1, `,"title":"Room 2"`), nil, nil, nil, &no); err != nil {
+		t.Fatal(err)
+	}
+	if tg, _ := e.d.ResolveBroadcast(broB1); tg.ListenersFull {
+		t.Fatalf("false on an update must clear it: %+v", tg)
+	}
+	// the older entry points never carry the member: they read as absent
+	if err := e.d.BroadcastUpdateFull(alice, devA1, broadcast(broB1, `,"title":"Full 3"`), nil, nil, nil, &yes); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.BroadcastUpdateWithHint(alice, devA1, broadcast(broB1, `,"title":"Old caller"`), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tg, _ := e.d.ResolveBroadcast(broB1); tg.ListenersFull {
+		t.Fatalf("an update through the older entry point omits the member and clears it: %+v", tg)
+	}
+	// the value is in no record and no frame: the record the directory delivers carries no such member
+	for _, r := range recordsOf(mustBroadcasts(e, alice)) {
+		if r.Has("listenersFull") {
+			t.Fatal("listenersFull must never enter the broadcast record")
+		}
 	}
 }

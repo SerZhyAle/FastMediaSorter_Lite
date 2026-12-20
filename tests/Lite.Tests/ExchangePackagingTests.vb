@@ -211,12 +211,11 @@ Public Class ExchangePackagingTests
     <Fact>
     Public Sub TheMsixStageNeverCarriesTheExchangeTree()
         Dim text As String = ReadText("publishing", "msix", "build-msix.ps1")
-        ' Excluded by name from the bin\Release copy: the exchange tree, and (specification 249) the FileDO
-        ' disk-hosting tree, which the Store package does not carry.
-        Assert.Contains("@('exchange\', 'filedo\')", text)
+        ' Excluded by name from the bin\Release copy: the exchange tree (FileDO ships in every package since FMSWIN-0975).
+        Assert.Contains("@('exchange\')", text)
         ' ..and proven on the stage after the copy, gate or no gate.
         Assert.Contains("Join-Path $Stage 'exchange'", text)
-        Assert.Contains("Join-Path $Stage 'filedo'", text)
+        Assert.Contains("Join-Path $Stage 'filedo\filedo.exe'", text)
         Assert.Contains("fms-exchange-server*", text)
     End Sub
 

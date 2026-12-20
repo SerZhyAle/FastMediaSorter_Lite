@@ -173,6 +173,9 @@ func (e *Engine) Connect(st *Stream, sess *Session, m *wire.Connect) {
 		if target.MaxListeners > 0 { // tunnels and the relay's listeners share the cap (item M)
 			max = target.MaxListeners - e.relayListeners(target.BroadcastID)
 		}
+		if target.ListenersFull { // the producer says no room (item IF): no new tunnel, whatever maxListeners says
+			max = 0
+		}
 		build = func(tid string) *wire.Open {
 			return &wire.Open{TunnelID: tid, BroadcastID: target.BroadcastID, Scheme: m.Scheme}
 		}

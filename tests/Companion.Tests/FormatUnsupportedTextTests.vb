@@ -16,12 +16,25 @@ Public Class FormatUnsupportedTextTests
     Private Const CatalogRu As String = "Этот формат новее, чем поддерживает программа. Ничего не импортировано. Используйте совместимую программу."
     Private Const CatalogUk As String = "Цей формат новіший, ніж підтримує програма. Нічого не імпортовано. Скористайтеся сумісною програмою."
 
+    Private NotInheritable Class TestLanguageHost
+        Inherits FmsWinExchangeHost
+
+        Public Overrides ReadOnly Property UiLanguage As String
+            Get
+                Return Localization.CurrentCode
+            End Get
+        End Property
+    End Class
+
     Private Shared Sub InLanguage(code As String, body As Action)
         Dim saved As String = Localization.CurrentCode
+        Dim savedHost As IExchangeHost = ExchangeHost.Current
         Try
             Localization.CurrentCode = code
+            ExchangeHost.Current = New TestLanguageHost()
             body()
         Finally
+            ExchangeHost.Current = savedHost
             Localization.CurrentCode = saved
         End Try
     End Sub

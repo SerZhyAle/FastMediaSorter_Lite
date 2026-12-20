@@ -1323,7 +1323,7 @@ Public Module LogPackage
         "UiLanguage", "Is_Russian_Language",
         "NameCollisionPolicy", "AfterFileOperation", "AdvanceAfterCopy", "RevealStatusOnFileOperation", "DeleteToRecycleBin", "ConfirmDelete",
         "CreateMissingDestination", "IncludeSubfolders", "IncludedExtensions", "InterfaceScalePercent",
-        "NewImageScaleMode", "ReduceMotion", "ModernChrome", "ChromePinned", "ChromeSize", "ChromeScalePercent", "ChromeRow1Pinned", "ChromeRow2Pinned", "ChromeStatusPinned", "ChromeDocumentPinned", "ChromeOpacityPercent", "ChromeCornerRadius", "RecipientsOverlayPosition", "RecipientsOverlayWidth",
+        "NewImageScaleMode", "ReduceMotion", "ModernChrome", "ChromePinned", "ChromeSize", "ChromeScalePercent", "ChromeRow1Pinned", "ChromeRow2Pinned", "ChromeStatusPinned", "ChromeDocumentPinned", "ChromeTransportPinned", "ChromeOpacityPercent", "ChromeCornerRadius", "RecipientsOverlayPosition", "RecipientsOverlayWidth",
         "RecipientsOverlayFontSize", "RecipientsOverlayOpacity", "RecipientsOverlayVisibleRows", "RecipientsOverlayPinned",
         "RecipientsOverlayHasCustomPosition", "RecipientsOverlayCustomX", "RecipientsOverlayCustomY", "RecipientsOverlayPlace",
         "ChromeRow1Place", "ChromeRow2Place", "ChromeStatusPlace", "ChromeWindowControlsPlace", "ChromeTransportPlace",

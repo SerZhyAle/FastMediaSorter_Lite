@@ -16,7 +16,15 @@ Public Class DesktopUxConformanceTests
         ("ShareController.vb", "refusal.Message",
          "not an exception's text: WorkerVersionRefusedException is built from a localized sentence (WorkerIpc.vb)"),
         ("ShareManagerCommandClient.vb", "response.Message",
-         "not an exception's text: CommandResponse.Message is a localized sentence of ShareManagerCommandText (APP-COMMANDS rule 9)")
+         "not an exception's text: CommandResponse.Message is a localized sentence of ShareManagerCommandText (APP-COMMANDS rule 9)"),
+        ("ShareManagerAccountCli.vb", "response.Message",
+         "not an exception's text: CommandResponse.Message is a localized sentence from account command handlers (APP-COMMANDS rule 9)"),
+        ("ShareManagerScheduleCli.vb", "answer.Message",
+         "not an exception's text: ScheduledCommandAnswer.Message is a localized sentence from ScheduledCommandLogic"),
+        ("TrayContext.AppCommands.vb", "setupAnswer.Message",
+         "not an exception's text: CommandResponse.Message is a localized sentence from ShareManagerSetupCli"),
+        ("ScheduledKitProductHost.vb", "result.Message",
+         "not an exception's text: ScheduledServiceResult.Message written only to AppFileLogger.WriteLine")
     }
 
     ''' <summary>

@@ -809,7 +809,8 @@
       "note": "D5 secret editor in Share Manager (stands in for dlg-signin, which the signed-in capture machine cannot show)"
     },
     {
-      "window": "share-main",
+      "window": "external-control",
+      "program": "manager",
       "entry": "dlg-ec-log",
       "kind": "dialog",
       "state": "default",

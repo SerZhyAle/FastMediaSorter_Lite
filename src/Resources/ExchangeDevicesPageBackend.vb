@@ -80,7 +80,8 @@ Friend NotInheritable Class LiveDevicesPageBackend
         Dim src As ServerSource = FindSource(groupKey)
         If src Is Nothing Then Return If(groupKey, String.Empty)
         Dim agentState As ExchangeAgentState = ExchangeDevicesList.AccountState(src.Feed.Current)
-        Return ExchangeEntryText.EntryHeader(src.Entry.DisplayName, src.Entry.Login, ExchangeEntryText.StateText(agentState))
+        Dim lastReason As String = ExchangeDevicesList.AccountLastReason(src.Feed.Current)
+        Return ExchangeEntryText.EntryHeader(src.Entry.DisplayName, src.Entry.Login, ExchangeEntryText.StateText(agentState, lastReason))
     End Function
 
     Public Function EntryOf(entryId As String) As ExchangeEntry Implements IDevicesPageBackend.EntryOf
@@ -91,6 +92,12 @@ Friend NotInheritable Class LiveDevicesPageBackend
         Dim src As ServerSource = FindSource(entryId)
         If src Is Nothing Then Return ExchangeAgentState.NotConfigured
         Return ExchangeDevicesList.AccountState(src.Feed.Current)
+    End Function
+
+    Public Function AgentLastReasonOf(entryId As String) As String Implements IDevicesPageBackend.AgentLastReasonOf
+        Dim src As ServerSource = FindSource(entryId)
+        If src Is Nothing Then Return String.Empty
+        Return ExchangeDevicesList.AccountLastReason(src.Feed.Current)
     End Function
 
     Public Function MovedAddressOf(entryId As String) As String Implements IDevicesPageBackend.MovedAddressOf

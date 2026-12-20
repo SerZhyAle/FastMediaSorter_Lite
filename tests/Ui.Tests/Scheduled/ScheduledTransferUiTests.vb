@@ -19,7 +19,7 @@ Imports Xunit
 Public Class ScheduledTransferUiTests
 
     Private Shared Function CommandsOf(ctx As ManagerPageContext) As KitCommand()
-        Return DirectCast(ScheduledPage.Build(ctx).List, ListSpec(Of ScheduledListRow)).Commands
+        Return DirectCast(ScheduledPage.Build(ctx.Scheduled).List, ListSpec(Of ScheduledListRow)).Commands
     End Function
 
     Private Shared Function NoSelection(Optional session As IPageSession = Nothing) As CommandContext
@@ -119,15 +119,15 @@ Public Class ScheduledTransferUiTests
     Public Async Function Export_command_shows_d3_on_failure_and_stays_silent_on_success() As Task
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            ctx.PickExportPath = Function(owner) "C:\temp\out.json"
+            ctx.Scheduled.PickExportPath = Function(owner) "C:\temp\out.json"
             Dim exportCmd As KitCommand = CommandsOf(ctx).Single(Function(c) c.Id = "managerSchedExport")
 
-            ctx.RunScheduledExport = Function(path) True
+            ctx.Scheduled.RunScheduledExport = Function(path) True
             Dim okSession As New RecordingSession()
             Await exportCmd.Run.Invoke(NoSelection(okSession))
             Assert.Empty(okSession.Shown)
 
-            ctx.RunScheduledExport = Function(path) False
+            ctx.Scheduled.RunScheduledExport = Function(path) False
             Dim failSession As New RecordingSession()
             Await exportCmd.Run.Invoke(NoSelection(failSession))
             Dim report As ReportDialog = Assert.IsType(Of ReportDialog)(Assert.Single(failSession.Shown))
@@ -141,8 +141,8 @@ Public Class ScheduledTransferUiTests
     Public Async Function Import_command_refreshes_page_and_shows_result_dialog() As Task
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            ctx.PickImportPath = Function(owner) "C:\temp\in.json"
-            ctx.RunScheduledImport = Function(path) New ScheduledImportResult(True, 2, 1, Nothing)
+            ctx.Scheduled.PickImportPath = Function(owner) "C:\temp\in.json"
+            ctx.Scheduled.RunScheduledImport = Function(path) New ScheduledImportResult(True, 2, 1, Nothing)
 
             Dim importCmd As KitCommand = CommandsOf(ctx).Single(Function(c) c.Id = "managerSchedImport")
             Dim session As New RecordingSession()
@@ -163,18 +163,18 @@ Public Class ScheduledTransferUiTests
             session.OnShow = Sub(dialog)
                                  If dialog.Id = "scheduled-operation" Then
                                      ' Simulates D5 save setting the flag just before D5 closes.
-                                     ctx.PasswordStoreFailedFor = "op-saved"
+                                     ctx.Scheduled.PasswordStoreFailedFor = "op-saved"
                                  End If
                              End Sub
 
-            Await ctx.EditOperationAsync(session, Nothing, "")
+            Await ctx.Scheduled.EditOperationAsync(session, Nothing, "")
 
             Assert.Equal(2, session.Shown.Count)
             Assert.Equal("scheduled-operation", session.Shown(0).Id)
             Dim report As ReportDialog = Assert.IsType(Of ReportDialog)(session.Shown(1))
             Assert.Equal("scheduled-password-not-stored", report.Id)
             Assert.Equal(Tone.Warning, report.Severity)
-            Assert.Null(ctx.PasswordStoreFailedFor)
+            Assert.Null(ctx.Scheduled.PasswordStoreFailedFor)
             Assert.Equal(1, session.RefreshCount)
         End Using
     End Function
@@ -184,8 +184,8 @@ Public Class ScheduledTransferUiTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim secretPath As String = Path.Combine(Path.GetTempPath(), "fms-nonexistent-dir-secret-path-xyz", "export.json")
-            ctx.PickExportPath = Function(owner) secretPath
-            ctx.PickImportPath = Function(owner) secretPath
+            ctx.Scheduled.PickExportPath = Function(owner) secretPath
+            ctx.Scheduled.PickImportPath = Function(owner) secretPath
 
             Dim exportCmd As KitCommand = CommandsOf(ctx).Single(Function(c) c.Id = "managerSchedExport")
             Dim importCmd As KitCommand = CommandsOf(ctx).Single(Function(c) c.Id = "managerSchedImport")

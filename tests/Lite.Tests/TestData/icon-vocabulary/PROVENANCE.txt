@@ -1,5 +1,5 @@
 ICONOGRAPHY VOCABULARY ARTIFACT
-Catalog version: 0.51
-Source SHA-256: f3a2e3dc209cb4801b5ca9f330c6bd715c467368570d89e1cfa0c03d9fcf7821
+Catalog version: 0.54
+Source SHA-256: 4eb35b4f9a39ad9011e8955b17b8a3ade1c0d2e8763864151d10700b1f5d25b8
 Source: iconography/vocabulary.jsonl
-Taken: 2026-12-11
+Taken: 2026-12-20

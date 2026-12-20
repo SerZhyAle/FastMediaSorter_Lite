@@ -6,6 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports FastMediaSorterCompanion
+Imports Sza.ScheduledKit
 
 ''' <summary>The scheduled-operations part of the manager fixture (ticket FMSWIN-0403, slice 14-B): seven operations - one
 ''' per action plus a second Copy - with one running, one skipped since its last success, one disabled and one walled.
@@ -40,47 +41,47 @@ Friend NotInheritable Class ManagerScheduled
     Friend Shared Sub Apply(ctx As ManagerPageContext, normalized As String)
         Dim paused As Boolean = String.Equals(normalized, "all-failing", StringComparison.Ordinal)
         ctx.IsFixture = True
-        ctx.ScheduledClock = Function() Clock
-        ctx.ReadSchedulePaused = Function() paused
-        ctx.WriteSchedulePaused = Sub(v) paused = v
+        ctx.Scheduled.ScheduledClock = Function() Clock
+        ctx.Scheduled.ReadSchedulePaused = Function() paused
+        ctx.Scheduled.WriteSchedulePaused = Sub(v) paused = v
 
         Dim fileDoPresent As Boolean = (ctx.Parts Is Nothing OrElse ctx.Parts.Has("filedo")) AndAlso
                                        Not String.Equals(normalized, "fill-no-filedo", StringComparison.Ordinal) AndAlso
                                        Not String.Equals(normalized, "backup-no-filedo", StringComparison.Ordinal)
-        ctx.ReadVolumeProbe = Function() New FixtureVolumeProbe(fileDoPresent)
-        ctx.ReadBackupHasPassword = Function(id) String.Equals(id, WallId, StringComparison.Ordinal)
-        ctx.ReadDriveSignedIn = Function() Not String.Equals(normalized, "off", StringComparison.Ordinal)
-        ctx.ReadOfferedResources = Function() If(String.Equals(normalized, "resource-empty", StringComparison.Ordinal),
+        ctx.Scheduled.ReadVolumeProbe = Function() New FixtureVolumeProbe(fileDoPresent)
+        ctx.Scheduled.ReadBackupHasPassword = Function(id) String.Equals(id, WallId, StringComparison.Ordinal)
+        ctx.Scheduled.ReadDriveSignedIn = Function() Not String.Equals(normalized, "off", StringComparison.Ordinal)
+        ctx.Scheduled.ReadOfferedResources = Function() If(String.Equals(normalized, "resource-empty", StringComparison.Ordinal),
                                                  CType(Array.Empty(Of ResourceDescriptor)(), IReadOnlyList(Of ResourceDescriptor)),
                                                  SampleResources())
-        ctx.ReadDriveDirectory = Function() If(String.Equals(normalized, "drive-empty", StringComparison.Ordinal),
+        ctx.Scheduled.ReadDriveDirectory = Function() If(String.Equals(normalized, "drive-empty", StringComparison.Ordinal),
                                                ExchangeDirectorySnapshot.Empty,
                                                SampleDirectory())
 
         If String.Equals(normalized, "broken", StringComparison.Ordinal) Then
             ctx.Engine = Nothing
-            ctx.ReadScheduledSnapshot = Function() Array.Empty(Of ScheduledOperationState)()
-            ctx.ReadLastFailure = Function() Nothing
+            ctx.Scheduled.ReadScheduledSnapshot = Function() Array.Empty(Of ScheduledOperationState)()
+            ctx.Scheduled.ReadLastFailure = Function() Nothing
             Return
         End If
 
         Dim operations As ScheduledOperation() = If(HasOperations(normalized), SevenOperations(), Array.Empty(Of ScheduledOperation)())
         Dim states As IReadOnlyList(Of ScheduledOperationState) =
             operations.Select(Function(op) New ScheduledOperationState(op, op.Id = RunningId, False)).ToList()
-        ctx.ReadScheduledSnapshot = Function() states
+        ctx.Scheduled.ReadScheduledSnapshot = Function() states
 
         Dim failure As ScheduledFailureInfo = Nothing
         If String.Equals(normalized, "failed", StringComparison.Ordinal) AndAlso operations.Length > 0 Then
             failure = New ScheduledFailureInfo(WallId, "Nightly backup", ScheduledRunOutcome.Wall, "destination-unreachable|\\nas\backup\documents")
         End If
-        ctx.ReadLastFailure = Function() failure
+        ctx.Scheduled.ReadLastFailure = Function() failure
 
         ' The journal (slice 14-C): 24 entries, or an unreadable file in the state failed.
         Dim history As IReadOnlyList(Of JournalEntry) = If(operations.Length > 0, HistoryEntries(), Array.Empty(Of JournalEntry)())
         If String.Equals(normalized, "failed", StringComparison.Ordinal) Then
-            ctx.ReadHistory = Function() Nothing
+            ctx.Scheduled.ReadHistory = Function() Nothing
         Else
-            ctx.ReadHistory = Function() history
+            ctx.Scheduled.ReadHistory = Function() history
         End If
     End Sub
 

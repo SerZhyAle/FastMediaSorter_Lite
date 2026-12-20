@@ -281,7 +281,7 @@ Public Class WorkerStateDirTests
         Assert.StartsWith("#If Not NETFRAMEWORK Then", source)
         Assert.EndsWith("#End If", source.TrimEnd())
 
-        Assert.Contains("..\Resources\WorkerStateDir.vb", File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", "FastMediaSorterCompanion.vbproj")))
+        Assert.Contains("..\Resources\WorkerStateDir.vb", File.ReadAllText(Path.Combine(root, "src", "ScheduledKit", "Sza.ScheduledKit.vbproj")))
         Assert.Contains("<Compile Include=""Resources\WorkerStateDir.vb"" />", File.ReadAllText(Path.Combine(root, "src", "FastMediaSorter.vbproj")))
         Assert.Contains("..\..\src\Resources\WorkerStateDir.vb", File.ReadAllText(Path.Combine(root, "tests", "Lite.Tests", "Lite.Tests.vbproj")))
     End Sub

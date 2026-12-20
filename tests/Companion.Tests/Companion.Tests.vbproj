@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj" />
+    <!-- FMSWIN-0941: the types the Share Manager used to link (resources, delete policy, media kinds) live in Sza.ScheduledKit -->
+    <Import Include="Sza.ScheduledKit" />
     <Compile Include="..\Lite.Tests\VerifiedZipWriterTests.vb" Link="Linked\VerifiedZipWriterTests.vb" />
     <Compile Include="..\Lite.Tests\ExchangeVocabularyTests.vb" Link="Linked\ExchangeVocabularyTests.vb" />
     <Compile Include="..\Lite.Tests\ExchangeMarkTests.vb" Link="Linked\ExchangeMarkTests.vb" />

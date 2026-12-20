@@ -20,6 +20,7 @@ import (
 	"fms/exchange-server/internal/config"
 	"fms/exchange-server/internal/connstr"
 	"fms/exchange-server/internal/directory"
+	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/limits"
 	"fms/exchange-server/internal/logx"
 	"fms/exchange-server/internal/notes"
@@ -103,6 +104,8 @@ type Fixture struct {
 	Faults   *FaultController
 	Media    *MediaServer
 	Peer     *PeerClient
+	Producer *Producer // the peer's sftp-share resources (producer.go)
+	files    *files.Store
 	logger   *logx.Logger
 }
 
@@ -246,6 +249,12 @@ func StartFixture(cfg FixtureConfig) (*Fixture, error) {
 		return nil, err
 	}
 
+	fileStore, err := files.Open(dataDir, nil, files.Options{TotalBytes: files.DefaultTotalBytes})
+	if err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+
 	limCfg := limits.DefaultConfig()
 	for i := range limCfg.Rates {
 		limCfg.Rates[i] = limits.Rate{PerMinute: 6000, Burst: 200}
@@ -297,6 +306,7 @@ func StartFixture(cfg FixtureConfig) (*Fixture, error) {
 		Settings:       stdStore,
 		Notes:          noteStore,
 		Tickets:        ticketStore,
+		Files:          fileStore,
 		Faults:         faults,
 	})
 	srv := rendezvous.New(rendezvous.Config{
@@ -326,7 +336,13 @@ func StartFixture(cfg FixtureConfig) (*Fixture, error) {
 		return nil, err
 	}
 
-	peer, err := ConnectPeer(localDialAddr, id.Fingerprint, login, cfg.Password, faults)
+	peerKeyOf := func(deviceID string) string {
+		if d, ok := acctStore.Device(login, deviceID); ok && d.E2EKey != nil {
+			return d.E2EKey.KEM
+		}
+		return ""
+	}
+	peer, err := ConnectPeer(localDialAddr, id.Fingerprint, login, cfg.Password, filepath.Join(dataDir, "peer-inbox"), peerKeyOf, faults)
 	if err != nil {
 		media.Close()
 		srv.Close()
@@ -357,6 +373,8 @@ func StartFixture(cfg FixtureConfig) (*Fixture, error) {
 		Faults:           faults,
 		Media:            media,
 		Peer:             peer,
+		Producer:         newFixtureProducer(peer, faults, filepath.Join(dataDir, "producer"), publicEndpoint, acctStore, login),
+		files:            fileStore,
 		logger:           logger,
 	}, nil
 }
@@ -386,7 +404,7 @@ func (f *Fixture) Info() FixtureInfo {
 		PeerE2EKey:       f.Peer.Key.KEM,
 		DataDir:          f.dataDir,
 		ControlAddr:      f.controlAddr,
-		Features:         []string{"directory", "tunnel", "relay", "cast", "pairing", "clipboard", "sealed", "settings", "settings-sealed", "notes", "command", "tickets"},
+		Features:         []string{"directory", "tunnel", "relay", "cast", "pairing", "clipboard", "sealed", "settings", "settings-sealed", "notes", "command", "tickets", "files"},
 	}
 }
 
@@ -437,6 +455,31 @@ func (f *Fixture) FindCommandTarget(deviceID string) (Recipient, error) {
 		return Recipient{}, fmt.Errorf("device %s not found", deviceID)
 	}
 	return Recipient{}, errors.New("no non-peer command-v1 device with e2eKey is enrolled")
+}
+
+// FindFileTarget returns the one non-peer, signed-in device named by deviceID, or else by its exact name.
+func (f *Fixture) FindFileTarget(deviceID, deviceName string) (Recipient, error) {
+	if deviceID == "" && deviceName == "" {
+		return Recipient{}, errors.New("toDeviceId or toDeviceName is required")
+	}
+	var found []DeviceSummary
+	for _, d := range f.Devices() {
+		if d.IsPeer || d.SignedOut {
+			continue
+		}
+		if (deviceID != "" && d.DeviceID == deviceID) || (deviceID == "" && d.Name == deviceName) {
+			found = append(found, d)
+		}
+	}
+	switch {
+	case len(found) == 0:
+		return Recipient{}, fmt.Errorf("device %s%s not found", deviceID, deviceName)
+	case len(found) > 1:
+		return Recipient{}, fmt.Errorf("%d devices are named %q: use toDeviceId", len(found), deviceName)
+	case found[0].E2EKey == "":
+		return Recipient{}, fmt.Errorf("device %s has no e2eKey", found[0].DeviceID)
+	}
+	return Recipient{DeviceID: found[0].DeviceID, KEM: found[0].E2EKey}, nil
 }
 
 // E2ERecipients returns every non-signed-out device on the account that holds an e2eKey.
@@ -577,13 +620,20 @@ func (f *Fixture) AdminClientLimitsSet(lim *wire.AdminLimits) (admin.AccountView
 	return f.AdminClientLimitsGet()
 }
 
-// Reset restores faults, notes, limits, broadcasts, events, and optionally revokes non-peer devices.
+// Reset restores faults, notes, files, limits, broadcasts, events, and optionally revokes non-peer devices.
 func (f *Fixture) Reset(revokeOtherDevices bool) error {
 	f.Faults.ClearState()
 	f.Faults.ClearEvents()
 	f.Faults.ResetPushStats()
 	f.Peer.EndAllBroadcasts()
+	f.Producer.RemoveAll()
 	if _, err := f.Notes.Erase(f.login); err != nil {
+		return err
+	}
+	if _, err := f.files.Erase(f.login); err != nil {
+		return err
+	}
+	if err := f.Peer.ClearInbox(); err != nil {
 		return err
 	}
 	if _, err := f.AdminClientLimitsSet(nil); err != nil {
@@ -601,6 +651,9 @@ func (f *Fixture) Reset(revokeOtherDevices bool) error {
 
 // Close shuts down the peer, media servers, rendezvous server, logger, and disposable directory.
 func (f *Fixture) Close() {
+	if f.Producer != nil {
+		f.Producer.Close()
+	}
 	if f.Peer != nil {
 		f.Peer.Close()
 	}

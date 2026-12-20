@@ -169,7 +169,7 @@ Public NotInheritable Class ServerAdminNetworkTests
     Public Sub HomeServerTexts_avoid_specialist_jargon_in_english()
         Dim prev As String = Localization.CurrentCode
         Try
-            Localization.SetLanguage("en")
+            Localization.CurrentCode = "en"
             Dim texts As String() = {
                 ExchangeText.ReachabilityNote(),
                 ExchangeText.PortNote(),
@@ -186,7 +186,7 @@ Public NotInheritable Class ServerAdminNetworkTests
                 Assert.DoesNotContain("host:port", t, StringComparison.OrdinalIgnoreCase)
             Next
         Finally
-            Localization.SetLanguage(prev)
+            Localization.CurrentCode = prev
         End Try
     End Sub
 

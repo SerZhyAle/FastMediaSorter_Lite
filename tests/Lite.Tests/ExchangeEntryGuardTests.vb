@@ -86,7 +86,10 @@ Public Class ExchangeEntryGuardTests
             "ExchangeDevicesPageBackend.vb", "ExchangeConsumerPortsFactory.vb", "ExternalControlViewerHost.vb", "ResourceCommit.vb",
             "ExchangeViewerEntries.vb", "ExchangeEntrySession.vb", "ExchangeConsumer.vb",
             "ExchangeConnectFlow.vb", "ExchangeEntries.vb", "ExchangeTunnel.vb", "HostingProbesLive.vb", "ExchangeEntryApi.vb", "ExchangeDevices.vb", "ExchangeEntryText.vb",
-            "ViewerExchangeObserve.vb"} ' exchange status CLI observe reads ExchangeEntryStore.CreateDefault().Load() behind ExchangeFeatures.IsEnabled() without opening a session
+            "ViewerExchangeObserve.vb", ' exchange status CLI observe reads ExchangeEntryStore.CreateDefault().Load() behind ExchangeFeatures.IsEnabled() without opening a session
+            "ViewerExchangeAccountCli.vb", ' local exchange sign-in/sign-out CLI implementation (FMSWIN-0876)
+            "ViewerSetupCli.vb", ' local exchange setup CLI implementation (FMSWIN-0876)
+            "Main_Form.AppCommands.vb"} ' local exchange sign-in/sign-out/setup CLI verbs (FMSWIN-0876)
         For Each f As String In Directory.GetFiles(Path.Combine(Root(), "src"), "*.vb", SearchOption.AllDirectories)
             If f.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar) OrElse f.Contains(Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar) Then Continue For
             If f.Contains(Path.DirectorySeparatorChar & "FastMediaSorterCompanion" & Path.DirectorySeparatorChar) Then Continue For

@@ -3,21 +3,22 @@
     Answers the questions an agent asks of the specification ledger without reading it whole.
 
 .DESCRIPTION
-    PLAN\README.md is ~90 KB (one table row per ticket). It was read in full ~25 times in
-    the measured sessions to answer three questions. This script answers them in a few lines.
+    The ledger is the ticket catalog: PLAN\spec-catalog.jsonl (current), spec-catalog-archive.jsonl
+    (closed) and spec-catalog-burned-ids.jsonl (ids never to be reused). One JSON record per line.
 
-    -Next        the next free ticket number (re-read on every call: parallel sessions take numbers)
-    -Id 231      the ledger row of one ticket, its file and where it lives (active or DONE\)
-    -Find text   rows whose title or note contains the text (case-insensitive, first 25)
-    -List        the newest rows, compact (-Top N, default 30)
+    -Next        the next free ticket id (re-read on every call: parallel sessions take ids)
+    -Id X        the record of one ticket, its file and where it lives (active or DONE\).
+                 X is FMSWIN-0231, an L id, or a bare number (231 means FMSWIN-0231)
+    -Find text   tickets whose title, name or status note contains the text (case-insensitive, first 25)
+    -List        the newest tickets, compact (-Top N, default 30)
 
 .EXAMPLE
     pwsh -NoProfile -File scripts\Get-Spec.ps1 -Next
-    pwsh -NoProfile -File scripts\Get-Spec.ps1 -Id 231
+    pwsh -NoProfile -File scripts\Get-Spec.ps1 -Id FMSWIN-0231
     pwsh -NoProfile -File scripts\Get-Spec.ps1 -Find exchange -Top 10
 
 .NOTES
-    Read-only. Exit 0 answered, 2 could not answer (ledger missing).
+    Read-only. Exit 0 answered, 2 could not answer (catalog missing, or -Id is not a ticket id).
 #>
 [CmdletBinding()]
 param(
@@ -32,63 +33,69 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $dir = Join-Path $root 'PLAN'
-$ledger = Join-Path $dir 'README.md'
-if (-not (Test-Path -LiteralPath $ledger)) { Write-Host "Get-Spec: ledger missing: $ledger"; exit 2 }
+$catalog = Join-Path $dir 'spec-catalog.jsonl'
+if (-not (Test-Path -LiteralPath $catalog)) { Write-Host "Get-Spec: catalog missing: $catalog"; exit 2 }
 
-$rows = foreach ($l in [IO.File]::ReadAllLines($ledger)) {
-    $m = [regex]::Match($l, '^\|\s*(?<n>\d{3})\s*\|\s*\[(?<t>.+?)\]\((?<f>[^)]+)\)\s*\|\s*(?<note>.*?)\s*\|?\s*$')
-    if ($m.Success) {
-        [pscustomobject]@{ Ticket = [int]$m.Groups['n'].Value; Title = $m.Groups['t'].Value; File = $m.Groups['f'].Value; Note = $m.Groups['note'].Value }
+function Read-Records([string]$name) {
+    $path = Join-Path $dir $name
+    if (-not (Test-Path -LiteralPath $path)) { return }
+    foreach ($l in [IO.File]::ReadAllLines($path)) {
+        if ($l.Trim()) { $l | ConvertFrom-Json }
     }
 }
-$rows = @($rows)
 
 function Short([string]$s, [int]$n) { if ($s.Length -le $n) { $s } else { $s.Substring(0, $n) + ' [..]' } }
+function Get-Title($r) { if ($r.title) { $r.title } else { $r.name } }
+# FMSWIN ids above the older L ids, each by number
+function Get-Order($r) { '{0}{1:D8}' -f [int]($r.id -like 'FMSWIN-*'), [int]($r.id -replace '\D') }
+
+$rows = @(Read-Records 'spec-catalog.jsonl') + @(Read-Records 'spec-catalog-archive.jsonl')
 
 if ($Next) {
-    $stated = ([regex]::Match([IO.File]::ReadAllText($ledger), 'next available number is \*\*(\d+)\*\*')).Groups[1].Value
     $max = 0
-    foreach ($d in @($dir, (Join-Path $dir 'DONE'))) {
-        Get-ChildItem -LiteralPath $d -File -Filter '*.md' -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($_.Name -match '^(?:L0?)?(\d{3})_') { $max = [Math]::Max($max, [int]$Matches[1]) }
-        }
+    foreach ($r in $rows + @(Read-Records 'spec-catalog-burned-ids.jsonl')) {
+        if ($r.id -match '^FMSWIN-(\d+)$') { $max = [Math]::Max($max, [int]$Matches[1]) }
     }
-    $fromFiles = $max + 1
-    Write-Host "next free ticket: $fromFiles (highest file number $max; the ledger sentence says $stated)"
-    if ($stated -and [int]$stated -ne $fromFiles) {
-        Write-Host "  note: the ledger sentence and the files disagree - use the larger, then fix the sentence in the same edit"
-    }
+    Write-Host ("next free ticket: FMSWIN-{0:D4} (highest in the catalog is {1}; spec-draft allocates the id)" -f ($max + 1), $max)
     exit 0
 }
 
 if ($Id) {
-    $n = [int]$Id
-    $r = $rows | Where-Object { $_.Ticket -eq $n } | Select-Object -First 1
-    $pattern = ('^(?:L0?)?{0:D3}_.*\.md$' -f $n)
-    $active = Get-ChildItem -LiteralPath $dir -File -Filter '*.md' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pattern } | Select-Object -First 1
-    $done = Get-ChildItem -LiteralPath (Join-Path $dir 'DONE') -File -Filter '*.md' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $pattern } | Select-Object -First 1
-    if (-not $r -and -not $active -and -not $done) { Write-Host "ticket ${n} - not in the ledger and no file"; exit 0 }
-    if ($r) { Write-Host "ticket ${n}  $($r.Title)"; Write-Host "  note: $(Short $r.Note 900)" }
-    foreach ($f in @($active, $done) | Where-Object { $_ }) {
-        $where = if ($f.DirectoryName -like '*\DONE') { 'DONE\' } else { 'active' }
+    if ($Id -match '^(?:FMSWIN-)?(\d{1,6})$') { $key = 'FMSWIN-{0:D4}' -f [int]$Matches[1] }
+    elseif ($Id -match '^L\d+$') { $key = $Id.ToUpperInvariant() }
+    else { Write-Host "Get-Spec: '$Id' is not a ticket id (FMSWIN-0231, 231 or an L id)"; exit 2 }
+
+    $r = $rows | Where-Object { $_.id -eq $key } | Select-Object -First 1
+    $files = @(foreach ($d in @($dir, (Join-Path $dir 'DONE'))) {
+            Get-ChildItem -LiteralPath $d -File -Filter "${key}_*.md" -ErrorAction SilentlyContinue
+        })
+    if (-not $r -and -not $files) { Write-Host "ticket ${key} - not in the catalog and no file"; exit 0 }
+    if ($r) {
+        Write-Host "ticket ${key}  $(Get-Title $r)"
+        Write-Host "  status: $($r.status)   priority: $($r.priority)   updated: $($r.updated)"
+        if ($r.statusNote) { Write-Host "  note: $(Short $r.statusNote 900)" }
+    }
+    foreach ($f in $files) {
+        $where = if ($f.Directory.Name -eq 'DONE') { 'DONE\' } else { 'active' }
         Write-Host ("  file: {0}  ({1:N0} B, {2})" -f $f.FullName.Replace($root + '\', ''), $f.Length, $where)
     }
     exit 0
 }
 
 if ($Find) {
-    $hit = @($rows | Where-Object { $_.Title -match [regex]::Escape($Find) -or $_.Note -match [regex]::Escape($Find) })
-    Write-Host "$($hit.Count) row(s) match '$Find'"
-    foreach ($r in $hit | Sort-Object Ticket -Descending | Select-Object -First ([Math]::Min($Top, 25))) {
-        Write-Host ("{0}  {1}" -f $r.Ticket, (Short $r.Title 90))
-        Write-Host ("     {0}" -f (Short $r.Note $NoteWidth))
+    $pattern = [regex]::Escape($Find)
+    $hit = @($rows | Where-Object { $_.title -match $pattern -or $_.name -match $pattern -or $_.statusNote -match $pattern })
+    Write-Host "$($hit.Count) ticket(s) match '$Find'"
+    foreach ($r in $hit | Sort-Object { Get-Order $_ } -Descending | Select-Object -First ([Math]::Min($Top, 25))) {
+        Write-Host ("{0}  {1}  {2}" -f $r.id, $r.status, (Short (Get-Title $r) 90))
+        if ($r.statusNote) { Write-Host ("     {0}" -f (Short $r.statusNote $NoteWidth)) }
     }
     exit 0
 }
 
-# default and -List: newest rows, compact
-Write-Host "$($rows.Count) ledger rows; newest $Top (use -Id N for one row, -Find text, -Next)"
-foreach ($r in $rows | Sort-Object Ticket -Descending | Select-Object -First $Top) {
-    Write-Host ("{0}  {1}" -f $r.Ticket, (Short $r.Title 100))
+# default and -List: newest tickets, compact
+Write-Host "$($rows.Count) catalog tickets; newest $Top (use -Id X for one ticket, -Find text, -Next)"
+foreach ($r in $rows | Sort-Object { Get-Order $_ } -Descending | Select-Object -First $Top) {
+    Write-Host ("{0}  {1}  {2}" -f $r.id, $r.status, (Short (Get-Title $r) 100))
 }
 exit 0

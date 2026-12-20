@@ -27,8 +27,139 @@ Imports System.Drawing
 ''' | <see cref="StepFactor"/> | inherited | `OCR-PIPELINE` §3.4 ("8% per iteration"; the fit ladder is `policy` at the source, item L). Ticket 033. |
 ''' | <see cref="FloorFactor"/> | inherited | `OCR-PIPELINE` §3.4 ("floor at 50% of base"). Ticket 033. |
 ''' | <see cref="MaxCandidates"/> | chosen here, NOT derived | arithmetic, not measurement: 0.92^8 ~ 0.51, so start -> floor is ~9 rungs and 40 is a guard an input would have to be degenerate to reach. Proven by `OcrOverlayFitTests.Candidates_AreAboutNine_AndNeverMoreThanTheGuard`. |
+''' | <see cref="XHeightInk"/> | derived here, from font metrics | ink height / em of words with no ascender and no descender, outlines measured on 2026-12-19 over Segoe UI, Arial, Calibri, Times New Roman, Verdana, Tahoma, Georgia, Comic Sans MS: per-face medians 0.474 - 0.576, median 0.542. |
+''' | <see cref="OneExtensionInk"/> | derived here, from font metrics | same measurement: ascender or capital only 0.689 - 0.813 (median 0.766), descender only 0.651 - 0.820 (median 0.747); one value serves both. |
+''' | <see cref="BothExtensionsInk"/> | derived here, from font metrics | same measurement, ascender and descender: 0.858 - 1.060, median 0.961. |
 ''' </summary>
 Public Module OcrOverlayFit
+
+    ''' <summary>Ink height of a word as a share of its type size: x-height letters only.</summary>
+    Public Const XHeightInk As Double = 0.54
+
+    ''' <summary>The same with an ascender (or a capital, a digit) OR a descender.</summary>
+    Public Const OneExtensionInk As Double = 0.75
+
+    ''' <summary>The same with both an ascender and a descender.</summary>
+    Public Const BothExtensionsInk As Double = 0.96
+
+    ''' <summary>
+    ''' The share of the type size a word's ink box covers, or 0 when the word cannot tell:
+    ''' punctuation that reaches past the letters, a letter with a half-height extension, or a
+    ''' script other than Latin and Cyrillic.
+    '''
+    ''' A recognizer's box is the INK of a word, not its type size: "so" boxes barely more than
+    ''' half as tall as "by" set in the very same font. Drawing the translation with the ink
+    ''' height as its font size made it about a third smaller than the text it replaced.
+    ''' </summary>
+    Public Function InkShareOfEm(word As String) As Double
+        If String.IsNullOrEmpty(word) Then Return 0
+
+        Dim tall As Boolean = False
+        Dim deep As Boolean = False
+        Dim halfUp As Boolean = False
+        Dim halfDown As Boolean = False
+        Dim letters As Integer = 0
+
+        ' FormD splits an accented letter into its base and the mark, so one rule covers
+        ' "é", "ü", "ё" and "й": a mark above reaches as high as an ascender.
+        For Each c As Char In word.Normalize(System.Text.NormalizationForm.FormD)
+            If c >= ChrW(&H300) AndAlso c <= ChrW(&H315) Then
+                tall = True
+            ElseIf c = "."c OrElse c = ":"c OrElse c = "-"c Then
+                Continue For
+            ElseIf c >= "0"c AndAlso c <= "9"c Then
+                tall = True
+                letters += 1
+            ElseIf (c >= "A"c AndAlso c <= "Z"c) OrElse (c >= ChrW(&H410) AndAlso c <= ChrW(&H42F)) Then
+                tall = True
+                letters += 1
+            ElseIf (c >= "a"c AndAlso c <= "z"c) OrElse (c >= ChrW(&H430) AndAlso c <= ChrW(&H44F)) OrElse c = "і"c Then
+                letters += 1
+                Select Case c
+                    Case "b"c, "d"c, "f"c, "h"c, "i"c, "k"c, "l"c, "б"c, "і"c
+                        tall = True
+                    Case "g"c, "p"c, "q"c, "y"c, "р"c, "у"c
+                        deep = True
+                    Case "j"c, "ф"c
+                        tall = True
+                        deep = True
+                    Case "t"c
+                        halfUp = True
+                    Case "д"c, "ц"c, "щ"c
+                        halfDown = True
+                End Select
+            Else
+                Return 0
+            End If
+        Next
+
+        If letters = 0 Then Return 0
+        ' Half an extension with nothing taller on its side: the word's height says nothing
+        ' reliable.
+        If (halfUp AndAlso Not tall) OrElse (halfDown AndAlso Not deep) Then Return 0
+        If tall AndAlso deep Then Return BothExtensionsInk
+        If tall OrElse deep Then Return OneExtensionInk
+        Return XHeightInk
+    End Function
+
+    ''' <summary>
+    ''' The type size (em) of a block's source text, in image pixels: the median over its words
+    ''' of ink height divided by <see cref="InkShareOfEm"/>. It is still the median of WORD
+    ''' heights of `OCR-OVERLAY` rule 5, each word read for the letters it holds. A block with
+    ''' no word that can tell keeps <see cref="MedianLineHeight"/>, and the result is never
+    ''' smaller than that reading.
+    ''' </summary>
+    Public Function EstimateTypeSize(block As OcrBlock) As Double
+        Dim inkMedian As Integer = MedianLineHeight(block)
+        If block Is Nothing OrElse block.Lines Is Nothing Then Return inkMedian
+
+        Dim sizes As New List(Of Double)
+        For Each l As OcrLine In block.Lines
+            If l Is Nothing OrElse l.Words Is Nothing Then Continue For
+            For Each w As OcrWord In l.Words
+                If w Is Nothing OrElse w.Box.Height <= 0 Then Continue For
+                Dim share As Double = InkShareOfEm(w.Text)
+                If share > 0 Then sizes.Add(w.Box.Height / share)
+            Next
+        Next
+
+        If sizes.Count = 0 Then Return inkMedian
+        sizes.Sort()
+        Return Math.Max(inkMedian, sizes(sizes.Count \ 2))
+    End Function
+
+    ''' <summary>
+    ''' Is this block a paragraph set against its starting edge (ragged on the other side)?
+    ''' `OCR-PIPELINE` 1.9 D: at least two lines, left edges spread by no more than half the
+    ''' type height, right edges by more than that; anything else stays centred.
+    '''
+    ''' One addition, for four lines or more: the first line's left edge is not counted. A
+    ''' paragraph indent, or a byline grouped with the paragraph under it, would otherwise
+    ''' centre a whole page of ordinary prose.
+    ''' </summary>
+    Public Function IsStartAligned(block As OcrBlock) As Boolean
+        If block Is Nothing OrElse block.Lines Is Nothing OrElse block.Lines.Count < 2 Then Return False
+
+        Dim tolerance As Double = MedianLineHeight(block) / 2.0
+        Dim lines As List(Of OcrLine) = block.Lines
+        Dim firstLeftLine As Integer = If(lines.Count >= 4, 1, 0)
+
+        Dim minLeft As Integer = Integer.MaxValue
+        Dim maxLeft As Integer = Integer.MinValue
+        Dim minRight As Integer = Integer.MaxValue
+        Dim maxRight As Integer = Integer.MinValue
+        For i As Integer = 0 To lines.Count - 1
+            Dim box As Rectangle = lines(i).Box
+            If i >= firstLeftLine Then
+                minLeft = Math.Min(minLeft, box.Left)
+                maxLeft = Math.Max(maxLeft, box.Left)
+            End If
+            minRight = Math.Min(minRight, box.Right)
+            maxRight = Math.Max(maxRight, box.Right)
+        Next
+
+        Return (maxLeft - minLeft) <= tolerance AndAlso (maxRight - minRight) > tolerance
+    End Function
 
     ''' <summary>Where the ladder starts, as a fraction of the source text's own size. Just
     ''' under 1.0, as the reference implementation's plate fit has it; this product draws with

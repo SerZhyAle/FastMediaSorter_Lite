@@ -124,6 +124,16 @@ Public Class FirstStepsModelTests
     End Sub
 
     <Fact>
+    Public Sub Autostart_completion_hides_the_enable_action_for_registered_and_packaged_states()
+        Assert.True(FirstStepsModel.AutostartCommandIsVisible(New StepFacts()))
+        Assert.False(FirstStepsModel.AutostartCommandIsVisible(New StepFacts With {.AutostartOn = True}))
+        Assert.False(FirstStepsModel.AutostartCommandIsVisible(New StepFacts With {.AutostartPackaged = True}))
+        Assert.False(FirstStepsModel.AutostartIsDone(New StepFacts()))
+        Assert.True(FirstStepsModel.AutostartIsDone(New StepFacts With {.AutostartOn = True}))
+        Assert.True(FirstStepsModel.AutostartIsDone(New StepFacts With {.AutostartPackaged = True}))
+    End Sub
+
+    <Fact>
     Public Sub ServerFeaturesStepDue_matches_legacy_share_half_rule()
         Assert.True(FirstStepsModel.ServerFeaturesStepDue(serverFeaturesOn:=False, welcomeShareDismissed:=False, workerAvailable:=True))
         Assert.False(FirstStepsModel.ServerFeaturesStepDue(serverFeaturesOn:=True, welcomeShareDismissed:=False, workerAvailable:=True))

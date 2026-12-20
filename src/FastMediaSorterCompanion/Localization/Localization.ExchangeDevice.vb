@@ -92,7 +92,6 @@ Partial Public NotInheritable Class Localization
 
         ' --- the device list ---
         Add("Мои устройства", "My devices", "Мої пристрої", "Meine Geräte", "I miei dispositivi", "Mis dispositivos", "Mes appareils", "Meus dispositivos", "أجهزتي", "मेरे डिवाइस", "আমার ডিভাইস", "میرے آلات", "我的设备")
-        Add("Устройство", "Device", "Пристрій", "Gerät", "Dispositivo", "Dispositivo", "Appareil", "Dispositivo", "الجهاز", "डिवाइस", "ডিভাইস", "آلہ", "设备")
         Add("Последний раз в сети", "Last seen", "Востаннє в мережі", "Zuletzt online", "Ultimo accesso", "Última conexión", "Dernière connexion", "Visto pela última vez", "آخر ظهور", "आखिरी बार ऑनलाइन", "সর্বশেষ অনলাইনে", "آخری بار آن لائن", "最后在线")
         Add("{0} (это устройство)", "{0} (this device)", "{0} (цей пристрій)", "{0} (dieses Gerät)", "{0} (questo dispositivo)", "{0} (este dispositivo)", "{0} (cet appareil)", "{0} (este dispositivo)", "{0} (هذا الجهاز)", "{0} (यह डिवाइस)", "{0} (এই ডিভাইস)", "{0} (یہ آلہ)", "{0}（本设备）")
         Add("в сети", "online", "у мережі", "online", "online", "en línea", "en ligne", "online", "متصل", "ऑनलाइन", "অনলাইন", "آن لائن", "在线")

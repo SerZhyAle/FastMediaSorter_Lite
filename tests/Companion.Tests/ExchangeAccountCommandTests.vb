@@ -386,6 +386,7 @@ Public Class ExchangeAccountCommandTests
                             Assert.DoesNotContain(ExchangeStubAccount.Password, text)
                         Next
 
+                        acc.RefuseNextHello("rate-limited")
                         acc.DropAll()
                         Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() agent.GetStatus().State <> ExchangeAgentState.Online))
                         Dim down As CommandResponse = ShareManagerAccountCli.Devices(agent, "d2")
@@ -445,13 +446,13 @@ Public Class ExchangeAccountCommandTests
                         Assert.Equal(CommandExit.Done, byName.ExitCode)
                         Assert.Equal(ShareManagerCommandTable.AccountDeviceRemoved, byName.Data.GetString("outcome"))
                         Assert.Equal("DEV-A", byName.Data.GetString("deviceId"))
-                        Assert.Contains("DEV-A", acc.RevokedDevices())
+                        Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.RevokedDevices().Contains("DEV-A")))
                         Assert.False(String.IsNullOrEmpty(ShareManagerAccountCli.NoticeOf(byName, agent.GetStatus())))
 
                         Dim byId As CommandResponse = Await ShareManagerAccountCli.DeviceRemoveAsync(
                             agent, Parse("exchange", "device-remove", "--device", "DEV-B", "--yes"), "r-ok-2")
                         Assert.Equal(CommandExit.Done, byId.ExitCode)
-                        Assert.Contains("DEV-B", acc.RevokedDevices())
+                        Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.RevokedDevices().Contains("DEV-B")))
                     Finally
                         Forget(rig)
                     End Try
@@ -607,17 +608,20 @@ Public Class ExchangeAccountCommandTests
 
     <Fact>
     Public Sub New_account_page_verbs_are_local_only_and_require_their_options()
+        Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
         Dim refusal As ParseRefusal = Nothing
-        Assert.False(ShareManagerAccountCli.ValidateArguments(Parse("exchange", "device-remove", "--device", "Phone-1"), refusal))
+        Dim ignored As ParsedCommand = Nothing
+        refusal = CommandLineParser.Parse({"exchange", "device-remove", "--device", "Phone-1"}, manifest, ignored)
+        Assert.NotNull(refusal)
         Assert.Equal("--yes", refusal.Token)
-        Assert.False(ShareManagerAccountCli.ValidateArguments(Parse("exchange", "password-change", "--secret-file", "C:\o.txt", "--new-secret-file", "C:\n.txt"), refusal))
+        refusal = CommandLineParser.Parse({"exchange", "password-change", "--secret-file", "C:\o.txt", "--new-secret-file", "C:\n.txt"}, manifest, ignored)
+        Assert.NotNull(refusal)
         Assert.Equal("--yes", refusal.Token)
-        Assert.False(ShareManagerAccountCli.ValidateArguments(Parse("exchange", "account-delete", "--secret-file", "C:\p.txt"), refusal))
+        refusal = CommandLineParser.Parse({"exchange", "account-delete", "--secret-file", "C:\p.txt"}, manifest, ignored)
+        Assert.NotNull(refusal)
         Assert.Equal("--yes", refusal.Token)
         Assert.False(ShareManagerAccountCli.ValidateArguments(Parse("exchange", "pairing-code", "--out", " "), refusal))
         Assert.Equal("--out", refusal.Token)
-
-        Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
         Dim devSpec As CommandSpec = manifest.Find(ShareManagerAccountCli.DevicesVerb)
         Assert.True(devSpec.Remote Is Nothing)
         Assert.Equal(CommandRisk.ReadsUserData, devSpec.Risk)

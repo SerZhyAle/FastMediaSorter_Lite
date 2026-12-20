@@ -107,6 +107,7 @@ Friend Module ExchangeDeviceText
                 Return Localization.TF("На связи: {0} на сервере {1}.", status.Login, status.Server)
             Case ExchangeAgentState.Reconnecting
                 Select Case status.LastReason
+                    Case "session-replaced" : Return TableText(ConnectionDiagnosisMessages.SessionReplaced)
                     Case "rate-limited" : Return Localization.T("Сервер просит подождать, повтор позже..")
                     Case "capacity" : Return Localization.T("Сервер переполнен, повтор позже..")
                     Case Else : Return Localization.T("Связь с сервером потеряна, пробуем снова..")
@@ -268,6 +269,14 @@ Friend Module ExchangeDeviceText
                 End Select
         End Select
         Return Localization.T("Удаление не подтверждено. Проверьте подключение или обратитесь к оператору сервера.")
+    End Function
+
+    ''' <summary>FMSWIN-0982: the last-seen cell of an account device row: nothing while the device reads as online
+    ''' (a stale time next to «в сети» misreads); the formatted time otherwise. A paused-by-limit device is offline
+    ''' by definition (<see cref="ExchangeDeviceRecord.IsSharePaused"/>), so it keeps its time.</summary>
+    Friend Function DeviceLastSeen(device As ExchangeDeviceRecord) As String
+        If device IsNot Nothing AndAlso device.IsOnline Then Return ""
+        Return LastSeen(If(device Is Nothing, "", device.LastSeen))
     End Function
 
     ''' <summary>An ISO time of the directory or of a list row as the local short date and time; an empty or unparsable value reads as nothing.</summary>

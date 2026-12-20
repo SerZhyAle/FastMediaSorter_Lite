@@ -123,7 +123,7 @@
     <!-- The shared tree (one directory up). Divergent files compile to nothing
          here via whole-file #If NETFRAMEWORK blocks, so no per-file excludes
          beyond the sibling projects and the attribute files the SDK replaces. -->
-    <Compile Include="..\**\*.vb" Exclude="..\UiKit\**;..\UiKitTokens\**;..\UiKitGallery\**;..\Modern\**;..\FastMediaSorterCompanion\**;..\Ask_Dialog.vb;..\AppCommands\ShareManagerCommandTable.vb;..\AppCommands\CliDocument.vb;..\AppCommands\CliRecipes.vb;..\obj\**;..\bin\**;..\My Project\AssemblyInfo.vb;..\My Project\VersionInfo.vb" />
+    <Compile Include="..\**\*.vb" Exclude="..\Exchange\**;..\RemoteControl\**;..\ExchangeKit\**;..\ScheduledKit\**;..\UiKit\**;..\UiKitTokens\**;..\UiKitGallery\**;..\Modern\**;..\FastMediaSorterCompanion\**;..\Ask_Dialog.vb;..\AppCommands\ShareManagerCommandTable.vb;..\AppCommands\CliDocument.vb;..\AppCommands\CliRecipes.vb;..\obj\**;..\bin\**;..\My Project\AssemblyInfo.vb;..\My Project\VersionInfo.vb" />
     <Compile Include="ModernAssemblyInfo.vb" />
   </ItemGroup>
 
@@ -228,6 +228,8 @@
     <!-- QR decoding and rendering (227_SPECIFICATION_PHONE_CONNECTION_CODE_AND_QR_INTAKE.md).
          ZXing.Net (Apache-2.0) and QRCoder (MIT). Modern only: the x86 project gets nothing. -->
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <!-- FMSWIN-0900: src\Exchange and src\RemoteControl come from the exchange kit, excluded from the glob above -->
+    <ProjectReference Include="..\ExchangeKit\Sza.ExchangeKit.vbproj" />
     <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.16" />
     <PackageReference Include="QRCoder" Version="1.4.3" />
   </ItemGroup>
@@ -238,7 +240,7 @@
          nuget.config; dist\nuget is packed by scripts/Pack-UiKit.ps1). No project reference to
          the kit's source folder, and the compile glob above keeps excluding ..\UiKit\** so
          no kit source compiles into the program (scripts/Test-UiKitConsumption.ps1). -->
-    <PackageReference Include="Sza.UiKit" Version="0.14.0" />
+    <PackageReference Include="Sza.UiKit" Version="0.16.0" />
     <InternalsVisibleTo Include="Ui.Tests" />
   </ItemGroup>
 

@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param([string]$Destination)
 # The FileDO that ships beside the worker is never pinned: every run takes the freshest one and rewrites
-# payload\filedo (exe + filedo.sha256 + release.json). Owner decision 2026-10-04: no fixing on releases,
+# payload\filedo (exe + filedo.sha256 + release.json, LICENSE and THIRD-PARTY-NOTICES.txt of the same release,
+# and the empty filedo.carried that marks a private copy, SIBLING-INVOCATION rule 7). Owner decision 2026-10-04: no fixing on releases,
 # always build with the fresh one. The sha256 and release.json are RECORDS of what was staged this run,
 # not expectations the next run must meet.
 #
@@ -15,6 +16,8 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $payload = Join-Path $repoRoot 'payload\filedo'
 New-Item -ItemType Directory -Path $payload -Force | Out-Null
 $exe = Join-Path $payload 'filedo.exe'
+$noticeFiles = @('LICENSE', 'THIRD-PARTY-NOTICES.txt')
+. (Join-Path $PSScriptRoot 'lib\FileDoNotices.ps1')
 
 $localExe = $null
 if ($env:FMS_FILEDO_EXE) {
@@ -28,6 +31,14 @@ if ($env:FMS_FILEDO_EXE) {
 
 if ($localExe) {
     Copy-Item -LiteralPath $localExe -Destination $exe -Force
+    # Beside the exe, else the repository root above its exe_to_download folder.
+    foreach ($name in $noticeFiles) {
+        $besideDir = Split-Path $localExe -Parent
+        $found = @($besideDir, (Split-Path $besideDir -Parent)) | ForEach-Object { Join-Path $_ $name } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $found) { throw "No $name for the local FileDO '$localExe': a FileDO is never packaged without it." }
+        Copy-Item -LiteralPath $found -Destination (Join-Path $payload $name) -Force
+    }
     $binaryHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     $manifest = [ordered]@{ version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion; origin = 'local build'; source = $localExe; binarySha256 = $binaryHash }
 } else {
@@ -50,10 +61,12 @@ if ($localExe) {
     if ((Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash -ne $expected) { throw 'FileDO archive SHA-256 mismatch.' }
     $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
-        $entries = @($archive.Entries | Where-Object { $_.Name -ceq 'filedo.exe' })
-        if ($entries.Count -ne 1) { throw 'Expected exactly one filedo.exe in release zip.' }
-        # Extract only this member to an explicit destination; zip paths are never used.
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $exe, $true)
+        foreach ($name in @('filedo.exe') + $noticeFiles) {
+            $entries = @($archive.Entries | Where-Object { $_.Name -ceq $name })
+            if ($entries.Count -ne 1) { throw "Expected exactly one $name in release zip." }
+            # Extract only these members to explicit destinations; zip paths are never used.
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], (Join-Path $payload $name), $true)
+        }
     } finally { $archive.Dispose() }
     $binaryHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     $manifest = [ordered]@{ version = $release.tag_name; origin = 'github release'; asset = $asset[0].name; archiveSha256 = $expected.ToLowerInvariant(); binarySha256 = $binaryHash; source = $asset[0].browser_download_url }
@@ -72,6 +85,8 @@ function Write-PayloadRecord([string]$path, [string]$text) {
 }
 Write-PayloadRecord (Join-Path $payload 'filedo.sha256') "$binaryHash  filedo.exe`n"
 Write-PayloadRecord (Join-Path $payload 'release.json') (($manifest | ConvertTo-Json) + "`n")
+
+[IO.File]::WriteAllBytes((Join-Path $payload 'filedo.carried'), [byte[]]@())
 
 # The disk-sharing worker refuses a FileDO that has no `vd` command; say so at build time, not at the first share.
 $probe = Join-Path $env:TEMP ('filedo-vd-probe-' + [Guid]::NewGuid().ToString('N') + '.jsonl')
@@ -123,8 +138,9 @@ function Copy-PayloadFile([string]$source, [string]$targetDir) {
 if ($Destination) {
     $target = Join-Path $Destination 'filedo'
     New-Item -ItemType Directory -Path $target -Force | Out-Null
-    foreach ($fileName in @('filedo.exe', 'filedo.sha256', 'release.json')) {
+    foreach ($fileName in @('filedo.exe', 'filedo.sha256', 'release.json', 'filedo.carried') + $noticeFiles) {
         Copy-PayloadFile (Join-Path $payload $fileName) $target
     }
+    Add-FileDoNotices -PackageRoot $Destination
 }
 Write-Host ('Staged FileDO ' + $manifest.version + ' (' + $manifest.origin + '): ' + $binaryHash)

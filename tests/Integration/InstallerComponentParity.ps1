@@ -119,6 +119,8 @@ foreach ($item in @('codecs', 'pdf', 'ocr')) {
     $declared = [regex]::Match($userText, '(?m)^Name: "' + $item + '";[^\r\n]*$').Value
     Expect-True "User item '$item' keeps its default (ticked in full)" ($declared -match 'Types: full') 'its Types clause changed'
 }
+$filedoDeclared = [regex]::Match($userText, '(?m)^Name: "' + [regex]::Escape('share\filedo') + '";[^\r\n]*$').Value
+Expect-True "User item 'share\filedo' is fixed in every type (always installed)" ($filedoDeclared -match 'Types: full compact custom' -and $filedoDeclared -match 'Flags: fixed') 'it is not fixed in all types'
 
 # --- tier 2: staging -------------------------------------------------------------------------
 Write-Host 'Tier 2 - staging'
@@ -160,6 +162,7 @@ function New-FixtureStage {
     $hash = Get-FileDoSha256 -Path (Join-Path $stage 'filedo\filedo.exe') -Upper
     [IO.File]::WriteAllText((Join-Path $stage 'filedo\filedo.sha256'), "$hash  filedo.exe`n")
     [IO.File]::WriteAllText((Join-Path $stage 'filedo\release.json'), '{"fixture":true}')
+    foreach ($n in 'filedo.carried', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') { [IO.File]::WriteAllText((Join-Path $stage "filedo\$n"), '') }
     if ($OcrModels -ne 'none') { Write-Blob (Join-Path $stage 'tessdata\eng.traineddata') }
     if ($OcrModels -eq 'best') { Write-Blob (Join-Path $stage 'tessdata-best\eng.traineddata') }
     if ($Exchange) {
@@ -172,7 +175,9 @@ function New-FixtureStage {
     $stage
 }
 function Record-Stage([string]$Stage, [string]$OcrModels = 'fast', [bool]$Exchange = $false, [string]$StageVersion = $Version) {
-    New-InstallerPayloadManifest -Stage $Stage -Version $StageVersion -OcrModels $OcrModels -Exchange $Exchange 6>$null
+    # Fixture stages carry a non-runnable FileDO blob, so they skip the verb gate here;
+    # the 'unrunnable-filedo' case below proves the gate on the same blob without the skip.
+    New-InstallerPayloadManifest -Stage $Stage -Version $StageVersion -OcrModels $OcrModels -Exchange $Exchange -SkipFileDoVerbCheck 6>$null
 }
 function Invoke-ViewerStaging([string]$Stage, [string]$Destination, [string]$StageVersion = $Version) {
     & $stageViewer -UserStage $Stage -Destination $Destination -Version $StageVersion 6>$null
@@ -241,6 +246,9 @@ try {
     $s = New-FixtureStage -Name 'badfiledo'
     Add-Content -LiteralPath (Join-Path $s 'filedo\filedo.exe') -Value 'x'
     Expect-Throw 'a FileDO that does not match its checksum cannot be recorded' 'FileDO checksum is invalid' { Record-Stage $s }
+
+    $s = New-FixtureStage -Name 'unrunnable-filedo'
+    Expect-Throw 'a stage whose FileDO cannot answer is refused by the verb gate' 'does not advertise every verb' { New-InstallerPayloadManifest -Stage $s -Version $Version -OcrModels 'fast' -Exchange $false 6>$null }
 
     $s = New-FixtureStage -Name 'ocr-contradiction' -OcrModels 'fast'
     Expect-Throw 'models in a stage whose options say none are refused' 'not part of this package' { Record-Stage $s 'none' }

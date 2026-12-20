@@ -29,7 +29,8 @@ Description: |-
   your devices reach each other - start with the manager or with the folder-sharing server, and add
   the rest only if you want it. This package installs the manager, with local sharing and the
   scheduled operations as optional components that stay off until you switch them on; the
-  Media Exchange Server is not in this package.
+  Media Exchange Server is not in this package. The FileDO command-line tool ships inside
+  every install with no choice at install.
 
   Fast Media Sorter & Sharing for Windows is a fast, keyboard-driven way to view and sort photos and
   videos, with a file manager mode for local folders, SFTP and SMB servers and
@@ -44,9 +45,9 @@ Description: |-
 
   Scheduled file operations copy, move, delete and archive files on a timetable, with a preview and a
   journal of every run, in their own window opened from the tray, the viewer's folder menu or a key
-  you assign. They need no folder sharing, no server, no open port and no administrator rights, and
-  run while the Share Manager runs in your signed-in session: they are installed together with the
-  Share Manager - one payload, no separate download and no Windows service. The setup wizard lets you
+  you assign. They need no folder sharing, no server and no open port, and are run by the Share
+  Manager in your signed-in session or by its optional Windows service (turned on there with one
+  administrator confirmation). They are installed together with the Share Manager - one payload. The setup wizard lets you
   leave both out: the Compact type installs the manager without folder sharing and scheduled
   operations.
 

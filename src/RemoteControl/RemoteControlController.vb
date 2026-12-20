@@ -282,7 +282,12 @@ Public NotInheritable Class RemoteControlSentCommand
     ''' <summary>True when the controller's own wait budget passed with no answer (the `timeout` outcome, C3 only).</summary>
     Public ReadOnly Property TimedOut As Boolean
 
-    Private Sub New(time As DateTimeOffset, targetDeviceId As String, targetDeviceName As String, verb As String, outcomeToken As String, timedOut As Boolean)
+    ''' <summary>The pressed answer of a `device ask` (rule 30), shown in place of the outcome word; empty otherwise.</summary>
+    Public ReadOnly Property Detail As String
+
+    Private Sub New(time As DateTimeOffset, targetDeviceId As String, targetDeviceName As String, verb As String, outcomeToken As String,
+                    timedOut As Boolean, Optional detail As String = Nothing)
+        Me.Detail = If(detail, String.Empty)
         Me.Time = time
         Me.TargetDeviceId = If(targetDeviceId, String.Empty)
         Me.TargetDeviceName = If(targetDeviceName, String.Empty)
@@ -295,8 +300,8 @@ Public NotInheritable Class RemoteControlSentCommand
     ''' a word (not-permitted, declined, expired, unknown-verb, bad-argument, power-cancelled), else the word of the answer's
     ''' status (the table has no word for the status refused, so it reads not-permitted).</summary>
     Public Shared Function OfAnswer(time As DateTimeOffset, targetDeviceId As String, targetDeviceName As String, verb As String,
-                                    answer As RemoteControlAnswer) As RemoteControlSentCommand
-        Return New RemoteControlSentCommand(time, targetDeviceId, targetDeviceName, verb, TokenOf(answer), False)
+                                    answer As RemoteControlAnswer, Optional detail As String = Nothing) As RemoteControlSentCommand
+        Return New RemoteControlSentCommand(time, targetDeviceId, targetDeviceName, verb, TokenOf(answer), False, detail)
     End Function
 
     ''' <summary>The record of a wait that passed with no answer: the controller's own `timeout` (C3 only).</summary>
@@ -309,6 +314,9 @@ Public NotInheritable Class RemoteControlSentCommand
     ''' APP-COMMANDS reason is shown with the word of its answer's status.</summary>
     Public Shared Function TokenOf(answer As RemoteControlAnswer) As String
         If answer Is Nothing Then Return "failed"
+        ' rule 30's two outcomes have words of their own (WINDOW.md section 6)
+        If String.Equals(answer.Reason, "no-reply", StringComparison.Ordinal) OrElse
+           String.Equals(answer.Reason, "ask-withdrawn", StringComparison.Ordinal) Then Return answer.Reason
         If answer.Status = RemoteControlStatus.Refused Then
             Select Case If(answer.Reason, String.Empty)
                 Case "not-permitted", "declined", "expired", "unknown-verb", "bad-argument", "power-cancelled" : Return answer.Reason
@@ -823,8 +831,14 @@ Public NotInheritable Class RemoteControlController
     ''' <see cref="RemoteControlWaits"/>). No answer within the budget - or a box that does not open, or a carrier that
     ''' gives up - is the controller's own `timeout` verdict (rules 13 and 22): failed, exit 2, outcome not proven. The
     ''' C3 record is stamped with <paramref name="now"/>, the moment the ask ended.</summary>
-    Public Shared Async Function SendAsync(carrier As IRemoteCommandCarrier, ask As RemoteControlAsk, waitMs As Integer,
-                                           now As DateTimeOffset, ct As CancellationToken) As Task(Of RemoteControlSendOutcome)
+    Public Shared Function SendAsync(carrier As IRemoteCommandCarrier, ask As RemoteControlAsk, waitMs As Integer,
+                                     now As DateTimeOffset, ct As CancellationToken) As Task(Of RemoteControlSendOutcome)
+        Return SendAsync(carrier, ask, waitMs, now, ct, drainOnCancellation:=False)
+    End Function
+
+    Friend Shared Async Function SendAsync(carrier As IRemoteCommandCarrier, ask As RemoteControlAsk, waitMs As Integer,
+                                           now As DateTimeOffset, ct As CancellationToken,
+                                           drainOnCancellation As Boolean) As Task(Of RemoteControlSendOutcome)
         If carrier Is Nothing Then Throw New ArgumentNullException(NameOf(carrier))
         If ask Is Nothing Then Throw New ArgumentNullException(NameOf(ask))
         If ask.Target.CanSeal = False Then
@@ -845,6 +859,13 @@ Public NotInheritable Class RemoteControlController
                     reply = Await carried.ConfigureAwait(False)
                 Else
                     bound.Cancel()
+                    If drainOnCancellation Then
+                        ' The phone-question coordinator withdraws after the carrier has stopped publishing its request.
+                        Try
+                            Await carried.ConfigureAwait(False)
+                        Catch ex As OperationCanceledException When bound.IsCancellationRequested
+                        End Try
+                    End If
                     reply = Nothing ' the budget passed with no answer
                 End If
             End Using

@@ -510,7 +510,7 @@ Friend NotInheritable Class ExchangePublisher
             .LanFallback = _options.LanFallback.Invoke(), .HasPin = _options.HasPin, .LabelFor = _options.LabelFor, .State = state,
             .ServerSealed = Not sealedView.ServerKnown OrElse sealedView.ServerSealed,
             .OwnKeyReady = sealedView.HasOwnKey AndAlso sealedView.Recipients().Count > 0,
-            .HasOtherDevices = Not sealedView.HasOwnKey OrElse ExchangeSealedRecipients.HasOtherDevice(sealedView)}
+            .HasOtherDevices = Not sealedView.HasOwnKey OrElse sealedView.Recipients().Count > 0 OrElse ExchangeSealedRecipients.HasOtherDevice(sealedView)}
         Dim plan As ExchangePublishPlan = ExchangePublishPlan.Build(inputs)
         If wantsAny AndAlso (Not _lastBlockLogged.HasValue OrElse _lastBlockLogged.Value <> plan.Block) Then
             _lastBlockLogged = plan.Block

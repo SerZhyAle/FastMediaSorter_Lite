@@ -4,7 +4,7 @@
 
 Fast Media Sorter & Sharing, command set 1.14, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
-A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
+A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.
 
 The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-commands`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
 
@@ -1306,11 +1306,16 @@ Expect: exit 0; diff.json reports same/differ, diffPercent and bounds, and diff.
 Report the state of this device: power, screen, volume and lock.
 
 ```
-device status
+device status [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -1342,7 +1347,7 @@ Expect: exit 0 and the state of this device.
 Say the device's master volume.
 
 ```
-device volume-get [--stream <master>]
+device volume-get [--stream <master>] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
@@ -1351,6 +1356,8 @@ device volume-get [--stream <master>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--stream` | string | no | The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -1374,7 +1381,7 @@ Expect: exit 0 and the master volume level and mute state.
 Set the device's master volume, change it by a delta, or mute it.
 
 ```
-device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]
+device volume-set (--level <0..100> | --delta=<-100..100> | --mute=true|false) [--stream <master>] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
@@ -1386,6 +1393,8 @@ device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [
 | `--delta` | int | no | Change the master volume by this many points, -100 to 100; a negative value needs the = spelling (--delta=-10). |
 | `--mute` | bool | no | Mute (true) or unmute (false) the master volume. Give exactly one of level, delta and mute. |
 | `--stream` | string | no | Windows answers its one master volume, whatever stream is named. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 Exactly one of `--level`, `--delta`, `--mute` is given.
 
@@ -1411,7 +1420,7 @@ Expect: exit 0 and the master volume set to 50.
 Control media playback: play or pause, next, previous, stop.
 
 ```
-device media-control --action play-pause|next|previous|stop
+device media-control --action play-pause|next|previous|stop [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.5.
@@ -1420,6 +1429,8 @@ device media-control --action play-pause|next|previous|stop
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--action` | string | yes | play-pause, next, previous or stop - the media keys of the keyboard. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1438,11 +1449,16 @@ Expect: exit 0 and the next track of what plays.
 Lock this device after a countdown of 15 seconds.
 
 ```
-device lock
+device lock [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1462,11 +1478,16 @@ Expect: exit 0 and the desktop locked.
 Turn the device's screens off after a countdown of 15 seconds.
 
 ```
-device screen-off
+device screen-off [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1486,7 +1507,7 @@ Expect: exit 0 and the screens turned off.
 Keep the device awake while this program runs, or let it sleep again.
 
 ```
-device keep-awake [--enabled] [--minutes <n>]
+device keep-awake [--enabled] [--minutes <n>] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
@@ -1495,7 +1516,9 @@ device keep-awake [--enabled] [--minutes <n>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--enabled` | bool | no | Keep the device awake (true) or end the keep-awake of this program (false or absent). |
-| `--minutes` | int | no | How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends. |
+| `--minutes` | int | no | How long to keep the device awake, 1 to 1440 minutes (requires --enabled); absent means until turned off or the program ends. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -1518,7 +1541,7 @@ Expect: exit 0 and the device kept awake for 30 minutes.
 Set the screens' brightness over DDC-CI, where a screen answers it.
 
 ```
-device brightness-set --level <0..100>
+device brightness-set --level <0..100> [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.5.
@@ -1527,6 +1550,8 @@ device brightness-set --level <0..100>
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--level` | int | yes | The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1545,7 +1570,7 @@ Expect: exit 0 and supported screens set to 70 percent brightness.
 Show a notification on this device, in this program's own news surface.
 
 ```
-device notify --title <text> [--text <text>] [--sound]
+device notify --title <text> [--text <text>] [--sound] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: no; since 1.5.
@@ -1556,6 +1581,8 @@ device notify --title <text> [--text <text>] [--sound]
 | `--title` | string | yes | The title of the notice, at most 200 characters. |
 | `--text` | string | no | The text of the notice, at most 500 characters. |
 | `--sound` | bool | no | Play the notice sound with it. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1574,7 +1601,7 @@ Expect: exit 0 and the notice shown on this device.
 Play a chime on this device to find it.
 
 ```
-device ring [--seconds <5..60>] [--stop]
+device ring [--seconds <5..60>] [--stop] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.5.
@@ -1584,6 +1611,8 @@ device ring [--seconds <5..60>] [--stop]
 | --- | --- | --- | --- |
 | `--seconds` | int | no | How long the chime plays, 5 to 60 seconds; 5 when absent. |
 | `--stop` | bool | no | Stop the chime that is playing. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1602,11 +1631,16 @@ Expect: exit 0 and the chime playing for 10 seconds.
 Capture the whole screen of this device once and save it as one PNG into the received-files folder.
 
 ```
-device screenshot
+device screenshot [--json] [--result <path>]
 ```
 
 - Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -1629,7 +1663,7 @@ Expect: exit 0 and the PNG path in the answer.
 Put this device to sleep.
 
 ```
-device sleep [--delay-seconds <0..600>]
+device sleep [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
@@ -1638,6 +1672,8 @@ device sleep [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1657,7 +1693,7 @@ Expect: exit 0 and the device entering sleep after the delay and countdown.
 Hibernate this device.
 
 ```
-device hibernate [--delay-seconds <0..600>]
+device hibernate [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
@@ -1666,6 +1702,8 @@ device hibernate [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1685,11 +1723,16 @@ Expect: exit 0 and the device hibernating after the delay and countdown.
 Cancel a pending power action on this device (REMOTE-CONTROL rule 22).
 
 ```
-device power-cancel
+device power-cancel [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -1712,7 +1755,7 @@ Expect: exit 0 and any pending power countdown cancelled.
 Restart this device, closing nothing by force.
 
 ```
-device restart [--delay-seconds <0..600>]
+device restart [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
@@ -1721,6 +1764,8 @@ device restart [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -1744,7 +1789,7 @@ Expect: exit 0 and the system restarting after the delay and countdown; a progra
 Shut this device down, closing nothing by force.
 
 ```
-device shutdown [--delay-seconds <0..600>]
+device shutdown [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.5.
@@ -1753,6 +1798,8 @@ device shutdown [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1772,7 +1819,7 @@ Expect: exit 0 and the system shutting down; a program with unsaved work still s
 Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.
 
 ```
-device exec --command <text> [--timeout <10..600>]
+device exec --command <text> [--timeout <10..600>] [--json] [--result <path>]
 ```
 
 - Risk: `runs-code`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
@@ -1782,6 +1829,8 @@ device exec --command <text> [--timeout <10..600>]
 | --- | --- | --- | --- |
 | `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused. |
 | `--timeout` | int | no | How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -1887,9 +1936,9 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 <!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.24, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.28, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
-A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
+A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.
 
 The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-share-manager-commands`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
 
@@ -1908,7 +1957,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`resource add`](#share-manager-resource-add) | Open the guided flow that adds a resource, with the camera QR scan when --camera is given. | `safe` | starts the program | 30000 ms |
 | [`schedule open`](#share-manager-schedule-open) | Open the Scheduled file operations window; a folder pre-fills the source of a new operation that the person still has to save. | `safe` | starts the program | 30000 ms |
 | [`broadcast open`](#share-manager-broadcast-open) | Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected. | `safe` | starts the program | 30000 ms |
-| [`broadcast list`](#share-manager-broadcast-list) | List active HTTP broadcasts and any running live broadcast without secrets. | `safe` | starts the program | 5000 ms |
+| [`broadcast list`](#share-manager-broadcast-list) | List active HTTP broadcasts and any running live broadcast without secrets. | `safe` | starts the program | 30000 ms |
 | [`broadcast stop`](#share-manager-broadcast-stop) | Stop an active HTTP broadcast or live broadcast by id. | `safe` | starts the program | 30000 ms |
 | [`clipboard send`](#share-manager-clipboard-send) | Send the clipboard to the exchange server and say how it went. | `leaves-machine` | answers by itself, starts no window | 120000 ms |
 | [`clipboard get`](#share-manager-clipboard-get) | Fetch the newest clipboard from the exchange server into the local clipboard and say how it went. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
@@ -1925,6 +1974,9 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`file send`](#share-manager-file-send) | Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard. | `leaves-machine` | exit 11, not running | 60000 ms |
 | [`file queue`](#share-manager-file-queue) | List outgoing targeted file transfers sent by this device (stored by default, or all stages with --all). | `reads-user-data` | exit 11, not running | 15000 ms |
 | [`file cancel`](#share-manager-file-cancel) | Cancel a queued outgoing file transfer and erase its sealed payload from the exchange server. | `leaves-machine` | exit 11, not running | 15000 ms |
+| [`file received-folder`](#share-manager-file-received-folder) | Name the folder received files land in: the one chosen on the Clipboard page, else the Downloads folder; with no manager running the program reads the setting, answers and exits. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
+| [`exchange ask`](#share-manager-exchange-ask) | Put a short question with two to four answers on other devices of this exchange account and return the answer pressed there. The device shows a notice with the answers as buttons; with several devices the first answer counts and the question leaves the others. The question travels end-to-end sealed. For yes, no or later only: never for what cannot be undone, a password or a permission. | `leaves-machine` | exit 11, not running | 600000 ms |
+| [`exchange ask-cancel`](#share-manager-exchange-ask-cancel) | Withdraw a question that exchange ask put on other devices: the notice disappears and the waiting exchange ask ends with withdrawn. With --device the withdrawal is also sent to those devices when this program no longer waits for the question. | `leaves-machine` | exit 11, not running | 60000 ms |
 | [`setup allow-commands`](#share-manager-setup-allow-commands) | Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed. | `safe` | starts the program | 30000 ms |
 | [`setup listen`](#share-manager-setup-listen) | Turn on or off whether this program accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant. | `safe` | starts the program | 30000 ms |
 | [`setup grant`](#share-manager-setup-grant) | Let one controller device of the exchange account or Google Drive ask this program for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted. | `safe` | starts the program | 30000 ms |
@@ -2128,7 +2180,7 @@ Expect: exit 0 and the scheduled operations window in front.
 Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open.
 
 ```
-quit [--stop-sharing]
+quit [--stop-sharing] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
@@ -2137,6 +2189,8 @@ quit [--stop-sharing]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--stop-sharing` | bool | no | stop sharing folders before exiting so both the local share and the exchange account list show them closed |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -2167,7 +2221,7 @@ Expect: exit 0, sharing stopped and no Share Manager process is left.
 Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does.
 
 ```
-start [--silent]
+start [--silent] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.0.
@@ -2176,6 +2230,8 @@ start [--silent]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--silent` | bool | no | show nothing: no window, no tray hint; the shipped --tray spelling means this |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -2375,7 +2431,7 @@ List active HTTP broadcasts and any running live broadcast without secrets.
 broadcast list [--json] [--result <path>]
 ```
 
-- Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.11.
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.11.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.11.
 
 | Option | Kind | Required | Meaning |
@@ -2571,7 +2627,7 @@ schedule list [--json] [--result <path>]
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
-| `operations` | array | one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), source (source folder or resource label), destination (destination folder or resource label, empty string when the action has none), enabled (bool), startTime (daily anchor time in 24-hour HH:mm local wall clock), intervalMinutes (int, repeat interval in minutes), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool) and skipLinks (bool); no file name, credential or error text |
+| `operations` | array | one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), source (source folder or resource label), destination (destination folder or resource label, empty string when the action has none), enabled (bool), startTime (daily anchor time in 24-hour HH:mm local wall clock), intervalMinutes (int, repeat interval in minutes), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool), skipLinks (bool), and excludeDirs/excludeFiles (string, semicolon-separated, when set); no file name, credential or error text |
 
 | Exit | Meaning |
 | --- | --- |
@@ -2921,13 +2977,14 @@ file send --device <name-or-id> --file <path> [--file <path>..] [--wait] [--time
 ```
 
 - Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 60000 ms; idempotent: no; since 1.22.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.26.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--device` | string | yes | target device ID or display name (case-insensitive exact match or unambiguous substring) |
-| `--file` | path | yes | local file to send (repeat --file for up to 100 files in one transfer; folders are refused) |
-| `--wait` | bool | no | wait until the receiving device downloads and acknowledges the transfer, or it is cancelled |
-| `--timeout` | int | no | maximum wait time in seconds when --wait is given (1..86400; default 300) |
+| `--file` | path | yes | file on the sending machine (repeat --file for up to 100 files in one transfer; folders are refused; a request from another device names one file by its full path) |
+| `--wait` | bool | no | wait until the receiving device downloads and acknowledges the transfer, or it is cancelled (local command line only) |
+| `--timeout` | int | no | maximum wait time in seconds when --wait is given (1..86400; default 300; local command line only) |
 | `--json` | bool | no | print the response line instead of a sentence |
 | `--result` | path | no | write the returned data to this file, whole |
 
@@ -3033,6 +3090,128 @@ file cancel <transfer-id> [--json] [--result <path>]
 ```
 
 Expect: 0 when the queued transfer was cancelled and erased.
+
+<a id="share-manager-file-received-folder"></a>
+
+### file received-folder
+
+Name the folder received files land in: the one chosen on the Clipboard page, else the Downloads folder; with no manager running the program reads the setting, answers and exits.
+
+```
+file received-folder [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.27.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `folder` | string | absolute path of the received-files folder, the Downloads default included; the folder is not checked for existence |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'file received-folder --result C:\temp\received.json' -Wait; (Get-Content C:\temp\received.json -Raw | ConvertFrom-Json).folder
+```
+
+Expect: the absolute folder.
+
+<a id="share-manager-exchange-ask"></a>
+
+### exchange ask
+
+Put a short question with two to four answers on other devices of this exchange account and return the answer pressed there. The device shows a notice with the answers as buttons; with several devices the first answer counts and the question leaves the others. The question travels end-to-end sealed. For yes, no or later only: never for what cannot be undone, a password or a permission.
+
+```
+exchange ask --device <name-or-id> [--device <name-or-id>..] --question <text> --option <text> --option <text> [--option <text>..] [--timeout <seconds>] [--default <text>] [--question-id <id>] [--stop-file <path>] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.25.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | a device of this account that takes commands, by device id or name (case-insensitive exact match or unambiguous part of the name); repeat for several devices |
+| `--question` | string | yes | the question, 1 to 200 characters of plain text; never a secret |
+| `--option` | string | yes | one answer shown as a button, 1 to 40 characters; give it two to four times, each answer different |
+| `--timeout` | int | no | how long the question waits for an answer, in seconds (10..480; default 300) |
+| `--default` | string | no | one of the answers, returned when nobody answers in time (outcome no-reply, defaulted true); the device records no reply |
+| `--question-id` | string | no | 1 to 64 characters of A-Z, a-z, 0-9, _ and -, to withdraw the question with exchange ask-cancel; chosen by the program when left out |
+| `--stop-file` | path | no | withdraw the question as soon as this file exists |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | answered, no-reply (nobody answered in time), unreachable (no device could be reached), withdrawn or failed |
+| `answer` | string | the answer pressed, or the --default answer when nobody answered; null otherwise |
+| `index` | int | 0-based position of answer among the --option values; null when there is no answer |
+| `defaulted` | bool | true when answer is the --default answer because nobody answered in time |
+| `questionId` | string | the question id, for exchange ask-cancel |
+| `deviceId` | string | id of the device that answered; empty when none did |
+| `deviceName` | string | name of the device that answered; empty when none did |
+| `devices` | array | one object per asked device: deviceId, name and outcome (answered, no-reply, withdrawn, unreachable or failed); no question text |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | an answer was pressed, or nobody answered in time and --default was given |
+| 1 | the answer of the device could not be read |
+| 2 | nobody answered in time |
+| 10 | invalid or missing option: a question or an answer out of bounds, fewer than two or more than four different answers, --default not among them, or --timeout out of range |
+| 11 | not running, no exchange account, a device not found or ambiguous, or a question with this id is still waiting |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | none of the devices could be reached or takes questions |
+| 16 | the question was withdrawn (exchange ask-cancel or the stop file) |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange ask --device Phone --question "Which view?" --option grid --option list --timeout 120 --json' -Wait
+```
+
+Expect: the answer pressed on Phone, as JSON.
+
+<a id="share-manager-exchange-ask-cancel"></a>
+
+### exchange ask-cancel
+
+Withdraw a question that exchange ask put on other devices: the notice disappears and the waiting exchange ask ends with withdrawn. With --device the withdrawal is also sent to those devices when this program no longer waits for the question.
+
+```
+exchange ask-cancel --question-id <id> [--device <name-or-id>..] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: exit 11, not running; answer: `done` within 60000 ms; idempotent: yes; since 1.25.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--question-id` | string | yes | the question id exchange ask returned or was given |
+| `--device` | string | no | a device to send the withdrawal to, by device id or name; repeat for several devices |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | withdrawn or not-found (no waiting question with this id here or on the named devices) |
+| `questionId` | string | the question id |
+| `devices` | array | one object per named device: deviceId, name and cancelled (bool, true when the device withdrew the question) |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered: the question was withdrawn, or there was none to withdraw |
+| 10 | invalid or missing --question-id |
+| 11 | not running, no exchange account, or a device not found or ambiguous |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange ask-cancel --question-id build-42' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when the question build-42 is no longer waiting.
 
 <a id="share-manager-setup-allow-commands"></a>
 
@@ -3292,7 +3471,7 @@ Expect: an object with allowCommands, listening, ticketReceive and devices.
 Create or update a scheduled backup operation without opening a window.
 
 ```
-schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--name <text>] [--json] [--result <path>]
+schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--exclude-dir <name>] [--exclude-file <glob>] [--name <text>] [--json] [--result <path>]
 ```
 
 - Risk: `writes-user-data`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.2.
@@ -3308,6 +3487,8 @@ schedule add --action backup --source <folder> --destination <folder> --daily <H
 | `--keep-days` | int | no | keep dated backups for N days (1 to 999); cannot be combined with --keep |
 | `--keep-monthly` | bool | no | keep the earliest backup of each calendar month indefinitely (requires --keep-days) |
 | `--skip-links` | bool | no | skip junctions and symbolic links instead of refusing the backup |
+| `--exclude-dir` | string | no | directory name or glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update) |
+| `--exclude-file` | string | no | file name glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update) |
 | `--name` | string | no | display name for the operation |
 | `--json` | bool | no | print the response line instead of a sentence |
 | `--result` | path | no | write the returned data to this file, whole |
@@ -3740,11 +3921,16 @@ Expect: lists recent runs of operation 42 on Phone.
 Report the state of this device: power, screen, volume and lock.
 
 ```
-device status
+device status [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -3778,7 +3964,7 @@ Expect: exit 0 and the state of this device.
 Say the device's master volume.
 
 ```
-device volume-get [--stream <master>]
+device volume-get [--stream <master>] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
@@ -3787,6 +3973,8 @@ device volume-get [--stream <master>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--stream` | string | no | The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -3812,7 +4000,7 @@ Expect: exit 0 and the master volume level and mute state.
 Set the device's master volume, change it by a delta, or mute it.
 
 ```
-device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]
+device volume-set (--level <0..100> | --delta=<-100..100> | --mute=true|false) [--stream <master>] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
@@ -3824,6 +4012,8 @@ device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [
 | `--delta` | int | no | Change the master volume by this many points, -100 to 100; a negative value needs the = spelling (--delta=-10). |
 | `--mute` | bool | no | Mute (true) or unmute (false) the master volume. Give exactly one of level, delta and mute. |
 | `--stream` | string | no | Windows answers its one master volume, whatever stream is named. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 Exactly one of `--level`, `--delta`, `--mute` is given.
 
@@ -3851,7 +4041,7 @@ Expect: exit 0 and the master volume set to 50.
 Control media playback: play or pause, next, previous, stop.
 
 ```
-device media-control --action play-pause|next|previous|stop
+device media-control --action play-pause|next|previous|stop [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.6.
@@ -3860,6 +4050,8 @@ device media-control --action play-pause|next|previous|stop
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--action` | string | yes | play-pause, next, previous or stop - the media keys of the keyboard. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3880,11 +4072,16 @@ Expect: exit 0 and the next track of what plays.
 Lock this device after a countdown of 15 seconds.
 
 ```
-device lock
+device lock [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3906,11 +4103,16 @@ Expect: exit 0 and the desktop locked.
 Turn the device's screens off after a countdown of 15 seconds.
 
 ```
-device screen-off
+device screen-off [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 30000 ms; idempotent: yes; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3932,7 +4134,7 @@ Expect: exit 0 and the screens turned off.
 Keep the device awake while this program runs, or let it sleep again.
 
 ```
-device keep-awake [--enabled] [--minutes <n>]
+device keep-awake [--enabled] [--minutes <n>] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
@@ -3941,7 +4143,9 @@ device keep-awake [--enabled] [--minutes <n>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--enabled` | bool | no | Keep the device awake (true) or end the keep-awake of this program (false or absent). |
-| `--minutes` | int | no | How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends. |
+| `--minutes` | int | no | How long to keep the device awake, 1 to 1440 minutes (requires --enabled); absent means until turned off or the program ends. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -3966,7 +4170,7 @@ Expect: exit 0 and the device kept awake for 30 minutes.
 Set the screens' brightness over DDC-CI, where a screen answers it.
 
 ```
-device brightness-set --level <0..100>
+device brightness-set --level <0..100> [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.6.
@@ -3975,6 +4179,8 @@ device brightness-set --level <0..100>
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--level` | int | yes | The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3995,7 +4201,7 @@ Expect: exit 0 and supported screens set to 70 percent brightness.
 Show a notification on this device, in this program's own news surface.
 
 ```
-device notify --title <text> [--text <text>] [--sound]
+device notify --title <text> [--text <text>] [--sound] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: no; since 1.6.
@@ -4006,6 +4212,8 @@ device notify --title <text> [--text <text>] [--sound]
 | `--title` | string | yes | The title of the notice, at most 200 characters. |
 | `--text` | string | no | The text of the notice, at most 500 characters. |
 | `--sound` | bool | no | Play the notice sound with it. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -4026,7 +4234,7 @@ Expect: exit 0 and the notice shown on this device.
 Play a chime on this device to find it.
 
 ```
-device ring [--seconds <5..60>] [--stop]
+device ring [--seconds <5..60>] [--stop] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.6.
@@ -4036,6 +4244,8 @@ device ring [--seconds <5..60>] [--stop]
 | --- | --- | --- | --- |
 | `--seconds` | int | no | How long the chime plays, 5 to 60 seconds; 5 when absent. |
 | `--stop` | bool | no | Stop the chime that is playing. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -4056,11 +4266,16 @@ Expect: exit 0 and the chime playing for 10 seconds.
 Capture the whole screen of this device once and save it as one PNG into the received-files folder.
 
 ```
-device screenshot
+device screenshot [--json] [--result <path>]
 ```
 
 - Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -4085,7 +4300,7 @@ Expect: exit 0 and the PNG path in the answer.
 Put this device to sleep.
 
 ```
-device sleep [--delay-seconds <0..600>]
+device sleep [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
@@ -4094,6 +4309,8 @@ device sleep [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -4115,7 +4332,7 @@ Expect: exit 0 and the device entering sleep after the delay and countdown.
 Hibernate this device.
 
 ```
-device hibernate [--delay-seconds <0..600>]
+device hibernate [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
@@ -4124,6 +4341,8 @@ device hibernate [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -4145,11 +4364,16 @@ Expect: exit 0 and the device hibernating after the delay and countdown.
 Cancel a pending power action on this device (REMOTE-CONTROL rule 22).
 
 ```
-device power-cancel
+device power-cancel [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -4174,7 +4398,7 @@ Expect: exit 0 and any pending power countdown cancelled.
 Restart this device, closing nothing by force.
 
 ```
-device restart [--delay-seconds <0..600>]
+device restart [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
@@ -4183,6 +4407,8 @@ device restart [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -4208,7 +4434,7 @@ Expect: exit 0 and the system restarting after the delay and countdown; a progra
 Shut this device down, closing nothing by force.
 
 ```
-device shutdown [--delay-seconds <0..600>]
+device shutdown [--delay-seconds <0..600>] [--json] [--result <path>]
 ```
 
 - Risk: `device-power`; with nothing running: exit 11, not running; answer: `accepted` within 600000 ms; idempotent: no; since 1.6.
@@ -4217,6 +4443,8 @@ device shutdown [--delay-seconds <0..600>]
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Exit | Meaning |
 | --- | --- |
@@ -4238,7 +4466,7 @@ Expect: exit 0 and the system shutting down; a program with unsaved work still s
 Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.
 
 ```
-device exec --command <text> [--timeout <10..600>]
+device exec --command <text> [--timeout <10..600>] [--json] [--result <path>]
 ```
 
 - Risk: `runs-code`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
@@ -4248,6 +4476,8 @@ device exec --command <text> [--timeout <10..600>]
 | --- | --- | --- | --- |
 | `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused. |
 | `--timeout` | int | no | How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout). |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |

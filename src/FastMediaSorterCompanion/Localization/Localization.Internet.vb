@@ -52,10 +52,6 @@ Partial Public NotInheritable Class Localization
             "تفصیلی رہنما کھولیں (HTML، آپ کی اقدار اور روٹر ماڈل کے ساتھ)..",
             "打开详细指南（HTML，已填入您的数值和路由器型号）..")
 
-        Add("Закрыть",
-            "Close", "Закрити", "Schließen", "Chiudi", "Cerrar", "Fermer", "Fechar",
-            "إغلاق", "बंद करें", "বন্ধ করুন", "بند کریں", "关闭")
-
         Add("Обновление..",
             "Refreshing..", "Оновлення..", "Wird aktualisiert..", "Aggiornamento..",
             "Actualizando..", "Actualisation..", "Atualizando..",

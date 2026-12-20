@@ -224,6 +224,9 @@ Namespace My
 
         Private Sub MyApplication_Startup(sender As Object, e As StartupEventArgs) Handles Me.Startup
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n00-1: MyApplication_Startup")
+#If Not NETFRAMEWORK Then
+            FmsWinProductExchangeHost.Install() ' FMSWIN-0900: the product side of the exchange kit's host seam
+#End If
 
             ' Spec 022 §7.1: Intercept stream catalog CLI switches BEFORE the single-instance
             ' mutex is created or inspected, so CLI operations never forward to a running viewer
@@ -257,6 +260,8 @@ Namespace My
             ' the claim on, a command that finds nothing listening yet waits for this process.
             AppCommands.ColdStartHandOff.TakeMark()
             AppCommands.ColdStartHandOff.Announce(Main_Form.app_Mutex_Name)
+            ' SIBLING-INVOCATION rule 1 (FMSWIN-0907): a hand-copied copy writes its install record at first start.
+            AppCommands.SiblingInstallRecord.EnsureAtFirstStart(AppCommands.SiblingInstallRecord.ViewerProductId, AppCommands.ViewerCommandTable.CliVersion)
 #End If
 
             ' VB's IsSingleInstance only works for same exe-path launches. The named

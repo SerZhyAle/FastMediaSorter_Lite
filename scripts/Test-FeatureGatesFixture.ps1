@@ -213,6 +213,7 @@ $cases.Add([pscustomobject]@{
         Set-Workflow $tree $shutWorkflow
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
+        New-Item -ItemType Directory -Path (Join-Path $tree 'docs') -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $tree 'docs\run.log') -Value 'binary-used' -Encoding UTF8
         Set-Evidence $tree $remoteAdminEvidence "Free text.`nEVIDENCE E1 PASS 2026-10-01 SZ docs/run.log`n"
     }
@@ -226,6 +227,7 @@ $cases.Add([pscustomobject]@{
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
         Set-Offered $tree $remoteAdminSource $true
+        New-Item -ItemType Directory -Path (Join-Path $tree 'docs') -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $tree 'docs\run.log') -Value 'binary-used' -Encoding UTF8
         Set-Evidence $tree $remoteAdminEvidence "EVIDENCE E1 PASS 2026-10-01 SZ docs/run.log`nEVIDENCE E2 PASS 2026-10-02 SZ docs/run.log`n"
     }
@@ -239,6 +241,7 @@ $cases.Add([pscustomobject]@{
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
         Set-Offered $tree $remoteAdminSource $true
+        New-Item -ItemType Directory -Path (Join-Path $tree 'docs') -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $tree 'docs\run.log') -Value 'binary-used' -Encoding UTF8
         Set-Evidence $tree $remoteAdminEvidence "EVIDENCE E1 PASS 2026-10-01 SZ docs/run.log`nEVIDENCE E2 PASS 2026-MM-DD <owner-initials> <path>`nrung 2 on 2026-10-01`n"
     }

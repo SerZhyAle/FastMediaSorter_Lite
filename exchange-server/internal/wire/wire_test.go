@@ -169,6 +169,9 @@ func TestEverySampleCoversATypeAndEveryTypeHasASample(t *testing.T) {
 	for _, s := range fileSamples() {
 		seen[s.e.TypeName()] = true
 	}
+	for _, s := range sessionReplacedSamples() {
+		seen[s.e.TypeName()] = true
+	}
 	for _, typ := range Types() {
 		if !seen[typ] {
 			t.Errorf("no sample for type %q", typ)
@@ -458,6 +461,54 @@ func TestBroadcastKeyframeHintRoundTripAndValidation(t *testing.T) {
 	}
 	if _, err := Decode([]byte(`{"schemaVersion":2,"type":"broadcast-keyframe-hint"}`)); !errors.Is(err, ErrMalformed) {
 		t.Fatalf("missing broadcastId: %v", err)
+	}
+}
+
+// DEVICE-EXCHANGE 1.38 item IF: `listenersFull` is an optional boolean of broadcast-start and broadcast-update;
+// absent stays absent, an explicit false is kept on the wire, and a value that is no boolean is malformed.
+func TestBroadcastListenersFullRoundTripAndValidation(t *testing.T) {
+	yes := true
+	no := false
+	for _, tc := range []struct {
+		name string
+		in   Envelope
+		has  bool
+		val  bool
+	}{
+		{"start-nil", &BroadcastStart{Broadcast: json.RawMessage(sampleBroadcast)}, false, false},
+		{"start-true", &BroadcastStart{Broadcast: json.RawMessage(sampleBroadcast), ListenersFull: &yes}, true, true},
+		{"update-nil", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast)}, false, false},
+		{"update-false", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast), ListenersFull: &no}, true, false},
+		{"update-true-beside-cap", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast), MaxListeners: intp(1), ListenersFull: &yes}, true, true},
+	} {
+		raw, err := Encode(tc.in)
+		if err != nil {
+			t.Fatalf("%s encode: %v", tc.name, err)
+		}
+		if has := bytes.Contains(raw, []byte(`"listenersFull"`)); has != tc.has {
+			t.Fatalf("%s listenersFull presence = %v, want %v (%s)", tc.name, has, tc.has, raw)
+		}
+		dec, err := Decode(raw)
+		if err != nil {
+			t.Fatalf("%s decode: %v", tc.name, err)
+		}
+		var got *bool
+		switch m := dec.(type) {
+		case *BroadcastStart:
+			got = m.ListenersFull
+		case *BroadcastUpdate:
+			got = m.ListenersFull
+		}
+		if tc.has && (got == nil || *got != tc.val) {
+			t.Fatalf("%s got %v, want %v", tc.name, got, tc.val)
+		}
+		if !tc.has && got != nil {
+			t.Fatalf("%s expected nil ListenersFull, got %v", tc.name, *got)
+		}
+	}
+	bad := `{"schemaVersion":2,"type":"broadcast-start","broadcast":` + sampleBroadcast + `,"listenersFull":"yes"}`
+	if _, err := Decode([]byte(bad)); err == nil {
+		t.Fatal("a listenersFull that is no boolean must not decode")
 	}
 }
 

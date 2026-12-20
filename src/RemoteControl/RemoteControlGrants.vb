@@ -231,6 +231,9 @@ Public NotInheritable Class RemoteControlGrant
     Public Function LevelFor(verb As RemoteControlVerbInfo, Optional catalogue As IEnumerable(Of RemoteControlVerbInfo) = Nothing) As RemoteControlGrantLevel
         If verb Is Nothing Then Return RemoteControlGrantLevel.NoAccess
         If Not HasVerbGrants Then
+            ' FMSWIN-0914: `file send` became remote after grants went per command, so no class grant of an older store
+            ' ever showed it to the person - it is never taken over from one.
+            If String.Equals(verb.Name, "file send", StringComparison.Ordinal) Then Return RemoteControlGrantLevel.NoAccess
             Dim consent As RemoteControlConsent
             If Not Classes.TryGetValue(verb.Risk, consent) Then Return RemoteControlGrantLevel.NoAccess
             Dim raw As RemoteControlGrantLevel = If(consent = RemoteControlConsent.Always, RemoteControlGrantLevel.Always, RemoteControlGrantLevel.Ask)

@@ -178,11 +178,14 @@ Name: "exchangeservice"; Description: "{cm:ExchangeServiceTask}"; Components: ex
 #endif
 
 [CustomMessages]
+english.OpenFileDoCommander=Explore FileDO Commander, a two-panel file manager
+russian.OpenFileDoCommander=Открыть страницу двухпанельного файлового менеджера FileDO Commander
+ukrainian.OpenFileDoCommander=Відкрити сторінку двопанельного файлового менеджера FileDO Commander
 ; Role order (ticket 132 section 3.3): the server leads and is the only required part; the
 ; two secondary roles are one-line, optional, and say they are off until chosen.
-english.CompServer=Folder Share Server - Share Manager, SFTP worker and the Windows service (required); scheduled file operations come with it and run in the Share Manager, in your signed-in session
-russian.CompServer=Сервер раздачи папок - Менеджер общего доступа, SFTP-воркер и служба Windows (обязательно); файловые операции по расписанию входят в него и выполняются менеджером в вашем сеансе
-ukrainian.CompServer=Сервер роздачі тек - Менеджер спільного доступу, SFTP-воркер і служба Windows (обов’язково); файлові операції за розкладом входять до нього і виконуються менеджером у вашому сеансі
+english.CompServer=Folder Share Server - Share Manager, SFTP worker and the Windows service (required); scheduled file operations come with it and are run by the Share Manager in your signed-in session or by its own optional service, never by the server's service
+russian.CompServer=Сервер раздачи папок - Менеджер общего доступа, SFTP-воркер и служба Windows (обязательно); файловые операции по расписанию входят в него и выполняются менеджером в вашем сеансе или его отдельной необязательной службой, но не службой сервера
+ukrainian.CompServer=Сервер роздачі тек - Менеджер спільного доступу, SFTP-воркер і служба Windows (обов’язково); файлові операції за розкладом входять до нього і виконуються менеджером у вашому сеансі або його окремою необов’язковою службою, але не службою сервера
 english.CompFileDO=FileDO virtual disk host - optional extra (disk sharing stays off until you enable it)
 russian.CompFileDO=Хост виртуальных дисков FileDO - необязательное дополнение (общий доступ к дискам включается отдельно)
 ukrainian.CompFileDO=Хост віртуальних дисків FileDO - необов’язкове доповнення (спільний доступ до дисків вмикається окремо)
@@ -347,6 +350,23 @@ Type: files; Name: "{autodesktop}\Fast Media Sorter Folder Share Server.lnk"
 ; [Icons], so the current language's copy is written back immediately.
 Type: files; Name: "{group}\* {#AppShortcutName}.lnk"
 
+; SIBLING-INVOCATION 0.1 rule 1 (FMSWIN-0907): one per-user install record per program, removed by the
+; uninstaller. ManifestVersion is the program's APP-COMMANDS cliVersion; keep these two defines equal to
+; ViewerCommandTable.CliVersion and ShareManagerCommandTable.CliVersion (SiblingInstallRecordTests holds it).
+#define ViewerCliVersion "1.14"
+#define ShareManagerCliVersion "1.28"
+[Registry]
+#if FileExists(AddBackslash(SourceDir) + "viewer\FastMediaSorter_LITE.exe")
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Exe"; ValueData: "{app}\{#ViewerExe}"; Flags: uninsdeletekey; Components: viewer
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Channel"; ValueData: "installer"; Components: viewer
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Version"; ValueData: "{#Version}"; Components: viewer
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "ManifestVersion"; ValueData: "{#ViewerCliVersion}"; Components: viewer
+#endif
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "Exe"; ValueData: "{app}\{#CompanionExe}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "Channel"; ValueData: "installer"
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "Version"; ValueData: "{#Version}"
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "ManifestVersion"; ValueData: "{#ShareManagerCliVersion}"
+
 [UninstallDelete]
 ; The Share Manager writes companion.log next to its exe when that folder is writable;
 ; nothing else removes it (ticket 055 I-03, the same entries as the User installer).
@@ -391,12 +411,21 @@ Name: "{group}\{cm:CollectStateIcon}"; Filename: "{sys}\WindowsPowerShell\v1.0\p
 Name: "{group}\{#ViewerShortcutName}"; Filename: "{app}\{#ViewerExe}"; Components: viewer
 #endif
 
+[Run]
+Filename: "https://serzhyale.github.io/FileDO/commander/"; Description: "{cm:OpenFileDoCommander}"; Flags: postinstall unchecked skipifsilent shellexec runasoriginaluser
+
+[UninstallRun]
+; FMSWIN-0931: the optional scheduled-operations service this copy registered goes with it (spec 222 7.7).
+Filename: "{app}\FastMediaSorterCompanion.exe"; Parameters: "--remove-scheduled-service"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveScheduledService"
+
 [Code]
 const
   ShareServiceName = 'FastMediaSorterCompanionSFTP';
   { The User edition's frozen AppId, used only to DETECT it (spec §1.4 - the two
     editions never coexist as independent live installations). }
   UserEditionAppId = '{7371E7F1-B8A8-4786-8173-5F5B2B6E6AC9}_is1';
+  { This Server edition's own frozen AppId, used to tell an update apart from a first install. }
+  ServerEditionAppId = '{A9F3C61B-4D2E-4F58-9C7A-1E6B0D3F82A4}_is1';
 
 function IsLanguage(const Lang: String): Boolean;
 begin
@@ -413,6 +442,16 @@ end;
 function UserEditionInstalled: Boolean;
 begin
   Result := RegKeyExists(HKLM, UninstallKey) or RegKeyExists(HKCU, UninstallKey);
+end;
+
+{ Is this an update of a Server edition that is already installed, rather than a first one? }
+function PreviousServerInstallationExists: Boolean;
+var
+  ServerUninstallKey: String;
+begin
+  ServerUninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + ServerEditionAppId;
+  Result := RegKeyExists(HKLM, ServerUninstallKey) or
+            RegKeyExists(HKLM, 'Software\WOW6432Node\' + ServerUninstallKey);
 end;
 
 function ServiceAlreadyRegistered: Boolean;
@@ -515,16 +554,24 @@ begin
   if not UserEditionInstalled then
     exit;
 
-  { Silent installs must fail clearly rather than migrate state unattended (spec §1.4). }
-  if WizardSilent and not MigrationAllowed then
+  { Silent installs must fail clearly rather than migrate state unattended (spec §1.4),
+    except when updating a Server edition that is already installed on this machine:
+    install-share-service.ps1 runs Copy-State with -OnlyWhenTargetIsFresh so the live
+    machine state is kept untouched. A first silent Server install next to a User
+    edition still stops unless /MIGRATEFROMUSER is passed. }
+  if WizardSilent then
   begin
-    SuppressibleMsgBox(SilentConflictText, mbError, MB_OK, IDOK);
-    Result := False;
+    if PreviousServerInstallationExists then
+      exit;
+    if not MigrationAllowed then
+    begin
+      SuppressibleMsgBox(SilentConflictText, mbError, MB_OK, IDOK);
+      Result := False;
+    end;
     exit;
   end;
 
-  if not WizardSilent then
-    Result := SuppressibleMsgBox(MigrationNoticeText, mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  Result := SuppressibleMsgBox(MigrationNoticeText, mbConfirmation, MB_YESNO, IDYES) = IDYES;
 end;
 
 procedure RunHelperScript(const ScriptPath, Action: String; var ResultCode: Integer);
@@ -693,9 +740,50 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+var
+  { The Share Manager ran when Setup started (FMSWIN-0932): Setup ends it to replace its
+    files, so Setup starts it again at the end, in a silent run (winget) too. }
+  ShareManagerWasRunning: Boolean;
+  ShareManagerRelaunched: Boolean;
+
+{ Starts the Share Manager again, to the tray, after Setup ended it. Unelevated, as the
+  user who ran Setup. A Share Manager that finds its published folders on a stopped server
+  starts it and checks the port itself (FMSWIN-0932), and shows a failure on its overview. }
+procedure RelaunchShareManagerToTray;
+var
+  ResultCode: Integer;
+  Exe: String;
+  Launched: Boolean;
+begin
+  if (not ShareManagerWasRunning) or ShareManagerRelaunched then
+    exit;
+  Exe := ExpandConstant('{app}\{#CompanionExe}');
+  if not FileExists(Exe) then
+  begin
+    Log('Share Manager not started again: ' + Exe + ' is not installed.');
+    exit;
+  end;
+  Launched := False;
+  try
+    Launched := ShellExecAsOriginalUser('open', Exe, '--tray', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+  except
+    Log('ShellExecAsOriginalUser failed for the Share Manager relaunch: ' + GetExceptionMessage);
+  end;
+  if (not Launched) and (not IsAdmin) then
+    Launched := ShellExec('open', Exe, '--tray', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+  ShareManagerRelaunched := Launched;
+  if Launched then
+    Log('Share Manager started again to the tray; it restores a server stopped by the update and checks its port.')
+  else
+    Log('Share Manager could NOT be started again after Setup (code ' + IntToStr(ResultCode) + ').');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  ShareManagerWasRunning := CheckForMutexes('FastMediaSorterCompanionSingleInstanceMutex');
+  if ShareManagerWasRunning then
+    Log('Share Manager is running: Setup ends it now and starts it again when done.');
   ExtractTemporaryFile('stop-companion.ps1');
   StopEverything(ExpandConstant('{tmp}\stop-companion.ps1'));
 end;
@@ -746,7 +834,13 @@ begin
   { The service is up but shares nothing until roots are chosen - it must never guess
     which folders to publish (spec §0.1). So the last step is to open the console. }
   if (CurStep = ssDone) and (not WizardSilent) and WizardIsTaskSelected('openmanager') then
+  begin
     LaunchShareManager;
+    ShareManagerRelaunched := True;
+  end;
+  { Whatever ran before Setup runs again, interactive or silent (FMSWIN-0932). }
+  if CurStep = ssDone then
+    RelaunchShareManagerToTray;
 end;
 
 { The Share Manager's logon autostart (HKCU Run value "FastMediaSorterShare", written by

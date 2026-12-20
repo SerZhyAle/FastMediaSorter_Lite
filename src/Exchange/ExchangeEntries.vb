@@ -15,7 +15,7 @@ Imports System.Text.Json
 '     product's other settings. They are never added to the log package's allow-list (LogPackage.SafeSettingNames), and
 '     LogPackage / HostingReport report the NUMBER of entries and their states, never a server, a login or a fingerprint (rule 11).
 '   - The device token is a secret and lives under DPAPI in a folder of its own per entry
-'     (%LOCALAPPDATA%\SZA\FastMediaSorter\exchange\entries\<entry id>\device-token.dat): ExchangeCredentialStore, unchanged.
+'     (the host secrets folder (IExchangeHost.SecretsDirectory)\entries\<entry id>\device-token.dat): ExchangeCredentialStore, unchanged.
 '   - The identity of an entry is its address and its login (case-insensitive): a second add of the same identity re-enrolls the
 '     existing entry - same device id, a rotated token - instead of creating a twin (the proposal of FastMediaSorter Android,
 '     ask 2). Removing an entry removes its token and pin and NEVER an attached resource (9.3): those say "sign in again".

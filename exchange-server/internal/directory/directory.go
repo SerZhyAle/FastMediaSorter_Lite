@@ -76,6 +76,13 @@ type Sink interface {
 	Close()
 }
 
+// ReplaceNotifier is an optional Sink interface implemented by control streams that send a
+// best-effort `session-replaced` envelope with a short bounded write deadline before closing
+// without blocking the replacement stream (DEVICE-EXCHANGE 1.41 section 65 item IJ).
+type ReplaceNotifier interface {
+	CloseReplaced()
+}
+
 // PortGranter binds the third-party port of a resource (ticket 164 rule 8). Both calls run under the
 // directory lock, so a lease is bound BEFORE `published` is sent and a release is never reordered
 // with the next grant.
@@ -194,6 +201,9 @@ type broState struct {
 	rec          *wire.Record
 	maxListeners int
 	keyframeHint bool
+	// listenersFull is the producer's "no room" (item IF): the latest start or update decides it, an update that
+	// omits it clears it. In memory only, with the broadcast; never part of rec or raw.
+	listenersFull bool
 	// verifiers are the credential pairs the relay checks a listener against (item BF): in memory only, with
 	// the broadcast, never part of rec or raw (so never in a directory, a changed push or an admin view).
 	// nil or empty: the relay checks nobody. Replaced wholesale, never edited in place, so a Target may share it.

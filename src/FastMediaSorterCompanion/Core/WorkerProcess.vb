@@ -333,6 +333,12 @@ Public Module WorkerProcess
 
     Private ReadOnly StateLog As New ShareStateLog(AddressOf AppFileLogger.WriteLine)
 
+    ''' <summary>One state-log line, with its time, for a server start or stop this manager asks for and who asked
+    ''' (FMSWIN-0932). <paramref name="change"/> and <paramref name="origin"/> are closed tokens of this program.</summary>
+    Friend Sub NoteServerChange(change As String, origin As String)
+        StateLog.EventOccurred("server-" & change & " origin=" & origin)
+    End Sub
+
     ''' <summary>
     ''' Which failures mean "something holds the pipe" rather than "nobody answered". An
     ''' access denial on connect is the pipe DACL of a worker that belongs to another

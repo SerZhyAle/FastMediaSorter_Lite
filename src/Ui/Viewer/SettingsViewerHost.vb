@@ -204,6 +204,7 @@ Friend Interface IDevicesPageBackend
     Function GroupCaption(groupKey As String) As String
     Function EntryOf(entryId As String) As ExchangeEntry
     Function AgentStateOf(entryId As String) As ExchangeAgentState
+    Function AgentLastReasonOf(entryId As String) As String
     Function MovedAddressOf(entryId As String) As String
     Function NeedsPinEnrollment(entryId As String) As Boolean
     Function OffersSettings(entryId As String) As Boolean

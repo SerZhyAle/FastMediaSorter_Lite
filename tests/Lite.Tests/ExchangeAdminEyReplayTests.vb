@@ -260,13 +260,50 @@ Public Class ExchangeAdminEyReplayTests
         Dim stream As ExchangeTranscriptStream = doc.Transcript("admin-ey").StreamNamed("admin-reply-codes")
         Dim seenCodes As New HashSet(Of String)(StringComparer.Ordinal)
 
-        Using lock As LockStepStream = stream.LockStep()
+        Dim allSteps As List(Of ExchangeTranscriptStep) = stream.Replayable()
+        Dim carriedSteps As New List(Of ExchangeTranscriptStep)()
+        Dim nextReqId As Long = 1
+        Dim iStep As Integer = 0
+        While iStep < allSteps.Count
+            If allSteps(iStep).Kind = ExchangeStepKind.ClientFrame AndAlso allSteps(iStep).FrameType() = "admin-request" Then
+                Dim reqOp As String
+                Using reqDoc As JsonDocument = JsonDocument.Parse(allSteps(iStep).Json)
+                    reqOp = reqDoc.RootElement.GetProperty("op").GetString()
+                End Using
+                If Not ExchangeAdminWire.IsCarried(reqOp) Then
+                    Dim uncarriedOp As String = reqOp
+                    Using rig As New ExchangeAdminRig()
+                        Await Assert.ThrowsAsync(Of ArgumentException)(
+                            Function() rig.CallOpAsync(uncarriedOp, Function(tok As String, id As Long) New ExchangeEnvelope(ExchangeAdminWire.TypeRequest).SetNumber("id", id).SetText("token", tok).SetText("op", uncarriedOp)))
+                    End Using
+                    Dim replyEnv As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(allSteps(iStep + 1).Json))
+                    Dim parsedReply As ExchangeAdminWireReply = ExchangeAdminWire.ReadReply(replyEnv, Nothing)
+                    Assert.Equal(ExchangeAdminWireReplyKind.Failed, parsedReply.Kind)
+                    Assert.DoesNotContain("free text", parsedReply.Detail)
+                    seenCodes.Add(parsedReply.Code)
+                    iStep += 2
+                    Continue While
+                End If
+                Dim renumberedReq As String = System.Text.RegularExpressions.Regex.Replace(allSteps(iStep).Json, """id"":\d+", """id"":" & nextReqId.ToString(CultureInfo.InvariantCulture))
+                Dim renumberedRep As String = System.Text.RegularExpressions.Regex.Replace(allSteps(iStep + 1).Json, """id"":\d+", """id"":" & nextReqId.ToString(CultureInfo.InvariantCulture))
+                carriedSteps.Add(New ExchangeTranscriptStep(stream.Name, allSteps(iStep).Number, allSteps(iStep).Kind, allSteps(iStep).Direction, renumberedReq, Tx.FrameOf(renumberedReq), allSteps(iStep).Note))
+                carriedSteps.Add(New ExchangeTranscriptStep(stream.Name, allSteps(iStep + 1).Number, allSteps(iStep + 1).Kind, allSteps(iStep + 1).Direction, renumberedRep, Tx.FrameOf(renumberedRep), allSteps(iStep + 1).Note))
+                nextReqId += 1
+                iStep += 2
+                Continue While
+            End If
+            carriedSteps.Add(allSteps(iStep))
+            iStep += 1
+        End While
+        Dim carriedStream As New ExchangeTranscriptStream(stream.Name, stream.Transport, stream.Purpose, carriedSteps)
+
+        Using lock As LockStepStream = carriedStream.LockStep()
             Using rig As New ExchangeAdminRig()
                 rig.Plain(lock)
                 Dim signIn As ExchangeRemoteAdminSignIn = Await K.Within(rig.SignInAsync(K.Password()), "reply-codes sign-in")
                 Assert.Equal(ExchangeRemoteAdminSignInKind.SignedIn, signIn.Kind)
 
-                Dim steps As List(Of ExchangeTranscriptStep) = stream.Replayable()
+                Dim steps As List(Of ExchangeTranscriptStep) = carriedStream.Replayable()
                 For i As Integer = 0 To steps.Count - 1
                     If steps(i).Kind <> ExchangeStepKind.ClientFrame OrElse steps(i).FrameType() <> "admin-request" Then Continue For
                     Dim opName As String

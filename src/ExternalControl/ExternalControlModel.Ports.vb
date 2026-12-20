@@ -90,6 +90,8 @@ Partial Public NotInheritable Class ExternalControlModel
         If outcome Is Nothing OrElse outcome.Answer Is Nothing Then Return String.Empty
         Dim refusal As String = ExternalControlWords.RefusalRowText(outcome.Row)
         If Not String.IsNullOrEmpty(refusal) Then Return refusal
+        ' the pressed answer of a `device ask`, or why the question was not sent
+        If outcome.Sent IsNot Nothing AndAlso outcome.Sent.Detail.Length > 0 Then Return outcome.Sent.Detail
         If outcome.Answer.Status = RemoteControlStatus.Done Then
             Dim data As String = ExternalControlWords.DataLine(outcome.Answer.DataJson)
             If data.Length > 0 Then Return data

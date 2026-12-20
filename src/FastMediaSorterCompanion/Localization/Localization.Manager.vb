@@ -403,9 +403,6 @@ Partial Public NotInheritable Class Localization
             "Edit", "Редагувати", "Bearbeiten", "Modifica", "Editar", "Modifier",
             "Editar", "تعديل", "संपादित करें", "সম্পাদনা", "ترمیم", "编辑")
 
-        Add("Название",
-            "Name", "Назва", "Name", "Nome", "Nombre", "Nom", "Nome",
-            "الاسم", "नाम", "নাম", "نام", "名称")
 
         Add("Тип",
             "Type", "Тип", "Typ", "Tipo", "Tipo", "Type", "Tipo",
@@ -523,19 +520,6 @@ Partial Public NotInheritable Class Localization
             "সহযোগী প্রক্রিয়ার সাথে যোগাযোগ করা যায়নি।", "معاون عمل سے رابطہ نہ ہو سکا۔",
             "无法与配套进程通信。")
 
-        Add("Автозапуском управляет Windows (пакет из Store).",
-            "Autostart is managed by Windows (Store package).",
-            "Автозапуском керує Windows (пакет зі Store).",
-            "Der Autostart wird von Windows verwaltet (Store-Paket).",
-            "L'avvio automatico è gestito da Windows (pacchetto dello Store).",
-            "El inicio automático lo gestiona Windows (paquete de la Store).",
-            "Le démarrage automatique est géré par Windows (paquet du Store).",
-            "A inicialização automática é gerenciada pelo Windows (pacote da Store).",
-            "يدير Windows التشغيل التلقائي (حزمة من المتجر).",
-            "स्वतः-प्रारंभ Windows द्वारा नियंत्रित है (Store पैकेज)।",
-            "স্বয়ংক্রিয় সূচনা Windows দ্বারা নিয়ন্ত্রিত (Store প্যাকেজ)।",
-            "خودکار آغاز Windows کے زیرِ انتظام ہے (Store پیکیج)۔",
-            "自动启动由 Windows 管理（应用商店包）。")
 
         Add("Роутер: не определён",
             "Router: unknown", "Роутер: не визначено", "Router: unbekannt", "Router: sconosciuto",
@@ -787,15 +771,6 @@ Partial Public NotInheritable Class Localization
             "Stockage photo", "Fototeca", "مخزن الصور", "फ़ोटो संग्रह",
             "ফটো সংগ্রহ", "تصاویر کا ذخیرہ", "照片存储")
 
-        Add("Документы",
-            "Documents", "Документи", "Dokumente", "Documenti", "Documentos", "Documents",
-            "Documentos", "المستندات", "दस्तावेज़", "নথি", "دستاویزات", "文档")
-
-        Add("Все файлы",
-            "All files", "Усі файли", "Alle Dateien", "Tutti i file", "Todos los archivos",
-            "Tous les fichiers", "Todos os arquivos", "كل الملفات", "सभी फ़ाइलें",
-            "সব ফাইল", "تمام فائلیں", "所有文件")
-
         ' --- the compact window: section headers, header strip, settings ----------
         ' SPECIFICATION_SHARE_MANAGER_COMPACT_WINDOW.md §5. The three section titles are
         ' short ON PURPOSE - they are measured at the minimum window width in all thirteen
@@ -901,10 +876,6 @@ Partial Public NotInheritable Class Localization
             "Impostazioni del gestore", "Ajustes del gestor", "Paramètres du gestionnaire",
             "Configurações do gerenciador", "إعدادات المدير", "मैनेजर सेटिंग्स",
             "ম্যানেজার সেটিংস", "مینیجر کی ترتیبات", "管理器设置")
-
-        Add("Запуск",
-            "Startup", "Запуск", "Start", "Avvio", "Inicio", "Démarrage", "Inicialização",
-            "بدء التشغيل", "स्टार्टअप", "স্টার্টআপ", "اسٹارٹ اپ", "启动")
 
         Add("Сеть",
             "Network", "Мережа", "Netzwerk", "Rete", "Red", "Réseau", "Rede",
@@ -1185,6 +1156,21 @@ Partial Public NotInheritable Class Localization
             "Windows ফায়ারওয়ালে পোর্ট খোলা যায়নি।",
             "Windows فائر وال میں پورٹ نہیں کھولا جا سکا۔",
             "无法在 Windows 防火墙中打开该端口。")
+
+        ' FMSWIN-0950: SCHEDULED-OPERATIONS rule 1, the refusal of a packaged copy.
+        Add("Копия из Store не может хранить список операций внутри AppData. Укажите другую папку.",
+            "The Store copy cannot keep the operation list inside AppData. Choose another folder.",
+            "Копія зі Store не може зберігати список операцій усередині AppData. Вкажіть іншу папку.",
+            "Die Store-Version kann die Aufgabenliste nicht innerhalb von AppData speichern. Wählen Sie einen anderen Ordner.",
+            "La copia dello Store non può conservare l'elenco delle operazioni in AppData. Scegliere un'altra cartella.",
+            "La copia de la Store no puede guardar la lista de operaciones dentro de AppData. Elija otra carpeta.",
+            "La copie du Store ne peut pas conserver la liste des opérations dans AppData. Choisissez un autre dossier.",
+            "A cópia da Store não pode manter a lista de operações dentro de AppData. Escolha outra pasta.",
+            "لا يمكن لنسخة Store حفظ قائمة العمليات داخل AppData. اختر مجلدًا آخر.",
+            "Store वाली कॉपी कार्रवाइयों की सूची AppData के अंदर नहीं रख सकती। कोई दूसरा फ़ोल्डर चुनें।",
+            "Store থেকে পাওয়া কপি AppData-র ভেতরে অপারেশনের তালিকা রাখতে পারে না। অন্য একটি ফোল্ডার বেছে নিন।",
+            "Store والی کاپی کارروائیوں کی فہرست AppData کے اندر نہیں رکھ سکتی۔ کوئی دوسرا فولڈر منتخب کریں۔",
+            "Store 版本无法在 AppData 内保存操作列表。请选择其他文件夹。")
 
     End Sub
 

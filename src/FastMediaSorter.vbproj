@@ -6,6 +6,10 @@
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
     <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
     <ProjectGuid>{266169F5-C474-4ED0-90B6-66CAE8275FB7}</ProjectGuid>
+    <!-- Do not remove: the C# Dev Kit exports EnableProjectDataOnBuild=true into the VS Code
+         terminal and hooks its targets into every build. They run a .NET task that an
+         old-style project cannot host under MSBuild.exe, so the whole build fails. -->
+    <EnableProjectDataOnBuild>false</EnableProjectDataOnBuild>
     <OutputType>WinExe</OutputType>
     <StartupObject>fmsl.My.MyApplication</StartupObject>
     <RootNamespace>fmsl</RootNamespace>
@@ -310,6 +314,7 @@
     </Compile>
     <Compile Include="Localization\Localization.LiveBroadcast.vb" />
     <Compile Include="FileManager.vb" />
+    <Compile Include="FileDoCli.vb" />
     <Compile Include="WebVideoMarkup.vb" />
     <Compile Include="HqPictureBox.vb" />
     <Compile Include="Image_Panel_Form.vb">

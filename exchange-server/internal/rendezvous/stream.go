@@ -177,7 +177,17 @@ func (st *Stream) Send(e wire.Envelope) error {
 
 // WriteRaw writes bytes under the write deadline.
 func (st *Stream) WriteRaw(b []byte) error {
-	_ = st.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	return st.WriteRawWithTimeout(b, writeTimeout)
+}
+
+// WriteRawWithTimeout writes bytes under an explicit write deadline (used for bounded best-effort
+// notifications such as `session-replaced` on TLS and WebSocket control streams).
+func (st *Stream) WriteRawWithTimeout(b []byte, timeout time.Duration) error {
+	if ws, ok := st.conn.(*wsConn); ok {
+		_, err := ws.writeWithTimeout(b, timeout)
+		return err
+	}
+	_ = st.conn.SetWriteDeadline(time.Now().Add(timeout))
 	_, err := st.conn.Write(b)
 	_ = st.conn.SetWriteDeadline(time.Time{})
 	return err
@@ -426,11 +436,12 @@ func (st *Stream) refuseVersion(err error) {
 // through a bounded queue and one writer goroutine, so the directory pushing a `changed` to many
 // subscribers never waits on a socket; reads belong to the backend's loop (Next).
 type ControlStream struct {
-	st   *Stream
-	sess *Session
-	out  chan []byte
-	done chan struct{}
-	once sync.Once
+	st          *Stream
+	sess        *Session
+	out         chan []byte
+	done        chan struct{}
+	once        sync.Once
+	replaceOnce sync.Once
 	// A removed device's control stream may now carry only its synchronous removal response.
 	finalReply atomic.Bool
 	// heard is the engine-clock time (UnixNano) of the last envelope read from the device on this
@@ -439,6 +450,11 @@ type ControlStream struct {
 	// wmu makes one frame one write: the writer goroutine and SendSync never interleave.
 	wmu sync.Mutex
 }
+
+// replacedWriteTimeout bounds the best-effort `session-replaced` write and close on a superseded
+// control stream (DEVICE-EXCHANGE 1.41 item IJ, WEB-BINDING.md "Close"). A variable only so tests
+// can tighten it.
+var replacedWriteTimeout = 500 * time.Millisecond
 
 func newControl(st *Stream, sess *Session) *ControlStream {
 	cs := &ControlStream{st: st, sess: sess, out: make(chan []byte, QueueLen), done: make(chan struct{})}
@@ -567,6 +583,71 @@ func (cs *ControlStream) Close() {
 		close(cs.done)
 		cs.st.Close()
 	})
+}
+
+// CloseReplaced sends best-effort `session-replaced` with a short bounded write deadline and then
+// closes the superseded stream on its own goroutine so the replacement stream and directory lock
+// never block (DEVICE-EXCHANGE 1.41 section 65 item IJ). Implements directory.ReplaceNotifier.
+func (cs *ControlStream) CloseReplaced() {
+	cs.finalReply.Store(true)
+	cs.replaceOnce.Do(func() {
+		go cs.sendReplacedAndClose()
+	})
+}
+
+// CloseReplacedSync sends best-effort `session-replaced` synchronously on the superseded stream's
+// own goroutine before returning to `defer cs.Close()` (used for superseded silent streams, item HP).
+func (cs *ControlStream) CloseReplacedSync() {
+	cs.finalReply.Store(true)
+	cs.replaceOnce.Do(func() {
+		cs.sendReplacedAndClose()
+	})
+}
+
+func (cs *ControlStream) sendReplacedAndClose() {
+	timeout := replacedWriteTimeout
+	frame, err := wire.EncodeFrame(&wire.SessionReplaced{}, wire.MaxFrameAuth)
+	if err != nil {
+		cs.abort()
+		return
+	}
+	deadline := time.Now().Add(timeout)
+	var timedOut atomic.Bool
+	timer := time.AfterFunc(timeout, func() {
+		timedOut.Store(true)
+		cs.abort()
+	})
+	defer timer.Stop()
+
+	cs.wmu.Lock()
+	select {
+	case <-cs.done:
+		cs.wmu.Unlock()
+		return
+	default:
+	}
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		cs.wmu.Unlock()
+		cs.abort()
+		return
+	}
+	err = cs.st.WriteRawWithTimeout(frame, remaining)
+	cs.wmu.Unlock()
+
+	if err != nil || timedOut.Load() {
+		cs.abort()
+		return
+	}
+	if ws, ok := cs.st.conn.(*wsConn); ok {
+		rem := time.Until(deadline)
+		if rem <= 0 {
+			cs.abort()
+			return
+		}
+		ws.closeReplaced(rem)
+	}
+	cs.Close()
 }
 
 // Abort ends the stream without waiting for anything: the raw connection is closed at once and the

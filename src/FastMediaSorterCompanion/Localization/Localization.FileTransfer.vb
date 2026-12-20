@@ -15,13 +15,6 @@ Partial Public NotInheritable Class Localization
             "Received {1} files from {0}", "Отримано файлів із пристрою {0}: {1}", "{1} Dateien von {0} erhalten", "Ricevuti {1} file da {0}",
             "Recibidos {1} archivos de {0}", "{1} fichiers reçus de {0}", "Recebidos {1} arquivos de {0}", "تم استلام {1} ملفات من {0}",
             "{0} से {1} फ़ाइलें प्राप्त हुईं", "{0} থেকে {1}টি ফাইল পাওয়া গেছে", "{0} سے {1} فائلیں موصول ہوئیں", "已收到来自 {0} 的 {1} 个文件")
-        Add("Поток управления с сервером не подключён.",
-            "The control stream to the exchange server is not connected.", "Потік керування із сервером обміну не підключено.",
-            "Der Steuerungsstream zum Austauschserver ist nicht verbunden.", "Il flusso di controllo con il server di scambio non è connesso.",
-            "El flujo de control con el servidor de intercambio no está conectado.", "Le flux de contrôle vers le serveur d'échange n'est pas connecté.",
-            "O fluxo de controle com o servidor de troca não está conectado.", "تيار التحكم مع خادم التبادل غير متصل.",
-            "एक्सचेंज सर्वर से नियंत्रण स्ट्रीम कनेक्ट नहीं है।", "এক্সচেঞ্জ সার্ভারের কন্ট্রোল স্ট্রিম সংযুক্ত নয়।",
-            "ایکسچینج سرور کے ساتھ کنٹرول اسٹریم منسلک نہیں ہے۔", "尚未连接到交换服务器控制流。")
         Add("Передача файлов отключена на этом сервере обмена.",
             "Targeted file transfers are not supported by this exchange server.", "Цільове передавання файлів не підтримується цим сервером обміну.",
             "Gezielte Dateiübertragungen werden von diesem Austauschserver nicht unterstützt.", "Il trasferimento mirato di file non è supportato da questo server di scambio.",
@@ -68,13 +61,6 @@ Partial Public NotInheritable Class Localization
             "ডেলিভারির অপেক্ষার সময় শেষ; স্থানান্তরটি সার্ভারে সারিতেই রয়ে গেছে: {0}",
             "ترسیل کے انتظار کا وقت ختم ہو گیا؛ منتقلی سرور کی قطار میں باقی ہے: {0}",
             "等待送达超时；传输仍留在服务器队列中：{0}")
-        Add("Отсутствует собственный ключ шифрования этого устройства.",
-            "This device is missing its own sealing key.", "У цього пристрою відсутній власний ключ шифрування.",
-            "Diesem Gerät fehlt der eigene Verschlüsselungsschlüssel.", "A questo dispositivo manca la propria chiave di crittografia.",
-            "A este dispositivo le falta su propia clave de cifrado.", "Cet appareil ne dispose pas de sa propre clé de chiffrement.",
-            "Este dispositivo não possui sua própria chave de criptografia.", "هذا الجهاز يفتقد مفتاح التشفير الخاص به.",
-            "इस डिवाइस की अपनी एन्क्रिप्शन कुंजी उपलब्ध नहीं है।", "এই ডিভাইসটির নিজস্ব এনক্রিপশন কী অনুপস্থিত।",
-            "اس آلے کی اپنی خفیہ کاری کلید غائب ہے۔", "此设备缺少自己的加密密钥。")
         Add("Не удалось прочитать или отправить выбранные файлы.",
             "Could not read or upload the selected files.", "Не вдалося прочитати або завантажити вибрані файли.",
             "Die ausgewählten Dateien konnten nicht gelesen oder hochgeladen werden.", "Impossibile leggere o caricare i file selezionati.",

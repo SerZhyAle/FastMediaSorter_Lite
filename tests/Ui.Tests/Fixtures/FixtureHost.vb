@@ -61,10 +61,12 @@ Friend NotInheritable Class FixtureHost
     End Sub
 
     Friend Shared Function ForViewer() As FixtureHost
+        Fixtures.PageBodyGuard.RestoreDefaultSettingsBody()
         Return New FixtureHost(isManager:=False)
     End Function
 
     Friend Shared Function ForManager() As FixtureHost
+        Fixtures.PageBodyGuard.RestoreDefaultSettingsBody()
         Return New FixtureHost(isManager:=True)
     End Function
 
@@ -303,32 +305,32 @@ Friend NotInheritable Class FixtureHost
         Directory.CreateDirectory(srcDir)
         Directory.CreateDirectory(dstDir)
 
-        Dim engine As New Global.FastMediaSorterCompanion.ScheduledEngine(
-            New Global.FastMediaSorterCompanion.ScheduledStore(folder),
-            New Global.FastMediaSorterCompanion.ScheduledJournal(folder),
-            New Global.FastMediaSorterCompanion.ScheduledServices With {
+        Dim engine As New Global.Sza.ScheduledKit.ScheduledEngine(
+            New Global.Sza.ScheduledKit.ScheduledStore(folder),
+            New Global.Sza.ScheduledKit.ScheduledJournal(folder),
+            New Global.Sza.ScheduledKit.ScheduledServices With {
                 .Clock = Function() New DateTime(2026, 11, 25, 12, 0, 0, DateTimeKind.Unspecified)
             })
 
         Dim featureOn As Boolean = Not String.Equals(state, "off", StringComparison.OrdinalIgnoreCase)
 
         If String.Equals(state, "filled", StringComparison.OrdinalIgnoreCase) Then
-            Dim actions As Global.FastMediaSorterCompanion.ScheduledAction() = {
-                Global.FastMediaSorterCompanion.ScheduledAction.Copy,
-                Global.FastMediaSorterCompanion.ScheduledAction.Move,
-                Global.FastMediaSorterCompanion.ScheduledAction.Backup,
-                Global.FastMediaSorterCompanion.ScheduledAction.Copy,
-                Global.FastMediaSorterCompanion.ScheduledAction.Move,
-                Global.FastMediaSorterCompanion.ScheduledAction.Backup
+            Dim actions As Global.Sza.ScheduledKit.ScheduledAction() = {
+                Global.Sza.ScheduledKit.ScheduledAction.Copy,
+                Global.Sza.ScheduledKit.ScheduledAction.Move,
+                Global.Sza.ScheduledKit.ScheduledAction.Backup,
+                Global.Sza.ScheduledKit.ScheduledAction.Copy,
+                Global.Sza.ScheduledKit.ScheduledAction.Move,
+                Global.Sza.ScheduledKit.ScheduledAction.Backup
             }
             For i As Integer = 0 To 5
-                Dim op As New Global.FastMediaSorterCompanion.ScheduledOperation With {
+                Dim op As New Global.Sza.ScheduledKit.ScheduledOperation With {
                     .Id = "op-" & (i + 1).ToString(CultureInfo.InvariantCulture),
                     .Name = "Scheduled task " & (i + 1).ToString(CultureInfo.InvariantCulture),
                     .Enabled = (i < 4),
                     .Action = actions(i),
-                    .Source = New Global.FastMediaSorterCompanion.ScheduledLocation With {.Path = srcDir},
-                    .Destination = New Global.FastMediaSorterCompanion.ScheduledLocation With {.Path = dstDir}
+                    .Source = New Global.Sza.ScheduledKit.ScheduledLocation With {.Path = srcDir},
+                    .Destination = New Global.Sza.ScheduledKit.ScheduledLocation With {.Path = dstDir}
                 }
                 engine.Upsert(op)
             Next

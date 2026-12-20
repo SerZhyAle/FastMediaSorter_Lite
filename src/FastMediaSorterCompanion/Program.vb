@@ -132,8 +132,17 @@ Friend Module Program
             Return
         End If
         ManagerAskKitSeam.Install()
+        FmsWinProductExchangeHost.Install() ' FMSWIN-0900: the product side of the exchange kit's host seam
+        ShareManagerScheduledHost.Install() ' FMSWIN-0941: the Share Manager's side of the scheduled kit's host seam
         Connection_Diagnosis_Dialog.KitDoor = AddressOf ConnectionDiagnosisDialogs.RunAndShowAsync
         AppFileLogger.Initialize()
+        ' FMSWIN-0956: the service image the system starts and the elevated register / password helpers answer here, before
+        ' the command client, the mutex or any window.
+        Dim serviceExit As Integer = 0
+        If ShareManagerScheduledHost.TryRunServiceSwitch(args, serviceExit) Then
+            Environment.ExitCode = serviceExit
+            Return
+        End If
         ' APP-COMMANDS (ticket L0316): a command line that IS a command (a verb word that names no file) is answered here, or
         ' handed to the running manager, before the mutex is touched or anything is shown. Every other line - the empty one,
         ' --tray, a folder, each spelling the program shipped - is sorted below exactly as it always was.
@@ -144,6 +153,8 @@ Friend Module Program
         End If
         ' A manager a command started carries a mark (APP-COMMANDS item AC); it is read once and not passed on.
         AppCommands.ColdStartHandOff.TakeMark()
+        ' SIBLING-INVOCATION rule 1 (FMSWIN-0907): a hand-copied copy writes its install record at first start.
+        AppCommands.SiblingInstallRecord.EnsureAtFirstStart(AppCommands.SiblingInstallRecord.ShareManagerProductId, AppCommands.ShareManagerCommandTable.CliVersion)
         ' What only this program knows (host mode, the worker's reachability), for the hosting report
         ' of "Send the log to the author" (ticket 182 L-4) - registered before anything can ask.
         HostingContext.Register()
@@ -185,6 +196,18 @@ Friend Module Program
         ' failure is never "first" - that used to start a second tray icon and a second manager
         ' over one worker pipe, with nothing in the log.
         Dim role As InstanceRole = InstanceOwnership.Decide(createdNew, mutexFailure)
+        ' FMSWIN-0980: the mutex above is per Windows session, so it cannot see a same-user
+        ' manager in another session (RDP plus a lab or service session). A second one would sign
+        ' in with the same device identity and flap the account connection, so it takes the
+        ' Existing role here: forward where reachable, otherwise refuse - never connect.
+        Dim crossSessionSecond As Boolean = False
+        If role = InstanceRole.Primary Then
+            crossSessionSecond = CrossSessionGuard.SameUserCopyInOtherSession()
+            If crossSessionSecond Then
+                role = InstanceRole.Existing
+                AppFileLogger.WriteLine("Share Manager already running in another session for this user: refusing a second connection")
+            End If
+        End If
         If role <> InstanceRole.Primary Then AppCommands.ColdStartHandOff.Withdraw()
         If InstanceOwnership.IsUnexpected(mutexFailure) Then
             AppFileLogger.LogException("Share Manager single-instance mutex", mutexFailure)
@@ -204,10 +227,14 @@ Friend Module Program
 
             If role = InstanceRole.Existing Then
                 ' Another instance already owns the tray - forward our intent to it and exit.
-                ' Never start a competing manager: if it cannot be reached, say so.
+                ' Never start a competing manager: if it cannot be reached, say so. A silent
+                ' logon launch that found a manager already up forwards NOTHING and stays quiet,
+                ' so only a visible cross-session launch is told (FMSWIN-0980).
                 If payload.Length > 0 Then
                     Dim forwarded As ForwardOutcome = ForwardToRunningInstance(payload)
                     If forwarded <> ForwardOutcome.Delivered Then ReportForwardFailure()
+                ElseIf crossSessionSecond AndAlso Not silentTray Then
+                    ReportForwardFailure()
                 End If
                 Return
             End If
@@ -259,6 +286,10 @@ Friend Module Program
             ' AutostartManager.ShouldOfferAutostart. Must run AFTER the migration above so
             ' it reads the migrated value instead of racing it.
             AutostartManager.OfferForSystemServiceHostOnce()
+
+            ' FMSWIN-0956: a registered scheduled-operations service runs a private copy of this exe; after an upgrade it
+            ' is brought up to date here, without elevation. A no-op when no service is registered.
+            ShareManagerScheduledHost.RefreshServiceImageInBackground()
 
             EnsureUiInitialized()
 

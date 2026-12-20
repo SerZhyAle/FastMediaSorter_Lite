@@ -661,6 +661,138 @@ Friend NotInheritable Class ExternalControlControllerHost
         End If
     End Function
 
+    ''' <summary>One waiting question per device (FMSWIN-0909); cancelling its source withdraws it.</summary>
+    Private ReadOnly _questions As New Dictionary(Of String, CancellationTokenSource)(StringComparer.Ordinal)
+
+    ''' <summary>True while a question this controller sent to the device waits for its answer.</summary>
+    Public Function IsQuestionWaiting(deviceId As String) As Boolean
+        SyncLock _gate
+            Return _questions.ContainsKey(If(deviceId, String.Empty))
+        End SyncLock
+    End Function
+
+    ''' <summary>C2 withdraw (rule 30): stops the wait; the fan-out then sends `device ask-cancel` to the device.</summary>
+    Public Sub WithdrawQuestion(deviceId As String)
+        Dim stopper As CancellationTokenSource = Nothing
+        SyncLock _gate
+            _questions.TryGetValue(If(deviceId, String.Empty), stopper)
+        End SyncLock
+        Try
+            stopper?.Cancel()
+        Catch ex As ObjectDisposedException
+            ' the question ended in the meantime: nothing to withdraw
+        End Try
+    End Sub
+
+    ''' <summary>C2 (rule 30): asks the chosen device one question with two to four answers and keeps the result under `g-find`
+    ''' and in C3. The sending, the wait and the withdrawal are <see cref="RemoteControlPhoneAsk"/>'s. Arguments that do not keep
+    ''' rule 30 send nothing and are explained under the group.</summary>
+    Public Async Function AskQuestionAsync(questionText As String, options As IReadOnlyList(Of String), timeoutSeconds As Integer) As Task
+        Dim device As RemoteControlTargetDevice = ChosenDevice()
+        If device Is Nothing Then Return
+        Dim key As String = GroupKey(device.DeviceId, ExternalControlPanelGroupKind.Find)
+        Dim question As RemoteControlPhoneQuestion = Nothing
+        If RemoteControlPhoneQuestion.TryCreate(ExchangeIds.NewId(), questionText, options, timeoutSeconds, question) IsNot Nothing Then
+            Dim bad As RemoteControlAnswer = RemoteControlAnswer.Create(RemoteControlStatus.Refused, 2, "bad-argument", Nothing, Nothing)
+            Dim why As String = Localization.TF(
+                "Напишите вопрос (до {0} знаков) и от {1} до {2} разных ответов (до {3} знаков). Ждать можно от {4} до {5} секунд.",
+                RemoteControlPhoneQuestion.MaxQuestionChars, RemoteControlPhoneQuestion.MinOptions, RemoteControlPhoneQuestion.MaxOptions,
+                RemoteControlPhoneQuestion.MaxOptionChars, RemoteControlPhoneQuestion.MinimumSeconds, RemoteControlPhoneQuestion.MaximumSeconds)
+            SyncLock _gate
+                _groupLastVerbs(key) = RemoteControlPhoneQuestion.AskVerb
+                _groupAnswers(key) = RemoteControlSendOutcome.OfAnswer(bad, RemoteControlRefusalRow.None,
+                    RemoteControlSentCommand.OfAnswer(DateTimeOffset.UtcNow, device.DeviceId, device.DeviceName,
+                                                      RemoteControlPhoneQuestion.AskVerb, bad, why))
+            End SyncLock
+            RaiseChanged()
+            Return
+        End If
+
+        Dim stopper As New CancellationTokenSource()
+        SyncLock _gate
+            If _questions.ContainsKey(device.DeviceId) Then
+                stopper.Dispose()
+                Return
+            End If
+            _questions(device.DeviceId) = stopper
+            Dim running As Integer = 0
+            _groupAsks.TryGetValue(key, running)
+            _groupAsks(key) = running + 1
+            _groupLastVerbs(key) = RemoteControlPhoneQuestion.AskVerb
+        End SyncLock
+        RaiseChanged()
+
+        Dim outcome As RemoteControlSendOutcome
+        Try
+            Dim result As PhoneQuestionResult = Await RemoteControlPhoneAsk.AskAsync(
+                question, New RemoteControlTargetDevice() {device}, AddressOf QuestionCarrier, 0, stopper.Token).ConfigureAwait(False)
+            outcome = QuestionOutcome(device, result)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            outcome = QuestionOutcome(device, Nothing)
+            Log.Invoke("External control: the question could not be sent (" & ex.GetType().Name & ")")
+        Finally
+            SyncLock _gate
+                _questions.Remove(device.DeviceId)
+                Dim running As Integer = 0
+                If _groupAsks.TryGetValue(key, running) AndAlso running > 1 Then
+                    _groupAsks(key) = running - 1
+                Else
+                    _groupAsks.Remove(key)
+                End If
+            End SyncLock
+            stopper.Dispose()
+        End Try
+
+        SyncLock _gate
+            _groupAnswers(key) = outcome
+            _groupLastVerbs(key) = RemoteControlPhoneQuestion.AskVerb
+            _sent.Insert(0, outcome.Sent)
+            If _sent.Count > SentLimit Then _sent.RemoveRange(SentLimit, _sent.Count - SentLimit)
+        End SyncLock
+        Log.Invoke("FMSWIN-0909 probe: question ended " & outcome.Sent.OutcomeToken)
+        RaiseChanged()
+
+        If outcome.Row = RemoteControlRefusalRow.NotPermitted Then
+            _cache.Forget(device.DeviceId)
+            Await LoadCommandsAsync(CancellationToken.None, forceRefresh:=True).ConfigureAwait(False)
+        End If
+    End Function
+
+    Private Function QuestionCarrier(device As RemoteControlTargetDevice) As IRemoteCommandCarrier
+        Try
+            Return Me.CarrierOf?.Invoke(device)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Log.Invoke("External control: the carrier could not be made (" & ex.GetType().Name & ")")
+            Return Nothing
+        End Try
+    End Function
+
+    ''' <summary>The end of one question as the window words every verb's answer: rule 30's three outcomes from the fan-out,
+    ''' anything else from the device's own reply.</summary>
+    Private Shared Function QuestionOutcome(device As RemoteControlTargetDevice, result As PhoneQuestionResult) As RemoteControlSendOutcome
+        Dim answer As RemoteControlAnswer
+        Dim detail As String = Nothing
+        Dim row As RemoteControlRefusalRow = RemoteControlRefusalRow.None
+        Select Case If(result Is Nothing, PhoneQuestionOutcomes.Failed, result.Outcome)
+            Case PhoneQuestionOutcomes.Answered
+                answer = RemoteControlAnswer.Done()
+                detail = result.Answer
+            Case PhoneQuestionOutcomes.NoReply
+                answer = RemoteControlAnswer.Create(RemoteControlStatus.Failed, 2, "no-reply", Nothing, Nothing)
+            Case PhoneQuestionOutcomes.Withdrawn
+                answer = RemoteControlAnswer.Create(RemoteControlStatus.Refused, 16, "ask-withdrawn", Nothing, Nothing)
+            Case Else
+                Dim reply As RemoteControlSendOutcome = If(result Is Nothing OrElse result.Targets.Count = 0, Nothing, result.Targets(0).Reply)
+                If reply IsNot Nothing AndAlso reply.Answer IsNot Nothing AndAlso
+                   reply.Answer.Status <> RemoteControlStatus.Done AndAlso reply.Answer.Status <> RemoteControlStatus.Accepted Then Return reply
+                answer = RemoteControlAnswer.Failed(Nothing, Nothing)
+                If result IsNot Nothing AndAlso result.Outcome = PhoneQuestionOutcomes.Unreachable Then row = RemoteControlRefusalRow.Unavailable
+        End Select
+        Return RemoteControlSendOutcome.OfAnswer(answer, row,
+            RemoteControlSentCommand.OfAnswer(DateTimeOffset.UtcNow, device.DeviceId, device.DeviceName,
+                                              RemoteControlPhoneQuestion.AskVerb, answer, detail))
+    End Function
+
     Private Shared Function ListVerbForRowAction(verbName As String) As String
         Select Case verbName
             Case "broadcast stop" : Return "broadcast list"

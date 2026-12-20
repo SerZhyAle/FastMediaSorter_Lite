@@ -12,8 +12,10 @@
     every project and solution file of the tree for references to the kit's source
     project (src/UiKit/Sza.UiKit.vbproj).
 
-    Holds that: every consumer names <PackageReference Include="Sza.UiKit" Version="..">
-    with one identical pinned version and holds no project reference to the kit's source;
+    Holds that: every consumer (src/ScheduledKit too, where the tree has it) names
+    <PackageReference Include="Sza.UiKit" Version=".."> with one identical pinned version,
+    equal to the <Version> of src/UiKit (the pack step produces no other one on a clean
+    checkout, FMSWIN-0949), and holds no project reference to the kit's source;
     no kit source is compiled into the program (the Modern glob keeps its ..\UiKit\**
     exclude, the Companion lists no kit path - ..\UiKitHost\** is program-side host code);
     the net48 fallback lists no kit file at all; the local feed dist\nuget is registered
@@ -64,8 +66,13 @@ $nugetConfig = Join-Path $Root 'nuget.config'
 $buildPs1    = Join-Path $Root 'build.ps1'
 $releaseYml  = Join-Path $Root '.github\workflows\release.yml'
 $gitignore   = Join-Path $Root '.gitignore'
+$kitPath     = Join-Path $Root 'src\UiKit\Sza.UiKit.vbproj'
+$schedPath   = Join-Path $Root 'src\ScheduledKit\Sza.ScheduledKit.vbproj'
 
-foreach ($p in @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath, $net48Path, $nugetConfig, $buildPs1, $releaseYml, $gitignore)) {
+$consumers = @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath)
+if (Test-Path -LiteralPath $schedPath -PathType Leaf) { $consumers += $schedPath }
+
+foreach ($p in @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath, $net48Path, $nugetConfig, $buildPs1, $releaseYml, $gitignore, $kitPath)) {
     if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
         Exit-Verdict 'Test-UiKitConsumption' 2 "required input missing: $($p.Substring($Root.Length + 1))"
     }
@@ -78,7 +85,7 @@ $problems = [Collections.Generic.List[string]]::new()
 $rxPackage = '<PackageReference\s+Include="Sza\.UiKit"\s+Version="([^"]*)"'
 $rxKitProjectRef = '<ProjectReference\s+Include="[^"]*Sza\.UiKit\.vbproj"'
 $pinned = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-foreach ($p in @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath)) {
+foreach ($p in $consumers) {
     $rel = $p.Substring($Root.Length + 1)
     $text = [IO.File]::ReadAllText($p)
     $m = [regex]::Match($text, $rxPackage)
@@ -101,6 +108,16 @@ foreach ($consumerFile in Get-ChildItem -LiteralPath $nativeConsumerDir -Recurse
 }
 if ($pinned.Count -gt 1) {
     $problems.Add("the pinned Sza.UiKit version splits across consumers: $(@($pinned | Sort-Object) -join ', ') - one version, everywhere")
+}
+$kitVersion = [regex]::Match([IO.File]::ReadAllText($kitPath), '<Version>\s*([^<\s]+)\s*</Version>')
+if (-not $kitVersion.Success) {
+    Exit-Verdict 'Test-UiKitConsumption' 2 'src\UiKit\Sza.UiKit.vbproj declares no <Version> to compare the pins with'
+}
+$kitVersion = $kitVersion.Groups[1].Value
+foreach ($pin in $pinned) {
+    if ($pin -cne $kitVersion) {
+        $problems.Add("consumers pin Sza.UiKit $pin but src\UiKit is at $kitVersion - a clean checkout packs only $kitVersion and cannot restore the pin")
+    }
 }
 
 # --- No kit source compiled into the program ---------------------------------------------------
@@ -229,8 +246,8 @@ if ($problems.Count -gt 0) {
         Write-Host "  - $p"
         $shown++
     }
-    Exit-Verdict 'Test-UiKitConsumption' 1 "$($problems.Count) violation(s) across 4 consumers, the feed registration and $($projectFiles.Count) scanned project files"
+    Exit-Verdict 'Test-UiKitConsumption' 1 "$($problems.Count) violation(s) across $($consumers.Count) consumers, the feed registration and $($projectFiles.Count) scanned project files"
 }
 
 $version = if ($pinned.Count -eq 1) { @($pinned)[0] } else { '(none)' }
-Exit-Verdict 'Test-UiKitConsumption' 0 "4 consumers pin Sza.UiKit $version from the local feed; no kit source in the program or the fallback; $($projectFiles.Count) project files scanned, the kit's source project named only by its own side"
+Exit-Verdict 'Test-UiKitConsumption' 0 "$($consumers.Count) consumers pin Sza.UiKit $version from the local feed; no kit source in the program or the fallback; $($projectFiles.Count) project files scanned, the kit's source project named only by its own side"

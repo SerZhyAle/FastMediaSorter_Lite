@@ -18,18 +18,6 @@ Partial Public NotInheritable Class Localization
             "Carpeta normal", "Dossier ordinaire", "Pasta normal",
             "مجلد عادي", "सामान्य फ़ोल्डर", "সাধারণ ফোল্ডার", "عام فولڈر", "普通文件夹")
 
-        Add("Изображения",
-            "Images", "Зображення", "Bilder", "Immagini", "Imágenes", "Images", "Imagens",
-            "الصور", "छवियाँ", "ছবি", "تصاویر", "图片")
-
-        Add("Видео",
-            "Video", "Відео", "Video", "Video", "Vídeo", "Vidéo", "Vídeo",
-            "فيديو", "वीडियो", "ভিডিও", "ویڈیو", "视频")
-
-        Add("Аудио",
-            "Audio", "Аудіо", "Audio", "Audio", "Audio", "Audio", "Áudio",
-            "صوت", "ऑडियो", "অডিও", "آڈیو", "音频")
-
         Add("Текст",
             "Text", "Текст", "Text", "Testo", "Texto", "Texte", "Texto",
             "نص", "पाठ", "টেক্সট", "متن", "文本")

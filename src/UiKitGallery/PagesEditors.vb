@@ -176,11 +176,22 @@ Friend NotInheritable Class EditorPages
                         New InfoSetting("caps", "How the chord is shown") With {
                             .Value = Function() "Key caps joined by a plus, beside the Change and Reset buttons."}
                     }
+                },
+                New SettingGroup("key-tester", "Press a key tester") With {
+                    .Rows = New SettingBase() {
+                        New KeyTesterSetting("tester", "Press a key") With {
+                            .Description = "Click the well and press a chord: the row says what it does in this gallery's key map.",
+                            .Lookup = Function(c)
+                                          If c.VirtualKey = &H47 AndAlso c.Control AndAlso c.Shift Then Return "Opens the gallery shortcut"
+                                          If c.VirtualKey = &H1B Then Return "Closes the window"
+                                          Return Nothing
+                                      End Function}
+                    }
                 }
             }
         }
         Return New PageNode("ui-17", "UI-17 Shortcut editor", "action.create-shortcut") With {
-            .Purpose = "The well with the chord as key caps, Change beside it, capture on press.",
+            .Purpose = "The well with the chord as key caps, Change beside it, capture on press; the Press a key tester row beneath it.",
             .Content = Function() page
         }
     End Function

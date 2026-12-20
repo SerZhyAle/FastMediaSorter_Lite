@@ -1,6 +1,10 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Collections.Generic
+Imports System.Diagnostics
+Imports System.Runtime.InteropServices
+
 ''' <summary>What the viewer's "share this folder" does about the Share Manager it found.</summary>
 Friend Enum ActivationPlan
     ''' <summary>No folder was asked for (or none exists): just raise the manager window.</summary>
@@ -139,6 +143,130 @@ Friend Module ShareActivationPolicy
     Friend Function VersionOf(fileMajor As Integer, fileMinor As Integer, fileBuild As Integer, filePrivate As Integer) As Version
         If fileMajor = 0 AndAlso fileMinor = 0 AndAlso fileBuild = 0 AndAlso filePrivate = 0 Then Return Nothing
         Return New Version(fileMajor, fileMinor, fileBuild, filePrivate)
+    End Function
+
+End Module
+
+''' <summary>
+''' FMSWIN-0980: the same-user guard against a second Share Manager in another Windows session.
+''' The single-instance mutex has no Global prefix, so it is per session: a second logon session
+''' (console or RDP plus a lab or service session) claims its own mutex and starts a second manager
+''' with the same device identity, and the two connections flap the account between online and
+''' reconnecting. Window-message forwarding cannot cross sessions, so a cross-session second copy
+''' can only be refused, never merged. The check is process presence by session user name (WTS):
+''' same-user sessions share the profile and the device identity, other users do not.
+''' </summary>
+Friend Module CrossSessionGuard
+
+    ''' <summary>One candidate process of our own exe name: who it runs as, or "" when unknown.</summary>
+    Friend Structure SessionPeer
+        Public Pid As Integer
+        Public SessionId As Integer
+        Public UserName As String
+    End Structure
+
+    ''' <summary>
+    ''' The pure decision: does a same-user copy run in another session? Peers of this session and
+    ''' this process never count. An unknown own user fails closed (any other-session peer counts -
+    ''' a wrongly refused start is retried, a wrongly started duplicate flaps the account); an
+    ''' unknown peer user is not proof (a multi-user host must keep serving other users).
+    ''' </summary>
+    Friend Function OtherSessionPeerExists(peers As IEnumerable(Of SessionPeer),
+                                           currentPid As Integer,
+                                           currentSession As Integer,
+                                           currentUser As String) As Boolean
+        If peers Is Nothing Then Return False
+        Dim wantUser As String = If(currentUser, "")
+        For Each peer As SessionPeer In peers
+            If peer.Pid = currentPid Then Continue For
+            If peer.SessionId = currentSession Then Continue For
+            Dim peerUser As String = If(peer.UserName, "")
+            If wantUser.Length = 0 Then Return True
+            If peerUser.Length = 0 Then Continue For
+            If String.Equals(peerUser, wantUser, StringComparison.OrdinalIgnoreCase) Then Return True
+        Next
+        Return False
+    End Function
+
+    Private Const WtsUserNameClass As Integer = 5
+
+    <DllImport("wtsapi32.dll", EntryPoint:="WTSQuerySessionInformationW", ExactSpelling:=True, CharSet:=CharSet.Unicode, SetLastError:=True)>
+    Private Function WTSQuerySessionInformation(server As IntPtr, sessionId As Integer, infoClass As Integer,
+                                                ByRef buffer As IntPtr, ByRef bytes As Integer) As <MarshalAs(UnmanagedType.Bool)> Boolean
+    End Function
+
+    <DllImport("wtsapi32.dll", EntryPoint:="WTSFreeMemory", ExactSpelling:=True, SetLastError:=True)>
+    Private Sub WTSFreeMemory(memory As IntPtr)
+    End Sub
+
+    ''' <summary>The logon name of a Terminal-Services session, or "" when it cannot be read.
+    ''' A session query needs no handle to the peer process, so an elevated copy in another
+    ''' session reads the same as a non-elevated one.</summary>
+    Friend Function SessionUserName(sessionId As Integer) As String
+        Dim buffer As IntPtr = IntPtr.Zero
+        Dim bytes As Integer = 0
+        Try
+            If Not WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsUserNameClass, buffer, bytes) Then Return ""
+            If buffer = IntPtr.Zero Then Return ""
+            Return If(Marshal.PtrToStringUni(buffer), "")
+        Catch
+            Return ""
+        Finally
+            If buffer <> IntPtr.Zero Then
+                Try : WTSFreeMemory(buffer) : Catch : End Try
+            End If
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' True when a process of <paramref name="processName"/> (our own exe by default) runs as the
+    ''' same session user in another Windows session. Never throws; unknown answers fail as
+    ''' <see cref="OtherSessionPeerExists"/> documents.
+    ''' </summary>
+    Friend Function SameUserCopyInOtherSession(Optional processName As String = Nothing) As Boolean
+        Try
+            Using current As Process = Process.GetCurrentProcess()
+                Dim selfName As String = If(String.IsNullOrEmpty(processName), current.ProcessName, processName)
+                Dim selfPid As Integer = current.Id
+                Dim selfSession As Integer = -1
+                Try
+                    selfSession = current.SessionId
+                Catch
+                    Return False
+                End Try
+                Dim selfUser As String = SessionUserName(selfSession)
+                Dim found() As Process = Nothing
+                Try
+                    found = Process.GetProcessesByName(selfName)
+                Catch
+                    Return False
+                End Try
+                Try
+                    Dim peers As New List(Of SessionPeer)()
+                    For Each proc As Process In found
+                        Try
+                            Dim pid As Integer = proc.Id
+                            If pid = selfPid Then Continue For
+                            Dim session As Integer = proc.SessionId
+                            If session = selfSession Then Continue For
+                            peers.Add(New SessionPeer With {.Pid = pid, .SessionId = session,
+                                                            .UserName = SessionUserName(session)})
+                        Catch
+                            ' A candidate that exited under us costs only itself.
+                        End Try
+                    Next
+                    Return OtherSessionPeerExists(peers, selfPid, selfSession, selfUser)
+                Finally
+                    If found IsNot Nothing Then
+                        For Each proc As Process In found
+                            Try : proc.Dispose() : Catch : End Try
+                        Next
+                    End If
+                End Try
+            End Using
+        Catch
+            Return False
+        End Try
     End Function
 
 End Module

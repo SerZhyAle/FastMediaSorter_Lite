@@ -617,6 +617,11 @@ Public Class ClipboardSurfaceTests
             ClipboardSettings.SaveReceivedFolder(chosen)
             Assert.Equal(chosen, ClipboardSettings.ReceivedFolder())
 
+            ' `file received-folder` (FMSWIN-0922) answers with the same folder, as data and as its plain text.
+            Dim answer = ShareManagerObserve.ReceivedFolderResponse("r1")
+            Assert.Equal(chosen, answer.Data.GetString("folder"))
+            Assert.Equal(chosen, answer.Message)
+
             ' A value that is not a rooted path never becomes a place files are written to.
             ClipboardSettings.SaveReceivedFolder("relative\folder")
             Assert.Equal(ClipboardSettings.DefaultFolder(), ClipboardSettings.ReceivedFolder())

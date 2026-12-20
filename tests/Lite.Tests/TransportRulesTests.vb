@@ -105,6 +105,48 @@ Public Class TransportRulesTests
         Assert.False(row.Mute.IsEmpty)
     End Sub
 
+    ' --- the corner pin (FMSWIN-0984) ---------------------------------------------------------------
+
+    Private Shared Function PinnedInput(width As Integer) As TransportRules.RowInput
+        Dim base As TransportRules.RowInput = Input(width)
+        base.HandleWidth = CInt(28 * 1.0R)
+        base.PinWidth = CInt(34 * 1.0R)
+        Return base
+    End Function
+
+    <Fact>
+    Public Sub The_pin_stands_corner_most_with_the_handle_and_more_to_its_left()
+        Dim row As TransportRules.RowLayout = TransportRules.ArrangeRow(PinnedInput(900))
+        Assert.False(row.Pin.IsEmpty)
+        Assert.False(row.Handle.IsEmpty)
+        Assert.Equal(900, row.Pin.Right)
+        Assert.Equal(row.Pin.Left, row.Handle.Right)
+        Assert.Equal(row.Handle.Left, row.More.Right)
+        Dim placed As New List(Of Rectangle) From {row.Play, row.Seek, row.Time, row.Badge, row.Speed, row.Mute, row.Volume, row.More, row.Handle, row.Pin}
+        Dim ordered As List(Of Rectangle) = placed.Where(Function(r) Not r.IsEmpty).OrderBy(Function(r) r.Left).ToList()
+        For i As Integer = 1 To ordered.Count - 1
+            Assert.True(ordered(i - 1).Right <= ordered(i).Left, "parts overlap: " & ordered(i - 1).ToString() & " / " & ordered(i).ToString())
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub The_pin_and_the_handle_are_never_dropped_on_a_narrow_bar()
+        Dim row As TransportRules.RowLayout = TransportRules.ArrangeRow(PinnedInput(190))
+        Assert.False(row.Pin.IsEmpty)
+        Assert.False(row.Handle.IsEmpty)
+        Assert.False(row.Play.IsEmpty)
+        Assert.False(row.Seek.IsEmpty)
+        Assert.False(row.More.IsEmpty)
+    End Sub
+
+    <Fact>
+    Public Sub No_pin_no_handle_leaves_more_flush_at_the_right_edge()
+        Dim row As TransportRules.RowLayout = TransportRules.ArrangeRow(Input(900))
+        Assert.True(row.Pin.IsEmpty)
+        Assert.True(row.Handle.IsEmpty)
+        Assert.Equal(900, row.More.Right)
+    End Sub
+
     ' --- the clock (UX-410) ------------------------------------------------------------------------
 
     <Fact>
@@ -390,6 +432,31 @@ Public Class TransportRulesTests
         Assert.DoesNotContain("button.Tag = Nothing", transportBody)
         ' A glyph renders again only when its id, ink or size changed.
         Assert.Contains("video_Glyph_Rendered.TryGetValue(button, rendered_Key)", bar)
+    End Sub
+
+    ' --- the corner pin (FMSWIN-0984) ---------------------------------------------------------------
+
+    <Fact>
+    Public Sub The_bar_carries_the_same_corner_pin_as_the_panels_through_the_shared_algebra()
+        Dim bar As String = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Main_Form.VideoControls.vb"))
+        Dim chrome As String = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Main_Form.Chrome.vb"))
+        Dim autoHide As String = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Chrome", "ChromeAutoHide.vb"))
+        Dim prefs As String = File.ReadAllText(Path.Combine(RepoRoot(), "src", "ModernViewerPreferences.vb"))
+        ' Built with the bar, placed by the row arithmetic, and a stop of the bar's own ring.
+        Assert.Contains("BuildTransportPinButton(bar_H)", bar)
+        Assert.Contains("PlaceBarPart(btn_Video_Pin, row.Pin, False)", bar)
+        Assert.Contains("btn_Video_Menu, btn_Video_Move, btn_Video_Pin}", bar)
+        ' Toggled through the shared algebra and persisted like every other pin.
+        Assert.Contains("ChromeAutoHide.TogglePin(ChromePinSnapshot(), Transport_Panel_Name)", bar)
+        Assert.Contains("modern_Preferences.ChromeTransportPinned", chrome)
+        Assert.Contains("Public Property ChromeTransportPinned As Boolean", prefs)
+        Assert.Contains("Case ""chrome_Transport"" : Return state.TransportPinned", autoHide)
+        Assert.Contains("Case ""chrome_Transport"" : state.TransportPinned = value", autoHide)
+        ' A pinned bar skips the hide countdown in the tick, restarting it for the unpin moment.
+        Assert.Contains("If TransportBarPinned() Then", bar)
+        ' No new words: the pin reuses the panels' pin strings.
+        Assert.Contains("Localization.T(""Открепить панель"")", bar)
+        Assert.Contains("Localization.T(""Закрепить панель"")", bar)
     End Sub
 
     Private Shared Function RepoRoot() As String

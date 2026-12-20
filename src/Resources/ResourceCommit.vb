@@ -21,7 +21,12 @@ Friend NotInheritable Class RegistryResourceSecretStore
     Private Const Section As String = "ResourceSecrets"
 
     Public Sub PutBlob(handle As String, protectedBlob As String) Implements IResourceSecretStore.PutBlob
+#If SCHEDULEDKIT Then
+        ProductSettings.RequireResourceRegistryOwner()   ' FMSWIN-0961: never into another program's registry
+        ScheduledRegistry.WriteSetting(App_name, Section, handle, protectedBlob)
+#Else
         Microsoft.VisualBasic.Interaction.SaveSetting(App_name, Section, handle, protectedBlob)
+#End If
         ' SaveSetting does not report failure; reading it back is the only proof the stage worked.
         If Not String.Equals(GetBlob(handle), protectedBlob, StringComparison.Ordinal) Then
             Throw New IO.IOException("The credential could not be stored.")
@@ -29,18 +34,30 @@ Friend NotInheritable Class RegistryResourceSecretStore
     End Sub
 
     Public Function GetBlob(handle As String) As String Implements IResourceSecretStore.GetBlob
+#If SCHEDULEDKIT Then
+        Return ScheduledRegistry.ReadSetting(App_name, Section, handle, "")
+#Else
         Return Microsoft.VisualBasic.Interaction.GetSetting(App_name, Section, handle, "")
+#End If
     End Function
 
     Public Sub DeleteBlob(handle As String) Implements IResourceSecretStore.DeleteBlob
+#If SCHEDULEDKIT Then
+        ProductSettings.RequireResourceRegistryOwner()   ' FMSWIN-0961: never into another program's registry
+        ScheduledRegistry.DeleteValue(App_name, Section, handle)
+#Else
         Try
             Microsoft.VisualBasic.Interaction.DeleteSetting(App_name, Section, handle)
         Catch ex As ArgumentException
             ' Already gone: deleting twice is the same as deleting once.
         End Try
+#End If
     End Sub
 
     Public Function AllHandles() As IReadOnlyList(Of String) Implements IResourceSecretStore.AllHandles
+#If SCHEDULEDKIT Then
+        Return ScheduledRegistry.ValueNames(App_name, Section)
+#Else
         Dim all As String(,) = Microsoft.VisualBasic.Interaction.GetAllSettings(App_name, Section)
         Dim result As New List(Of String)()
         If all IsNot Nothing Then
@@ -49,6 +66,7 @@ Friend NotInheritable Class RegistryResourceSecretStore
             Next
         End If
         Return result
+#End If
     End Function
 End Class
 

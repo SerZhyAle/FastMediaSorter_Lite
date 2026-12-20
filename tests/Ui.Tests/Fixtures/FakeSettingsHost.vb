@@ -428,7 +428,7 @@ Namespace Fixtures
             Calls.Add("OpenExchangeServerWindow")
         End Sub
 
-        Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor) Implements ISettingsViewerHost.ConnectAndEnterResource
+        Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing) Implements ISettingsViewerHost.ConnectAndEnterResource
             Calls.Add("ConnectAndEnterResource:" & If(descriptor?.Id, ""))
         End Sub
 
@@ -579,6 +579,10 @@ Namespace Fixtures
 
         Public Function AgentStateOf(entryId As String) As ExchangeAgentState Implements IDevicesPageBackend.AgentStateOf
             Return If(_empty, ExchangeAgentState.NotConfigured, ExchangeAgentState.Online)
+        End Function
+
+        Public Function AgentLastReasonOf(entryId As String) As String Implements IDevicesPageBackend.AgentLastReasonOf
+            Return String.Empty
         End Function
 
         Public Function MovedAddressOf(entryId As String) As String Implements IDevicesPageBackend.MovedAddressOf

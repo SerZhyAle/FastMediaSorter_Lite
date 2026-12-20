@@ -151,6 +151,8 @@ Public Class LocalizationParityTests
             ' The Share Manager is a separate program with its own tables - its keys are
             ' guarded by Companion.Tests.LocalizationParityTests, not by this one.
             If srcPath.IndexOf("\FastMediaSorterCompanion\", StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
+            ' ScheduledKit is a separate library with its own ScheduledKitStrings table.
+            If srcPath.IndexOf("\ScheduledKit\", StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
             ' The layer itself declares the keys; it does not consume them.
             If srcPath.IndexOf("\Localization\", StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
 

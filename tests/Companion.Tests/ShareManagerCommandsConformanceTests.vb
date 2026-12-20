@@ -253,8 +253,9 @@ Public Class ShareManagerCommandsConformanceTests
             Assert.Equal(Math.Min(spec.TimeoutMs, CommandBounds.MaxCompletionMs), spec.CompletionMs())
         Next
         Dim text As String = Client()
+        Dim waitBound As String = Slice(text, "Dim waitBoundMs As Long", "Dim deadlineMs As Long")
+        Assert.Contains("parsed.Spec.CompletionMs()", waitBound)
         Dim wait As String = Slice(text, "Dim replyMs As Integer", "exitCode = Emit(")
-        Assert.Contains("parsed.Spec.CompletionMs()", wait)
         Assert.Contains("WaitForReply(request.ReplyPath, replyMs, requestId)", wait)
         Assert.Contains("If response Is Nothing Then", wait)
         Assert.Contains("CommandReasons.Timeout", wait)
@@ -293,7 +294,9 @@ Public Class ShareManagerCommandsConformanceTests
         ' and `device exec` (runs-code); the other nine are Safe and work with the setting off.
         ' FMSWIN-0746: the two account verbs are leaves-machine. FMSWIN-0747: `setup status` reads-user-data; the four
         ' other setup verbs are safe, since one of them is how a person turns this setting on without a window.
-        Assert.Equal(20, restricted)
+        ' Subsequent additions (`share remove`, account management, file transfer, `exchange ask*`, and schedule verbs)
+        ' bring the gated set to 38; exact membership is pinned by ShareManagerCommandsTests.Only_the_non_safe_verbs_are_gated_by_the_setting.
+        Assert.Equal(38, restricted)
         ' Once in the client, before any cold start can get round it; the manager decides again for what reaches it.
         Dim text As String = Client()
         Dim gate As Integer = text.IndexOf("CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed())", StringComparison.Ordinal)
@@ -337,7 +340,8 @@ Public Class ShareManagerCommandsConformanceTests
     <Fact>
     Public Sub C10_start_verbs_bring_up_a_first_instance_that_runs_them()
         Dim verbs As String() = VerbsOf("start")
-        Assert.Equal({"show", "start", "share add", "resource add", "schedule open", "broadcast open",
+        Assert.Equal({"show", "start", "share add", "share remove", "resource add", "schedule open", "broadcast open",
+                      "broadcast list", "broadcast stop",
                       "exchange sign-in", "exchange sign-out",
                       "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
                       "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive",
@@ -366,7 +370,7 @@ Public Class ShareManagerCommandsConformanceTests
 
     <Fact>
     Public Sub C10_oneshot_verbs_answer_in_their_own_process_and_start_no_tray_and_hold_no_manager_mutex()
-        Assert.Equal({"commands", "version", "quit", "clipboard send", "clipboard get", "schedule list", "exchange status", "schedule history"}, VerbsOf("oneshot"))
+        Assert.Equal({"commands", "version", "quit", "clipboard send", "clipboard get", "schedule list", "exchange status", "file received-folder", "schedule history"}, VerbsOf("oneshot"))
         Dim cold As String = Slice(Client(), "Private Function ColdStart(", "Private Function RunClipboardAlone(")
         Dim oneshot As String = Slice(cold, "Case ""oneshot""", "Case Else" & vbLf & "                Return Emit(")
         Assert.True(oneshot.Length > 0, "the oneshot branch is not in the client")
@@ -383,6 +387,7 @@ Public Class ShareManagerCommandsConformanceTests
         Assert.Contains("ShareManagerObserve.ScheduleListResponse(request.RequestId)", oneshot)
         Assert.Contains("ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed)", oneshot)
         Assert.Contains("ShareManagerObserve.ExchangeStatusResponse(request.RequestId, 0)", oneshot)
+        Assert.Contains("ShareManagerObserve.ReceivedFolderResponse(request.RequestId)", oneshot)
         ' The decision is taken before the manager's own mutex exists.
         Dim program As String = TextOf("src", "FastMediaSorterCompanion", "Program.vb")
         Dim callAt As Integer = program.IndexOf("ShareManagerCommandClient.TryRun(", StringComparison.Ordinal)
@@ -394,7 +399,12 @@ Public Class ShareManagerCommandsConformanceTests
         ' FMSWIN-0625 + FMSWIN-0630: the 17 device verbs refuse on a cold start too (REMOTE-CONTROL 0.11/0.12: they are
         ' answered by the running tray, never by starting the program).
         Dim refuse As String() = VerbsOf("refuse")
-        Assert.Equal({"status", "share list", "exchange devices", "setup status",
+        Assert.Equal({"status", "share list", "exchange devices",
+                      "file send", "file queue", "file cancel",
+                      "exchange ask", "exchange ask-cancel",
+                      "setup status",
+                      "schedule remote-places", "schedule remote-list", "schedule remote-save",
+                      "schedule remote-delete", "schedule remote-run", "schedule remote-history",
                       "device status", "device volume-get", "device volume-set", "device media-control",
                       "device lock", "device screen-off", "device keep-awake", "device brightness-set",
                       "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",

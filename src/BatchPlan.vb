@@ -91,6 +91,8 @@ Friend NotInheritable Class BatchOp
     ''' <summary>RecycleDelete / RestoreFromBin: when the deletion happened, stamped by the
     ''' runner just before the shell call.</summary>
     Public Property DeletedAtUtc As DateTime
+    ''' <summary>FileDO undo run number returned by a local FileDO move or Recycle Bin delete (0 when none).</summary>
+    Public Property FileDoUndoRunId As Long
     Public Property PermanentDeleteReason As PermanentReason
     ''' <summary>Where the file sat in the main window's list when it left it; -1 when it
     ''' was not in the list on screen. Undo puts it back there.</summary>

@@ -14,6 +14,8 @@ Imports Xunit
 Public Class ModelChecksA
 
     Private Shared ReadOnly SentenceSplitRx As New Regex("(?<=[.!?])\s+", RegexOptions.Compiled)
+    ' FMSWIN-0778: the standalone external-control window intentionally shares one id across viewer and manager.
+    Private Shared ReadOnly SharedWindowIds As New HashSet(Of String)(StringComparer.Ordinal) From {"external-control"}
 
     <Theory> <MemberData(NameOf(ModelRun.Cases), MemberType:=GetType(ModelRun))>
     <Trait("Kind", "UiModel")>
@@ -39,7 +41,7 @@ Public Class ModelChecksA
                     If Not winSeen.Add(window.Id) Then
                         lines.Add(ModelRun.Line("M1", window.Id, "-", setId, window.Id, "duplicate window id"))
                     End If
-                    If otherWindows.Contains(window.Id) Then
+                    If otherWindows.Contains(window.Id) AndAlso Not SharedWindowIds.Contains(window.Id) Then
                         lines.Add(ModelRun.Line("M1", window.Id, "-", setId, window.Id, "window id duplicates other program"))
                     End If
                 End If

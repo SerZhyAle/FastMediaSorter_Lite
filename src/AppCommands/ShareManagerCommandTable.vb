@@ -38,8 +38,18 @@ Namespace AppCommands
         ''' 1.21 (FMSWIN-0805, REMOTE-CONTROL 0.23 rule 29) adds <c>connected</c>, <c>server</c>, <c>since</c> and <c>functions</c> to <c>exchange status</c>;
         ''' 1.22 (FMSWIN-0801) adds <c>file send</c>, <c>file queue</c> and <c>file cancel</c> for targeted sealed file transfers;
         ''' 1.23 (FMSWIN-0883) adds <c>listeners</c> and <c>uploadBytesPerSecond</c> to live entries of <c>broadcast list</c>;
-        ''' 1.24 (FMSWIN-0887) adds <c>schedule remote-places</c>, <c>schedule remote-list</c>, <c>schedule remote-save</c>, <c>schedule remote-delete</c>, <c>schedule remote-run</c> and <c>schedule remote-history</c>.</summary>
-        Friend Const CliVersion As String = "1.24"
+        ''' 1.24 (FMSWIN-0887) adds <c>schedule remote-places</c>, <c>schedule remote-list</c>, <c>schedule remote-save</c>, <c>schedule remote-delete</c>, <c>schedule remote-run</c> and <c>schedule remote-history</c>;
+        ''' 1.25 (FMSWIN-0803, REMOTE-CONTROL 0.25 rule 30) adds <c>exchange ask</c> and <c>exchange ask-cancel</c>;
+        ''' 1.26 (FMSWIN-0914) makes <c>file send</c> remote (<c>confirm: grant</c>, class <c>leaves-machine</c>);
+        ''' 1.27 (FMSWIN-0922) adds <c>file received-folder</c>;
+        ''' 1.28 (FMSWIN-0971) adds <c>--exclude-dir</c> and <c>--exclude-file</c> to <c>schedule add</c> and reports <c>excludeDirs</c>/<c>excludeFiles</c> in <c>schedule list</c> backup entries.</summary>
+        Friend Const CliVersion As String = "1.28"
+        ''' <summary>The <c>cliVersion</c> that added <c>file received-folder</c> (FMSWIN-0922).</summary>
+        Friend Const ReceivedFolderSince As String = "1.27"
+        ''' <summary>The <c>cliVersion</c> that made <c>file send</c> remote (FMSWIN-0914).</summary>
+        Friend Const FileSendRemoteSince As String = "1.26"
+        ''' <summary>The <c>cliVersion</c> that added <c>exchange ask</c> and <c>exchange ask-cancel</c> (FMSWIN-0803).</summary>
+        Friend Const AskSince As String = "1.25"
         ''' <summary>The <c>cliVersion</c> that added the six <c>schedule remote-*</c> verbs (FMSWIN-0887).</summary>
         Friend Const RemoteScheduleSince As String = "1.24"
         ''' <summary>The <c>cliVersion</c> that added <c>file send</c>, <c>file queue</c> and <c>file cancel</c> (FMSWIN-0801).</summary>
@@ -85,6 +95,18 @@ Namespace AppCommands
         Friend Const OutcomeStored As String = "stored"
         Friend Const OutcomeDelivered As String = "delivered"
         Friend Const OutcomeTimedOut As String = "timed-out"
+        ' The closed set of what became of a question `exchange ask` put on another device (FMSWIN-0803, REMOTE-CONTROL rule 30),
+        ' beside OutcomeFailed; `exchange ask-cancel` answers AskWithdrawn or AskNothingToWithdraw.
+        Friend Const AskAnswered As String = "answered"
+        Friend Const AskNoReply As String = "no-reply"
+        Friend Const AskUnreachable As String = "unreachable"
+        Friend Const AskWithdrawn As String = "withdrawn"
+        Friend Const AskNothingToWithdraw As String = "not-found"
+        ''' <summary>The longest `exchange ask --timeout`: the device's wait (timeout + 90 s, REMOTE-CONTROL rule 30) and a
+        ''' margin stay inside the 600 000 ms completion bound of APP-COMMANDS rule 8.</summary>
+        Friend Const AskMaxTimeoutSeconds As Integer = 480
+        Friend Const AskMinTimeoutSeconds As Integer = 10
+        Friend Const AskDefaultTimeoutSeconds As Integer = 300
 
         ' The closed set of what became of a folder proposal (the "proposal" share add returns).
         Friend Const ProposalQueued As String = "queued"
@@ -314,10 +336,12 @@ Namespace AppCommands
 
             Dim quit As New CommandSpec With {
                 .Name = "quit", .Summary = "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open.",
-                .Synopsis = "quit [--stop-sharing]", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Synopsis = "quit [--stop-sharing] [--json] [--result <path>]", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(RemoteSince)}
             quit.Args.Add(New CommandArg With {.Name = "stop-sharing", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                .Description = "stop sharing folders before exiting so both the local share and the exchange account list show them closed"})
+            quit.Args.Add(JsonArg())
+            quit.Args.Add(ResultArg("write the returned data to this file, whole"))
             quit.Returns.Add(Ret("foldersOpen", "bool", "true when shared folders remain open on the local network after the Share Manager exits"))
             quit.Returns.Add(Ret("sharingStopped", "bool", "true when --stop-sharing stopped an active share before exiting"))
             quit.ExitCodes.Add(Ex(0, "closed, or was not running"))
@@ -328,12 +352,14 @@ Namespace AppCommands
 
             Dim start As New CommandSpec With {
                 .Name = "start", .Summary = "Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does.",
-                .Synopsis = "start [--silent]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0"}
+                .Synopsis = "start [--silent] [--json] [--result <path>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0"}
             start.AddAlias("--tray", New CommandAliasInfo With {.Implies = {"--silent"}, .Answers = False})
             start.AddAlias("/tray", New CommandAliasInfo With {.Implies = {"--silent"}, .Answers = False})
             start.AddAlias("::fms-plain-start::", New CommandAliasInfo With {.Answers = False})
             start.Args.Add(New CommandArg With {.Name = "silent", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                 .Description = "show nothing: no window, no tray hint; the shipped --tray spelling means this"})
+            start.Args.Add(JsonArg())
+            start.Args.Add(ResultArg("write the returned data to this file, whole"))
             start.ExitCodes.Add(Ex(0, "running"))
             start.ExitCodes.Add(Ex(1, "the program could not be started"))
             start.ExitCodes.Add(Ex(2, "not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted"))
@@ -438,7 +464,7 @@ Namespace AppCommands
             Dim broadcastList As New CommandSpec With {
                 .Name = "broadcast list", .Summary = "List active HTTP broadcasts and any running live broadcast without secrets.",
                 .Synopsis = "broadcast list [--json] [--result <path>]", .ColdStart = "start",
-                .TimeoutMs = 5000, .Idempotent = True, .Since = ExchangeSince,
+                .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = ExchangeSince,
                 .Remote = CommandRemote.Grant(ExchangeSince)}
             broadcastList.Args.Add(JsonArg())
             broadcastList.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -548,7 +574,7 @@ Namespace AppCommands
                                                                 ResultNone & ", " & ResultOk & ", " & ResultFailed & ", " & ResultRefused & ", " & ResultWall & ", " & ResultCancelled &
                                                                 ", " & ResultSkipped & " or " & ResultUnknown & "); for backup operations, also retention (" & RetentionGenerations & ", " &
                                                                 RetentionKeepDays & " or " & RetentionKeepDaysMonthly & "), keep (int, when generations) or keepDays (int, when dated), " &
-                                                                "keepMonthly (bool) and skipLinks (bool); no file name, credential or error text"))
+                                                                "keepMonthly (bool), skipLinks (bool), and excludeDirs/excludeFiles (string, semicolon-separated, when set); no file name, credential or error text"))
             scheduleList.ExitCodes.Add(Ex(0, "answered"))
             scheduleList.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
             scheduleList.Examples.Add(Sample("powershell",
@@ -769,20 +795,22 @@ Namespace AppCommands
                 "0 and C:\temp\code.txt holds the one-time code"))
             m.Commands.Add(pairingCode)
 
-            ' --- targeted sealed file transfer (ticket FMSWIN-0801, DEVICE-EXCHANGE 1.36 items HT-HZ, since 1.22): local only ---
+            ' --- targeted sealed file transfer (ticket FMSWIN-0801, DEVICE-EXCHANGE 1.36 items HT-HZ, since 1.22): local only, except
+            ' `file send`, which another device may ask since 1.26 (FMSWIN-0914) - `file queue` and `file cancel` stay local ---
             Dim fileSend As New CommandSpec With {
                 .Name = "file send", .Summary = "Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard.",
                 .Synopsis = "file send --device <name-or-id> --file <path> [--file <path>..] [--wait] [--timeout <seconds>] [--json] [--result <path>]",
                 .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
-                .TimeoutMs = 60000, .Idempotent = False, .Since = FileTransferSince}
+                .TimeoutMs = 60000, .Idempotent = False, .Since = FileTransferSince,
+                .Remote = CommandRemote.Grant(FileSendRemoteSince)}
             fileSend.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
                                                    .Description = "target device ID or display name (case-insensitive exact match or unambiguous substring)"})
             fileSend.Args.Add(New CommandArg With {.Name = "file", .Kind = "path", .Required = True,
-                                                   .Description = "local file to send (repeat --file for up to 100 files in one transfer; folders are refused)"})
-            fileSend.Args.Add(New CommandArg With {.Name = "wait", .Kind = "bool", .Required = False, .DefaultValue = False,
-                                                   .Description = "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled"})
-            fileSend.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 300,
-                                                   .Description = "maximum wait time in seconds when --wait is given (1..86400; default 300)"})
+                                                   .Description = "file on the sending machine (repeat --file for up to 100 files in one transfer; folders are refused; a request from another device names one file by its full path)"})
+            fileSend.Args.Add(New CommandArg With {.Name = "wait", .Kind = "bool", .Required = False, .DefaultValue = False, .LocalOnly = True,
+                                                   .Description = "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled (local command line only)"})
+            fileSend.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 300, .LocalOnly = True,
+                                                   .Description = "maximum wait time in seconds when --wait is given (1..86400; default 300; local command line only)"})
             fileSend.Args.Add(JsonArg())
             fileSend.Args.Add(ResultArg("write the returned data to this file, whole"))
             fileSend.Returns.Add(Ret("outcome", "string", OutcomeStored & ", " & OutcomeDelivered & ", " & OutcomeCancelled & " or " & OutcomeTimedOut))
@@ -848,6 +876,90 @@ Namespace AppCommands
                 "(Start-Process .\" & ExeName & " -ArgumentList 'file cancel AbCdEfGhIjKlMnOpQrStUv --json' -Wait -PassThru).ExitCode",
                 "0 when the queued transfer was cancelled and erased"))
             m.Commands.Add(fileCancel)
+
+            ' The folder received files land in (ticket FMSWIN-0922, since 1.27): local only, never remote - it is a path of this PC.
+            Dim receivedFolder As New CommandSpec With {
+                .Name = "file received-folder", .Summary = "Name the folder received files land in: the one chosen on the Clipboard page, else the Downloads folder; with no manager running the program reads the setting, answers and exits.",
+                .Synopsis = "file received-folder [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = ReceivedFolderSince}
+            receivedFolder.Args.Add(JsonArg())
+            receivedFolder.Args.Add(ResultArg("write the returned data to this file, whole"))
+            receivedFolder.Returns.Add(Ret("folder", "string", "absolute path of the received-files folder, the Downloads default included; the folder is not checked for existence"))
+            receivedFolder.ExitCodes.Add(Ex(0, "answered"))
+            receivedFolder.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            receivedFolder.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'file received-folder --result C:\temp\received.json' -Wait; (Get-Content C:\temp\received.json -Raw | ConvertFrom-Json).folder",
+                "the absolute folder"))
+            m.Commands.Add(receivedFolder)
+
+            ' --- a question with ready answers on another device (ticket FMSWIN-0803, REMOTE-CONTROL 0.25 rule 30, since 1.25):
+            ' local only, never remote; the device's `device ask` / `device ask-cancel` verbs carry it ---
+            Dim ask As New CommandSpec With {
+                .Name = "exchange ask", .Summary = "Put a short question with two to four answers on other devices of this exchange account and return the answer pressed there. The device shows a notice with the answers as buttons; with several devices the first answer counts and the question leaves the others. The question travels end-to-end sealed. For yes, no or later only: never for what cannot be undone, a password or a permission.",
+                .Synopsis = "exchange ask --device <name-or-id> [--device <name-or-id>..] --question <text> --option <text> --option <text> [--option <text>..] [--timeout <seconds>] [--default <text>] [--question-id <id>] [--stop-file <path>] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = CommandBounds.MaxCompletionMs, .Idempotent = False, .Since = AskSince}
+            ask.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+                                              .Description = "a device of this account that takes commands, by device id or name (case-insensitive exact match or unambiguous part of the name); repeat for several devices"})
+            ask.Args.Add(New CommandArg With {.Name = "question", .Kind = "string", .Required = True,
+                                              .Description = "the question, 1 to 200 characters of plain text; never a secret"})
+            ask.Args.Add(New CommandArg With {.Name = "option", .Kind = "string", .Required = True,
+                                              .Description = "one answer shown as a button, 1 to 40 characters; give it two to four times, each answer different"})
+            ask.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = AskDefaultTimeoutSeconds,
+                                              .Description = "how long the question waits for an answer, in seconds (10..480; default 300)"})
+            ask.Args.Add(New CommandArg With {.Name = "default", .Kind = "string", .Required = False,
+                                              .Description = "one of the answers, returned when nobody answers in time (outcome " & AskNoReply & ", defaulted true); the device records no reply"})
+            ask.Args.Add(New CommandArg With {.Name = "question-id", .Kind = "string", .Required = False,
+                                              .Description = "1 to 64 characters of A-Z, a-z, 0-9, _ and -, to withdraw the question with exchange ask-cancel; chosen by the program when left out"})
+            ask.Args.Add(New CommandArg With {.Name = "stop-file", .Kind = "path", .Required = False,
+                                              .Description = "withdraw the question as soon as this file exists"})
+            ask.Args.Add(JsonArg())
+            ask.Args.Add(ResultArg("write the returned data to this file, whole"))
+            ask.Returns.Add(Ret("outcome", "string", AskAnswered & ", " & AskNoReply & " (nobody answered in time), " & AskUnreachable &
+                                                     " (no device could be reached), " & AskWithdrawn & " or " & OutcomeFailed))
+            ask.Returns.Add(Ret("answer", "string", "the answer pressed, or the --default answer when nobody answered; null otherwise"))
+            ask.Returns.Add(Ret("index", "int", "0-based position of answer among the --option values; null when there is no answer"))
+            ask.Returns.Add(Ret("defaulted", "bool", "true when answer is the --default answer because nobody answered in time"))
+            ask.Returns.Add(Ret("questionId", "string", "the question id, for exchange ask-cancel"))
+            ask.Returns.Add(Ret("deviceId", "string", "id of the device that answered; empty when none did"))
+            ask.Returns.Add(Ret("deviceName", "string", "name of the device that answered; empty when none did"))
+            ask.Returns.Add(Ret("devices", "array", "one object per asked device: deviceId, name and outcome (" & AskAnswered & ", " & AskNoReply & ", " &
+                                                    AskWithdrawn & ", " & AskUnreachable & " or " & OutcomeFailed & "); no question text"))
+            ask.ExitCodes.Add(Ex(0, "an answer was pressed, or nobody answered in time and --default was given"))
+            ask.ExitCodes.Add(Ex(1, "the answer of the device could not be read"))
+            ask.ExitCodes.Add(Ex(2, "nobody answered in time"))
+            ask.ExitCodes.Add(Ex(10, "invalid or missing option: a question or an answer out of bounds, fewer than two or more than four different answers, --default not among them, or --timeout out of range"))
+            ask.ExitCodes.Add(Ex(11, "not running, no exchange account, a device not found or ambiguous, or a question with this id is still waiting"))
+            ask.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            ask.ExitCodes.Add(Ex(15, "none of the devices could be reached or takes questions"))
+            ask.ExitCodes.Add(Ex(16, "the question was withdrawn (exchange ask-cancel or the stop file)"))
+            ask.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'exchange ask --device Phone --question ""Which view?"" --option grid --option list --timeout 120 --json' -Wait",
+                "the answer pressed on Phone, as JSON"))
+            m.Commands.Add(ask)
+
+            Dim askCancel As New CommandSpec With {
+                .Name = "exchange ask-cancel", .Summary = "Withdraw a question that exchange ask put on other devices: the notice disappears and the waiting exchange ask ends with " & AskWithdrawn & ". With --device the withdrawal is also sent to those devices when this program no longer waits for the question.",
+                .Synopsis = "exchange ask-cancel --question-id <id> [--device <name-or-id>..] [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = True, .Since = AskSince}
+            askCancel.Args.Add(New CommandArg With {.Name = "question-id", .Kind = "string", .Required = True,
+                                                    .Description = "the question id exchange ask returned or was given"})
+            askCancel.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = False,
+                                                    .Description = "a device to send the withdrawal to, by device id or name; repeat for several devices"})
+            askCancel.Args.Add(JsonArg())
+            askCancel.Args.Add(ResultArg("write the returned data to this file, whole"))
+            askCancel.Returns.Add(Ret("outcome", "string", AskWithdrawn & " or " & AskNothingToWithdraw & " (no waiting question with this id here or on the named devices)"))
+            askCancel.Returns.Add(Ret("questionId", "string", "the question id"))
+            askCancel.Returns.Add(Ret("devices", "array", "one object per named device: deviceId, name and cancelled (bool, true when the device withdrew the question)"))
+            askCancel.ExitCodes.Add(Ex(0, "answered: the question was withdrawn, or there was none to withdraw"))
+            askCancel.ExitCodes.Add(Ex(10, "invalid or missing --question-id"))
+            askCancel.ExitCodes.Add(Ex(11, "not running, no exchange account, or a device not found or ambiguous"))
+            askCancel.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            askCancel.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange ask-cancel --question-id build-42' -Wait -PassThru).ExitCode",
+                "0 when the question build-42 is no longer waiting"))
+            m.Commands.Add(askCancel)
 
             ' --- the person's switches and grants by command (ticket FMSWIN-0747, canon:CANONR-0402, since 1.10): local only,
             ' never remote; every widening call needs --yes and is told on the screen ---
@@ -981,7 +1093,7 @@ Namespace AppCommands
             ' --- scheduled operations management and journal (tickets L0345, L0346, since 1.2) ---
             Dim scheduleAdd As New CommandSpec With {
                 .Name = "schedule add", .Summary = "Create or update a scheduled backup operation without opening a window.",
-                .Synopsis = "schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--name <text>] [--json] [--result <path>]",
+                .Synopsis = "schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--exclude-dir <name>] [--exclude-file <glob>] [--name <text>] [--json] [--result <path>]",
                 .ColdStart = "start", .Risk = CommandRisk.WritesUserData,
                 .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.2",
                 .Remote = CommandRemote.Device(ExchangeSince)}
@@ -1001,6 +1113,10 @@ Namespace AppCommands
                                                       .Description = "keep the earliest backup of each calendar month indefinitely (requires --keep-days)"})
             scheduleAdd.Args.Add(New CommandArg With {.Name = "skip-links", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                       .Description = "skip junctions and symbolic links instead of refusing the backup"})
+            scheduleAdd.Args.Add(New CommandArg With {.Name = "exclude-dir", .Kind = "string", .Required = False,
+                                                      .Description = "directory name or glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update)"})
+            scheduleAdd.Args.Add(New CommandArg With {.Name = "exclude-file", .Kind = "string", .Required = False,
+                                                      .Description = "file name glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update)"})
             scheduleAdd.Args.Add(New CommandArg With {.Name = "name", .Kind = "string", .Required = False,
                                                       .Description = "display name for the operation"})
             scheduleAdd.Args.Add(JsonArg())
@@ -1346,7 +1462,7 @@ Namespace AppCommands
         ''' waiting for its answer is exactly when a second folder arrives; the queue holds it, as it always did), and the
         ''' three observe verbs of ticket L0319 only READ state (<c>exchange status</c> reports the requests that wait for
         ''' the person, which is exactly the moment a question is open, so a busy refusal there would hide its own subject);
-        ''' <c>setup status</c> (FMSWIN-0747) reads the same way.</summary>
+        ''' <c>setup status</c> (FMSWIN-0747) and <c>file received-folder</c> (FMSWIN-0922) read the same way.</summary>
         Friend Function IgnoresBusy(verb As String) As Boolean
             Return String.Equals(verb, "status", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "share add", StringComparison.Ordinal) OrElse
@@ -1357,6 +1473,7 @@ Namespace AppCommands
                    String.Equals(verb, "exchange status", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "exchange devices", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "setup status", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "file received-folder", StringComparison.Ordinal) OrElse
                    DeviceVerbRows.IsDeviceVerb(verb) ' FMSWIN-0625: the `device *` verbs run off the window (REMOTE-CONTROL 0.11 rule 19)
         End Function
 

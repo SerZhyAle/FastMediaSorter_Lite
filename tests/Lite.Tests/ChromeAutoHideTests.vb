@@ -221,14 +221,14 @@ Public Class ChromeAutoHideTests
         For Each globalOn In New Boolean() {False, True}
             For Each row1 In New Boolean() {False, True}
                 For Each row2 In New Boolean() {False, True}
-                    For Each status In New Boolean() {False, True}
+                    For Each statusOn In New Boolean() {False, True}
                         For Each overlay In New Boolean() {False, True}
                             Dim state As New ChromeAutoHide.ChromePinState With {
                                 .GlobalPinned = globalOn, .Row1Pinned = row1,
-                                .Row2Pinned = row2, .StatusPinned = status, .OverlayPinned = overlay}
+                                .Row2Pinned = row2, .StatusPinned = statusOn, .OverlayPinned = overlay}
                             Assert.Equal(globalOn OrElse row1, ChromeAutoHide.PanelPinned(state, "chrome_Row1"))
                             Assert.Equal(globalOn OrElse row2, ChromeAutoHide.PanelPinned(state, "chrome_Row2"))
-                            Assert.Equal(globalOn OrElse status, ChromeAutoHide.PanelPinned(state, "chrome_Status"))
+                            Assert.Equal(globalOn OrElse statusOn, ChromeAutoHide.PanelPinned(state, "chrome_Status"))
                             ' The destination table is a fourth floating surface with a pin of its own.
                             Assert.Equal(globalOn OrElse overlay, ChromeAutoHide.PanelPinned(state, "recipients_Overlay"))
                         Next
@@ -318,6 +318,55 @@ Public Class ChromeAutoHideTests
         Assert.False(own.DocumentPinned)
         Assert.False(ChromeAutoHide.PanelPinned(own, "chrome_Document"))
         Assert.True(own.Row1Pinned AndAlso own.Row2Pinned AndAlso own.StatusPinned AndAlso own.WindowControlsPinned)
+    End Sub
+
+    ' --- the transport bar is an explicit surface of the same algebra (FMSWIN-0984) --------
+
+    <Fact>
+    Public Sub The_transport_bar_answers_from_its_own_pin_never_from_the_status_fallback()
+        Dim state As New ChromeAutoHide.ChromePinState With {.StatusPinned = True}
+        Assert.False(ChromeAutoHide.OwnPin(state, "chrome_Transport"))
+        Assert.False(ChromeAutoHide.PanelPinned(state, "chrome_Transport"))
+        state = New ChromeAutoHide.ChromePinState With {.TransportPinned = True}
+        Assert.True(ChromeAutoHide.OwnPin(state, "chrome_Transport"))
+        Assert.True(ChromeAutoHide.PanelPinned(state, "chrome_Transport"))
+        ' Its switch speaks for it alone.
+        Assert.False(ChromeAutoHide.PanelPinned(state, "chrome_Status"))
+        Assert.False(ChromeAutoHide.PanelPinned(state, "chrome_Row1"))
+        Assert.False(ChromeAutoHide.PanelPinned(state, "chrome_Row2"))
+        Assert.False(ChromeAutoHide.PanelPinned(state, "chrome_WindowControls"))
+        Assert.False(ChromeAutoHide.PanelPinned(state, "chrome_Document"))
+    End Sub
+
+    <Fact>
+    Public Sub A_pin_click_on_the_transport_bar_turns_only_its_own_switch()
+        Dim state As New ChromeAutoHide.ChromePinState
+        state = ChromeAutoHide.TogglePin(state, "chrome_Transport")
+        Assert.True(state.TransportPinned)
+        Assert.False(state.StatusPinned)
+        Assert.False(state.GlobalPinned)
+        state = ChromeAutoHide.TogglePin(state, "chrome_Transport")
+        Assert.False(state.TransportPinned)
+        Assert.False(state.StatusPinned)
+    End Sub
+
+    <Fact>
+    Public Sub The_global_switch_holds_the_transport_bar_and_a_split_keeps_it_pinned()
+        Dim state As New ChromeAutoHide.ChromePinState With {.GlobalPinned = True}
+        Assert.True(ChromeAutoHide.PanelPinned(state, "chrome_Transport"))
+        ' Unpinning another surface converts the all-switch into every own pin minus the clicked one.
+        Dim split = ChromeAutoHide.TogglePin(state, "chrome_Row1")
+        Assert.False(split.GlobalPinned)
+        Assert.True(split.TransportPinned)
+        Assert.True(ChromeAutoHide.PanelPinned(split, "chrome_Transport"))
+        ' Unpinning the transport bar itself leaves the others up.
+        Dim own = ChromeAutoHide.TogglePin(state, "chrome_Transport")
+        Assert.False(own.TransportPinned)
+        Assert.False(ChromeAutoHide.PanelPinned(own, "chrome_Transport"))
+        Assert.True(own.Row1Pinned AndAlso own.Row2Pinned AndAlso own.StatusPinned AndAlso
+                    own.WindowControlsPinned AndAlso own.DocumentPinned)
+        ' The overlay still keeps its own pin untouched by the split.
+        Assert.False(own.OverlayPinned)
     End Sub
 
     ' --- a window with no media holds its panels (125 UX-313m) -------------------------------

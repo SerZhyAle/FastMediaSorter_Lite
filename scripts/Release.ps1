@@ -244,6 +244,7 @@ if ($SkipLocalCheck) {
     Add-Step 'Test-ImageBackendArtifacts' $null 'skipped' 'skipped with the build'
     Add-Step 'Test-HtmlHostArtifacts' $null 'skipped' 'skipped with the build'
     Add-Step 'Test-RemoteConformanceAbsent' $null 'skipped' 'skipped with the build'
+    Add-Step 'ReleaseVisualGate' $null 'skipped' 'skipped with the local package build'
 } elseif ($blocked.Count -gt 0) {
     Say "`nThe package build is not run: $(($blocked | ForEach-Object Name) -join ', ') did not pass." "Yellow"
     Add-Step 'Build-OfflineRelease' $null 'not run' 'not run - an earlier step did not pass'
@@ -251,6 +252,7 @@ if ($SkipLocalCheck) {
     Add-Step 'Test-ImageBackendArtifacts' $null 'not run' 'not run - nothing was built'
     Add-Step 'Test-HtmlHostArtifacts' $null 'not run' 'not run - nothing was built'
     Add-Step 'Test-RemoteConformanceAbsent' $null 'not run' 'not run - nothing was built'
+    Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - an earlier step did not pass'
 } else {
     Say "`nBuilds everything release.yml builds: the ZIP, the User installer and the Server installer." "Gray"
     # Preserve existing stage, dist and temp files; the package builder still recreates this version's own stage.
@@ -275,11 +277,23 @@ if ($SkipLocalCheck) {
         Invoke-Step "The staged packages carry the WebView2 host of specification 275" 'Test-HtmlHostArtifacts.ps1' @('-Path', ($imageStages -join ','))
         # REMOTE-CONTROL 0.6 rule 17 / case R13: neither test verb of the conformance build is in any staged file.
         Invoke-Step "The staged packages hold neither conformance verb (REMOTE-CONTROL R13)" 'Test-RemoteConformanceAbsent.ps1' @('-Path', ($imageStages -join ','))
+        $packageChecks = @($steps | Where-Object { $_.Name -in 'Build-OfflineRelease', 'Test-ArtifactVersion', 'Test-ImageBackendArtifacts', 'Test-HtmlHostArtifacts', 'Test-RemoteConformanceAbsent' })
+        if (@($packageChecks | Where-Object { $_.Code -ne 0 }).Count -eq 0) {
+            $visualEvidence = Join-Path $repoRoot "temp\FMSWIN-1017\$Version\evidence"
+            Invoke-Step "STAGING visual and UI checks" '..\tests\Integration\ReleaseVisualGate.ps1' @(
+                '-Run', '-Version', $Version,
+                '-ProductDir', $stage,
+                '-EvidenceDir', $visualEvidence
+            )
+        } else {
+            Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - a package artifact check did not pass'
+        }
     } else {
         Add-Step 'Test-ArtifactVersion' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-ImageBackendArtifacts' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-HtmlHostArtifacts' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-RemoteConformanceAbsent' $null 'not run' 'not run - the build failed'
+        Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - the build failed'
     }
 }
 

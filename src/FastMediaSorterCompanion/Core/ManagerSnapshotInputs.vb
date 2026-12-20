@@ -124,6 +124,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
     Friend Property AccountOffered As Boolean
     Friend Property AccountConfigured As Boolean
     Friend Property AccountState As ExchangeAgentState?
+    Friend Property AccountLastReason As String = ""
     Friend Property ExchangeSharingLive As Boolean
 
     ' Live broadcast and StreamsPlayer broadcasts
@@ -197,7 +198,10 @@ Friend NotInheritable Class ManagerSnapshotInputs
             Try
                 Dim account As ExchangeDeviceStatus = ShareManagerObserve.CurrentExchangeStatus()
                 inputs.AccountConfigured = account IsNot Nothing AndAlso account.Configured
-                If account IsNot Nothing Then inputs.AccountState = account.State
+                If account IsNot Nothing Then
+                    inputs.AccountState = account.State
+                    inputs.AccountLastReason = If(account.LastReason, "")
+                End If
                 inputs.ExchangeSharingLive = ShareManagerObserve.IsExchangeSharingLive()
             Catch ex As Exception
                 AppFileLogger.LogException("Share Manager snapshot: exchange account state", ex)
@@ -265,9 +269,9 @@ Friend NotInheritable Class ManagerSnapshotInputs
         Catch ex As Exception
             AppFileLogger.LogException("Share Manager overview: autostart", ex)
         End Try
-        If scheduledInstalled Then
+        If scheduledInstalled AndAlso ScheduledHost.IsOffered() Then
             Try
-                Dim paused As Boolean = ScheduledSettings.Paused
+                Dim paused As Boolean = New ScheduledStore(ScheduledStore.DefaultFolder()).ReadPaused()
                 result.Paused = paused
                 result.PausedRead = paused
             Catch ex As Exception
@@ -389,6 +393,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
         If source.AccountConfigured OrElse source.AccountState <> ExchangeAgentState.NotConfigured Then
             result.AccountState = source.AccountState
         End If
+        result.AccountLastReason = If(source.AccountLastReason, "")
         result.LiveOffered = source.LiveOffered
         result.LiveRunning = source.LiveRunning
         result.LiveSource = If(source.LiveSource, "")
@@ -434,6 +439,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
             .AccountOffered = AccountOffered,
             .AccountConfigured = AccountConfigured,
             .AccountState = If(AccountState.HasValue, AccountState.Value, ExchangeAgentState.NotConfigured),
+            .AccountLastReason = If(AccountLastReason, ""),
             .LiveOffered = LiveOffered,
             .LiveRunning = LiveRunning,
             .LiveSource = If(LiveSource, ""),
@@ -461,6 +467,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
             .WorkerAnswered = WorkerAnswered,
             .SftpRunning = SftpRunning,
             .Port = Port,
+            .FolderCount = FolderCount,
             .PortWarning = If(PortWarning, ""),
             .PortVerdict = PortVerdict,
             .ScheduledInstalled = ScheduledInstalled,
@@ -470,6 +477,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
             .AccountOffered = AccountOffered,
             .AccountConfigured = AccountConfigured,
             .AccountState = AccountState,
+            .AccountLastReason = If(AccountLastReason, ""),
             .ExchangeSharingLive = ExchangeSharingLive,
             .ExchangeServerInstalled = ExchangeServerInstalled,
             .ExchangeServerKind = ExchangeServerKind}

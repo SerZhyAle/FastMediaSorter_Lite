@@ -211,6 +211,7 @@ Friend NotInheritable Class ExchangeEnvelopeTypes
     Public Const Refused As String = "refused"
     Public Const Keepalive As String = "keepalive"
     Public Const Bye As String = "bye"
+    Public Const SessionReplaced As String = "session-replaced"
     Public Const List As String = "list"
     Public Const Directory As String = "directory"
     Public Const Subscribe As String = "subscribe"

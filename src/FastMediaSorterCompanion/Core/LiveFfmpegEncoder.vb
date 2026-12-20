@@ -226,7 +226,10 @@ Friend NotInheritable Class LiveFfmpegEncoder
                 End While
             End Using
         Catch ex As Exception
-            If Not _stopped Then endedDetail = ex.GetType().Name & ": " & ex.Message
+            If Not _stopped Then
+                AppFileLogger.LogException("Live broadcast: reading encoder output", ex)
+                endedDetail = ex.GetType().Name
+            End If
         End Try
         If Not _stopped Then NotifyEnded(endedDetail)
     End Sub

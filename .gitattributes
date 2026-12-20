@@ -77,3 +77,7 @@ tests/Companion.Tests/TestData/ticket-packet-v1/** -text
 
 # SETTINGS-BACKUP conformance vectors: the catalog's files byte for byte, pinned by SHA-256 in their PROVENANCE.txt.
 tests/Lite.Tests/TestData/settings-backup-vectors/** -text
+
+# The Linux and macOS package files of the exchange server run on Unix: LF only, on every checkout
+# (exchange-server/package-unix.ps1 refuses a CR byte).
+exchange-server/package/unix/** text eol=lf

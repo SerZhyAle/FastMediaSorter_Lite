@@ -15,11 +15,11 @@ Imports Xunit
 Public Class ScheduledPageTests
 
     Private Shared Function HeadOf(ctx As ManagerPageContext) As SettingGroup
-        Return ScheduledPage.Build(ctx).Above.Single(Function(g) g.Id = "operations")
+        Return ScheduledPage.Build(ctx.Scheduled).Above.Single(Function(g) g.Id = "operations")
     End Function
 
     Private Shared Function ListOf(ctx As ManagerPageContext) As ListSpec(Of ScheduledListRow)
-        Return DirectCast(ScheduledPage.Build(ctx).List, ListSpec(Of ScheduledListRow))
+        Return DirectCast(ScheduledPage.Build(ctx.Scheduled).List, ListSpec(Of ScheduledListRow))
     End Function
 
     Private Shared Function NoSelection() As CommandContext
@@ -30,7 +30,7 @@ Public Class ScheduledPageTests
     Public Sub Head_group_is_closed_on_a_quiet_machine()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Assert.Equal(7, ctx.LastRows.Count)
+            Assert.Equal(7, ctx.Scheduled.LastRows.Count)
             Assert.False(HeadOf(ctx).InitiallyOpen)
             Assert.Null(HeadOf(ctx).OpenWhen.Invoke())
         End Using
@@ -45,7 +45,7 @@ Public Class ScheduledPageTests
     Public Sub Head_group_opens_by_itself_on_each_alarm(state As String, tweak As String)
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context(state, "sharing")
-            If tweak = "paused" Then ctx.ReadSchedulePaused = Function() True
+            If tweak = "paused" Then ctx.Scheduled.ReadSchedulePaused = Function() True
             If tweak = "autostart-off" Then ctx.AutostartEnabled = Function() False
             Assert.True(HeadOf(ctx).OpenWhen.Invoke())
         End Using
@@ -56,7 +56,7 @@ Public Class ScheduledPageTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "store")
             Assert.True(ctx.IsPackaged)
-            Assert.False(ctx.ScheduleAutostartOn())
+            Assert.False(ctx.Scheduled.ScheduleAutostartOn())
             Assert.Null(HeadOf(ctx).OpenWhen.Invoke())
             Dim autostart As StateSetting = DirectCast(HeadOf(ctx).Rows.Single(Function(r) r.Id = "managerSchedAutostart"), StateSetting)
             Assert.Equal(Localization.T("Автозапуском управляет Windows (пакет из Store)."), autostart.Text.Invoke())
@@ -68,7 +68,7 @@ Public Class ScheduledPageTests
     Public Sub Run_all_is_disabled_with_its_reason_while_paused()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("all-failing", "sharing")
-            Assert.True(ctx.SchedulePaused())
+            Assert.True(ctx.Scheduled.SchedulePaused())
             Dim runAll As KitCommand = ListOf(ctx).Commands.Single(Function(c) c.Id = "managerSchedRunAll")
             Assert.False(runAll.CanRun.Invoke(NoSelection()))
             Assert.Equal(Localization.T("Расписание приостановлено: сначала возобновите его."), runAll.DisabledReason.Invoke(NoSelection()))
@@ -84,7 +84,7 @@ Public Class ScheduledPageTests
     Public Sub Run_now_is_disabled_for_the_running_row()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Dim running As ScheduledListRow = ctx.LastRows.Single(Function(r) r.Id = ManagerScheduled.RunningId)
+            Dim running As ScheduledListRow = ctx.Scheduled.LastRows.Single(Function(r) r.Id = ManagerScheduled.RunningId)
             Dim runNow As KitCommand = ListOf(ctx).Commands.Single(Function(c) c.Id = "managerSchedRunNow")
             Dim context As New CommandContext({running.Id}, {CObj(running)}, Nothing)
             Assert.False(runNow.CanRun.Invoke(context))
@@ -116,8 +116,8 @@ Public Class ScheduledPageTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim list As ListSpec(Of ScheduledListRow) = ListOf(ctx)
-            Dim deleteRow As ScheduledListRow = ctx.LastRows.Single(Function(r) r.Id = ManagerScheduled.DeleteId)
-            Dim copyRow As ScheduledListRow = ctx.LastRows.Single(Function(r) r.Id = ManagerScheduled.CopyId)
+            Dim deleteRow As ScheduledListRow = ctx.Scheduled.LastRows.Single(Function(r) r.Id = ManagerScheduled.DeleteId)
+            Dim copyRow As ScheduledListRow = ctx.Scheduled.LastRows.Single(Function(r) r.Id = ManagerScheduled.CopyId)
 
             Dim deleteDestination = list.Details.Invoke(deleteRow).Single().Rows.Single(Function(r) r.Id = "detailDestination")
             Dim copyDestination = list.Details.Invoke(copyRow).Single().Rows.Single(Function(r) r.Id = "detailDestination")
@@ -130,9 +130,9 @@ Public Class ScheduledPageTests
     Public Sub Broken_engine_gives_the_page_its_broken_state_and_no_rows()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("broken", "sharing")
-            Dim page As ListPage = ScheduledPage.Build(ctx)
+            Dim page As ListPage = ScheduledPage.Build(ctx.Scheduled)
             Assert.Equal(PartState.Broken, page.State.Invoke().State)
-            Assert.Empty(ctx.LastRows)
+            Assert.Empty(ctx.Scheduled.LastRows)
             Dim create As KitCommand = DirectCast(page.List, ListSpec(Of ScheduledListRow)).Commands.Single(Function(c) c.Id = "managerSchedNew")
             Assert.False(create.CanRun.Invoke(NoSelection()))
         End Using
@@ -148,7 +148,7 @@ Public Class ScheduledPageTests
             Dim entries = spec.Tree.Invoke().Sections.SelectMany(Function(s) s.Entries).ToList()
             Assert.Equal({"scheduled"}, entries.Select(Function(e) e.Id).ToArray())
             Assert.Equal({"managerSchedJournal", "managerSchedOpenShare"},
-                         ScheduledPage.Build(ctx).Commands.Select(Function(c) c.Id).ToArray())
+                         ScheduledPage.Build(ctx.Scheduled).Commands.Select(Function(c) c.Id).ToArray())
             Dim journal As WindowSpec = ManagerUiCatalog.ScheduledJournal(ctx)
             Assert.Equal("scheduled-history", journal.FirstPage)
             Assert.True(ManagerUiCatalog.HasWindow(journal.Id))
@@ -157,7 +157,7 @@ Public Class ScheduledPageTests
 
     <Fact>
     Public Sub Scheduled_entry_points_do_not_gate_on_KitSwitch()
-        Dim scheduledWindowPath As String = RepoRoot.Combine("src", "FastMediaSorterCompanion", "Ui", "ScheduledWindow.vb")
+        Dim scheduledWindowPath As String = RepoRoot.Combine("src", "ScheduledKit", "Ui", "ScheduledWindow.vb")
         Dim scheduledWindowSource As String = File.ReadAllText(scheduledWindowPath)
         Assert.DoesNotContain("KitSwitch", scheduledWindowSource)
         Assert.DoesNotContain("ShowLegacy", scheduledWindowSource)

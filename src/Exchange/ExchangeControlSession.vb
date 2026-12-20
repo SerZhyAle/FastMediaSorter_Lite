@@ -42,6 +42,8 @@ Friend NotInheritable Class ExchangeControlOptions
     Public Property KeepaliveUnitMs As Integer = 1000
     ''' <summary>The backoff before the n-th retry (0 is the first). The default is the jittered table of section 5.</summary>
     Public Property Backoff As Func(Of Integer, TimeSpan) = Function(attempt) ExchangeBackoff.Delay(attempt, Random.Shared.NextDouble())
+    ''' <summary>The slow backoff (60, 120, 300 s with jitter) used after `session-replaced` or repeated rapid drops (DEVICE-EXCHANGE 1.41 item IK).</summary>
+    Public Property SlowBackoff As Func(Of Integer, TimeSpan) = Function(attempt) ExchangeBackoff.SlowDelay(attempt, Random.Shared.NextDouble())
     ''' <summary>The monotonic clock in milliseconds.</summary>
     Public Property Clock As Func(Of Long) = Function() Environment.TickCount64
     ''' <summary>Wall-clock UTC time used to stamp <see cref="ExchangeControlSession.ConnectedSinceUtc"/> on <c>welcome</c> (REMOTE-CONTROL 0.23 rule 29).</summary>
@@ -199,6 +201,7 @@ Friend NotInheritable Class ExchangeControlSession
     Private _pending As TaskCompletionSource(Of ExchangeEnvelope)
     Private _pendingTypes As String()
     Private _accountDeleted As Boolean
+    Private _sessionReplaced As Boolean
     Private _lastEcho As Long
     Private _publicEndpoint As String = ""
     ' True between a `welcome` and the end of that connection: the features are then the server's own word.
@@ -352,10 +355,22 @@ Friend NotInheritable Class ExchangeControlSession
 
     ' --- the loop ---
 
+    Private Structure ConnectedOutcome
+        Public ReadOnly Replaced As Boolean
+        Public ReadOnly Stable As Boolean
+
+        Public Sub New(replaced As Boolean, stable As Boolean)
+            Me.Replaced = replaced
+            Me.Stable = stable
+        End Sub
+    End Structure
+
     ''' <summary>Runs until cancelled or until a refusal that is not retried. <paramref name="adopted"/> is an already
     ''' authenticated stream (the one `enroll` just opened), used for the first connection instead of a `hello`.</summary>
     Public Async Function RunAsync(ct As CancellationToken, Optional adopted As ExchangeOpenResult = Nothing) As Task
         Dim attempt As Integer = 0
+        Dim rapidDrops As Integer = 0
+        Dim slowAttempt As Integer = 0
         Dim pendingAdopted As ExchangeOpenResult = adopted
         Try
             While Not ct.IsCancellationRequested
@@ -372,12 +387,33 @@ Friend NotInheritable Class ExchangeControlSession
                 Dim waitFor As TimeSpan = TimeSpan.Zero
                 Select Case open.Outcome
                     Case ExchangeOpenOutcome.Connected
-                        attempt = 0
-                        Await RunConnectedAsync(open, ct).ConfigureAwait(False)
+                        ' DEVICE-EXCHANGE 1.41 item IK: do not reset back-off on welcome alone;
+                        ' only a stream that stays alive past the stability window resets it.
+                        Dim ended As ConnectedOutcome = Await RunConnectedAsync(open, ct).ConfigureAwait(False)
                         If ct.IsCancellationRequested OrElse Volatile.Read(_accountDeleted) Then Exit While
-                        waitFor = _options.Backoff.Invoke(attempt)
-                        attempt += 1
-                        SetState(ExchangeAgentState.Reconnecting, "lost")
+                        If ended.Replaced Then
+                            rapidDrops += 1
+                            waitFor = _options.SlowBackoff.Invoke(slowAttempt)
+                            slowAttempt += 1
+                            SetState(ExchangeAgentState.Reconnecting, ConnectionDiagnosisMessages.SessionReplaced.Code)
+                        ElseIf ended.Stable Then
+                            attempt = 0
+                            rapidDrops = 0
+                            slowAttempt = 0
+                            waitFor = _options.Backoff.Invoke(attempt)
+                            attempt += 1
+                            SetState(ExchangeAgentState.Reconnecting, "lost")
+                        Else
+                            rapidDrops += 1
+                            If rapidDrops >= ExchangeBackoff.RapidDropEscalationThreshold Then
+                                waitFor = _options.SlowBackoff.Invoke(slowAttempt)
+                                slowAttempt += 1
+                            Else
+                                waitFor = _options.Backoff.Invoke(attempt)
+                                attempt += 1
+                            End If
+                            SetState(ExchangeAgentState.Reconnecting, "lost")
+                        End If
                     Case ExchangeOpenOutcome.Refused
                         Dim decision As ExchangeRefusalDecision = ExchangeRefusalPolicy.ForHello(open.Refusal)
                         Dim reason As String = ExchangeRefusals.WireName(open.Refusal)
@@ -437,11 +473,14 @@ Friend NotInheritable Class ExchangeControlSession
         _sealed.Refresh()
     End Sub
 
-    Private Async Function RunConnectedAsync(open As ExchangeOpenResult, ct As CancellationToken) As Task
+    Private Async Function RunConnectedAsync(open As ExchangeOpenResult, ct As CancellationToken) As Task(Of ConnectedOutcome)
         Using open
+            Volatile.Write(_sessionReplaced, False)
             Dim welcome As ExchangeEnvelope = open.Welcome
             Dim seconds As Integer = CInt(Math.Max(1L, welcome.Number("keepaliveSeconds")))
             Dim intervalMs As Long = CLng(seconds) * _options.KeepaliveUnitMs
+            Dim stabilityMs As Long = ExchangeBackoff.StabilityWindowMs(seconds, _options.KeepaliveUnitMs)
+            Dim connectedAtMs As Long = _options.Clock.Invoke()
             SyncLock _gate
                 _writer = open.Writer
                 _features = New List(Of String)(welcome.TextList("features"))
@@ -456,7 +495,7 @@ Friend NotInheritable Class ExchangeControlSession
                 _fileBytesPerAccount = If(fbpa.HasValue AndAlso fbpa.Value >= 0L, fbpa.Value, ExchangeWire.DefaultFileBytesPerAccount)
             End SyncLock
             _sealed.Refresh()
-            _lastEcho = _options.Clock.Invoke()
+            _lastEcho = connectedAtMs
             SetState(ExchangeAgentState.Online, "")
 
             Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
@@ -482,6 +521,9 @@ Friend NotInheritable Class ExchangeControlSession
                 Catch
                 End Try
             End Using
+            Dim replaced As Boolean = Volatile.Read(_sessionReplaced)
+            Dim livedMs As Long = Math.Max(0L, _options.Clock.Invoke() - connectedAtMs)
+            Return New ConnectedOutcome(replaced, (Not replaced) AndAlso livedMs >= stabilityMs)
         End Using
     End Function
 
@@ -490,6 +532,12 @@ Friend NotInheritable Class ExchangeControlSession
             While Not ct.IsCancellationRequested
                 Dim env As ExchangeEnvelope = Await open.Reader.ReadAsync(ct).ConfigureAwait(False)
                 If Not env.IsKnown Then Continue While   ' an unknown type is ignored (7.1)
+                If env.Is(ExchangeEnvelopeTypes.SessionReplaced) Then
+                    ' DEVICE-EXCHANGE 1.41 item IJ/IK: never match an in-flight RequestAsync waiter; end this superseded stream cleanly.
+                    Volatile.Write(_sessionReplaced, True)
+                    _options.Log.Invoke("control session: session-replaced")
+                    Return
+                End If
                 Handle(env)
             End While
         Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException

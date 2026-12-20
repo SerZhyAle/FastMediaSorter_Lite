@@ -17,6 +17,9 @@ Namespace Model
         Public Property Description As String             ' visible under the header while the group is open
         Public Property InitiallyOpen As Boolean          ' used only when nothing is remembered
         Public Property Collapsible As Boolean = True
+        ''' <summary>FMSWIN-0982: False hides the visible-row count beside the header (a group whose rows are not
+        ''' items, e.g. the account's device list, must not read as a count of items). Default True keeps today.</summary>
+        Public Property ShowRowCount As Boolean = True
         Public Property Summary As Func(Of String)        ' shown in the header only while collapsed (G47)
         Public Property Flow As GroupFlow = GroupFlow.Auto
         Public Property Part As String

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Share Manager - Fast Media Sorter & Sharing",
   "exe": "FastMediaSorterCompanion.exe",
-  "cliVersion": "1.24",
+  "cliVersion": "1.28",
   "commands": [
     {
       "name": "commands",
@@ -314,7 +314,7 @@
       "name": "quit",
       "aliases": [],
       "summary": "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open.",
-      "synopsis": "quit [--stop-sharing]",
+      "synopsis": "quit [--stop-sharing] [--json] [--result <path>]",
       "args": [
         {
           "name": "stop-sharing",
@@ -322,6 +322,19 @@
           "required": false,
           "default": false,
           "description": "stop sharing folders before exiting so both the local share and the exchange account list show them closed"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [
@@ -393,7 +406,7 @@
         }
       ],
       "summary": "Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does.",
-      "synopsis": "start [--silent]",
+      "synopsis": "start [--silent] [--json] [--result <path>]",
       "args": [
         {
           "name": "silent",
@@ -401,6 +414,19 @@
           "required": false,
           "default": false,
           "description": "show nothing: no window, no tray hint; the shipped --tray spelling means this"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -851,7 +877,7 @@
       "risk": "safe",
       "coldStart": "start",
       "wait": "done",
-      "timeoutMs": 5000,
+      "timeoutMs": 30000,
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
@@ -1221,7 +1247,7 @@
         {
           "name": "operations",
           "kind": "array",
-          "description": "one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), source (source folder or resource label), destination (destination folder or resource label, empty string when the action has none), enabled (bool), startTime (daily anchor time in 24-hour HH:mm local wall clock), intervalMinutes (int, repeat interval in minutes), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool) and skipLinks (bool); no file name, credential or error text"
+          "description": "one object per scheduled operation: id (a GUID), name, action (copy, move, delete, archive, fill-free-space, backup or unknown), source (source folder or resource label), destination (destination folder or resource label, empty string when the action has none), enabled (bool), startTime (daily anchor time in 24-hour HH:mm local wall clock), intervalMinutes (int, repeat interval in minutes), nextRun (ISO 8601 with the offset, or null while the operation is off or parked) and lastResult (none, ok, failed, refused, wall, cancelled, skipped or unknown); for backup operations, also retention (generations, keep-days or keep-days+keep-monthly), keep (int, when generations) or keepDays (int, when dated), keepMonthly (bool), skipLinks (bool), and excludeDirs/excludeFiles (string, semicolon-separated, when set); no file name, credential or error text"
         }
       ],
       "risk": "reads-user-data",
@@ -2022,21 +2048,21 @@
           "name": "file",
           "kind": "path",
           "required": true,
-          "description": "local file to send (repeat --file for up to 100 files in one transfer; folders are refused)"
+          "description": "file on the sending machine (repeat --file for up to 100 files in one transfer; folders are refused; a request from another device names one file by its full path)"
         },
         {
           "name": "wait",
           "kind": "bool",
           "required": false,
           "default": false,
-          "description": "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled"
+          "description": "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled (local command line only)"
         },
         {
           "name": "timeout",
           "kind": "int",
           "required": false,
           "default": 300,
-          "description": "maximum wait time in seconds when --wait is given (1..86400; default 300)"
+          "description": "maximum wait time in seconds when --wait is given (1..86400; default 300; local command line only)"
         },
         {
           "name": "json",
@@ -2141,7 +2167,11 @@
           "expect": "seals and sends photo.jpg to Phone and waits for delivery"
         }
       ],
-      "since": "1.22"
+      "since": "1.22",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.26"
+      }
     },
     {
       "name": "file queue",
@@ -2296,6 +2326,294 @@
         }
       ],
       "since": "1.22"
+    },
+    {
+      "name": "file received-folder",
+      "aliases": [],
+      "summary": "Name the folder received files land in: the one chosen on the Clipboard page, else the Downloads folder; with no manager running the program reads the setting, answers and exits.",
+      "synopsis": "file received-folder [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "folder",
+          "kind": "string",
+          "description": "absolute path of the received-files folder, the Downloads default included; the folder is not checked for existence"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'file received-folder --result C:\\temp\\received.json' -Wait; (Get-Content C:\\temp\\received.json -Raw | ConvertFrom-Json).folder",
+          "expect": "the absolute folder"
+        }
+      ],
+      "since": "1.27"
+    },
+    {
+      "name": "exchange ask",
+      "aliases": [],
+      "summary": "Put a short question with two to four answers on other devices of this exchange account and return the answer pressed there. The device shows a notice with the answers as buttons; with several devices the first answer counts and the question leaves the others. The question travels end-to-end sealed. For yes, no or later only: never for what cannot be undone, a password or a permission.",
+      "synopsis": "exchange ask --device <name-or-id> [--device <name-or-id>..] --question <text> --option <text> --option <text> [--option <text>..] [--timeout <seconds>] [--default <text>] [--question-id <id>] [--stop-file <path>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "a device of this account that takes commands, by device id or name (case-insensitive exact match or unambiguous part of the name); repeat for several devices"
+        },
+        {
+          "name": "question",
+          "kind": "string",
+          "required": true,
+          "description": "the question, 1 to 200 characters of plain text; never a secret"
+        },
+        {
+          "name": "option",
+          "kind": "string",
+          "required": true,
+          "description": "one answer shown as a button, 1 to 40 characters; give it two to four times, each answer different"
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 300,
+          "description": "how long the question waits for an answer, in seconds (10..480; default 300)"
+        },
+        {
+          "name": "default",
+          "kind": "string",
+          "required": false,
+          "description": "one of the answers, returned when nobody answers in time (outcome no-reply, defaulted true); the device records no reply"
+        },
+        {
+          "name": "question-id",
+          "kind": "string",
+          "required": false,
+          "description": "1 to 64 characters of A-Z, a-z, 0-9, _ and -, to withdraw the question with exchange ask-cancel; chosen by the program when left out"
+        },
+        {
+          "name": "stop-file",
+          "kind": "path",
+          "required": false,
+          "description": "withdraw the question as soon as this file exists"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "answered, no-reply (nobody answered in time), unreachable (no device could be reached), withdrawn or failed"
+        },
+        {
+          "name": "answer",
+          "kind": "string",
+          "description": "the answer pressed, or the --default answer when nobody answered; null otherwise"
+        },
+        {
+          "name": "index",
+          "kind": "int",
+          "description": "0-based position of answer among the --option values; null when there is no answer"
+        },
+        {
+          "name": "defaulted",
+          "kind": "bool",
+          "description": "true when answer is the --default answer because nobody answered in time"
+        },
+        {
+          "name": "questionId",
+          "kind": "string",
+          "description": "the question id, for exchange ask-cancel"
+        },
+        {
+          "name": "deviceId",
+          "kind": "string",
+          "description": "id of the device that answered; empty when none did"
+        },
+        {
+          "name": "deviceName",
+          "kind": "string",
+          "description": "name of the device that answered; empty when none did"
+        },
+        {
+          "name": "devices",
+          "kind": "array",
+          "description": "one object per asked device: deviceId, name and outcome (answered, no-reply, withdrawn, unreachable or failed); no question text"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "an answer was pressed, or nobody answered in time and --default was given"
+        },
+        {
+          "code": 1,
+          "meaning": "the answer of the device could not be read"
+        },
+        {
+          "code": 2,
+          "meaning": "nobody answered in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option: a question or an answer out of bounds, fewer than two or more than four different answers, --default not among them, or --timeout out of range"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, a device not found or ambiguous, or a question with this id is still waiting"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "none of the devices could be reached or takes questions"
+        },
+        {
+          "code": 16,
+          "meaning": "the question was withdrawn (exchange ask-cancel or the stop file)"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange ask --device Phone --question \"Which view?\" --option grid --option list --timeout 120 --json' -Wait",
+          "expect": "the answer pressed on Phone, as JSON"
+        }
+      ],
+      "since": "1.25"
+    },
+    {
+      "name": "exchange ask-cancel",
+      "aliases": [],
+      "summary": "Withdraw a question that exchange ask put on other devices: the notice disappears and the waiting exchange ask ends with withdrawn. With --device the withdrawal is also sent to those devices when this program no longer waits for the question.",
+      "synopsis": "exchange ask-cancel --question-id <id> [--device <name-or-id>..] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "question-id",
+          "kind": "string",
+          "required": true,
+          "description": "the question id exchange ask returned or was given"
+        },
+        {
+          "name": "device",
+          "kind": "string",
+          "required": false,
+          "description": "a device to send the withdrawal to, by device id or name; repeat for several devices"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "withdrawn or not-found (no waiting question with this id here or on the named devices)"
+        },
+        {
+          "name": "questionId",
+          "kind": "string",
+          "description": "the question id"
+        },
+        {
+          "name": "devices",
+          "kind": "array",
+          "description": "one object per named device: deviceId, name and cancelled (bool, true when the device withdrew the question)"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered: the question was withdrawn, or there was none to withdraw"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing --question-id"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account, or a device not found or ambiguous"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange ask-cancel --question-id build-42' -Wait -PassThru).ExitCode",
+          "expect": "0 when the question build-42 is no longer waiting"
+        }
+      ],
+      "since": "1.25"
     },
     {
       "name": "setup allow-commands",
@@ -2524,6 +2842,7 @@
             "share list",
             "schedule list",
             "exchange status",
+            "file send",
             "schedule add",
             "schedule remove",
             "schedule run",
@@ -2925,7 +3244,7 @@
       "name": "schedule add",
       "aliases": [],
       "summary": "Create or update a scheduled backup operation without opening a window.",
-      "synopsis": "schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--name <text>] [--json] [--result <path>]",
+      "synopsis": "schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--exclude-dir <name>] [--exclude-file <glob>] [--name <text>] [--json] [--result <path>]",
       "args": [
         {
           "name": "action",
@@ -2980,6 +3299,18 @@
           "required": false,
           "default": false,
           "description": "skip junctions and symbolic links instead of refusing the backup"
+        },
+        {
+          "name": "exclude-dir",
+          "kind": "string",
+          "required": false,
+          "description": "directory name or glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update)"
+        },
+        {
+          "name": "exclude-file",
+          "kind": "string",
+          "required": false,
+          "description": "file name glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update)"
         },
         {
           "name": "name",
@@ -4128,8 +4459,22 @@
       "name": "device status",
       "aliases": [],
       "summary": "Report the state of this device: power, screen, volume and lock.",
-      "synopsis": "device status",
-      "args": [],
+      "synopsis": "device status [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
       "returns": [
         {
           "name": "onBattery",
@@ -4219,13 +4564,26 @@
       "name": "device volume-get",
       "aliases": [],
       "summary": "Say the device's master volume.",
-      "synopsis": "device volume-get [--stream <master>]",
+      "synopsis": "device volume-get [--stream <master>] [--json] [--result <path>]",
       "args": [
         {
           "name": "stream",
           "kind": "string",
           "required": false,
           "description": "The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [
@@ -4277,7 +4635,7 @@
       "name": "device volume-set",
       "aliases": [],
       "summary": "Set the device's master volume, change it by a delta, or mute it.",
-      "synopsis": "device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]",
+      "synopsis": "device volume-set (--level <0..100> | --delta=<-100..100> | --mute=true|false) [--stream <master>] [--json] [--result <path>]",
       "args": [
         {
           "name": "level",
@@ -4303,6 +4661,19 @@
           "kind": "string",
           "required": false,
           "description": "Windows answers its one master volume, whatever stream is named."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "oneOf": [
@@ -4361,13 +4732,26 @@
       "name": "device media-control",
       "aliases": [],
       "summary": "Control media playback: play or pause, next, previous, stop.",
-      "synopsis": "device media-control --action play-pause|next|previous|stop",
+      "synopsis": "device media-control --action play-pause|next|previous|stop [--json] [--result <path>]",
       "args": [
         {
           "name": "action",
           "kind": "string",
           "required": true,
           "description": "play-pause, next, previous or stop - the media keys of the keyboard."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -4408,8 +4792,22 @@
       "name": "device lock",
       "aliases": [],
       "summary": "Lock this device after a countdown of 15 seconds.",
-      "synopsis": "device lock",
-      "args": [],
+      "synopsis": "device lock [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
@@ -4452,8 +4850,22 @@
       "name": "device screen-off",
       "aliases": [],
       "summary": "Turn the device's screens off after a countdown of 15 seconds.",
-      "synopsis": "device screen-off",
-      "args": [],
+      "synopsis": "device screen-off [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
       "returns": [],
       "risk": "device-power",
       "coldStart": "refuse",
@@ -4496,7 +4908,7 @@
       "name": "device keep-awake",
       "aliases": [],
       "summary": "Keep the device awake while this program runs, or let it sleep again.",
-      "synopsis": "device keep-awake [--enabled] [--minutes <n>]",
+      "synopsis": "device keep-awake [--enabled] [--minutes <n>] [--json] [--result <path>]",
       "args": [
         {
           "name": "enabled",
@@ -4509,7 +4921,20 @@
           "name": "minutes",
           "kind": "int",
           "required": false,
-          "description": "How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends."
+          "description": "How long to keep the device awake, 1 to 1440 minutes (requires --enabled); absent means until turned off or the program ends."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [
@@ -4556,13 +4981,26 @@
       "name": "device brightness-set",
       "aliases": [],
       "summary": "Set the screens' brightness over DDC-CI, where a screen answers it.",
-      "synopsis": "device brightness-set --level <0..100>",
+      "synopsis": "device brightness-set --level <0..100> [--json] [--result <path>]",
       "args": [
         {
           "name": "level",
           "kind": "int",
           "required": true,
           "description": "The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -4603,7 +5041,7 @@
       "name": "device notify",
       "aliases": [],
       "summary": "Show a notification on this device, in this program's own news surface.",
-      "synopsis": "device notify --title <text> [--text <text>] [--sound]",
+      "synopsis": "device notify --title <text> [--text <text>] [--sound] [--json] [--result <path>]",
       "args": [
         {
           "name": "title",
@@ -4623,6 +5061,19 @@
           "required": false,
           "default": false,
           "description": "Play the notice sound with it."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -4663,7 +5114,7 @@
       "name": "device ring",
       "aliases": [],
       "summary": "Play a chime on this device to find it.",
-      "synopsis": "device ring [--seconds <5..60>] [--stop]",
+      "synopsis": "device ring [--seconds <5..60>] [--stop] [--json] [--result <path>]",
       "args": [
         {
           "name": "seconds",
@@ -4677,6 +5128,19 @@
           "required": false,
           "default": false,
           "description": "Stop the chime that is playing."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -4717,8 +5181,22 @@
       "name": "device screenshot",
       "aliases": [],
       "summary": "Capture the whole screen of this device once and save it as one PNG into the received-files folder.",
-      "synopsis": "device screenshot",
-      "args": [],
+      "synopsis": "device screenshot [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
       "returns": [
         {
           "name": "path",
@@ -4763,13 +5241,26 @@
       "name": "device sleep",
       "aliases": [],
       "summary": "Put this device to sleep.",
-      "synopsis": "device sleep [--delay-seconds <0..600>]",
+      "synopsis": "device sleep [--delay-seconds <0..600>] [--json] [--result <path>]",
       "args": [
         {
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
           "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -4814,13 +5305,26 @@
       "name": "device hibernate",
       "aliases": [],
       "summary": "Hibernate this device.",
-      "synopsis": "device hibernate [--delay-seconds <0..600>]",
+      "synopsis": "device hibernate [--delay-seconds <0..600>] [--json] [--result <path>]",
       "args": [
         {
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
           "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -4865,8 +5369,22 @@
       "name": "device power-cancel",
       "aliases": [],
       "summary": "Cancel a pending power action on this device (REMOTE-CONTROL rule 22).",
-      "synopsis": "device power-cancel",
-      "args": [],
+      "synopsis": "device power-cancel [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
       "returns": [
         {
           "name": "cancelled",
@@ -4911,13 +5429,26 @@
       "name": "device restart",
       "aliases": [],
       "summary": "Restart this device, closing nothing by force.",
-      "synopsis": "device restart [--delay-seconds <0..600>]",
+      "synopsis": "device restart [--delay-seconds <0..600>] [--json] [--result <path>]",
       "args": [
         {
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
           "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [
@@ -4968,13 +5499,26 @@
       "name": "device shutdown",
       "aliases": [],
       "summary": "Shut this device down, closing nothing by force.",
-      "synopsis": "device shutdown [--delay-seconds <0..600>]",
+      "synopsis": "device shutdown [--delay-seconds <0..600>] [--json] [--result <path>]",
       "args": [
         {
           "name": "delay-seconds",
           "kind": "int",
           "required": false,
           "description": "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [],
@@ -5019,7 +5563,7 @@
       "name": "device exec",
       "aliases": [],
       "summary": "Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.",
-      "synopsis": "device exec --command <text> [--timeout <10..600>]",
+      "synopsis": "device exec --command <text> [--timeout <10..600>] [--json] [--result <path>]",
       "args": [
         {
           "name": "command",
@@ -5033,6 +5577,19 @@
           "required": false,
           "default": 120,
           "description": "How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [

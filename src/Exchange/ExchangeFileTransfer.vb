@@ -11,7 +11,7 @@ Imports System.Text
 Imports System.Text.Json
 
 ' Targeted sealed file transfer (DEVICE-EXCHANGE 1.36 items HU and HX, FMSWIN-0801).
-' Pure crypto/manifest/stream layer: no UI strings, no Localization., no MessageBox, no clipboard, no network.
+' Pure crypto/manifest/stream layer: no UI strings, no localization calls, no dialogs, no clipboard, no network.
 ' Context is always `file:<transferId>`, segment key info is `fmsx-e2e-v1 file`, and a 0-byte total transfer
 ' produces 1 segment (index 0, last flag 0x01, 0 plaintext bytes -> 16-byte GCM tag, sealed size 16).
 

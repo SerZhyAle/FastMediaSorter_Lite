@@ -29,6 +29,9 @@ Friend Module TransportRules
         Friend SeekMinimum As Integer
         ''' <summary>The bar's move handle at the row's end (L0281 T-5b); 0 = the bar has none (the row is then exactly as it was).</summary>
         Friend HandleWidth As Integer
+        ''' <summary>The bar's corner pin after the move handle (FMSWIN-0984): the same corner pin the panels
+        ''' carry; 0 = the bar has none (the row is then exactly as it was).</summary>
+        Friend PinWidth As Integer
     End Structure
 
     ''' <summary>Where each part of the row goes; <see cref="Rectangle.Empty"/> = left out because it does not fit.</summary>
@@ -43,14 +46,16 @@ Friend Module TransportRules
         Friend More As Rectangle
         ''' <summary>The move handle, after "more" at the row's end; <see cref="Rectangle.Empty"/> = the bar has none.</summary>
         Friend Handle As Rectangle
+        ''' <summary>The corner pin, after the move handle at the row's end; <see cref="Rectangle.Empty"/> = the bar has none.</summary>
+        Friend Pin As Rectangle
     End Structure
 
     ''' <summary>
     ''' The row, left to right: play | seek (stretches) | clock | A-B badge | speed | mute | volume | more | move handle.
     ''' The bar is pinned left-to-right (APP-BEHAVIOUR rule 8), so the order never mirrors. Play, seek, the
-    ''' "more" button and the move handle (when the bar has one, L0281 T-5b: it is never dropped, like the panels'
-    ''' handles it is a slot of its own that nothing takes) are always there - the menu behind "more" carries every
-    ''' other operation. When the seek
+    ''' "more" button, the move handle and the pin (when the bar has them, L0281 T-5b and FMSWIN-0984: they are never
+    ''' dropped, like the panels' handles each is a slot of its own that nothing takes) are always there - the menu
+    ''' behind "more" carries every other operation. When the seek
     ''' track would be narrower than its minimum, parts are dropped in the order of least loss: the volume slider
     ''' (the keys, the wheel and the menu still reach it), the clock, the badge, the speed button, the mute button.
     ''' The two sliders and the clock take the bar's FULL height as their hit target (UX-409: 18 px of a 38 px bar
@@ -70,6 +75,11 @@ Friend Module TransportRules
         Dim result As New RowLayout()
         Do
             Dim right As Integer = width
+            result.Pin = Rectangle.Empty
+            If input.PinWidth > 0 Then
+                result.Pin = New Rectangle(right - input.PinWidth, 0, input.PinWidth, height)
+                right = result.Pin.Left
+            End If
             result.Handle = Rectangle.Empty
             If input.HandleWidth > 0 Then
                 result.Handle = New Rectangle(right - input.HandleWidth, 0, input.HandleWidth, height)

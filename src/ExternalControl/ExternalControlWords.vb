@@ -250,6 +250,8 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.OutcomeTimeout
                 ' FMSWIN-0625 P5: the controller's own word (C3 only, WINDOW.md section 6) - a target's log never carries it.
                 Return Localization.T("нет ответа вовремя")
+            Case ExternalControlKeys.OutcomeNoReply : Return Localization.TC(PanelContext, "нет ответа")
+            Case ExternalControlKeys.OutcomeAskWithdrawn : Return Localization.TC(PanelContext, "вопрос снят")
             Case Else : Return If(token, String.Empty)
         End Select
     End Function
@@ -327,6 +329,8 @@ Public NotInheritable Class ExternalControlWords
             Case "device notify" : Return Localization.TC(PanelContext, "Показать сообщение")
             Case "device screenshot" : Return Localization.TC(PanelContext, "Снимок экрана")
             Case "device dnd-set" : Return Localization.TC(PanelContext, "Не беспокоить")
+            Case "device ask" : Return Localization.TC(PanelContext, "Задать вопрос")
+            Case "device ask-cancel" : Return Localization.TC(PanelContext, "Снять вопрос")
             Case "show" : Return Localization.TC(PanelContext, "Показать окно")
             Case "quit" : Return Localization.TC(PanelContext, "Закрыть программу")
             Case "broadcast list", "share list", "schedule list" : Return Localization.TC(PanelContext, "Показать")
@@ -375,6 +379,9 @@ Public NotInheritable Class ExternalControlWords
             Case "folder" : Return Localization.TC(PanelContext, "Папка на том устройстве")
             Case "for" : Return Localization.TC(PanelContext, "Для кого")
             Case "command" : Return Localization.TC(PanelContext, "Команда")
+            Case "question" : Return Localization.TC(PanelContext, "Вопрос")
+            Case "options" : Return Localization.TC(PanelContext, "Варианты ответа")
+            Case "timeout-seconds" : Return Localization.TC(PanelContext, "Ждать, секунд")
             Case Else : Return Nothing
         End Select
     End Function
@@ -427,6 +434,7 @@ Public NotInheritable Class ExternalControlWords
             Case "device restart" : ru = "Перезагрузить"
             Case "device shutdown" : ru = "Выключить"
             Case "device exec" : ru = "Выполнить команду"
+            Case "file send" : ru = "Отправить файл"
             Case Else : Return Nothing
         End Select
         Return Localization.TCFor(langTag, PanelContext, ru)
@@ -443,6 +451,8 @@ Public NotInheritable Class ExternalControlWords
             Case "delay-seconds" : ru = "Через, секунд"
             Case "folder" : ru = "Папка на том устройстве"
             Case "for" : ru = "Для кого"
+            Case "device" : ru = "Для кого"
+            Case "file" : ru = "Файл"
             Case "command" : ru = "Команда"
             Case "target"
                 ru = If(String.Equals(verbName, "open", StringComparison.Ordinal), "Файл или папка", "Элемент")
@@ -460,6 +470,8 @@ Public NotInheritable Class ExternalControlWords
             Case "keep-days" : ru = "Хранить дней"
             Case "keep-monthly" : ru = "Хранить ежемесячно"
             Case "skip-links" : ru = "Пропускать ссылки"
+            Case "exclude-dir" : ru = "Исключить папки"
+            Case "exclude-file" : ru = "Исключить файлы"
             Case "name" : ru = "Название"
             Case "all" : ru = "Все"
             Case "wait" : ru = "Ждать завершения"

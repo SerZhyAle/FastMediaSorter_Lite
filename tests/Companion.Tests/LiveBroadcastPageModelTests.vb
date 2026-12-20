@@ -20,22 +20,22 @@ Public Class LiveBroadcastPageModelTests
     <InlineData(False)>
     <InlineData(True)>
     Public Sub Source_ended_notice_is_delivered_once(useCapturedContext As Boolean)
-        Dim trayContext As New QueuedContext()
+        Dim queuedCtx As New QueuedContext()
         Dim modalContext As New SynchronizationContext()
         Dim previous As SynchronizationContext = SynchronizationContext.Current
         Dim notices As Integer = 0
         Try
-            SynchronizationContext.SetSynchronizationContext(If(useCapturedContext, trayContext, modalContext))
-            TrayContext.DispatchSourceEndedNotice(trayContext, Sub() notices += 1)
+            SynchronizationContext.SetSynchronizationContext(If(useCapturedContext, queuedCtx, modalContext))
+            TrayContext.DispatchSourceEndedNotice(queuedCtx, Sub() notices += 1)
 
             If Not useCapturedContext Then
                 Assert.Equal(0, notices)
-                Assert.Single(trayContext.Pending)
-                trayContext.Pending.Dequeue().Invoke()
+                Assert.Single(queuedCtx.Pending)
+                queuedCtx.Pending.Dequeue().Invoke()
             End If
 
             Assert.Equal(1, notices)
-            Assert.Empty(trayContext.Pending)
+            Assert.Empty(queuedCtx.Pending)
         Finally
             SynchronizationContext.SetSynchronizationContext(previous)
         End Try

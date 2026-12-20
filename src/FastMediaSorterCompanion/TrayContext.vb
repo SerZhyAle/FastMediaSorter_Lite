@@ -1,4 +1,4 @@
-﻿Imports System.Collections.Generic
+Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Runtime.InteropServices
 Imports System.Text
@@ -101,7 +101,7 @@ Partial Friend NotInheritable Class TrayContext
         ScheduledHost.NotifyErrorHandler = AddressOf OnScheduledNotifyError
         ' Window-to-window hooks routed through ShareLanding (spec 10-G1).
         ExternalControlLauncher.OpenManagerSettingsPage = AddressOf LandOnSettings
-        ScheduledPage.OpenShareManager = AddressOf LandOnOverview
+        ManagerPageContext.OpenShareManager = AddressOf LandOnOverview
         ServerWindowSpec.OpenShareManager = AddressOf LandOnOverview
         KitShellSession.OpenServerWindow = Sub(targetPage) ShowExchangeServerKit(targetPage)
         ShellActions.AfterServerFeaturesEnabled = AddressOf OnServerFeaturesEnabledFromShell
@@ -428,7 +428,9 @@ Partial Friend NotInheritable Class TrayContext
             Dim engine As ScheduledEngine = ScheduledHost.Engine
             Dim wasPaused As Boolean = engine.Paused
             Await ShellActions.Run(If(wasPaused, ShellAction.ResumeSchedule, ShellAction.PauseSchedule), Nothing)
-            Dim notice As String = Localization.T(If(wasPaused, "Расписание возобновлено.", "Расписание приостановлено."))
+            Dim notice As String = If(engine.Paused = wasPaused,
+                                      ScheduledText.IssueText(New ScheduledIssue(ScheduledIssueCode.StoreBusy)),
+                                      Localization.T(If(wasPaused, "Расписание возобновлено.", "Расписание приостановлено.")))
             Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
             If w IsNot Nothing AndAlso w.IsVisible Then
                 ManagerPageContext.LiveSession?.Notify(notice, Sza.UiKit.Model.Tone.Neutral)
@@ -454,7 +456,7 @@ Partial Friend NotInheritable Class TrayContext
 
     Private Async Function StopSharingForExitAsync() As Task(Of Boolean)
         Try
-            Await ShareController.StopServerAsync()
+            Await ShareController.StopServerAsync(ServerStopRecord.OriginUser)
         Catch
         End Try
         _sharingNow = False
@@ -741,7 +743,7 @@ Partial Friend NotInheritable Class TrayContext
     ''' <summary>Tray "Выключить общий доступ": stop the SFTP server, then refresh the tray.</summary>
     Private Async Sub TrayStop()
         Try
-            Await ShareController.StopServerAsync()
+            Await ShareController.StopServerAsync(ServerStopRecord.OriginUser)
         Catch
         End Try
         RefreshTrayState(False)
@@ -873,6 +875,14 @@ Partial Friend NotInheritable Class TrayContext
             Dim st As WorkerStatus = Await ShareController.EnsureRunningReconciledAsync()
             running = st IsNot Nothing AndAlso st.Running
             If st Is Nothing Then ShowRefusalOnce()
+            ' A server found stopped with published folders and no recorded user Stop - after an update, a raw pipe
+            ' StopServer - is started again and its port checked (FMSWIN-0932). A failure stays visible: the overview
+            ' shows the stopped server with its start button.
+            If ServerStopRecord.ShouldRestore(st, ServerStopRecord.UserStopped()) Then
+                Dim restored As ServerRestoreOutcome = Await ServerStopRecord.RestoreIfStoppedAsync(st)
+                running = (restored = ServerRestoreOutcome.Verified)
+                Dim refresh As Task = ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None)
+            End If
         Catch
         End Try
         RefreshTrayState(running)
@@ -1251,7 +1261,7 @@ Partial Friend NotInheritable Class TrayContext
             _disposed = True
             UnregisterRemoteCommandHost()
             ShellActions.AfterServerFeaturesEnabled = Nothing
-            ScheduledPage.OpenShareManager = Nothing
+            ManagerPageContext.OpenShareManager = Nothing
             ServerWindowSpec.OpenShareManager = Nothing
             KitShellSession.OpenServerWindow = Nothing
             Try

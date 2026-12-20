@@ -78,16 +78,18 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | exchange-account | account | acc-server | Info | Server address | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-login | Info | Login | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-device-name | Info | Name of this device | - | AtOnce | exchange-account | not stated |
+| exchange-account | account | acc-fingerprint | Info | Server verification code | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-join-note | Info | How to connect | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-gives-publish | Info | Publishing | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-gives-clipboard | Info | Clipboard | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-gives-control | Info | External control | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-commands-note | Info |  | - | AtOnce | exchange-account | not stated |
-| exchange-account | acc-details | acc-fingerprint | Info | Server verification code | - | AtOnce | exchange-account | not stated |
 | exchange-account | devices | acc-devices | List | Devices | - | AtOnce | exchange-account | not stated |
+| exchange-account | devices | acc-devices-offline | Info |  | - | AtOnce | exchange-account | not stated |
 | exchange-account | devices | acc-add-device-note | Info |  | - | AtOnce | exchange-account | not stated |
 | exchange-account | name | switch | Bool | Listen to commands from my other devices | Exchange_CommandSwitchShareManager | AtOnce | exchange-account | False |
 | exchange-account | name | ec-open-row | Action | Open External control | - | AtOnce | exchange-account | not stated |
+| exchange-account | name | acc-no-grants-note | Info |  | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-publish | Bool | Publish my shared folders to my exchange account | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-state | State | Publishing status | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-third | Bool | Let other SFTP programs (WinSCP, FileZilla) reach my shares through the server | - | AtOnce | exchange-account | not stated |

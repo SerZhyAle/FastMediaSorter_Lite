@@ -74,10 +74,10 @@ Public Class BatchUndoTests
     <Fact>
     Public Sub Each_kind_goes_back_through_its_own_inverse()
         Dim entry As New BatchUndoEntry()
-        entry.Items.Add(New BatchUndoItem With {.Kind = FileOpKind.Move, .Source = "D:\in\a.jpg", .Destination = "E:\s\a.jpg", .ListIndex = 3})
+        entry.Items.Add(New BatchUndoItem With {.Kind = FileOpKind.Move, .Source = "D:\in\a.jpg", .Destination = "E:\s\a.jpg", .ListIndex = 3, .FileDoUndoRunId = 101L})
         entry.Items.Add(New BatchUndoItem With {.Kind = FileOpKind.Copy, .Source = "D:\in\b.jpg", .Destination = "E:\s\b.jpg"})
         entry.Items.Add(New BatchUndoItem With {.Kind = FileOpKind.RecycleDelete, .Source = "D:\in\c.jpg",
-                                                .DeletedAtUtc = New DateTime(2026, 9, 30, 12, 0, 0, DateTimeKind.Utc), .ListIndex = 1})
+                                                .DeletedAtUtc = New DateTime(2026, 9, 30, 12, 0, 0, DateTimeKind.Utc), .ListIndex = 1, .FileDoUndoRunId = 202L})
 
         Dim plan As BatchUndoPlan = BatchUndoPlanner.Build(entry, Nothing)
         Assert.Equal(3, plan.Inverse.Count)
@@ -86,6 +86,7 @@ Public Class BatchUndoTests
         Assert.Equal(FileOpKind.RestoreFromBin, plan.Inverse(0).Kind)
         Assert.Equal("D:\in\c.jpg", plan.Inverse(0).Source)
         Assert.Equal(entry.Items(2).DeletedAtUtc, plan.Inverse(0).DeletedAtUtc)
+        Assert.Equal(202L, plan.Inverse(0).FileDoUndoRunId)
 
         Assert.Equal(FileOpKind.DeleteUndo, plan.Inverse(1).Kind)
         Assert.Equal("E:\s\b.jpg", plan.Inverse(1).Source)               ' the copy is what gets deleted
@@ -95,6 +96,7 @@ Public Class BatchUndoTests
         Assert.Equal("E:\s\a.jpg", plan.Inverse(2).Source)
         Assert.Equal("D:\in\a.jpg", plan.Inverse(2).Destination)
         Assert.Equal(3, plan.Inverse(2).ListIndex)
+        Assert.Equal(101L, plan.Inverse(2).FileDoUndoRunId)
     End Sub
 
     ''' <summary>The Recycle Bin specification's rule, per file: a permanent deletion is

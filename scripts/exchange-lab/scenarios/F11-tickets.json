@@ -65,7 +65,7 @@
         { "by": "sender", "via": "novice", "do": "write a note with one picture and send it", "observe": "the phone says it is sent, in words; no folder name is asked of the person if it has been chosen before" },
         { "by": "receiver", "via": "outer", "do": "watch the folder", "observe": "the packet appears in the new folder, moves to processing and ends in done with a result, or in failed with a reason" },
         { "by": "sender", "via": "novice", "do": "look at the sent note", "observe": "it shows where it was filed, by project name and key" },
-        { "by": "sender", "via": "outer", "do": "read what the cloud folder shows to anyone who has it", "observe": "only the packet's id, sizes and times in the clear; the words and the picture are sealed" }
+        { "by": "sender", "via": "outer", "do": "read what that cloud folder shows to anyone who has it", "observe": "only the packet's id, sizes and times in the clear; the words and the picture are sealed" }
       ],
       "decide": [
         "a note with a picture reaches the project through the person's own folder with no server",
@@ -75,7 +75,7 @@
       "measures": ["actions", "screens", "questions", "tech-words", "wait", "bytes", "failure-words"],
       "failures": [
         { "case": "the note holds more files than a ticket may", "expect": "the phone says in plain words that the note has too many files and how many to take out; nothing is sent in part", "proves": ["DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:GN"] },
-        { "case": "the cloud folder was removed from the account", "expect": "the phone says in plain words that it cannot find the folder and what to do; the note stays on the phone", "proves": ["DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:DO"] }
+        { "case": "that cloud folder was removed from the account", "expect": "the phone says in plain words that it cannot find the folder and what to do; the note stays on the phone", "proves": ["DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:DO"] }
       ],
       "proves": ["DEVICE-EXCHANGE:FC", "DEVICE-EXCHANGE:FD", "DEVICE-EXCHANGE:DO", "DEVICE-EXCHANGE:DE", "DEVICE-EXCHANGE:FE", "DEVICE-EXCHANGE:GN"],
       "owners": ["fms-a", "canon"]

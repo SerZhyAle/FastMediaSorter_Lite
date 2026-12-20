@@ -274,8 +274,20 @@ Public Module ShareController
     ''' <summary>Stops the SFTP server (leaves the worker process running). A session stop:
     ''' the worker's persisted folder list is left as it is, so the next worker start serves
     ''' it again. Removing the last folder is not this - see <see cref="UnshareAllAsync"/>.</summary>
-    Public Async Function StopServerAsync() As Task
+    Public Async Function StopServerAsync(origin As String) As Task
+        ' Every caller here is a stop the user asked for; it is recorded first, so the next manager start does not
+        ' bring the server back (FMSWIN-0932). A stop sent past this method (a raw pipe StopServer, Setup's helper)
+        ' leaves no record and is restored.
+        If String.Equals(origin, ServerStopRecord.OriginUser, StringComparison.Ordinal) Then ServerStopRecord.RecordUserStop()
+        WorkerProcess.NoteServerChange("stop", origin)
         Await SendAsync(New WorkerRequest With {.type = "StopServer"}, 4000)
+    End Function
+
+    ''' <summary>Starts the server on the worker's persisted folder list (FMSWIN-0932, the start-up restore). Returns
+    ''' the worker's answer (Nothing when nobody answered).</summary>
+    Friend Async Function StartServerAsync(origin As String) As Task(Of WorkerResponse)
+        WorkerProcess.NoteServerChange("start", origin)
+        Return Await SendAsync(New WorkerRequest With {.type = "StartServer"}, 6000)
     End Function
 
     ''' <summary>

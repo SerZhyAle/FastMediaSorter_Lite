@@ -105,7 +105,8 @@ type Engine struct {
 	authSeq atomic.Uint64
 	// ctlMu serializes Control stream admission (hasNewerCtl + Dir.Online + registerCtl) so an
 	// older silent stream timing out cannot race past a newer stream taking the control slot.
-	ctlMu sync.Mutex
+	ctlMu      sync.Mutex
+	connectLog *connectLogLimiter
 
 	mu      sync.Mutex
 	ctl     map[string]*ctlEntry            // control streams by deviceId, for their keepalive windows
@@ -126,11 +127,12 @@ func NewEngine(cfg EngineConfig) *Engine {
 		cfg.Now = time.Now
 	}
 	e := &Engine{cfg: cfg, p: cfg.Params, now: cfg.Now, tunnels: tunnel.NewTable(), closing: make(chan struct{}),
-		cast:    cast.New(cfg.Now, cfg.Params.CastTimeout, cfg.Params.CastPerAccount),
-		clip:    clipboard.NewTable(cfg.Now, cfg.Rand),
-		ctl:     map[string]*ctlEntry{},
-		ctlSeq:  map[string]uint64{},
-		streams: map[string]map[*Stream]struct{}{}}
+		cast:       cast.New(cfg.Now, cfg.Params.CastTimeout, cfg.Params.CastPerAccount),
+		clip:       clipboard.NewTable(cfg.Now, cfg.Rand),
+		connectLog: newConnectLogLimiter(),
+		ctl:        map[string]*ctlEntry{},
+		ctlSeq:     map[string]uint64{},
+		streams:    map[string]map[*Stream]struct{}{}}
 	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Tickets: cfg.Tickets, Files: cfg.Files, Sealed: cfg.Features.Sealed,
 		Version: cfg.ServerVersion, Audit: admin.NewAuditTracker(), AuditLog: cfg.Audit}
 	if cfg.Rand != nil {
@@ -440,6 +442,9 @@ func (e *Engine) Sweep(now time.Time) {
 	e.sweepNotes(now)
 	e.sweepTickets(now)
 	e.sweepFiles(now)
+	for _, s := range e.connectLog.Sweep(now) {
+		e.emitConnectSummary(s)
+	}
 }
 
 // Close ends every tunnel and releases every port, and writes what is only in memory.
@@ -460,6 +465,9 @@ func (e *Engine) Close() {
 	}
 	e.tunnels.AbortAll()
 	e.book.releaseAll()
+	for _, s := range e.connectLog.FlushAll() {
+		e.emitConnectSummary(s)
+	}
 	if err := e.cfg.Dir.Flush(); err != nil {
 		e.cfg.Log.Error("store-write-failed", logx.Text("store", "directory"), logx.Text("error", err.Error()))
 	}

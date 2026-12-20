@@ -159,7 +159,8 @@ Public Class ExchangeMarkTests
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(build, "'-icon'").Count)
 
         Dim staging As String = File.ReadAllText(Path.Combine(root, "scripts", "Stage-ExchangePayload.ps1"))
-        Assert.Contains("Copy-Item -LiteralPath $exe, $sha -Destination $dest -Force", staging, StringComparison.Ordinal)
+        Assert.Contains("Copy-FileDoItem -Source $exe -Destination $dest -Replace -Permanent", staging, StringComparison.Ordinal)
+        Assert.Contains("Copy-FileDoItem -Source $sha -Destination $dest -Replace -Permanent", staging, StringComparison.Ordinal)
 
         Dim serverSetup As String = File.ReadAllText(Path.Combine(root, "publishing", "installer", "FastMediaSorterServer.iss"))
         Dim collector As String = serverSetup.Split({vbLf}, StringSplitOptions.None).Single(Function(l) l.Contains("{cm:CollectStateIcon}", StringComparison.Ordinal) AndAlso l.StartsWith("Name:", StringComparison.Ordinal))

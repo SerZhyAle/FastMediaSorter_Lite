@@ -509,9 +509,6 @@ Partial Public NotInheritable Class Localization
             "تثبيت وظائف الخادم..", "सर्वर सुविधाएँ स्थापित करें..", "সার্ভার বৈশিষ্ট্য ইনস্টল করুন..",
             "سرور خصوصیات انسٹال کریں..", "安装服务器功能..")
 
-        Add("Отмена",
-            "Cancel", "Скасувати", "Abbrechen", "Annulla", "Cancelar", "Annuler", "Cancelar",
-            "إلغاء", "रद्द करें", "বাতিল", "منسوخ کریں", "取消")
 
         Add("Настройка.. подтвердите запрос прав администратора.",
             "Setting up.. confirm the administrator prompt.",

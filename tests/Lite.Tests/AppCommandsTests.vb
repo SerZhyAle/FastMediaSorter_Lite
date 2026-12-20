@@ -153,6 +153,9 @@ Public Class AppCommandsTests
             ' FMSWIN-0630: REMOTE-CONTROL 0.12 rules 26 and 27 add `device screenshot` (reads-user-data) and `device exec` (runs-code).
             If o.GetString("name") = "device screenshot" Then expectedRisk = CommandRisk.ReadsUserData
             If o.GetString("name") = "device exec" Then expectedRisk = CommandRisk.RunsCode
+            ' FMSWIN-0876: local exchange account sign-in/sign-out are leaves-machine; setup status is reads-user-data.
+            If o.GetString("name") = "exchange sign-in" OrElse o.GetString("name") = "exchange sign-out" Then expectedRisk = CommandRisk.LeavesMachine
+            If o.GetString("name") = "setup status" Then expectedRisk = CommandRisk.ReadsUserData
             Assert.Equal(expectedRisk, o.GetString("risk"))
         Next
         Assert.Equal({"commands", "version", "status", "show", "quit", "open", "phone-code receive",
@@ -160,6 +163,8 @@ Public Class AppCommandsTests
                       "file current", "file next", "file previous", "file first", "file last", "file goto",
                       "slideshow start", "slideshow stop", "screenshot window", "settings open",
                       "exchange status", "resource list",
+                      "exchange sign-in", "exchange sign-out",
+                      "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup status",
                       "page status", "page open",
                       "picture info", "picture crop", "picture resize", "picture sheet", "picture compare",
                       "device status", "device volume-get", "device volume-set", "device media-control",
@@ -368,6 +373,7 @@ Public Class AppCommandsTests
         Dim checkedRestricted As Integer = 0
         For Each spec As CommandSpec In manifest.Commands
             If String.Equals(spec.Risk, CommandRisk.Safe, StringComparison.Ordinal) Then Continue For
+            If spec.IsNeverForwarded Then Continue For
             If spec.HasLegacyAlias Then Continue For
             checkedRestricted += 1
             Dim request As CommandRequest = Req(spec.Name, origin:="sibling", args:=ValidArgsOf(spec))

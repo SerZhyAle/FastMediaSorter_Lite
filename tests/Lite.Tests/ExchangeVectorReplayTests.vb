@@ -132,13 +132,22 @@ Public Class ExchangeVectorReplayTests
         ' (the Go side holds them by its own hand-written frames in internal/wire/tickets_test.go; the committed vectors.json has no
         ' ticket vector yet). The rule is the same as above: a name is skipped only while the corpus has no vector for it, so the
         ' first `go test ./internal/wire -update-golden` that adds them is checked at once, and the names are then removed here.
+        ' Dated allow-list (2026-12-19, ticket FMSWIN-0981): `session-replaced` (DEVICE-EXCHANGE 1.41 item IJ) is held by its
+        ' own hand-written frame test in internal/wire/session_replaced_test.go and `-replaced-control-stream` transcript generator,
+        ' outside the frozen golden vectors.json.
+        ' Dated allow-list (2026-12-20, ticket FMSWIN-0801): the sixteen `file-*` types (DEVICE-EXCHANGE 1.36 items HT-HZ) are
+        ' in the table ahead of the golden vectors.json file.
         Dim pendingVectors As String() = {
             "clipboard-put", "clipboard-ready", "clipboard-stored", "clipboard-info",
             "clipboard-state", "clipboard-get", "clipboard-value", "clipboard-empty",
             "ticket-put", "ticket-ready", "ticket-stored", "ticket-arrived",
             "ticket-list", "ticket-queue", "ticket-get", "ticket-data",
             "ticket-ack", "ticket-result", "ticket-state", "ticket-states",
-            "ticket-projects-put", "ticket-projects-get", "ticket-projects", "ticket-ok"}
+            "ticket-projects-put", "ticket-projects-get", "ticket-projects", "ticket-ok",
+            "session-replaced",
+            "file-put", "file-ready", "file-stored", "file-arrived",
+            "file-status", "file-list", "file-queue", "file-outgoing", "file-outgoing-list",
+            "file-get", "file-data", "file-ack", "file-cancel", "file-ok", "file-state", "file-states"}
         For Each typeName As String In ExchangeEnvelopeTable.Types()
             If Array.IndexOf(pendingVectors, typeName) >= 0 AndAlso Not seen.Contains(typeName) Then Continue For
             Assert.True(seen.Contains(typeName), "no vector for type " & typeName)

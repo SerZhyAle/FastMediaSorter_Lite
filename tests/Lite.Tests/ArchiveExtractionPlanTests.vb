@@ -24,8 +24,10 @@ Public Class ArchiveExtractionPlanTests
 
     <Fact>
     Public Sub Normalization_aliases_and_file_parent_conflicts_are_refused()
-        For Each names In {New String() {"a/b", "A\B"}, New String() {"a", "a/b"}, New String() {"a/b", "a"}}
-            Assert.Equal(ArchiveFailure.DuplicateName, Assert.Throws(Of ArchiveSafetyException)(Function() Plan(names.Select(Function(n) Header(n)).ToArray())).Reason)
+        Dim cases As String()() = {New String() {"a/b", "A\B"}, New String() {"a", "a/b"}, New String() {"a/b", "a"}}
+        For Each pair As String() In cases
+            Dim headers As ArchiveExtractionHeader() = pair.Select(Function(n) Header(n)).ToArray()
+            Assert.Equal(ArchiveFailure.DuplicateName, Assert.Throws(Of ArchiveSafetyException)(Function() Plan(headers)).Reason)
         Next
         Assert.Throws(Of ArchiveSafetyException)(Function() Plan(Header("a/", True), Header("A")))
     End Sub

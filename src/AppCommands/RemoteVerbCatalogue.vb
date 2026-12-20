@@ -143,7 +143,10 @@ Namespace AppCommands
                 copy.AddAlias(spelling, info)
             Next
             For Each arg As CommandArg In spec.Args
-                If IsRemoteArg(arg.Name) Then
+                If arg.LocalOnly Then
+                    copy.Synopsis = System.Text.RegularExpressions.Regex.Replace(copy.Synopsis,
+                        "\s*\[--" & System.Text.RegularExpressions.Regex.Escape(arg.Name) & "(\s+<[^>]*>)?\]", String.Empty)
+                ElseIf IsRemoteArg(arg.Name) Then
                     Dim argTitle As String = If(argTitleOf Is Nothing, Nothing, TrimTitle(argTitleOf.Invoke(spec.Name, arg.Name, langTag), 40))
                     copy.Args.Add(If(String.IsNullOrEmpty(argTitle), arg, arg.WithTitle(argTitle)))
                 End If
@@ -242,7 +245,7 @@ Namespace AppCommands
                 End If
                 ' 0.12 rule 6: a Sensitive argument that carries the explicit RemoteData marker (`open`'s target) is the
                 ' path-as-data case - the one credential-shaped argument a remote request may carry.
-                If IsRemoteArg(arg.Name) Then argNames.Add(arg.Name)
+                If Not arg.LocalOnly AndAlso IsRemoteArg(arg.Name) Then argNames.Add(arg.Name)
             Next
             info = New RemoteControlVerbInfo(name, risk, confirm, argNames)
             Return True

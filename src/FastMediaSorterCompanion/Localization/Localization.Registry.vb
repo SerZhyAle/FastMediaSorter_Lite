@@ -44,8 +44,7 @@ Partial Public NotInheritable Class Localization
         AddExchangeJoinStrings()       ' ticket 187 T-5: the quick join by connection string and the clean leave
         AddLiveBroadcastStrings()      ' ticket 199: the live broadcast window, tray item and refusals (never 016's "Трансляции для StreamsPlayer")
         AddSendLogsStrings()    ' ticket 182 L-3/L-6: a log that cannot be included, no mail program (table linked from the viewer)
-        AddScheduledStrings()   ' ticket 222: scheduled file operations - the page, the editor, the history, the tray items
-        AddRemoteScheduleStrings() ' FMSWIN-0887: remote schedule requester UI, CLI, and DEVICE-EXCHANGE 1.15 item FU refusals
+        AddScheduledKitStrings() ' tickets 222, FMSWIN-0887, FMSWIN-0942: the scheduled and remote schedule tables of Sza.ScheduledKit, imported
         AddClipboardStrings()   ' spec 230: the clipboard through the exchange server - buttons, tray items, shortcuts, result lines
         AddOutwardAccessStrings()      ' ticket 239 CR-13: the guest invitation and the link with a password shown as not available
         AddAboutPageStrings()          ' ticket 243 T-6: the About group of the Share Manager - description, updates, help, project links, related projects
@@ -65,6 +64,7 @@ Partial Public NotInheritable Class Localization
         AddDiagnosticsWindowStrings()  ' ticket FMSWIN-0379 P2: the diagnostics window and the overview's foot (Forms/Diagnostics_Form.vb)
         AddTicketReceiveStrings()      ' ticket FMSWIN-0389 R2b: receiving tickets from the phone - the switch, the inbox folder, the explanation
         AddFileTransferStrings()       ' ticket FMSWIN-0801: targeted sealed file transfer notifications and CLI text
+        AddPhoneQuestionStrings()      ' ticket FMSWIN-0803: `exchange ask` / `exchange ask-cancel` CLI text
         AddKitSettingsStrings()        ' ticket FMSWIN-0401 (FMSWIN-0393 stage 12): Share Manager settings pages (startup, network, hosting, help)
         AddUiKitStrings()              ' shared WPF UI kit strings
     End Sub

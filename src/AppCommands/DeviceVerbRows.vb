@@ -70,7 +70,7 @@ Namespace AppCommands
             m.Commands.Add(volumeGet)
 
             Dim volumeSet As CommandSpec = Spec("device volume-set", "Set the device's master volume, change it by a delta, or mute it.",
-                "device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]",
+                "device volume-set (--level <0..100> | --delta=<-100..100> | --mute=true|false) [--stream <master>]",
                 CommandRisk.Safe, remote, since, 5000, True)
             volumeSet.Args.Add(New CommandArg With {.Name = "level", .Kind = "int", .Required = False,
                 .Description = "The master volume to set, 0 to 100."})
@@ -108,7 +108,7 @@ Namespace AppCommands
             keepAwake.Args.Add(New CommandArg With {.Name = "enabled", .Kind = "bool", .Required = False, .DefaultValue = False,
                 .Description = "Keep the device awake (true) or end the keep-awake of this program (false or absent)."})
             keepAwake.Args.Add(New CommandArg With {.Name = "minutes", .Kind = "int", .Required = False,
-                .Description = "How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends."})
+                .Description = "How long to keep the device awake, 1 to 1440 minutes (requires --enabled); absent means until turned off or the program ends."})
             keepAwake.Returns.Add(New CommandReturn With {.Name = "keepAwake", .Kind = "bool", .Description = "whether this program keeps the device awake now"})
             keepAwake.Examples.Add(Sample(exeName, "device keep-awake --enabled --minutes 30", "exit 0 and the device kept awake for 30 minutes"))
             m.Commands.Add(keepAwake)
@@ -194,6 +194,15 @@ Namespace AppCommands
             exec.ExitCodes.Add(New CommandExitCode With {.Code = 2, .Meaning = "the command did not finish within --timeout; it was stopped"})
             exec.Examples.Add(Sample(exeName, "device exec --command ""echo ok""", "exit 0 and {""exit"":0,""output"":""ok""} in the answer"))
             m.Commands.Add(exec)
+
+            For Each entry As CommandSpec In m.Commands
+                If Not IsDeviceVerb(entry.Name) Then Continue For
+                entry.Synopsis = entry.Synopsis & " [--json] [--result <path>]"
+                entry.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False, .LocalOnly = True,
+                                                    .Description = "print the response line instead of a sentence"})
+                entry.Args.Add(New CommandArg With {.Name = "result", .Kind = "path", .Required = False, .LocalOnly = True,
+                                                    .Description = "write the returned data to this file, whole"})
+            Next
         End Sub
 
         Private Function Spec(name As String, summary As String, synopsis As String, risk As String,

@@ -85,7 +85,7 @@ Friend NotInheritable Class ExchangeDriveClientConfig
 
     ''' <summary>The environment first (so a developer's shell wins), then the build's metadata. Never throws.</summary>
     Public Shared Function Resolve() As ExchangeDriveClientConfig
-        Return Resolve(AddressOf Environment.GetEnvironmentVariable, AddressOf ReadBuildMetadata)
+        Return ExchangeHost.Current.ResolveDriveClient()
     End Function
 
     ''' <summary>The pair is taken as a UNIT from one source (specification L0308 section 2.5): both shell variables, else both
@@ -122,7 +122,7 @@ Friend NotInheritable Class ExchangeDriveClientConfig
     End Function
 
     ''' <summary>One metadata value of this assembly; "" when absent. The FIRST attribute of a key wins, as a build emits one.</summary>
-    Private Shared Function ReadBuildMetadata(key As String) As String
+    Friend Shared Function ReadBuildMetadata(key As String) As String
         For Each attribute As AssemblyMetadataAttribute In GetType(ExchangeDriveClientConfig).Assembly.GetCustomAttributes(Of AssemblyMetadataAttribute)()
             If String.Equals(attribute.Key, key, StringComparison.Ordinal) Then Return If(attribute.Value, "")
         Next

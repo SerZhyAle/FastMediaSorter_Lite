@@ -88,8 +88,8 @@ Public NotInheritable Class ExternalControlPageTests
         Assert.Equal("dlg-ec-bulk-always", q.Id)
         Assert.True(q.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
         Assert.False(q.Answers.Single(Function(a) a.Id = "always").IsDefault)
-        Assert.Contains("Phone", q.Body)
-        Assert.Contains("Safe commands", q.Body)
+        Assert.Contains("Phone", q.Message)
+        Assert.Contains("Safe commands", q.Message)
     End Sub
 
     <Fact>
@@ -125,10 +125,10 @@ Public NotInheritable Class ExternalControlPageTests
         Dim pickerItems = picker.Choices.Invoke()
         Assert.Equal(3, pickerItems.Length)
         Assert.Equal({"all-devices", "device.1", "device.2"}, pickerItems.Select(Function(i) i.AutomationId).ToArray())
-        Assert.Contains("Fast Media Sorter & Organizer for Android", pickerItems(1).Caption)
-        Assert.DoesNotContain("fms-android", pickerItems(1).Caption)
-        Assert.Contains(ProductNames.Full, pickerItems(2).Caption)
-        Assert.DoesNotContain("fms-windows", pickerItems(2).Caption)
+        Assert.Contains("Fast Media Sorter & Organizer for Android", pickerItems(1).Text)
+        Assert.DoesNotContain("fms-android", pickerItems(1).Text)
+        Assert.Contains(ProductNames.Full, pickerItems(2).Text)
+        Assert.DoesNotContain("fms-windows", pickerItems(2).Text)
 
         Dim bulkRow = DirectCast(rows.Single(Function(r) r.Id = "t3-bulk"), ActionSetting)
         Dim allowCmd = bulkRow.Commands.Single(Function(c) c.Id = "bulk-always")
@@ -189,7 +189,7 @@ Public NotInheritable Class ExternalControlPageTests
             "{""name"":""device power-cancel"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""}}," &
             "{""name"":""broadcast list"",""risk"":""reads-user-data"",""remote"":{""confirm"":""grant"",""since"":""1.11"",""access"":""always""}}," &
             "{""name"":""broadcast stop"",""risk"":""writes-user-data"",""remote"":{""confirm"":""grant"",""since"":""1.11"",""access"":""ask""}}," &
-            "{""name"":""device message"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""},""args"":[{""name"":""text"",""kind"":""string"",""required"":true},{""name"":""seconds"",""kind"":""integer"",""required"":false}]}," &
+            "{""name"":""device notify"",""risk"":""safe"",""remote"":{""confirm"":""grant"",""since"":""1.5"",""access"":""always""},""args"":[{""name"":""text"",""kind"":""string"",""required"":true},{""name"":""seconds"",""kind"":""integer"",""required"":false}]}," &
             "{""name"":""device exec"",""risk"":""runs-code"",""remote"":{""confirm"":""grant"",""since"":""1.6"",""access"":""no-access""}}" &
             "]}"
 
@@ -275,17 +275,17 @@ Public NotInheritable Class ExternalControlPageTests
         Assert.Contains("commands", sentVerbs)
         Assert.Contains("device status", sentVerbs)
 
-        ' Expand inline .. form (`device message`) -> required field shown, optional behind `More`.
+        ' Expand inline .. form (`device notify`) -> required field shown, optional behind `More`.
         Dim cmdCtx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession())
         Dim findRow = Assert.IsType(Of ActionSetting)(c2Rows.Single(Function(r) r.Id = "g-find"))
-        Dim msgBtn = findRow.Commands.Single(Function(c) c.Id = "do.device-message")
+        Dim msgBtn = findRow.Commands.Single(Function(c) c.Id = "do.device-notify")
         Await msgBtn.Run.Invoke(cmdCtx)
         Dim expandedRows = c2Group.DynamicRows.Invoke()
-        Assert.Contains(expandedRows, Function(r) r.Id = "arg.device-message.text")
-        Assert.DoesNotContain(expandedRows, Function(r) r.Id = "arg.device-message.seconds")
-        Dim formActions = Assert.IsType(Of ActionSetting)(expandedRows.Single(Function(r) r.Id = "arg-actions.device-message"))
+        Assert.Contains(expandedRows, Function(r) r.Id = "arg.device-notify.text")
+        Assert.DoesNotContain(expandedRows, Function(r) r.Id = "arg.device-notify.seconds")
+        Dim formActions = Assert.IsType(Of ActionSetting)(expandedRows.Single(Function(r) r.Id = "arg-actions.device-notify"))
         Await formActions.Commands.Single(Function(c) c.Id = "more").Run.Invoke(cmdCtx)
-        Assert.Contains(c2Group.DynamicRows.Invoke(), Function(r) r.Id = "arg.device-message.seconds")
+        Assert.Contains(c2Group.DynamicRows.Invoke(), Function(r) r.Id = "arg.device-notify.seconds")
         Assert.Contains(formActions.Commands, Function(c) c.Id = "send")
 
         ' Fetch broadcast list -> inline row Stop button appears with do.broadcast-stop.1 and answer.broadcast-list.

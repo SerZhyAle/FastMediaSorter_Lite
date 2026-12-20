@@ -103,6 +103,11 @@ Friend NotInheritable Class ExchangeDevicesList
         Return ExchangeAgentState.Stopped
     End Function
 
+    Friend Shared Function AccountLastReason(state As ExchangeDevicesState) As String
+        If state Is Nothing OrElse state.Agent Is Nothing Then Return String.Empty
+        Return If(state.Agent.LastReason, String.Empty)
+    End Function
+
     ''' <summary>
     ''' The rows of the list: per account its notes, devices and folders (in the order of <paramref name="sources"/>), then the
     ''' rows of the Google Drive group when <paramref name="drive"/> offers one. <paramref name="resources"/> is the stored resource
@@ -148,12 +153,13 @@ Friend NotInheritable Class ExchangeDevicesList
             Next
         Else
             ' NEW (structure 9.4): an account keeps one selectable row. A connecting account says so; the others say why they show nothing.
+            Dim lastReason As String = AccountLastReason(state)
             Dim text As String
             If agentState = ExchangeAgentState.Online OrElse agentState = ExchangeAgentState.Connecting OrElse agentState = ExchangeAgentState.Reconnecting Then
-                text = ExchangeEntryText.StateText(agentState)
+                text = ExchangeEntryText.StateText(agentState, lastReason)
             Else
                 text = ExchangeResourceText.Availability(state, False)
-                If text.Length = 0 Then text = ExchangeEntryText.StateText(agentState)
+                If text.Length = 0 Then text = ExchangeEntryText.StateText(agentState, lastReason)
             End If
             rows.Add(NoteRow(src.EntryId, NoteStatus, text))
         End If

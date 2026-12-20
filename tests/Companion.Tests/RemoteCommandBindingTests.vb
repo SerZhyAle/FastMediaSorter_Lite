@@ -494,6 +494,24 @@ Public Class RemoteCommandBindingTests
 
     ' ---------------------------------------------------------------- the question
 
+    <Theory>
+    <InlineData("{""device"":""Phone"",""file"":""C:\\logs\\app.log""}", False)>
+    <InlineData("{""device"":""Phone"",""file"":""logs\\app.log""}", True)>
+    <InlineData("{""device"":""Phone"",""file"":""logs\\app.log"",""file"":""C:\\logs\\app.log""}", True)>
+    <InlineData("{""device"":""Phone""}", True)>
+    Public Sub A_remote_file_send_is_refused_before_the_question_unless_it_names_a_full_path(argsJson As String, refused As Boolean)
+        Dim runner As New RemoteCommandRunner(Function() Nothing)
+        Assert.Equal(refused, runner.ValidateBeforeConsent("file send", argsJson) IsNot Nothing)
+    End Sub
+
+    <Fact>
+    Public Sub The_question_about_a_file_send_shows_the_whole_path()
+        Dim tail As String = New String("d"c, 230) & "\\secret.key"
+        Dim text As String = RemoteConsentPrompt.Compose(New RemoteControlConsentRequest(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, "Bob", "file send",
+            "{""device"":""Phone"",""file"":""C:\\" & tail & """}", RemoteControlRisk.LeavesMachine, RemoteControlConfirm.Grant), "Test program")
+        Assert.Contains("secret.key", text)
+    End Sub
+
     <Fact>
     Public Sub The_question_names_the_device_from_the_grant_and_drops_control_characters_and_a_long_tail()
         Dim name As String = "Bob" & vbCrLf & "Evil" & New String("x"c, 200)

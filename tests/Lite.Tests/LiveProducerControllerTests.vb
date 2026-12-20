@@ -284,7 +284,7 @@ Public Class LiveProducerControllerTests
         Dim ports As LiveProducerPorts = harness.Ports()
         ports.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
         Dim stoppedIds As New List(Of String)()
-        ports.BroadcastStopped = Sub(id) stoppedIds.Add(id)
+        ports.BroadcastStopped = Sub(stoppedId) stoppedIds.Add(stoppedId)
         Dim controller As New LiveBroadcastController(ports)
         Assert.True(controller.Start(New LiveStartRequest With {
             .Kind = LiveProducerSourceKind.Microphone, .Mode = "AUDIO_ONLY",
@@ -878,7 +878,9 @@ Public Class LiveProducerControllerTests
 
         ' Audio-only broadcast never triggers encoder keyframe requests on relay hint.
         Dim audioHarness As New FakeHarness() With {.Address = "", .NowMs = 5000L}
-        Dim audioController As New LiveBroadcastController(audioHarness.Ports())
+        Dim audioPorts As LiveProducerPorts = audioHarness.Ports()
+        audioPorts.ExchangeEndpointInfo = Function() Tuple.Create("relay.example:443", "sha256:" & New String("a"c, 64))
+        Dim audioController As New LiveBroadcastController(audioPorts)
         Try
             Assert.True(audioController.Start(New LiveStartRequest With {
                 .BroadcastId = "BCAST-AUDIO-1",

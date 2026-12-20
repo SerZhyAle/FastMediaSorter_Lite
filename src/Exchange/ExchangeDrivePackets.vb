@@ -256,6 +256,18 @@ Friend NotInheritable Class ExchangeDrivePackets
         Return kind = ExchangeDrivePayloadKind.CommandRequest OrElse kind = ExchangeDrivePayloadKind.CommandResult
     End Function
 
+    ''' <summary>DEVICE-EXCHANGE section 24 item CN: a kind added in version 2 is written only with `schemaVersion` 2, so a reader
+    ''' skips one that arrives without it. SETTINGS and MEDIA_FILES are the version-1 kinds; an unknown kind is skipped as
+    ''' unknown, not by this rule.</summary>
+    Public Shared Function LacksRequiredSchemaVersion(manifest As ExchangeDrivePacketManifest) As Boolean
+        Select Case manifest.PayloadKind
+            Case ExchangeDrivePayloadKind.Unknown, ExchangeDrivePayloadKind.Settings, ExchangeDrivePayloadKind.MediaFiles
+                Return False
+            Case Else
+                Return manifest.SchemaVersion < 2
+        End Select
+    End Function
+
     ''' <summary>The manifest bytes of a packet this program writes: every member of version 1 (the shipped phone's reader
     ''' filters on them) and every member item CN adds, with `schemaVersion` 2 because a kind written here is never a
     ''' version-1 kind. Nothing when the manifest breaks the forms of item CN.</summary>
@@ -303,6 +315,8 @@ Friend NotInheritable Class ExchangeDrivePackets
                 entry("size") = item.Size
                 entry("sha256") = item.Sha256
                 entry("mimeType") = item.MimeType
+                ' item CP: the kind of a clipboard value belongs to its files entry
+                If manifest.ClipKind.Length > 0 Then entry("clipKind") = manifest.ClipKind
                 files.Add(entry)
             Next
             root("files") = files
@@ -313,6 +327,7 @@ Friend NotInheritable Class ExchangeDrivePackets
         If manifest.TtlSeconds > 0 Then root("ttlSeconds") = manifest.TtlSeconds
         root("status") = "PENDING"
         If manifest.InReplyTo.Length > 0 Then root("inReplyTo") = manifest.InReplyTo
+        ' also at the top level: the readers this program shipped before FMSWIN-0972 look only there
         If manifest.ClipKind.Length > 0 Then root("clipKind") = manifest.ClipKind
         If manifest.RequestJson.Length > 0 Then
             Dim request As JsonNode = Nothing
@@ -449,7 +464,15 @@ Friend NotInheritable Class ExchangeDrivePackets
                             Return False
                         End If
                         items.Add(New ExchangeDrivePacketItem(name, size, ReadText(entry, "sha256").ToLowerInvariant(), ReadText(entry, "mimeType")))
+                        ' item CP: the entry's own clipKind wins over the top-level member
+                        Dim entryClipKind As String = ReadText(entry, "clipKind")
+                        If entryClipKind.Length > 0 Then result.ClipKind = entryClipKind
                     Next
+                End If
+                ' files, when present, lists fileNames in the same order; a manifest that disagrees with itself is skipped
+                If items.Count > 0 AndAlso Not items.Select(Function(i) i.Name).SequenceEqual(names, StringComparer.Ordinal) Then
+                    refusal = ExchangeDriveManifestRefusal.Malformed
+                    Return False
                 End If
                 result.Files = items
 

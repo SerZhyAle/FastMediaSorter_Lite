@@ -199,7 +199,7 @@ Friend NotInheritable Class NetworkPage
 
     Private Shared Async Function RunWithdrawAsync(ctx As ManagerPageContext, c As CommandContext) As Task
         Try
-            Await ShareController.StopServerAsync()
+            Await ShareController.StopServerAsync(ServerStopRecord.OriginUser)
         Catch ex As Exception
             AppFileLogger.LogException("Withdraw: stopping the server", ex)
         End Try

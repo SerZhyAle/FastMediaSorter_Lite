@@ -26,6 +26,10 @@ Imports System.Windows.Forms
 ' displayed image. There is no ellipsis and no crop at any rung, and the top edge never
 ' moves.
 '
+' The mainline has one step above the ladder: the sizes between the source's estimated type
+' size and the ladder's start, tried only within the room the source lines took
+' (SourceSizedFont). It can make text larger and never a plate bigger.
+'
 ' A released plate may therefore overlap the plate below it, and what happens then is this
 ' rule: plates are painted in READING ORDER, top to bottom, so where two overlap the LOWER
 ' one is painted last and wins. Three reasons, in order of weight:
@@ -156,7 +160,13 @@ Partial Public Class Main_Form
 
         Dim g As Graphics = e.Graphics
         g.SmoothingMode = SmoothingMode.AntiAlias
+#If NETFRAMEWORK Then
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit
+#Else
+        ' No grid fitting: snapping glyphs to pixels makes GDI+ spread the difference over
+        ' the word spaces, and a paragraph comes out with uneven gaps.
+        g.TextRenderingHint = TextRenderingHint.AntiAlias
+#End If
 
         ' OCR-OVERLAY rule 7 (ticket 033 Ф-4, owner decision O-1, 2026-09-25): the plate is
         ' OPAQUE by default - OcrTranslateSettings.OverlayOpacity defaults to 255 - and a lower
@@ -268,6 +278,24 @@ Partial Public Class Main_Form
         Dim neededHeight As Double = maxHeight
         Dim released As Boolean = True
 
+#If Not NETFRAMEWORK Then
+        ' A paragraph is set the way its source was: against the starting edge and from the
+        ' top. Everything else (a balloon, a title) stays centred both ways.
+        Dim startAligned As Boolean = OcrOverlayFit.IsStartAligned(block)
+        sf.Alignment = If(startAligned, StringAlignment.Near, StringAlignment.Center)
+        sf.LineAlignment = If(startAligned, StringAlignment.Near, StringAlignment.Center)
+
+        ' First the sizes between the source's real type size and the ink height the ladder
+        ' below starts from: as large as fits the room the source lines themselves took.
+        Dim sourceSize As Double = OcrOverlayFit.EstimateTypeSize(block) * scale
+        Dim largerSize As Double = SourceSizedFont(g, text, block, r, sourceSize, candidates(0), maxHeight, textWidth, sf, neededHeight)
+        If largerSize > 0 Then
+            chosen = largerSize
+            released = False
+            candidates.Clear()
+        End If
+#End If
+
         For Each candidate As Double In candidates
             Using probe As New Font("Segoe UI", CSng(candidate), FontStyle.Regular, GraphicsUnit.Pixel)
                 Dim measured As SizeF = g.MeasureString(text, probe, textWidth, sf)
@@ -329,6 +357,50 @@ Partial Public Class Main_Form
         block.Released = released
         Return plate
     End Function
+
+#If Not NETFRAMEWORK Then
+    ''' <summary>
+    ''' The largest font between the source's own type size and <paramref name="above"/> (where
+    ''' the ordinary ladder starts) whose text fits the room the source lines took, without
+    ''' breaking a word in two; 0 when none does, and then the ordinary ladder decides as
+    ''' before. So this step only ever makes a plate's text larger.
+    ''' </summary>
+    Private Shared Function SourceSizedFont(g As Graphics, text As String, block As OcrBlock, r As Rectangle,
+                                            sourceSize As Double, above As Double, maxHeight As Integer,
+                                            textWidth As Integer, sf As StringFormat, ByRef neededHeight As Double) As Double
+        Dim sizes As List(Of Double) = OcrOverlayFit.FontCandidates(sourceSize, MinOverlayFont, MaxOverlayFont)
+        If sizes(0) <= above Then Return 0
+
+        ' The room is the source box, or what as many lines as the source had take at the
+        ' source's size - a one-line ink box is shorter than any font's line. Never past the
+        ' growth budget, so a neighbouring plate is not reached.
+        Dim lineCount As Integer = Math.Max(1, block.Lines.Count)
+        Dim room As Double
+        Using first As New Font("Segoe UI", CSng(sizes(0)), FontStyle.Regular, GraphicsUnit.Pixel)
+            Dim sample As String = String.Join(vbLf, Enumerable.Repeat("x", lineCount))
+            room = Math.Min(maxHeight, Math.Max(r.Height, Math.Ceiling(g.MeasureString(sample, first, textWidth, sf).Height)))
+        End Using
+
+        ' Han and kana break anywhere; every other word has to fit the plate whole.
+        Dim longest As String = text.Split({" "c, ChrW(10), ChrW(13)}, StringSplitOptions.RemoveEmptyEntries).
+            Where(Function(w) Not w.Any(Function(c) c >= ChrW(&H2E80))).
+            OrderByDescending(Function(w) w.Length).
+            FirstOrDefault()
+
+        For Each size As Double In sizes
+            If size <= above Then Exit For
+            Using probe As New Font("Segoe UI", CSng(size), FontStyle.Regular, GraphicsUnit.Pixel)
+                If longest IsNot Nothing AndAlso g.MeasureString(longest, probe).Width > textWidth Then Continue For
+                Dim measured As SizeF = g.MeasureString(text, probe, textWidth, sf)
+                If measured.Width <= textWidth + 1 AndAlso measured.Height <= room Then
+                    neededHeight = measured.Height
+                    Return size
+                End If
+            End Using
+        Next
+        Return 0
+    End Function
+#End If
 
     Private Shared Function MapBoxToClient(box As Rectangle, fit As Rectangle, scale As Double) As Rectangle
         Dim x As Integer = fit.Left + CInt(Math.Round(box.X * scale))

@@ -94,14 +94,14 @@ $declaredTypes = [Collections.Generic.List[string]]::new()
 
 # Window id -> the page ids and page help ids declared in the same catalog folder, read from the declaration literals.
 $kitWindows = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
-foreach ($uiFolder in @('src/Ui', 'src/FastMediaSorterCompanion/Ui')) {
+foreach ($uiFolder in @('src/Ui', 'src/FastMediaSorterCompanion/Ui', 'src/ScheduledKit/Ui')) {
     $folder = Join-Path $Root $uiFolder
     if (-not (Test-Path -LiteralPath $folder)) { continue }
     $pageKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $windowIds = [Collections.Generic.List[string]]::new()
     foreach ($file in (Get-ChildItem -LiteralPath $folder -Filter '*.vb' -Recurse)) {
         $text = [IO.File]::ReadAllText($file.FullName)
-        foreach ($m in [regex]::Matches($text, 'New WindowSpec\(\s*(?:"([^"]+)"|(WindowId|Id)\b)')) {
+        foreach ($m in [regex]::Matches($text, 'New WindowSpec\(\s*(?:"([^"]+)"|([A-Za-z0-9_]*WindowId|Id)\b)')) {
             if ($m.Groups[1].Success) { $windowIds.Add($m.Groups[1].Value); continue }
             $constName = [regex]::Escape($m.Groups[2].Value)
             $constant = [regex]::Match($text, "\bConst $constName As String = ""([^""]+)""")

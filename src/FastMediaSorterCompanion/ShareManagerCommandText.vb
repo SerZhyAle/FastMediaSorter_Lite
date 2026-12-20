@@ -48,6 +48,13 @@ Friend Module ShareManagerCommandText
         Return Localization.T("Приложение не было запущено.")
     End Function
 
+    ''' <summary>FMSWIN-0980: a same-user copy already holds the account connection in another
+    ''' Windows session, and its window is unreachable from here, so no second connection is
+    ''' started. The words are the existing activation sentence - no new localized string.</summary>
+    Friend Function AlreadyRunningInAnotherSession() As String
+        Return Localization.T("Share Manager уже запущен, но не ответил на запрос. Подождите немного и повторите; второй экземпляр не запускается.")
+    End Function
+
     Friend Function WriteFailed() As String
         Return Localization.T("Не удалось записать файл результата.")
     End Function
@@ -64,42 +71,6 @@ Friend Module ShareManagerCommandText
 
     Friend Function ScheduledOperations(count As Integer) As String
         Return Localization.TF("Запланированных операций: {0}.", count)
-    End Function
-
-    ' --- scheduled operation CLI verbs (ticket L0345) ---
-
-    Friend Function ScheduleSaved(name As String, created As Boolean) As String
-        If created Then Return Localization.TF("Операция по расписанию «{0}» создана.", name)
-        Return Localization.TF("Операция по расписанию «{0}» обновлена.", name)
-    End Function
-
-    Friend Function ScheduleRemoved(name As String) As String
-        Return Localization.TF("Операция по расписанию «{0}» удалена.", name)
-    End Function
-
-    Friend Function ScheduleNotFound(target As String) As String
-        Return Localization.TF("Операция по расписанию «{0}» не найдена.", target)
-    End Function
-
-    Friend Function ScheduleAmbiguous(target As String) As String
-        Return Localization.TF("Найдено несколько операций с именем «{0}». Укажите идентификатор.", target)
-    End Function
-
-    Friend Function ScheduleAlreadyRunning(name As String) As String
-        If String.IsNullOrEmpty(name) Then Return Localization.T("Операция уже выполняется или ждёт очереди.")
-        Return Localization.TF("Операция «{0}» уже выполняется или ждёт очереди.", name)
-    End Function
-
-    Friend Function ScheduleQueued(count As Integer) As String
-        Return Localization.TF("Поставлено в очередь операций: {0}.", count)
-    End Function
-
-    Friend Function ScheduleRunCompleted(succeeded As Integer, failed As Integer) As String
-        Return Localization.TF("Выполнено операций: {0}; с ошибками: {1}.", succeeded, failed)
-    End Function
-
-    Friend Function ScheduleHistoryEmpty() As String
-        Return Localization.T("Журнал операций по расписанию пуст.")
     End Function
 
     Friend Function WorkerSilent() As String

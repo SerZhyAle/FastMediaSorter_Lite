@@ -68,4 +68,22 @@ Public Class ExchangeDevicePolicyTests
         Assert.True(ExchangeBackoff.Delay(100, 0.999999).TotalSeconds < 36.1)
     End Sub
 
+    <Fact>
+    Public Sub The_slow_backoff_is_60_120_300_capped_at_300_with_jitter_and_30s_stability_window()
+        Assert.Equal(30, ExchangeBackoff.StabilityWindowSeconds)
+        Assert.Equal(5, ExchangeBackoff.RapidDropEscalationThreshold)
+        Assert.Equal(30000L, ExchangeBackoff.StabilityWindowMs(30, 1000))
+        Assert.Equal(30000L, ExchangeBackoff.StabilityWindowMs(120, 1000))
+        Assert.Equal(10000L, ExchangeBackoff.StabilityWindowMs(10, 1000))
+        Assert.Equal(500L, ExchangeBackoff.StabilityWindowMs(10, 50))
+        Assert.Equal({60, 120, 300, 300, 300}, Enumerable.Range(0, 5).Select(Function(i) ExchangeBackoff.SlowBaseSeconds(i)).ToArray())
+        Assert.Equal(60, ExchangeBackoff.SlowBaseSeconds(-2))
+        Assert.Equal(300, ExchangeBackoff.SlowBaseSeconds(Integer.MaxValue))
+        For attempt As Integer = 0 To 4
+            Dim baseSec As Double = ExchangeBackoff.SlowBaseSeconds(attempt)
+            Assert.Equal(baseSec * 0.8, ExchangeBackoff.SlowDelay(attempt, 0.0).TotalSeconds, 6)
+            Assert.InRange(ExchangeBackoff.SlowDelay(attempt, 0.999999).TotalSeconds, baseSec * 0.8 - 0.000001, baseSec * 1.2 + 0.000001)
+        Next
+    End Sub
+
 End Class

@@ -681,8 +681,6 @@ Partial Public NotInheritable Class Localization
             "এই কম্পিউটারে অ্যাক্সেস থাকা ফোনগুলি এর ফাইল দেখতে পারবে। ফোল্ডার খুলবেন?",
             "اس کمپیوٹر تک رسائی رکھنے والے فون اس کی فائلیں دیکھ سکیں گے۔ فولڈر کھولیں؟",
             "可访问此电脑的手机将能查看其中的文件。要打开该文件夹吗？")
-        Add("Открыть папку", "Open the folder", "Відкрити теку", "Ordner öffnen", "Apri cartella", "Abrir la carpeta",
-            "Ouvrir le dossier", "Abrir a pasta", "فتح المجلد", "फ़ोल्डर खोलें", "ফোল্ডার খুলুন", "فولڈر کھولیں", "打开文件夹")
 
         ' ---- 11-E3: page «Подключение телефона» ----
         Add("Подключение телефона", "Phone connection", "Підключення телефону", "Telefonverbindung", "Connessione del telefono",
@@ -1285,7 +1283,6 @@ Partial Public NotInheritable Class Localization
             "Windows-এ আগে থেকেই মাউন্ট করা একটি ড্রাইভ বেছে নিন, যেমন FileDO-তে খোলা .fdd। এর রুট ফোল্ডার তালিকায় যোগ হবে।",
             "Windows میں پہلے سے ماؤنٹ شدہ ڈرائیو منتخب کریں، مثلاً FileDO میں کھلی .fdd۔ اس کی روٹ فولڈرز کی فہرست میں شامل ہو جائے گی۔",
             "选择一个已在 Windows 中挂载的驱动器，例如已在 FileDO 中打开的 .fdd。其根目录将添加到文件夹列表中。")
-        Add("Диск", "Drive", "Диск", "Laufwerk", "Unità", "Unidad", "Lecteur", "Unidade", "محرك الأقراص", "ड्राइव", "ড্রাইভ", "ڈرائیو", "驱动器")
         Add("Метка тома", "Volume label", "Мітка тому", "Volumebezeichnung", "Etichetta volume", "Etiqueta de volumen",
             "Nom de volume", "Rótulo do volume", "تسمية وحدة التخزين", "वॉल्यूम लेबल", "ভলিউম লেবেল", "والیوم لیبل", "卷标")
         Add("Нет готовых дисков.", "No ready drives.", "Немає готових дисків.", "Keine bereiten Laufwerke.",

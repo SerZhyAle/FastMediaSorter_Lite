@@ -26,6 +26,13 @@ Namespace Model
         Public Property AfterCommit As Action(Of String)
         ''' <summary>The drawn order of the groups, by id; Nothing = the declared order.</summary>
         Public Property GroupOrder As Func(Of String())
+        ''' <summary>True = the page header carries "Reset this page" (and, after a reset, "Undo reset"): one
+        ''' confirmation listing what will change, then every at-once row with a stated DefaultValue returns to it.
+        ''' See <see cref="PageReset"/> for which rows take part.</summary>
+        Public Property ResetThisPage As Boolean
+
+        ''' <summary>The header commands of the reset, created once per page so the undo outlives a page switch.</summary>
+        Friend Property ResetCommands As KitCommand()
     End Class
 
     ''' <summary>One named view of a list page: its own list and its own groups above it.</summary>

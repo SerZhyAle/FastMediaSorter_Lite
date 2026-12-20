@@ -1,0 +1,15 @@
+#!/bin/sh
+# Linux helper installed by install.sh as /usr/local/bin/fms-exchange: runs fms-exchange-server as
+# the service user fms-exchange on the service's data directory, so an account added here is the
+# account the running service serves. Every argument goes through unchanged.
+#   fms-exchange account add <login> --generate
+#   fms-exchange inspect
+DATA=/var/lib/fms-exchange
+BIN=/usr/local/bin/fms-exchange-server
+if [ "$(id -u)" -ne 0 ]; then
+    exec sudo "$0" "$@"
+fi
+if command -v runuser >/dev/null 2>&1; then
+    exec runuser -u fms-exchange -- env FMS_EXCHANGE_DATA_DIR="$DATA" "$BIN" "$@"
+fi
+exec sudo -u fms-exchange env FMS_EXCHANGE_DATA_DIR="$DATA" "$BIN" "$@"

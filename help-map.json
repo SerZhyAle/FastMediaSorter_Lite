@@ -27,7 +27,7 @@
       "form": "page",
       "help": "settings",
       "elements": [
-        { "control": "external_control_switch", "anchor": "external-control" }
+        { "control": "switch", "anchor": "external-control" }
       ],
       "pages": [
         {

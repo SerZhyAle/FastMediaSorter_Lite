@@ -275,7 +275,6 @@ Friend NotInheritable Class ExchangeTlsTransport
         Dim cur As Exception = ex
         Dim sawDropped As Boolean = False
         While cur IsNot Nothing
-            If TypeOf cur Is ComponentModel.Win32Exception Then Return False
             If TypeOf cur Is EndOfStreamException Then
                 sawDropped = True
             ElseIf TypeOf cur Is SocketException Then
@@ -287,6 +286,8 @@ Friend NotInheritable Class ExchangeTlsTransport
                 Else
                     Return False
                 End If
+            ElseIf TypeOf cur Is ComponentModel.Win32Exception Then
+                Return False
             ElseIf TypeOf cur Is IOException Then
                 sawDropped = True
             End If

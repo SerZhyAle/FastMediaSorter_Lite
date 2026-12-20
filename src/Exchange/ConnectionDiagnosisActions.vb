@@ -27,7 +27,7 @@ Friend NotInheritable Class ConnectionDiagnosisActions
             Process.Start(New ProcessStartInfo(uri) With {.UseShellExecute = True})?.Dispose()
             Return True
         Catch ex As Exception
-            AppFileLogger.WriteLine("Connection diagnosis: failed to open settings - " & ex.Message)
+            ExchangeHost.Current.Log("Connection diagnosis: failed to open settings - " & ex.Message)
             Return False
         End Try
     End Function
@@ -37,7 +37,7 @@ Friend NotInheritable Class ConnectionDiagnosisActions
             Clipboard.SetText(result.ToRedactedDiagnosticString())
             Return True
         Catch ex As Exception
-            AppFileLogger.WriteLine("Connection diagnosis: clipboard copy failed - " & ex.Message)
+            ExchangeHost.Current.Log("Connection diagnosis: clipboard copy failed - " & ex.Message)
             Return False
         End Try
     End Function

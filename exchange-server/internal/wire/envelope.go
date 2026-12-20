@@ -16,6 +16,7 @@ const (
 	TypeRefused               = "refused"
 	TypeKeepalive             = "keepalive"
 	TypeBye                   = "bye"
+	TypeSessionReplaced       = "session-replaced"
 	TypeList                  = "list"
 	TypeDirectory             = "directory"
 	TypeSubscribe             = "subscribe"
@@ -202,6 +203,13 @@ const OfflineReasonTimeLimit = "time-limit"
 // TypeName is "bye".
 func (*Bye) TypeName() string { return TypeBye }
 
+// SessionReplaced is sent best-effort by the server on a superseded control stream before closing
+// it (DEVICE-EXCHANGE 1.41 section 65 item IJ). Carries no members beyond Head.
+type SessionReplaced struct{ Head }
+
+// TypeName is "session-replaced".
+func (*SessionReplaced) TypeName() string { return TypeSessionReplaced }
+
 // List asks for the directory.
 type List struct{ Head }
 
@@ -286,13 +294,15 @@ func (*Unpublish) TypeName() string { return TypeUnpublish }
 
 // BroadcastStart announces a live broadcast (a section 6.3 record) and its listener cap. Verifiers (item BF,
 // item DV; verifiers.go) are the credential pairs the relay checks a listener against: absent, no pair to check;
-// empty, the relay checks nobody; otherwise checked.
+// empty, the relay checks nobody; otherwise checked. ListenersFull (item IF) says the producer's own share of the
+// cap leaves no room: absent is false.
 type BroadcastStart struct {
 	Head
-	Broadcast    json.RawMessage     `json:"broadcast"`
-	MaxListeners *int                `json:"maxListeners,omitempty"`
-	Verifiers    *[]ListenerVerifier `json:"verifiers,omitempty"`
-	KeyframeHint *bool               `json:"keyframeHint,omitempty"`
+	Broadcast     json.RawMessage     `json:"broadcast"`
+	MaxListeners  *int                `json:"maxListeners,omitempty"`
+	Verifiers     *[]ListenerVerifier `json:"verifiers,omitempty"`
+	KeyframeHint  *bool               `json:"keyframeHint,omitempty"`
+	ListenersFull *bool               `json:"listenersFull,omitempty"`
 }
 
 // TypeName is "broadcast-start".
@@ -310,12 +320,14 @@ func (*BroadcastStarted) TypeName() string { return TypeBroadcastStarted }
 // BroadcastUpdate replaces a live broadcast record and, when present, its listener cap (item M) and its
 // listener verifiers (item BF, item DV): absent leaves the held list unchanged, present - an empty list
 // included - replaces it wholesale. keyframeHint, when present, replaces the broadcaster's relay hint opt-in.
+// listenersFull (item IF) is decided by the latest message: an update that omits it sets false, unlike keyframeHint.
 type BroadcastUpdate struct {
 	Head
-	Broadcast    json.RawMessage     `json:"broadcast"`
-	MaxListeners *int                `json:"maxListeners,omitempty"`
-	Verifiers    *[]ListenerVerifier `json:"verifiers,omitempty"`
-	KeyframeHint *bool               `json:"keyframeHint,omitempty"`
+	Broadcast     json.RawMessage     `json:"broadcast"`
+	MaxListeners  *int                `json:"maxListeners,omitempty"`
+	Verifiers     *[]ListenerVerifier `json:"verifiers,omitempty"`
+	KeyframeHint  *bool               `json:"keyframeHint,omitempty"`
+	ListenersFull *bool               `json:"listenersFull,omitempty"`
 }
 
 // TypeName is "broadcast-update".

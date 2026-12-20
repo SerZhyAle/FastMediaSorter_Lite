@@ -125,9 +125,12 @@ Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 ; component's on-disk size after the text automatically, so the package weight is
 ; shown per part - the "what & why" is the description itself.
 [CustomMessages]
-english.CompFileDO=FileDO virtual disk host - optional extra (disk sharing stays off until you enable it)
-russian.CompFileDO=Хост виртуальных дисков FileDO - необязательное дополнение (общий доступ к дискам включается отдельно)
-ukrainian.CompFileDO=Хост віртуальних дисків FileDO - необов’язкове доповнення (спільний доступ до дисків вмикається окремо)
+english.OpenFileDoCommander=Explore FileDO Commander, a two-panel file manager
+russian.OpenFileDoCommander=Открыть страницу двухпанельного файлового менеджера FileDO Commander
+ukrainian.OpenFileDoCommander=Відкрити сторінку двопанельного файлового менеджера FileDO Commander
+english.CompFileDO=FileDO tool and virtual disk host - always installed (disk sharing stays off until you enable it)
+russian.CompFileDO=Инструмент и хост виртуальных дисков FileDO - ставится всегда (общий доступ к дискам включается отдельно)
+ukrainian.CompFileDO=Інструмент і хост віртуальних дисків FileDO - ставиться завжди (спільний доступ до дисків вмикається окремо)
 #ifndef NoExchange
 english.CompExchange={#ExchangeServerName} - optional extra: a server you run yourself, through which your devices reach each other (not installed unless ticked; nothing runs and no firewall rule exists until you ask for it in the Share Manager)
 russian.CompExchange={#ExchangeServerName} - необязательное дополнение: сервер, который вы запускаете сами и через который ваши устройства связываются друг с другом (не ставится, пока вы его не отметите; ничего не запускается и правило брандмауэра не добавляется, пока вы сами не попросите об этом в Менеджере общего доступа)
@@ -141,7 +144,7 @@ english.CompCodecs=Video codecs (VLC) - offline playback of AVI, MKV, VP9 and ot
 english.CompPdf=PDF preview (PDFium, 5 MB) - pages and OCR inside the media and file manager
 english.CompOcr=OCR & translation models - offline on-image text recognition
 english.CompShare=Local sharing service (Share Manager + SFTP worker) - optional; shares folders over SFTP and joins this PC to an exchange account; sharing is off until you enable it (bundles its own .NET runtime); scheduled file operations are the separate item below
-english.CompScheduled=Scheduled file operations - installed together with the Share Manager (the same component payload, no extra download, no Windows service); runs while the Share Manager runs in your signed-in session
+english.CompScheduled=Scheduled file operations - installed together with the Share Manager (the same component payload, no extra download); run by the Share Manager in your signed-in session or by its optional Windows service, managed from its settings
 english.ShareManagerComment=Share folders from this PC to an Android phone over Wi-Fi
 english.ShareDesktopIcon=Create a desktop shortcut for the Share Manager
 
@@ -153,7 +156,7 @@ russian.CompCodecs=Видео-кодеки (VLC) - оффлайн-воспрои
 russian.CompPdf=Просмотр PDF (PDFium, 5 МБ) - страницы и OCR в медиа- и файловом менеджере
 russian.CompOcr=Модели OCR и перевода - распознавание текста на изображении без интернета
 russian.CompShare=Локальная служба раздачи (Менеджер общего доступа + SFTP-воркер) - необязательно; раздаёт папки по SFTP и подключает этот ПК к учётной записи обмена; раздача выключена, пока вы её не включите (включает свой рантайм .NET); файловые операции по расписанию - отдельный пункт ниже
-russian.CompScheduled=Файловые операции по расписанию - устанавливаются вместе с менеджером общего доступа (тот же компонент, без отдельной загрузки и без службы Windows); выполняются, пока менеджер запущен в вашем сеансе
+russian.CompScheduled=Файловые операции по расписанию - устанавливаются вместе с менеджером общего доступа (тот же компонент, без отдельной загрузки); выполняются менеджером в вашем сеансе или его необязательной службой Windows, управляются в его настройках
 russian.ShareManagerComment=Раздача папок этого ПК на телефон Android по Wi-Fi
 russian.ShareDesktopIcon=Создать ярлык Менеджера общего доступа на рабочем столе
 
@@ -165,16 +168,16 @@ ukrainian.CompCodecs=Відео-кодеки (VLC) - офлайн-відтвор
 ukrainian.CompPdf=Перегляд PDF (PDFium, 5 МБ) - сторінки та OCR у медіа- та файловому менеджері
 ukrainian.CompOcr=Моделі OCR та перекладу - розпізнавання тексту на зображенні без інтернету
 ukrainian.CompShare=Локальна служба роздачі (Менеджер спільного доступу + SFTP-воркер) - необов’язково; роздає теки по SFTP і підключає цей ПК до облікового запису обміну; роздача вимкнена, доки ви її не ввімкнете (містить власний рантайм .NET); файлові операції за розкладом - окремий пункт нижче
-ukrainian.CompScheduled=Файлові операції за розкладом - встановлюються разом із менеджером спільного доступу (той самий компонент, без окремого завантаження і без служби Windows); виконуються, поки менеджер запущений у вашому сеансі
+ukrainian.CompScheduled=Файлові операції за розкладом - встановлюються разом із менеджером спільного доступу (той самий компонент, без окремого завантаження); виконуються менеджером у вашому сеансі або його необов'язковою службою Windows, керуються в його налаштуваннях
 ukrainian.ShareManagerComment=Роздача тек цього ПК на телефон Android через Wi-Fi
 ukrainian.ShareDesktopIcon=Створити ярлик Менеджера спільного доступу на робочому столі
 
 ; Prepend an honest one-liner to the component-selection page: the viewer is light,
 ; the weight is optional offline payload the user can trim.
 [Messages]
-english.SelectComponentsLabel2=This is one program with a few roles. The media and file manager is required. The local sharing service and scheduled file operations (two separate items), FileDO disks, {#SupportListEn} are optional, and sharing stays off until you enable it - keep everything for full offline use, or clear what you don't need ({#SupportLaterEn}).{#SupportNoteEn} Click Next when you are ready to continue.
-russian.SelectComponentsLabel2=Это одна программа с несколькими ролями. Обязательная часть - медиа- и файловый менеджер. Локальная служба раздачи и файловые операции по расписанию (два отдельных пункта), диски FileDO, {#SupportListRu} необязательны, а общий доступ остаётся выключенным, пока вы его не включите: оставьте всё для полной работы без интернета или снимите ненужное ({#SupportLaterRu}).{#SupportNoteRu} Нажмите "Далее", когда будете готовы продолжить.
-ukrainian.SelectComponentsLabel2=Це одна програма з кількома ролями. Обов'язкова частина - медіа- та файловий менеджер. Локальна служба роздачі та файлові операції за розкладом (два окремі пункти), диски FileDO, {#SupportListUk} необов’язкові, а спільний доступ лишається вимкненим, доки ви його не ввімкнете: залиште все для повної роботи без інтернету або зніміть непотрібне ({#SupportLaterUk}).{#SupportNoteUk} Натисніть "Далі", коли будете готові продовжити.
+english.SelectComponentsLabel2=This is one program with a few roles. The media and file manager is required, and the FileDO tool is always installed. The local sharing service and scheduled file operations (two separate items), {#SupportListEn} are optional, and sharing stays off until you enable it - keep everything for full offline use, or clear what you don't need ({#SupportLaterEn}).{#SupportNoteEn} Click Next when you are ready to continue.
+russian.SelectComponentsLabel2=Это одна программа с несколькими ролями. Обязательная часть - медиа- и файловый менеджер, а инструмент FileDO ставится всегда. Локальная служба раздачи и файловые операции по расписанию (два отдельных пункта), {#SupportListRu} необязательны, а общий доступ остаётся выключенным, пока вы его не включите: оставьте всё для полной работы без интернета или снимите ненужное ({#SupportLaterRu}).{#SupportNoteRu} Нажмите "Далее", когда будете готовы продолжить.
+ukrainian.SelectComponentsLabel2=Це одна програма з кількома ролями. Обов'язкова частина - медіа- та файловий менеджер, а інструмент FileDO ставиться завжди. Локальна служба роздачі та файлові операції за розкладом (два окремі пункти), {#SupportListUk} необов’язкові, а спільний доступ лишається вимкненим, доки ви його не ввімкнете: залиште все для повної роботи без інтернету або зніміть непотрібне ({#SupportLaterUk}).{#SupportNoteUk} Натисніть "Далі", коли будете готові продовжити.
 
 ; Explain the admin choice at the exact spot it is made (the built-in "Select Setup
 ; Install Mode" screen shown by PrivilegesRequiredOverridesAllowed=dialog), so the user
@@ -238,7 +241,11 @@ Name: "share";  Description: "{cm:CompShare}";  Types: full; MinVersion: 10.0.14
 ; scheduling ones. Same floor as `share` (.NET 10 x64 companion).
 Name: "scheduled"; Description: "{cm:CompScheduled}"; Types: full; MinVersion: 10.0.14393
 
-Name: "share\filedo"; Description: "{cm:CompFileDO}"; Flags: dontinheritcheck; MinVersion: 10.0.14393
+; FileDO (FMSWIN-0975): always installed in every type, no box to clear - the program
+; routes file operations through it. Fixed in all three types, so a silent winget install
+; (which takes `full`) and an update over an install that had it cleared both gain it. It
+; stays a child of `share` and keeps `{app}\filedo` so the locator's search list holds.
+Name: "share\filedo"; Description: "{cm:CompFileDO}"; Types: full compact custom; Flags: fixed; MinVersion: 10.0.14393
 #ifndef NoExchange
 ; The Media Exchange Server (specification 133, ticket 141): NO Types on purpose - a component with
 ; no Types starts unticked, even in `full`, which is the type a silent winget install takes. So the
@@ -246,7 +253,7 @@ Name: "share\filedo"; Description: "{cm:CompFileDO}"; Flags: dontinheritcheck; M
 ; A CHILD of `share` (specification 251 T-1): the exchange server is started by the Share Manager, so a
 ; machine must never get the tree without it. Inno Setup itself keeps that true - ticking the child ticks
 ; the parent, and /COMPONENTS=core,share\exchange installs `share` too (checked with a trial setup).
-; dontinheritcheck: ticking `share` does not tick this child (as with share\filedo). MinVersion
+; dontinheritcheck: ticking `share` does not tick this child. MinVersion
 ; 10.0.14393: the binary is windows/amd64 and the Share Manager that starts it is .NET 10 x64, the same
 ; floor as `share`. The Server edition is a different case: its `exchange` is a flat component beside
 ; `server`, which is already fixed there.
@@ -396,6 +403,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeNameX86}"; Check: Use
 Name: "{autodesktop}\{#ShareManagerName}"; Filename: "{app}\FastMediaSorterCompanion.exe"; Parameters: "--show"; Comment: "{cm:ShareManagerComment}"; Tasks: sharedesktopicon; Components: share scheduled
 
 [Run]
+Filename: "https://serzhyale.github.io/FileDO/commander/"; Description: "{cm:OpenFileDoCommander}"; Flags: postinstall unchecked skipifsilent shellexec runasoriginaluser
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: UseModernExe
 Filename: "{app}\{#AppExeNameX86}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: UseLegacyExe
 
@@ -453,6 +461,25 @@ Type: files; Name: "{app}\companion\server-features.enabled"
 ; in CurUninstallStepChanged below.
 Type: filesandordirs; Name: "{app}\exchange"
 #endif
+
+; SIBLING-INVOCATION 0.1 rule 1 (FMSWIN-0907): one per-user install record per program, removed by the
+; uninstaller. ManifestVersion is the program's APP-COMMANDS cliVersion; keep these two defines equal to
+; ViewerCommandTable.CliVersion and ShareManagerCommandTable.CliVersion (SiblingInstallRecordTests holds it).
+#define ViewerCliVersion "1.14"
+#define ShareManagerCliVersion "1.28"
+[Registry]
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Exe"; ValueData: "{app}\{#AppExeName}"; Flags: uninsdeletekey; Check: UseModernExe
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Channel"; ValueData: "installer"; Check: UseModernExe
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Version"; ValueData: "{#Version}"; Check: UseModernExe
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "ManifestVersion"; ValueData: "{#ViewerCliVersion}"; Check: UseModernExe
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "Exe"; ValueData: "{app}\FastMediaSorterCompanion.exe"; Flags: uninsdeletekey; Components: share scheduled
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "Channel"; ValueData: "installer"; Components: share scheduled
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "Version"; ValueData: "{#Version}"; Components: share scheduled
+Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManager"; ValueType: string; ValueName: "ManifestVersion"; ValueData: "{#ShareManagerCliVersion}"; Components: share scheduled
+
+[UninstallRun]
+; FMSWIN-0931: the optional scheduled-operations service this copy registered goes with it (spec 222 7.7).
+Filename: "{app}\FastMediaSorterCompanion.exe"; Parameters: "--remove-scheduled-service"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveScheduledService"
 
 [Code]
 const
@@ -1622,9 +1649,51 @@ begin
     '" -AppDir "' + AppDir + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+var
+  { The Share Manager ran when Setup started (FMSWIN-0932): Setup ends it to replace its
+    files, so Setup starts it again at the end - in a silent run (winget) too, or sharing
+    without the service and every scheduled operation stayed down until the next logon. }
+  ShareManagerWasRunning: Boolean;
+  ShareManagerRelaunched: Boolean;
+
+{ Starts the Share Manager again, to the tray, after Setup ended it. Unelevated, as the
+  user who ran Setup. A Share Manager that finds its published folders on a stopped server
+  starts it and checks the port itself (FMSWIN-0932), and shows a failure on its overview. }
+procedure RelaunchShareManagerToTray;
+var
+  ResultCode: Integer;
+  Exe: String;
+  Launched: Boolean;
+begin
+  if (not ShareManagerWasRunning) or ShareManagerRelaunched then
+    exit;
+  Exe := ExpandConstant('{app}\FastMediaSorterCompanion.exe');
+  if not FileExists(Exe) then
+  begin
+    Log('Share Manager not started again: ' + Exe + ' is not installed.');
+    exit;
+  end;
+  Launched := False;
+  try
+    Launched := ShellExecAsOriginalUser('open', Exe, '--tray', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+  except
+    Log('ShellExecAsOriginalUser failed for the Share Manager relaunch: ' + GetExceptionMessage);
+  end;
+  if (not Launched) and (not IsAdmin) then
+    Launched := ShellExec('open', Exe, '--tray', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+  ShareManagerRelaunched := Launched;
+  if Launched then
+    Log('Share Manager started again to the tray; it restores a server stopped by the update and checks its port.')
+  else
+    Log('Share Manager could NOT be started again after Setup (code ' + IntToStr(ResultCode) + '); sharing without the service and scheduled operations stay down until it is started.');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  ShareManagerWasRunning := CheckForMutexes('FastMediaSorterCompanionSingleInstanceMutex');
+  if ShareManagerWasRunning then
+    Log('Share Manager is running: Setup ends it now and starts it again when done.');
   ExtractTemporaryFile('stop-companion.ps1');
   StopCompanionWorker(ExpandConstant('{tmp}\stop-companion.ps1'), ExpandConstant('{app}'));
 end;
@@ -1719,7 +1788,13 @@ begin
     the "run it right after installation" opt-in. Guarded to interactive installs
     (silent/winget never show the page, so ShouldInstallServerFeatures is False). }
   if (CurStep = ssDone) and ShouldInstallServerFeatures and (not WizardSilent) then
+  begin
     LaunchShareManager;
+    ShareManagerRelaunched := True;
+  end;
+  { Whatever ran before Setup runs again, interactive or silent (FMSWIN-0932). }
+  if CurStep = ssDone then
+    RelaunchShareManagerToTray;
 end;
 
 { Always-on hosting outlives the app on purpose - the service runs its own staged copy

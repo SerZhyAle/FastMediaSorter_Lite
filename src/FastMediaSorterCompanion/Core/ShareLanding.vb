@@ -197,8 +197,15 @@ Friend Module ShareLanding
     ''' <summary>The pages the tray's «Настройки менеджера» may restore (8.2 row 13).</summary>
     Private ReadOnly SettingsPages As String() = {"startup", "network", "hosting", "help"}
 
-    Private ReadOnly _pageIds As ReadOnlyCollection(Of String) = Array.AsReadOnly(
-        W1Pages.Concat(W4Pages).Concat(W2Pages).Concat(W3LocalPages).Concat({W3RemotePage}).Concat(JumpIds).ToArray())
+    ''' <summary>The 28 spellings in the order of the command table (structure 8.3 b). Written out, not composed from
+    ''' the groups above: <c>external-control</c> sits among the W1 pages in the table and in the account section of
+    ''' the tree, not after <c>help</c>.</summary>
+    Private ReadOnly _pageIds As ReadOnlyCollection(Of String) = Array.AsReadOnly({
+        "overview", "folders", "phone", "internet", "disks", "exchange-account", "exchange-publishing",
+        "exchange-clipboard", "external-control", "drive", "live", "broadcasts", "startup", "network",
+        "hosting", "help", "scheduled", "scheduled-history", "exchange", "exchange-network",
+        "exchange-accounts", "exchange-devices", "exchange-invitations", "exchange-remote-admin",
+        "remote-exchange", "jump-scheduled", "jump-exchange", "jump-main"})
 
     ''' <summary>The 28 spellings <c>show --page</c> accepts (structure 8.3 b), in the table's order.</summary>
     Friend ReadOnly Property PageIds As IReadOnlyList(Of String)

@@ -249,25 +249,37 @@ Friend NotInheritable Class LocalProvider
 
     Public Sub Download(remotePath As String, localPath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Download
         ct.ThrowIfCancellationRequested()
-        File.Copy(remotePath, localPath, True)
+        Dim verdict As FileDoCliVerdict = Nothing
+        If Not FileDoCli.TryCopyFile(remotePath, localPath, overwrite:=True, permanentReplace:=True, ct, verdict) Then
+            File.Copy(remotePath, localPath, True)
+        End If
         progress?.Report(New FileInfo(localPath).Length)
     End Sub
 
     Public Sub Upload(localPath As String, remotePath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Upload
         ct.ThrowIfCancellationRequested()
-        File.Copy(localPath, remotePath, True)
+        Dim verdict As FileDoCliVerdict = Nothing
+        If Not FileDoCli.TryCopyFile(localPath, remotePath, overwrite:=True, permanentReplace:=True, ct, verdict) Then
+            File.Copy(localPath, remotePath, True)
+        End If
         progress?.Report(New FileInfo(remotePath).Length)
     End Sub
 
     Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile
-        File.Delete(remotePath)
+        Dim verdict As FileDoCliVerdict = Nothing
+        If Not FileDoCli.TryDeleteFile(remotePath, permanent:=True, CancellationToken.None, verdict) Then
+            File.Delete(remotePath)
+        End If
     End Sub
 
     Public Sub Rename(remotePath As String, newRemotePath As String) Implements IFileSystemProvider.Rename
-        If Directory.Exists(remotePath) Then
-            Directory.Move(remotePath, newRemotePath)
-        Else
-            File.Move(remotePath, newRemotePath)
+        Dim verdict As FileDoCliVerdict = Nothing
+        If Not FileDoCli.TryMoveFile(remotePath, newRemotePath, overwrite:=False, permanentReplace:=True, CancellationToken.None, verdict) Then
+            If Directory.Exists(remotePath) Then
+                Directory.Move(remotePath, newRemotePath)
+            Else
+                File.Move(remotePath, newRemotePath)
+            End If
         End If
     End Sub
 

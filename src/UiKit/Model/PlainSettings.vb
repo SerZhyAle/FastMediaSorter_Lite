@@ -135,6 +135,11 @@ Namespace Model
         Public Property Arrangement As CustomRowArrangement = CustomRowArrangement.Wide
         Public Property Scenes As ProbeSceneSpec()
 
+        ''' <summary>A custom editor holds what the kit cannot name: it never takes part in a settings file.</summary>
+        Friend Overrides Function TransferAdapter() As TransferAdapter
+            Return Nothing
+        End Function
+
         Friend Overrides Function CreateRowModel(scope As Rows.RowScope) As Rows.RowModel
             Return New Rows.CustomValueRowModel(Of T)(Me, scope)
         End Function

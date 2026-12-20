@@ -100,6 +100,18 @@ Public Class LayoutWalk
         Walk("hotkeys", entry)
     End Sub
 
+    <StaTheory> <MemberData(NameOf(Entries), "external-control")>
+    <Trait("Kind", "UiLayout")> <Trait("Window", "external-control")>
+    Public Sub ExternalControl(entry As String)
+        Walk("external-control", entry)
+    End Sub
+
+    <StaTheory> <MemberData(NameOf(Entries), "photo-compare")>
+    <Trait("Kind", "UiLayout")> <Trait("Window", "photo-compare")>
+    Public Sub PhotoCompare(entry As String)
+        Walk("photo-compare", entry)
+    End Sub
+
     <StaTheory> <MemberData(NameOf(Entries), "kit-fixture")>
     <Trait("Kind", "UiLayout")> <Trait("Window", "kit-fixture")>
     Public Sub KitFixture(entry As String)

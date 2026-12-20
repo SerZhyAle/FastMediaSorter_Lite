@@ -45,10 +45,16 @@ func (d *Dir) DeviceEnrolled(info DeviceInfo) {
 }
 
 // Online records a device's control stream. A second control stream of the same device replaces the
-// first - the old one is closed without a message - and the device's resources and broadcasts carry
-// over, access included. It reports false for a device the directory does not know (revoked in the
-// meantime): the caller closes the stream.
+// first - the old one is notified best-effort with `session-replaced` before closing (DEVICE-EXCHANGE
+// 1.41 item IJ) - and the device's resources and broadcasts carry over, access included. It reports
+// false for a device the directory does not know (revoked in the meantime): the caller closes the stream.
 func (d *Dir) Online(account, deviceID string, sink Sink) bool {
+	ok, _ := d.OnlineReplaced(account, deviceID, sink)
+	return ok
+}
+
+// OnlineReplaced is Online and also reports whether an existing live control stream was replaced.
+func (d *Dir) OnlineReplaced(account, deviceID string, sink Sink) (ok, replaced bool) {
 	d.mu.Lock()
 	h := d.hubs[account]
 	var s *devState
@@ -57,7 +63,7 @@ func (d *Dir) Online(account, deviceID string, sink Sink) bool {
 	}
 	if s == nil {
 		d.mu.Unlock()
-		return false
+		return false, false
 	}
 	t := d.begin(h)
 	old := s.sink
@@ -66,7 +72,15 @@ func (d *Dir) Online(account, deviceID string, sink Sink) bool {
 	s.offlineReason = ""
 	delete(h.subs, deviceID) // the old stream's subscription is not the new stream's
 	if old != nil && old != sink {
-		t.afterUnlock(old.Close)
+		replaced = true
+		t.afterUnlock(func() {
+			if rn, ok := old.(ReplaceNotifier); ok {
+				rn.CloseReplaced()
+				return
+			}
+			_ = old.Send(&wire.SessionReplaced{})
+			old.Close()
+		})
 	}
 	if !s.online {
 		s.online = true
@@ -80,7 +94,7 @@ func (d *Dir) Online(account, deviceID string, sink Sink) bool {
 		}
 	}
 	t.finish()
-	return true
+	return true, replaced
 }
 
 // NoteOfflineReason keeps why a device says it is going offline, from its bye (item DC), for the Offline that
@@ -533,6 +547,12 @@ func (d *Dir) BroadcastStartWith(account, deviceID string, raw json.RawMessage, 
 
 // BroadcastStartWithHint is BroadcastStartWith plus the broadcaster's relay keyframe-hint opt-in (item HR).
 func (d *Dir) BroadcastStartWithHint(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint *bool) (string, error) {
+	return d.BroadcastStartFull(account, deviceID, raw, maxListeners, verifiers, keyframeHint, nil)
+}
+
+// BroadcastStartFull is BroadcastStartWithHint plus the producer's `listenersFull` (item IF): absent (nil) is false.
+// The pair with maxListeners is never judged: true is held as it came.
+func (d *Dir) BroadcastStartFull(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint, listenersFull *bool) (string, error) {
 	rec, id, err := parseBroadcast(raw)
 	if err != nil {
 		return "", err
@@ -578,7 +598,7 @@ func (d *Dir) BroadcastStartWithHint(account, deviceID string, raw json.RawMessa
 	if !rec.Has("startedAt") {
 		rec.SetTime("startedAt", now)
 	}
-	cand := &broState{id: id, device: deviceID, rec: rec, keyframeHint: keyframeHint != nil && *keyframeHint, updated: now, verifiers: held}
+	cand := &broState{id: id, device: deviceID, rec: rec, keyframeHint: keyframeHint != nil && *keyframeHint, listenersFull: listenersFull != nil && *listenersFull, updated: now, verifiers: held}
 	if maxListeners != nil {
 		cand.maxListeners = *maxListeners
 	}
@@ -615,6 +635,12 @@ func (d *Dir) BroadcastUpdateWith(account, deviceID string, raw json.RawMessage,
 // BroadcastUpdateWithHint is BroadcastUpdateWith plus optional keyframe-hint override (item HR): nil keeps the
 // held value; non-nil sets it.
 func (d *Dir) BroadcastUpdateWithHint(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint *bool) error {
+	return d.BroadcastUpdateFull(account, deviceID, raw, maxListeners, verifiers, keyframeHint, nil)
+}
+
+// BroadcastUpdateFull is BroadcastUpdateWithHint plus the producer's `listenersFull` (item IF). Unlike keyframeHint,
+// the latest message decides: nil (the member omitted) sets false, so a stale true never shuts the broadcast.
+func (d *Dir) BroadcastUpdateFull(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint, listenersFull *bool) error {
 	rec, id, err := parseBroadcast(raw)
 	if err != nil {
 		return err
@@ -646,6 +672,7 @@ func (d *Dir) BroadcastUpdateWithHint(account, deviceID string, raw json.RawMess
 	if keyframeHint != nil {
 		cand.keyframeHint = *keyframeHint
 	}
+	cand.listenersFull = listenersFull != nil && *listenersFull
 	if !keep {
 		cand.verifiers = replacement
 	}
@@ -796,6 +823,9 @@ type Target struct {
 	Ctrl         Sink
 	MaxListeners int
 	KeyframeHint bool
+	// ListenersFull is a broadcast's "no room" (item IF), set by ResolveBroadcast only: true admits no new relay
+	// listener and brokers no new tunnel, whatever MaxListeners says.
+	ListenersFull bool
 	// Verifiers is a broadcast's listener verifiers (item BF), set by ResolveBroadcast only: empty means the
 	// relay checks nobody. The slice is never edited, only replaced, so a reader may keep it.
 	Verifiers []wire.Verifier
@@ -873,7 +903,7 @@ func (d *Dir) ResolveBroadcast(broadcastID string) (Target, bool) {
 	if dev == nil || dev.sink == nil {
 		return Target{}, false
 	}
-	return Target{Account: r.account, DeviceID: b.device, BroadcastID: b.id, Ctrl: dev.sink, MaxListeners: b.maxListeners, KeyframeHint: b.keyframeHint, Verifiers: b.verifiers}, true
+	return Target{Account: r.account, DeviceID: b.device, BroadcastID: b.id, Ctrl: dev.sink, MaxListeners: b.maxListeners, KeyframeHint: b.keyframeHint, ListenersFull: b.listenersFull, Verifiers: b.verifiers}, true
 }
 
 // --- lookups for cast (7.8, ticket 166) ---

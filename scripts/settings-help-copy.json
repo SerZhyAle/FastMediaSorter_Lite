@@ -8024,6 +8024,11 @@
           "text": "Configure the SFTP listener, connection limit, LAN-only policy and interactive or Windows-service hosting here. These settings affect local folder sharing, not the exchange-server listener or your remote account. Open Manager settings from the manager or tray and choose Network or Hosting under «Folders for the phone (SFTP)» in the «Sharing» part of the menu. If sharing is disabled, enable it explicitly through the existing confirmation and administrator prompt. Opening the window never enables or starts sharing. Type a port and choose Apply; switching windows preserves the draft. While a port draft is pending, closing asks: Yes applies it, No discards it, Cancel keeps editing. A failed apply keeps the draft. Changing a live port requires new connection codes and router forwarding."
         },
         {
+          "id": "phone-question",
+          "title": "Question on the phone",
+          "text": "The command 'FastMediaSorterCompanion.exe exchange ask' puts a short question with two to four ready answers on a phone or another device of your exchange account and returns the answer pressed there; 'exchange ask-cancel' withdraws it. The question, the answers, the chosen answer and the name of the asking computer and program travel sealed, like every command between devices; nothing goes to anyone outside the account. Limit: never use a question for anything that cannot be undone, for a password or for a permission - whoever holds the unlocked phone can answer. The device needs an app version that supports questions."
+        },
+        {
           "id": "help",
           "title": "Help and about",
           "text": "In Help / About, choose Export logs for analysis. It collects all retained local Media Exchange Server and SFTP hosting logs, installation/helper logs, and Manager/viewer diagnostics, even with the servers stopped. Remote account logs are not downloaded. Secrets are removed; unreadable, omitted or shortened logs make the result partial and are listed in the review. Send to author opens your mail composer with the reviewed ZIP attached; you decide whether to send. If attachment integration fails, add the ZIP manually. Show in File Explorer selects the ZIP: use Copy, open your destination folder, and Paste. The path in the review can also be selected and copied if Explorer or mail cannot open. The archive remains after reveal or a mail request, including mail cancellation. Cancel before either action removes it. A later export cleans unprotected archives older than seven days; copy the ZIP elsewhere for longer storage. Archives above 20 MiB remain available in Explorer, with mail handoff disabled."
@@ -8099,6 +8104,11 @@
           "id": "hosting",
           "title": "Хостинг",
           "text": "Здесь находятся порт SFTP, ограничение подключений, режим только локальной сети и работа в сеансе пользователя или службой Windows. Они относятся к общему доступу к папкам и не меняют порт сервера обмена или удалённую учётную запись. Откройте настройки менеджера из его окна или трея и выберите страницу «Сеть» или «Хостинг» под заголовком «Папки для телефона (SFTP)» в разделе «Общий доступ». Выключенные функции включаются только явным подтверждением с запросом прав администратора. Открытие окна ничего не включает и не запускает. Введите порт и нажмите кнопку применения; переход в другое окно сохраняет черновик. Пока черновик порта не применён, при закрытии спрашивается: Да применяет порт, Нет отбрасывает черновик, Отмена продолжает редактирование. При ошибке черновик остаётся. После смены рабочего порта обновите выданные коды и проброс на роутере."
+        },
+        {
+          "id": "phone-question",
+          "title": "Вопрос на телефон",
+          "text": "Команда 'FastMediaSorterCompanion.exe exchange ask' показывает на телефоне или другом устройстве вашей учётной записи обмена короткий вопрос с двумя - четырьмя готовыми ответами и возвращает нажатый там ответ; 'exchange ask-cancel' отзывает вопрос. Вопрос, ответы, выбранный ответ и имя спрашивающих компьютера и программы передаются запечатанными, как любая команда между устройствами; никому вне учётной записи ничего не уходит. Ограничение: никогда не спрашивайте так о том, что нельзя отменить, о пароле или о разрешении - ответить может любой, у кого в руках разблокированный телефон. На устройстве нужна версия приложения с поддержкой вопросов."
         },
         {
           "id": "help",
@@ -8178,6 +8188,11 @@
           "text": "SFTP: Port, Verbindungslimit, LAN-Richtlinie und Betrieb als Windows-Dienst. Austauschserver: Adresse, TLS, Konten, Geräte, Einladungen, Dienst, Protokolle und Fernverwaltung. Der SFTP-Port wird erst mit Anwenden übernommen. Ein Fensterwechsel behält den Entwurf. Beim Schließen: Ja anwenden, Nein verwerfen, Abbrechen weiter bearbeiten. Fehler behalten den Entwurf. Nach Portänderungen Codes und Routerregel erneuern."
         },
         {
+          "id": "phone-question",
+          "title": "Frage ans Telefon",
+          "text": "Der Befehl 'FastMediaSorterCompanion.exe exchange ask' zeigt eine kurze Frage mit zwei bis vier fertigen Antworten auf einem Telefon oder einem anderen Gerät Ihres Austauschkontos an und liefert die dort gedrückte Antwort zurück; 'exchange ask-cancel' zieht die Frage zurück. Frage, Antworten, gewählte Antwort sowie der Name des fragenden Computers und Programms werden versiegelt übertragen, wie jeder Befehl zwischen Geräten; nichts geht an jemanden außerhalb des Kontos. Grenze: Verwenden Sie eine Frage nie für etwas, das sich nicht rückgängig machen lässt, für ein Passwort oder für eine Berechtigung - antworten kann jeder, der das entsperrte Telefon in der Hand hält. Das Gerät braucht eine App-Version, die Fragen unterstützt."
+        },
+        {
           "id": "help",
           "title": "Hilfe und Info",
           "text": "Wählen Sie unter Hilfe / Über das Programm die Aktion Protokolle zur Analyse exportieren. Gesammelt werden alle aufbewahrten lokalen Protokolle von Media Exchange Server, SFTP, Installation und Hilfsprogrammen sowie Manager und Betrachter, auch bei gestoppten Servern. Entfernte Protokolle werden nicht heruntergeladen. Geheimnisse werden entfernt; gekürzte, ausgelassene und unlesbare Quellen stehen in der Prüfung und machen das Archiv unvollständig. An den Autor senden öffnet Ihren Mailentwurf mit der geprüften ZIP; Sie senden selbst. Falls der Anhang nicht funktioniert, fügen Sie die ZIP manuell hinzu. Im Datei-Explorer anzeigen markiert die ZIP: Kopieren, Zielordner öffnen, Einfügen. Bei Fehlern können Sie den Pfad im Prüffenster markieren und kopieren. Nach Anzeige oder Mailanforderung bleibt das Archiv auch bei Mailabbruch erhalten. Abbrechen davor löscht es. Ein späterer Export entfernt unbenutzte Archive nach sieben Tagen; kopieren Sie die ZIP für längere Aufbewahrung. Über 20 MiB bleibt der Explorer verfügbar, die Mailübergabe ist deaktiviert."
@@ -8253,6 +8268,11 @@
           "id": "hosting",
           "title": "Hosting",
           "text": "SFTP: porta, limite connessioni, rete locale e servizio Windows. Server di scambio: indirizzo, TLS, account, dispositivi, inviti, servizio, registri e amministrazione remota. La porta SFTP cambia solo con Applica. Cambiare finestra conserva la bozza. Alla chiusura: Sì applica, No scarta, Annulla continua. Gli errori conservano la bozza. Dopo il cambio aggiornare codici e inoltro sul router."
+        },
+        {
+          "id": "phone-question",
+          "title": "Domanda sul telefono",
+          "text": "Il comando 'FastMediaSorterCompanion.exe exchange ask' mostra su un telefono o su un altro dispositivo del tuo account di scambio una breve domanda con da due a quattro risposte pronte e restituisce la risposta premuta; 'exchange ask-cancel' ritira la domanda. La domanda, le risposte, la risposta scelta e il nome del computer e del programma che chiedono viaggiano sigillati, come ogni comando tra dispositivi; nulla arriva a chi è fuori dall'account. Limite: non usare mai una domanda per ciò che non si può annullare, per una password o per un'autorizzazione - può rispondere chiunque abbia in mano il telefono sbloccato. Sul dispositivo serve una versione dell'app che supporti le domande."
         },
         {
           "id": "help",
@@ -8332,6 +8352,11 @@
           "text": "SFTP: puerto, límite de conexiones, red local y servicio Windows. Servidor de intercambio: dirección, TLS, cuentas, dispositivos, invitaciones, servicio, registros y administración remota. El puerto SFTP cambia con Aplicar. Cambiar de ventana conserva el borrador. Al cerrar: Sí aplica, No descarta, Cancelar continúa. Los errores conservan el borrador. Actualice códigos y regla del router tras cambiar el puerto."
         },
         {
+          "id": "phone-question",
+          "title": "Pregunta en el teléfono",
+          "text": "El comando 'FastMediaSorterCompanion.exe exchange ask' muestra en un teléfono u otro dispositivo de tu cuenta de intercambio una pregunta corta con dos a cuatro respuestas preparadas y devuelve la respuesta pulsada allí; 'exchange ask-cancel' retira la pregunta. La pregunta, las respuestas, la respuesta elegida y el nombre del equipo y del programa que preguntan viajan sellados, como todo comando entre dispositivos; nada llega a nadie fuera de la cuenta. Límite: nunca uses una pregunta para algo que no se pueda deshacer, para una contraseña o para un permiso: puede responder cualquiera que tenga el teléfono desbloqueado. El dispositivo necesita una versión de la aplicación que admita preguntas."
+        },
+        {
           "id": "help",
           "title": "Ayuda y acerca de",
           "text": "En Ayuda / Acerca de, elija Exportar registros para análisis. Recoge todos los registros locales conservados de Media Exchange Server, SFTP, instalación y auxiliares, gestor y visor, incluso con los servidores detenidos. No descarga registros remotos. Se eliminan los secretos; las fuentes truncadas, omitidas o ilegibles aparecen en la revisión y hacen que el archivo sea parcial. Enviar al autor abre un borrador con el ZIP revisado adjunto; usted decide enviarlo. Si falla el adjunto, añada el ZIP manualmente. Mostrar en el Explorador selecciona el ZIP: cópielo y péguelo en otra carpeta. Si hay errores, seleccione y copie la ruta en la revisión. El archivo se conserva tras mostrarlo o solicitar correo, incluso al cancelar el mensaje. Cancelar antes de estas acciones lo elimina. Una exportación posterior elimina archivos sin uso de más de siete días; copie el ZIP para conservarlo más tiempo. Por encima de 20 MiB se mantiene el Explorador, sin entrega al correo."
@@ -8407,6 +8432,11 @@
           "id": "hosting",
           "title": "Hébergement",
           "text": "SFTP : port, limite de connexions, réseau local et service Windows. Serveur d’échange : adresse, TLS, comptes, appareils, invitations, service, journaux et administration distante. Le port SFTP change avec Appliquer. Changer de fenêtre conserve le brouillon. À la fermeture : Oui applique, Non abandonne, Annuler continue. Une erreur conserve le brouillon. Actualisez les codes et la règle du routeur après un changement."
+        },
+        {
+          "id": "phone-question",
+          "title": "Question sur le téléphone",
+          "text": "La commande 'FastMediaSorterCompanion.exe exchange ask' affiche sur un téléphone ou un autre appareil de votre compte d'échange une courte question avec deux à quatre réponses prêtes et renvoie la réponse choisie ; 'exchange ask-cancel' retire la question. La question, les réponses, la réponse choisie et le nom de l'ordinateur et du programme qui demandent voyagent scellés, comme toute commande entre appareils ; rien ne parvient à quiconque hors du compte. Limite : n'utilisez jamais une question pour ce qui ne peut pas être annulé, pour un mot de passe ou pour une autorisation - toute personne tenant le téléphone déverrouillé peut répondre. L'appareil doit avoir une version de l'application qui prend en charge les questions."
         },
         {
           "id": "help",
@@ -8486,6 +8516,11 @@
           "text": "SFTP: porta, limite de conexões, rede local e serviço Windows. Servidor de troca: endereço, TLS, contas, dispositivos, convites, serviço, registros e administração remota. A porta SFTP muda com Aplicar. Mudar de janela mantém o rascunho. Ao fechar: Sim aplica, Não descarta, Cancelar continua. Os erros mantêm o rascunho. Atualize códigos e regra do roteador após mudar a porta."
         },
         {
+          "id": "phone-question",
+          "title": "Pergunta no telefone",
+          "text": "O comando 'FastMediaSorterCompanion.exe exchange ask' mostra em um telefone ou em outro dispositivo da sua conta de troca uma pergunta curta com duas a quatro respostas prontas e devolve a resposta tocada; 'exchange ask-cancel' retira a pergunta. A pergunta, as respostas, a resposta escolhida e o nome do computador e do programa que perguntam viajam selados, como qualquer comando entre dispositivos; nada chega a ninguém fora da conta. Limite: nunca use uma pergunta para algo que não possa ser desfeito, para uma senha ou para uma permissão - quem tiver o telefone desbloqueado pode responder. O dispositivo precisa de uma versão da aplicação compatível com perguntas."
+        },
+        {
           "id": "help",
           "title": "Ajuda e sobre",
           "text": "Em Ajuda / Sobre, escolha Exportar registros para análise. Reúne todos os registros locais guardados do Media Exchange Server, SFTP, instalação e auxiliares, gerenciador e visualizador, mesmo com os servidores parados. Não baixa registros remotos. Os segredos são removidos; fontes truncadas, omitidas ou ilegíveis aparecem na revisão e tornam o arquivo parcial. Enviar ao autor abre uma mensagem com o ZIP revisado anexado; decida se envia. Se o anexo falhar, adicione o ZIP manualmente. Mostrar no Explorador seleciona o ZIP: copie-o e cole-o na pasta desejada. Se houver falha, selecione e copie o caminho na revisão. O arquivo permanece após a exibição ou o pedido de e-mail, mesmo cancelando a mensagem. Cancelar antes destas ações o exclui. Uma exportação posterior limpa arquivos sem uso com mais de sete dias; copie o ZIP para guardar por mais tempo. Acima de 20 MiB o Explorador continua disponível, sem entrega por e-mail."
@@ -8561,6 +8596,11 @@
           "id": "hosting",
           "title": "الاستضافة",
           "text": "SFTP: المنفذ وحد الاتصالات والشبكة المحلية وخدمة Windows. خادم التبادل: العنوان وTLS والحسابات والأجهزة والدعوات والخدمة والسجلات والإدارة البعيدة. يتغير منفذ SFTP بزر التطبيق. الانتقال بين النوافذ يحفظ المسودة. عند الإغلاق: نعم للتطبيق، لا للتجاهل، إلغاء للمتابعة. الخطأ يحفظ المسودة. حدّث الرموز وقاعدة الموجّه بعد تغيير المنفذ."
+        },
+        {
+          "id": "phone-question",
+          "title": "سؤال على الهاتف",
+          "text": "يعرض الأمر 'FastMediaSorterCompanion.exe exchange ask' على هاتف أو جهاز آخر في حساب التبادل سؤالاً قصيراً مع إجابتين إلى أربع إجابات جاهزة، ويعيد الإجابة المضغوطة هناك؛ ويسحب الأمر 'exchange ask-cancel' السؤال. ينتقل السؤال والإجابات والإجابة المختارة واسم الحاسوب والبرنامج السائل مختومةً مثل كل أمر بين الأجهزة، ولا يصل شيء إلى أي أحد خارج الحساب. الحد: لا تستخدم السؤال أبداً لأمر لا يمكن التراجع عنه، ولا لكلمة مرور، ولا لمنح إذن، فيمكن لمن يمسك الهاتف غير المقفل أن يجيب. يحتاج الجهاز إلى إصدار من التطبيق يدعم الأسئلة."
         },
         {
           "id": "help",
@@ -8640,6 +8680,11 @@
           "text": "SFTP: पोर्ट, कनेक्शन सीमा, स्थानीय नेटवर्क और Windows सेवा। एक्सचेंज सर्वर: पता, TLS, खाते, डिवाइस, आमंत्रण, सेवा, लॉग और दूरस्थ प्रशासन। SFTP पोर्ट लागू करें से बदलता है। विंडो बदलने पर ड्राफ्ट रहता है। बंद करते समय हाँ लागू करता है, नहीं छोड़ता है, रद्द करें जारी रखता है। त्रुटि पर ड्राफ्ट रहता है। पोर्ट बदलने के बाद कोड और राउटर नियम अपडेट करें।"
         },
         {
+          "id": "phone-question",
+          "title": "फ़ोन पर प्रश्न",
+          "text": "कमांड 'FastMediaSorterCompanion.exe exchange ask' आपके एक्सचेंज खाते के फ़ोन या किसी दूसरे डिवाइस पर दो से चार तैयार उत्तरों वाला छोटा प्रश्न दिखाती है और वहाँ दबाया गया उत्तर लौटाती है; 'exchange ask-cancel' प्रश्न वापस लेती है। प्रश्न, उत्तर, चुना गया उत्तर और पूछने वाले कंप्यूटर व प्रोग्राम का नाम डिवाइसों के बीच हर कमांड की तरह सीलबंद होकर जाते हैं; खाते से बाहर किसी को कुछ नहीं जाता। सीमा: जिसे पलटा न जा सके, पासवर्ड या अनुमति के लिए प्रश्न का उपयोग कभी न करें - अनलॉक फ़ोन हाथ में रखने वाला कोई भी उत्तर दे सकता है। डिवाइस पर ऐप का ऐसा संस्करण चाहिए जो प्रश्नों का समर्थन करता हो।"
+        },
+        {
           "id": "help",
           "title": "सहायता और परिचय",
           "text": "सहायता / परिचय में विश्लेषण के लिए लॉग निर्यात करें चुनें। स्थानीय Media Exchange Server, SFTP, स्थापना और सहायक उपकरणों, मैनेजर और व्यूअर के सभी रखे गए लॉग एकत्र होते हैं, सर्वर बंद होने पर भी। दूरस्थ लॉग डाउनलोड नहीं होते। गोपनीय जानकारी हटती है; छोटे किए गए, छोड़े गए या अपठनीय स्रोत समीक्षा में दिखते हैं और संग्रह अपूर्ण होता है। लेखक को भेजें समीक्षा किए ZIP के साथ मेल का मसौदा खोलता है; भेजना आपका निर्णय है। संलग्नक विफल हो तो ZIP स्वयं जोड़ें। फ़ाइल एक्सप्लोरर में दिखाएँ ZIP चुनता है: उसे कॉपी करके दूसरी फ़ोल्डर में पेस्ट करें। विफलता पर समीक्षा में पथ चुनकर कॉपी करें। दिखाने या मेल माँगने के बाद संग्रह रहता है, मेल रद्द करने पर भी। उससे पहले रद्द करना संग्रह हटाता है। अगला निर्यात सात दिन से पुराने निष्क्रिय संग्रह हटाता है; अधिक समय के लिए ZIP कहीं और कॉपी करें। 20 MiB से बड़े संग्रह एक्सप्लोरर में मिलते हैं, मेल को सौंपना बंद रहता है।"
@@ -8715,6 +8760,11 @@
           "id": "hosting",
           "title": "হোস্টিং",
           "text": "SFTP: পোর্ট, সংযোগ সীমা, স্থানীয় নেটওয়ার্ক ও Windows পরিষেবা। এক্সচেঞ্জ সার্ভার: ঠিকানা, TLS, অ্যাকাউন্ট, ডিভাইস, আমন্ত্রণ, পরিষেবা, লগ ও দূরবর্তী প্রশাসন। প্রয়োগ করুন দিয়ে SFTP পোর্ট বদলায়। উইন্ডো বদলালে খসড়া থাকে। বন্ধে হ্যাঁ প্রয়োগ করে, না ছেড়ে দেয়, বাতিল করুন চালিয়ে যায়। ত্রুটিতে খসড়া থাকে। পোর্ট বদলে কোড ও রাউটার নিয়ম আপডেট করুন।"
+        },
+        {
+          "id": "phone-question",
+          "title": "ফোনে প্রশ্ন",
+          "text": "'FastMediaSorterCompanion.exe exchange ask' কমান্ডটি আপনার এক্সচেঞ্জ অ্যাকাউন্টের ফোন বা অন্য ডিভাইসে দুই থেকে চারটি প্রস্তুত উত্তরসহ একটি ছোট প্রশ্ন দেখায় এবং সেখানে চাপা উত্তরটি ফেরত দেয়; 'exchange ask-cancel' প্রশ্নটি প্রত্যাহার করে। প্রশ্ন, উত্তরগুলো, বেছে নেওয়া উত্তর এবং প্রশ্নকারী কম্পিউটার ও প্রোগ্রামের নাম ডিভাইসগুলোর মধ্যে প্রতিটি কমান্ডের মতোই সিল করা অবস্থায় যায়; অ্যাকাউন্টের বাইরে কারও কাছে কিছু যায় না। সীমা: যা ফিরিয়ে আনা যায় না, পাসওয়ার্ড বা অনুমতির জন্য কখনো প্রশ্ন ব্যবহার করবেন না - আনলক করা ফোন যার হাতে সে-ই উত্তর দিতে পারে। ডিভাইসে প্রশ্ন সমর্থন করে এমন অ্যাপ সংস্করণ দরকার।"
         },
         {
           "id": "help",
@@ -8794,6 +8844,11 @@
           "text": "SFTP: پورٹ، کنکشن حد، مقامی نیٹ ورک اور Windows سروس۔ ایکسچینج سرور: پتہ، TLS، اکاؤنٹس، آلات، دعوتیں، سروس، لاگ اور دور دراز انتظام۔ SFTP پورٹ لاگو کریں سے بدلتا ہے۔ ونڈو بدلنے پر مسودہ رہتا ہے۔ بند کرتے وقت ہاں لاگو کرتا ہے، نہیں چھوڑتا ہے، منسوخ جاری رکھتا ہے۔ خرابی پر مسودہ رہتا ہے۔ پورٹ بدلنے کے بعد کوڈ اور راؤٹر قاعدہ اپ ڈیٹ کریں۔"
         },
         {
+          "id": "phone-question",
+          "title": "فون پر سوال",
+          "text": "کمانڈ 'FastMediaSorterCompanion.exe exchange ask' آپ کے تبادلہ اکاؤنٹ کے فون یا کسی دوسرے آلے پر دو سے چار تیار جوابات والا مختصر سوال دکھاتی ہے اور وہاں دبایا گیا جواب واپس دیتی ہے؛ 'exchange ask-cancel' سوال واپس لے لیتی ہے۔ سوال، جوابات، منتخب جواب اور پوچھنے والے کمپیوٹر اور پروگرام کا نام آلات کے درمیان ہر کمانڈ کی طرح مہر بند ہو کر جاتے ہیں؛ اکاؤنٹ سے باہر کسی کو کچھ نہیں جاتا۔ حد: جو کام واپس نہ ہو سکے، پاس ورڈ یا اجازت کے لیے سوال کبھی استعمال نہ کریں - ان لاک فون جس کے ہاتھ میں ہو وہ جواب دے سکتا ہے۔ آلے پر ایپ کا ایسا ورژن چاہیے جو سوالات کو سپورٹ کرتا ہو۔"
+        },
+        {
           "id": "help",
           "title": "مدد اور تعارف",
           "text": "مدد / تعارف میں تجزیے کے لیے لاگز برآمد کریں منتخب کریں۔ مقامی Media Exchange Server، SFTP، تنصیب اور معاون آلات، مینیجر اور ویوئر کے تمام محفوظ لاگز جمع ہوتے ہیں، سرور بند ہونے پر بھی۔ دور دراز کے لاگز ڈاؤن لوڈ نہیں ہوتے۔ خفیہ معلومات ہٹائی جاتی ہیں؛ مختصر، خارج یا ناقابل مطالعہ ذرائع جائزے میں دکھتے ہیں اور آرکائیو نامکمل ہوتا ہے۔ مصنف کو بھیجیں جائزہ شدہ ZIP کے ساتھ میل کا مسودہ کھولتا ہے؛ بھیجنے کا فیصلہ آپ کا ہے۔ منسلکہ ناکام ہو تو ZIP خود شامل کریں۔ فائل ایکسپلورر میں دکھائیں ZIP منتخب کرتا ہے: کاپی کر کے دوسرے فولڈر میں پیسٹ کریں۔ ناکامی پر جائزے سے راستہ منتخب اور کاپی کریں۔ دکھانے یا میل مانگنے کے بعد آرکائیو رہتا ہے، میل منسوخ کرنے پر بھی۔ اس سے پہلے منسوخ کرنے پر حذف ہوتا ہے۔ اگلا برآمد سات دن پرانے غیر استعمال شدہ آرکائیو صاف کرتا ہے؛ زیادہ عرصے کے لیے ZIP کہیں اور کاپی کریں۔ 20 MiB سے بڑے آرکائیو ایکسپلورر میں دستیاب ہیں، میل کے حوالے کرنا بند رہتا ہے۔"
@@ -8871,6 +8926,11 @@
           "text": "SFTP：端口、连接数限制、仅局域网策略和 Windows 服务。交换服务器：地址、TLS、账户、设备、邀请、服务、日志和远程管理。 SFTP 端口通过应用按钮更改。切换窗口保留草稿。关闭时：是应用，否放弃，取消继续编辑。出错时保留草稿。更改端口后更新连接代码和路由器转发规则。"
         },
         {
+          "id": "phone-question",
+          "title": "向手机提问",
+          "text": "命令“FastMediaSorterCompanion.exe exchange ask”在您交换账户中的手机或其他设备上显示一个简短问题和两到四个现成回答，并返回在那里按下的回答；“exchange ask-cancel”撤回该问题。问题、回答、所选回答以及提问的计算机和程序名称，与设备之间的每条命令一样经密封传输；账户之外的任何人都收不到任何内容。限制：切勿用提问处理无法撤销的事情、索取密码或授予权限——任何拿着已解锁手机的人都可以回答。该设备需要支持提问的应用版本。"
+        },
+        {
           "id": "help",
           "title": "帮助与关于",
           "text": "在帮助／关于中选择导出日志以供分析。收集本地 Media Exchange Server、SFTP、安装及辅助工具、管理器和查看器保留的全部日志，服务器停止时也可使用。不会下载远程日志。敏感信息会被删除；截断、跳过或无法读取的来源会在检查窗口列出，并标明压缩包不完整。发送给作者会打开附有已检查 ZIP 的邮件草稿，由您决定发送。附件功能失败时请手动添加 ZIP。在文件资源管理器中显示会选中 ZIP：复制后在目标文件夹粘贴。打开失败时可在检查窗口选择并复制路径。显示文件或请求邮件后压缩包会保留，取消邮件也不删除；在这些操作前取消则会删除。后续导出会清理超过七天且未使用的压缩包，需要长期保存请复制到其他位置。超过 20 MiB 的压缩包仍可在资源管理器中使用，但禁止交给邮件程序。"
@@ -8946,6 +9006,11 @@
           "id": "hosting",
           "title": "Хостинг",
           "text": "Тут знаходяться порт SFTP, обмеження підключень, режим лише локальної мережі та робота в сеансі користувача або службою Windows. Вони стосуються спільного доступу до папок і не змінюють порт сервера обміну чи віддалений обліковий запис. Відкрийте налаштування менеджера з його вікна або трея й виберіть сторінку «Мережа» або «Хостинг» під заголовком «Папки для телефону (SFTP)» у розділі «Спільний доступ». Вимкнені функції вмикаються лише явним підтвердженням із запитом прав адміністратора. Відкриття вікна нічого не вмикає й не запускає. Введіть порт і застосуйте; перехід між вікнами зберігає чернетку. Поки чернетку порту не застосовано, під час закриття питається: Так застосовує, Ні відкидає, Скасувати продовжує редагування. Помилка зберігає чернетку. Після зміни робочого порту оновіть коди й перенаправлення на роутері."
+        },
+        {
+          "id": "phone-question",
+          "title": "Запитання на телефон",
+          "text": "Команда 'FastMediaSorterCompanion.exe exchange ask' показує на телефоні чи іншому пристрої вашого облікового запису обміну коротке запитання з двома - чотирма готовими відповідями та повертає натиснуту там відповідь; 'exchange ask-cancel' відкликає запитання. Запитання, відповіді, обрана відповідь та назви комп'ютера й програми, що питають, передаються запечатаними, як кожна команда між пристроями; нікому поза обліковим записом нічого не надходить. Обмеження: ніколи не питайте так про те, чого не можна скасувати, про пароль чи про дозвіл - відповісти може будь-хто, у чиїх руках розблокований телефон. На пристрої потрібна версія застосунку з підтримкою запитань."
         },
         {
           "id": "help",
@@ -13766,6 +13831,11 @@
           "id": "preview",
           "title": "Preview and Save",
           "text": "'What would run now..' lists the files the operation would process and changes nothing; a run does not need it. 'Save' stores the operation, or lists what must be fixed. 'Cancel' discards your edits."
+        },
+        {
+          "id": "store",
+          "title": "Where the list is kept",
+          "text": "The operations, their history and the saved passwords of sealed backups are kept in the SZA\\ScheduledOperations folder of your user profile, shared with other SZA programs and kept when a program is removed or its settings are reset. An earlier version kept them in the program's own folder: they are copied over once, checked, and the old copies are kept in its migrated-to-shared-store folder, nothing deleted."
         }
       ]
     },
@@ -13823,6 +13893,11 @@
           "id": "preview",
           "title": "Просмотр и сохранение",
           "text": "«Что будет выполнено сейчас..» показывает список файлов, которые операция обработала бы, и ничего не меняет; для запуска он не нужен. «Сохранить» сохраняет операцию или перечисляет, что нужно исправить. «Отмена» отбрасывает правки."
+        },
+        {
+          "id": "store",
+          "title": "Где хранится список",
+          "text": "Операции, их журнал и сохранённые пароли зашифрованных копий хранятся в папке SZA\\ScheduledOperations вашего профиля, общей с другими программами SZA; она остаётся при удалении программы и при сбросе настроек. Прежняя версия держала их в собственной папке программы: они переносятся один раз с проверкой, а старые копии остаются в её папке migrated-to-shared-store, ничего не удаляется."
         }
       ]
     },
@@ -13880,6 +13955,11 @@
           "id": "preview",
           "title": "Перегляд і збереження",
           "text": "«Що буде виконано зараз..» показує список файлів, які операція обробила б, і нічого не змінює; для запуску він не потрібен. «Зберегти» зберігає операцію або перелічує, що треба виправити. «Скасувати» відкидає правки."
+        },
+        {
+          "id": "store",
+          "title": "Де зберігається список",
+          "text": "Операції, їхній журнал і збережені паролі зашифрованих копій зберігаються в папці SZA\\ScheduledOperations вашого профілю, спільній з іншими програмами SZA; вона лишається після видалення програми та скидання налаштувань. Попередня версія тримала їх у власній папці програми: вони переносяться один раз із перевіркою, а старі копії лишаються в її папці migrated-to-shared-store, нічого не видаляється."
         }
       ]
     },
@@ -13937,6 +14017,11 @@
           "id": "preview",
           "title": "Vorschau und Speichern",
           "text": "«Was jetzt ausgeführt würde..» listet die Dateien auf, die der Vorgang verarbeiten würde, und ändert nichts; ein Lauf braucht sie nicht. «Speichern» sichert den Vorgang oder listet auf, was korrigiert werden muss. «Abbrechen» verwirft Ihre Änderungen."
+        },
+        {
+          "id": "store",
+          "title": "Wo die Liste liegt",
+          "text": "Die Vorgänge, ihr Verlauf und die gespeicherten Kennwörter verschlüsselter Sicherungen liegen im Ordner SZA\\ScheduledOperations Ihres Benutzerprofils, den sich SZA-Programme teilen; er bleibt erhalten, wenn ein Programm entfernt oder seine Einstellungen zurückgesetzt werden. Eine frühere Version hielt sie im eigenen Programmordner: Sie werden einmal übernommen und geprüft, die alten Kopien bleiben in dessen Ordner migrated-to-shared-store, nichts wird gelöscht."
         }
       ]
     },
@@ -13994,6 +14079,11 @@
           "id": "preview",
           "title": "Anteprima e Salva",
           "text": "«Cosa verrebbe eseguito ora..» elenca i file che l'operazione elaborerebbe e non cambia nulla; un'esecuzione non ne ha bisogno. «Salva» memorizza l'operazione oppure elenca ciò che va corretto. «Annulla» scarta le tue modifiche."
+        },
+        {
+          "id": "store",
+          "title": "Dove si trova l'elenco",
+          "text": "Le operazioni, la loro cronologia e le password salvate dei backup cifrati si trovano nella cartella SZA\\ScheduledOperations del tuo profilo utente, condivisa con gli altri programmi SZA; resta quando un programma viene rimosso o le sue impostazioni vengono ripristinate. Una versione precedente le teneva nella cartella del programma: vengono copiate una volta e verificate, e le vecchie copie restano nella sua cartella migrated-to-shared-store, senza eliminare nulla."
         }
       ]
     },
@@ -14051,6 +14141,11 @@
           "id": "preview",
           "title": "Vista previa y Guardar",
           "text": "«Qué se ejecutaría ahora..» enumera los archivos que procesaría la operación y no cambia nada; una ejecución no la necesita. «Guardar» almacena la operación o enumera lo que hay que corregir. «Cancelar» descarta tus cambios."
+        },
+        {
+          "id": "store",
+          "title": "Dónde se guarda la lista",
+          "text": "Las operaciones, su historial y las contraseñas guardadas de las copias cifradas se guardan en la carpeta SZA\\ScheduledOperations de tu perfil de usuario, compartida con otros programas de SZA; se conserva al quitar un programa o restablecer su configuración. Una versión anterior las guardaba en la carpeta propia del programa: se copian una vez y se comprueban, y las copias antiguas quedan en su carpeta migrated-to-shared-store, sin borrar nada."
         }
       ]
     },
@@ -14108,6 +14203,11 @@
           "id": "preview",
           "title": "Aperçu et Enregistrer",
           "text": "«Ce qui s'exécuterait maintenant..» liste les fichiers que l'opération traiterait et ne change rien ; une exécution n'en a pas besoin. «Enregistrer» mémorise l'opération ou liste ce qui doit être corrigé. «Annuler» abandonne vos modifications."
+        },
+        {
+          "id": "store",
+          "title": "Où la liste est conservée",
+          "text": "Les opérations, leur historique et les mots de passe enregistrés des sauvegardes chiffrées sont conservés dans le dossier SZA\\ScheduledOperations de votre profil, partagé avec les autres programmes SZA ; il reste quand un programme est désinstallé ou ses paramètres réinitialisés. Une version antérieure les gardait dans le dossier propre au programme : ils sont copiés une fois puis vérifiés, et les anciennes copies restent dans son dossier migrated-to-shared-store, rien n'est supprimé."
         }
       ]
     },
@@ -14165,6 +14265,11 @@
           "id": "preview",
           "title": "Pré-visualização e Salvar",
           "text": "«O que seria executado agora..» lista os arquivos que a operação processaria e não altera nada; uma execução não precisa dela. «Salvar» grava a operação ou lista o que precisa ser corrigido. «Cancelar» descarta as suas edições."
+        },
+        {
+          "id": "store",
+          "title": "Onde a lista fica guardada",
+          "text": "As operações, o seu histórico e as senhas guardadas das cópias cifradas ficam na pasta SZA\\ScheduledOperations do seu perfil de usuário, compartilhada com outros programas SZA; mantém-se quando um programa é removido ou as suas configurações são redefinidas. Uma versão anterior guardava-as na pasta do próprio programa: são copiadas uma vez e verificadas, e as cópias antigas ficam na pasta migrated-to-shared-store dela, nada é apagado."
         }
       ]
     },
@@ -14222,6 +14327,11 @@
           "id": "preview",
           "title": "المعاينة والحفظ",
           "text": "الزر ما الذي سيُنفَّذ الآن.. يسرد الملفات التي ستعالجها العملية ولا يغيّر شيئًا؛ والتشغيل لا يحتاج إليه. يخزّن حفظ العملية، أو يسرد ما يجب إصلاحه. أما إلغاء فيتجاهل تعديلاتك."
+        },
+        {
+          "id": "store",
+          "title": "أين تُحفظ القائمة",
+          "text": "تُحفظ العمليات وسجلها وكلمات مرور النسخ الاحتياطية المشفرة في المجلد SZA\\ScheduledOperations في ملف تعريف المستخدم، وهو مشترك مع برامج SZA الأخرى ويبقى عند إزالة برنامج أو إعادة ضبط إعداداته. كان إصدار سابق يحفظها في مجلد البرنامج نفسه: تُنسخ مرة واحدة ويُتحقق منها، وتبقى النسخ القديمة في مجلده migrated-to-shared-store دون حذف أي شيء."
         }
       ]
     },
@@ -14279,6 +14389,11 @@
           "id": "preview",
           "title": "पूर्वावलोकन और सहेजना",
           "text": "अभी क्या चलेगा.. उन फ़ाइलों की सूची देता है जिन्हें ऑपरेशन संसाधित करेगा और कुछ नहीं बदलता; रन के लिए इसकी ज़रूरत नहीं है। सहेजें ऑपरेशन को संग्रहीत करता है, या बताता है कि क्या ठीक करना है। रद्द करें आपके संपादन छोड़ देता है।"
+        },
+        {
+          "id": "store",
+          "title": "सूची कहाँ रखी जाती है",
+          "text": "संचालन, उनका इतिहास और एन्क्रिप्टेड बैकअप के सहेजे गए पासवर्ड आपकी उपयोगकर्ता प्रोफ़ाइल के SZA\\ScheduledOperations फ़ोल्डर में रखे जाते हैं, जो अन्य SZA प्रोग्रामों के साथ साझा है और किसी प्रोग्राम को हटाने या उसकी सेटिंग्स रीसेट करने पर बना रहता है। पिछला संस्करण इन्हें प्रोग्राम के अपने फ़ोल्डर में रखता था: इन्हें एक बार जाँच के साथ कॉपी किया जाता है, और पुरानी प्रतियाँ उसके migrated-to-shared-store फ़ोल्डर में रहती हैं, कुछ भी हटाया नहीं जाता।"
         }
       ]
     },
@@ -14336,6 +14451,11 @@
           "id": "preview",
           "title": "পূর্বদর্শন ও সংরক্ষণ",
           "text": "এখন কী চলবে.. অপারেশন যে ফাইলগুলো প্রক্রিয়া করবে তার তালিকা দেখায় এবং কিছু বদলায় না; রানের জন্য এটি লাগে না। সংরক্ষণ করুন অপারেশনটি সংরক্ষণ করে, অথবা কী ঠিক করতে হবে তার তালিকা দেয়। বাতিল আপনার সম্পাদনা বাদ দেয়।"
+        },
+        {
+          "id": "store",
+          "title": "তালিকা কোথায় রাখা হয়",
+          "text": "অপারেশন, তাদের ইতিহাস এবং এনক্রিপ্ট করা ব্যাকআপের সংরক্ষিত পাসওয়ার্ড আপনার ব্যবহারকারী প্রোফাইলের SZA\\ScheduledOperations ফোল্ডারে রাখা হয়, যা অন্য SZA প্রোগ্রামের সাথে ভাগ করা এবং কোনো প্রোগ্রাম সরালে বা তার সেটিংস রিসেট করলেও থেকে যায়। আগের সংস্করণ এগুলো প্রোগ্রামের নিজস্ব ফোল্ডারে রাখত: এগুলো একবার যাচাই করে কপি করা হয়, আর পুরনো কপিগুলো তার migrated-to-shared-store ফোল্ডারে থাকে, কিছুই মোছা হয় না।"
         }
       ]
     },
@@ -14393,6 +14513,11 @@
           "id": "preview",
           "title": "پیش منظر اور محفوظ کرنا",
           "text": "ابھی کیا چلے گا.. ان فائلوں کی فہرست دکھاتا ہے جنہیں آپریشن پروسیس کرے گا اور کچھ نہیں بدلتا؛ رن کے لیے اس کی ضرورت نہیں۔ محفوظ کریں آپریشن کو محفوظ کرتا ہے، یا وہ فہرست دیتا ہے جو درست کرنی ہے۔ منسوخ آپ کی ترامیم رد کر دیتا ہے۔"
+        },
+        {
+          "id": "store",
+          "title": "فہرست کہاں رکھی جاتی ہے",
+          "text": "آپریشنز، ان کی تاریخ اور خفیہ کردہ بیک اپ کے محفوظ پاس ورڈ آپ کے صارف پروفائل کے SZA\\ScheduledOperations فولڈر میں رکھے جاتے ہیں، جو دوسرے SZA پروگراموں کے ساتھ مشترک ہے اور کسی پروگرام کو ہٹانے یا اس کی ترتیبات ری سیٹ کرنے پر باقی رہتا ہے۔ پچھلا ورژن انہیں پروگرام کے اپنے فولڈر میں رکھتا تھا: انہیں ایک بار جانچ کے ساتھ کاپی کیا جاتا ہے، اور پرانی کاپیاں اس کے migrated-to-shared-store فولڈر میں رہتی ہیں، کچھ بھی حذف نہیں ہوتا۔"
         }
       ]
     },
@@ -14450,6 +14575,11 @@
           "id": "preview",
           "title": "预览和保存",
           "text": "「现在将执行什么..」列出操作将处理的文件，且不会更改任何内容；运行并不需要它。「保存」存储该操作，或列出必须修正的内容。「取消」放弃你的编辑。"
+        },
+        {
+          "id": "store",
+          "title": "列表保存在哪里",
+          "text": "操作、其历史记录以及加密备份已保存的密码保存在您用户配置文件的 SZA\\ScheduledOperations 文件夹中，该文件夹与其他 SZA 程序共享，卸载程序或重置其设置时都会保留。早期版本将它们保存在程序自己的文件夹中：它们会被复制一次并经过校验，旧副本保留在该文件夹的 migrated-to-shared-store 子文件夹中，不删除任何内容。"
         }
       ]
     }
@@ -14473,7 +14603,7 @@
         {
           "id": "notes",
           "title": "Notes",
-          "text": "A row without Startup is a note: 'Skipped: the run time (..) passed while the manager was closed', 'Running late: the run was due at ..', 'Refused: this operation is already running or waiting in the queue' and 'Resumed: the cause of the stop is gone'."
+          "text": "A row without Startup is a note: 'Skipped: the run time (..) passed while Share Manager - Fast Media Sorter & Sharing was closed', 'Running late: the run was due at ..', 'Refused: this operation is already running or waiting in the queue' and 'Resumed: the cause of the stop is gone'."
         },
         {
           "id": "clear",
@@ -14500,7 +14630,7 @@
         {
           "id": "notes",
           "title": "Заметки",
-          "text": "Строка без значения в колонке «Запуск» - заметка: «Пропущено: время запуска (..) прошло, пока менеджер был закрыт», «Выполняется с опозданием: запуск был назначен на ..», «Отклонено: эта операция уже выполняется или ждёт очереди» и «Возобновлена: причина остановки устранена»."
+          "text": "Строка без значения в колонке «Запуск» - заметка: «Пропущено: время запуска (..) прошло, пока программа Share Manager - Fast Media Sorter & Sharing была закрыта», «Выполняется с опозданием: запуск был назначен на ..», «Отклонено: эта операция уже выполняется или ждёт очереди» и «Возобновлена: причина остановки устранена»."
         },
         {
           "id": "clear",
@@ -14527,7 +14657,7 @@
         {
           "id": "notes",
           "title": "Нотатки",
-          "text": "Рядок без значення в колонці «Запуск» - нотатка: «Пропущено: час запуску (..) минув, поки менеджер був закритий», «Виконується із запізненням: запуск був призначений на ..», «Відхилено: ця операція вже виконується або чекає черги» та «Відновлено: причину зупинки усунуто»."
+          "text": "Рядок без значення в колонці «Запуск» - нотатка: «Пропущено: час запуску (..) минув, поки програму Share Manager - Fast Media Sorter & Sharing було закрито», «Виконується із запізненням: запуск був призначений на ..», «Відхилено: ця операція вже виконується або чекає черги» та «Відновлено: причину зупинки усунуто»."
         },
         {
           "id": "clear",
@@ -14554,7 +14684,7 @@
         {
           "id": "notes",
           "title": "Hinweise",
-          "text": "Eine Zeile ohne Start ist ein Hinweis: «Übersprungen: Die Ausführungszeit (..) ist verstrichen, während der Manager geschlossen war», «Läuft verspätet: Die Ausführung war für .. vorgesehen», «Abgelehnt: Dieser Vorgang wird bereits ausgeführt oder wartet in der Warteschlange» und «Fortgesetzt: Die Ursache des Stopps ist behoben»."
+          "text": "Eine Zeile ohne Start ist ein Hinweis: «Übersprungen: Die Ausführungszeit (..) ist verstrichen, während Share Manager - Fast Media Sorter & Sharing geschlossen war», «Läuft verspätet: Die Ausführung war für .. vorgesehen», «Abgelehnt: Dieser Vorgang wird bereits ausgeführt oder wartet in der Warteschlange» und «Fortgesetzt: Die Ursache des Stopps ist behoben»."
         },
         {
           "id": "clear",
@@ -14581,7 +14711,7 @@
         {
           "id": "notes",
           "title": "Note",
-          "text": "Una riga senza Avvio è una nota: «Saltato: l'ora di esecuzione (..) è trascorsa mentre il manager era chiuso», «In esecuzione in ritardo: l'esecuzione era prevista per ..», «Rifiutato: questa operazione è già in esecuzione o in coda» e «Ripresa: la causa dell'arresto è stata eliminata»."
+          "text": "Una riga senza Avvio è una nota: «Saltato: l'ora di esecuzione (..) è trascorsa mentre il programma Share Manager - Fast Media Sorter & Sharing era chiuso», «In esecuzione in ritardo: l'esecuzione era prevista per ..», «Rifiutato: questa operazione è già in esecuzione o in coda» e «Ripresa: la causa dell'arresto è stata eliminata»."
         },
         {
           "id": "clear",
@@ -14608,7 +14738,7 @@
         {
           "id": "notes",
           "title": "Notas",
-          "text": "Una fila sin Inicio es una nota: «Omitido: la hora de ejecución (..) pasó mientras el manager estaba cerrado», «En ejecución con retraso: la ejecución estaba programada para ..», «Rechazado: esta operación ya se está ejecutando o está en cola» y «Reanudada: la causa de la detención se ha resuelto»."
+          "text": "Una fila sin Inicio es una nota: «Omitido: la hora de ejecución (..) pasó mientras el programa Share Manager - Fast Media Sorter & Sharing estaba cerrado», «En ejecución con retraso: la ejecución estaba programada para ..», «Rechazado: esta operación ya se está ejecutando o está en cola» y «Reanudada: la causa de la detención se ha resuelto»."
         },
         {
           "id": "clear",
@@ -14635,7 +14765,7 @@
         {
           "id": "notes",
           "title": "Notes",
-          "text": "Une ligne sans Démarrage est une note : «Ignoré : l'heure d'exécution (..) est passée pendant que le gestionnaire était fermé», «Exécution en retard : elle était prévue à ..», «Refusé : cette opération est déjà en cours d'exécution ou en attente» et «Reprise : la cause de l'arrêt a disparu»."
+          "text": "Une ligne sans Démarrage est une note : «Ignoré : l'heure d'exécution (..) est passée pendant que le programme Share Manager - Fast Media Sorter & Sharing était fermé», «Exécution en retard : elle était prévue à ..», «Refusé : cette opération est déjà en cours d'exécution ou en attente» et «Reprise : la cause de l'arrêt a disparu»."
         },
         {
           "id": "clear",
@@ -14662,7 +14792,7 @@
         {
           "id": "notes",
           "title": "Notas",
-          "text": "Uma linha sem Inicialização é uma nota: «Ignorado: o horário de execução (..) passou enquanto o gerenciador estava fechado», «Em execução com atraso: a execução estava prevista para ..», «Recusado: esta operação já está em execução ou aguardando a vez» e «Retomada: a causa da parada foi eliminada»."
+          "text": "Uma linha sem Inicialização é uma nota: «Ignorado: o horário de execução (..) passou enquanto o programa Share Manager - Fast Media Sorter & Sharing estava fechado», «Em execução com atraso: a execução estava prevista para ..», «Recusado: esta operação já está em execução ou aguardando a vez» e «Retomada: a causa da parada foi eliminada»."
         },
         {
           "id": "clear",
@@ -14689,7 +14819,7 @@
         {
           "id": "notes",
           "title": "الملاحظات",
-          "text": "الصف الخالي من بدء التشغيل ملاحظة: تم التخطي: فات وقت التشغيل (..) أثناء إغلاق المدير؛ قيد التشغيل متأخرًا: كان التشغيل مجدولًا في ..؛ تم الرفض: هذه العملية قيد التنفيذ بالفعل أو في انتظار دورها؛ تم الاستئناف: زال سبب التوقف."
+          "text": "الصف الخالي من بدء التشغيل ملاحظة: تم التخطي: فات وقت التشغيل (..) أثناء إغلاق البرنامج Share Manager - Fast Media Sorter & Sharing؛ قيد التشغيل متأخرًا: كان التشغيل مجدولًا في ..؛ تم الرفض: هذه العملية قيد التنفيذ بالفعل أو في انتظار دورها؛ تم الاستئناف: زال سبب التوقف."
         },
         {
           "id": "clear",
@@ -14716,7 +14846,7 @@
         {
           "id": "notes",
           "title": "नोट",
-          "text": "जिस पंक्ति में स्टार्टअप नहीं है वह नोट है: छोड़ा गया: रन का समय (..) तब बीत गया जब प्रबंधक बंद था; देरी से चल रहा है: रन .. के लिए निर्धारित था; अस्वीकृत: यह ऑपरेशन पहले से चल रहा है या कतार में प्रतीक्षा कर रहा है; और फिर शुरू हुआ: रुकने का कारण दूर हो गया।"
+          "text": "जिस पंक्ति में स्टार्टअप नहीं है वह नोट है: छोड़ा गया: रन का समय (..) तब बीत गया जब Share Manager - Fast Media Sorter & Sharing बंद था; देरी से चल रहा है: रन .. के लिए निर्धारित था; अस्वीकृत: यह ऑपरेशन पहले से चल रहा है या कतार में प्रतीक्षा कर रहा है; और फिर शुरू हुआ: रुकने का कारण दूर हो गया।"
         },
         {
           "id": "clear",
@@ -14743,7 +14873,7 @@
         {
           "id": "notes",
           "title": "নোট",
-          "text": "যে সারিতে স্টার্টআপ নেই সেটি নোট: বাদ দেওয়া হয়েছে: ম্যানেজার বন্ধ থাকার সময় রানের সময় (..) পার হয়ে গেছে; দেরিতে চলছে: রানটি ..-এর জন্য নির্ধারিত ছিল; প্রত্যাখ্যাত: এই অপারেশন ইতিমধ্যে চলছে বা সারিতে অপেক্ষা করছে; এবং পুনরায় শুরু হয়েছে: থামার কারণ দূর হয়েছে।"
+          "text": "যে সারিতে স্টার্টআপ নেই সেটি নোট: বাদ দেওয়া হয়েছে: Share Manager - Fast Media Sorter & Sharing বন্ধ থাকার সময় রানের সময় (..) পার হয়ে গেছে; দেরিতে চলছে: রানটি ..-এর জন্য নির্ধারিত ছিল; প্রত্যাখ্যাত: এই অপারেশন ইতিমধ্যে চলছে বা সারিতে অপেক্ষা করছে; এবং পুনরায় শুরু হয়েছে: থামার কারণ দূর হয়েছে।"
         },
         {
           "id": "clear",
@@ -14770,7 +14900,7 @@
         {
           "id": "notes",
           "title": "نوٹس",
-          "text": "بغیر اسٹارٹ اپ والی قطار نوٹ ہوتی ہے: چھوڑ دیا گیا: رن کا وقت (..) اس دوران گزر گیا جب مینیجر بند تھا؛ تاخیر سے چل رہا ہے: رن .. پر مقرر تھا؛ مسترد: یہ آپریشن پہلے سے چل رہا ہے یا قطار میں انتظار کر رہا ہے؛ اور دوبارہ شروع ہو گیا: رکنے کی وجہ دور ہو گئی۔"
+          "text": "بغیر اسٹارٹ اپ والی قطار نوٹ ہوتی ہے: چھوڑ دیا گیا: رن کا وقت (..) اس دوران گزر گیا جب Share Manager - Fast Media Sorter & Sharing بند تھا؛ تاخیر سے چل رہا ہے: رن .. پر مقرر تھا؛ مسترد: یہ آپریشن پہلے سے چل رہا ہے یا قطار میں انتظار کر رہا ہے؛ اور دوبارہ شروع ہو گیا: رکنے کی وجہ دور ہو گئی۔"
         },
         {
           "id": "clear",
@@ -14797,7 +14927,7 @@
         {
           "id": "notes",
           "title": "备注",
-          "text": "没有启动值的行是备注：「已跳过：运行时间（..）在管理器关闭期间已过」、「延迟运行：原定于 .. 运行」、「已拒绝：此操作已在运行或正在排队等待」以及「已恢复：停止原因已消除」。"
+          "text": "没有启动值的行是备注：「已跳过：运行时间（..）在 Share Manager - Fast Media Sorter & Sharing 关闭期间已过」、「延迟运行：原定于 .. 运行」、「已拒绝：此操作已在运行或正在排队等待」以及「已恢复：停止原因已消除」。"
         },
         {
           "id": "clear",

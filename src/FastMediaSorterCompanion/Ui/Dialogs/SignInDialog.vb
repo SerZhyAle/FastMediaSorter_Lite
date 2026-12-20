@@ -85,10 +85,10 @@ Friend NotInheritable Class SignInDialog
         Dim lastTrust As Boolean = False
 
         ' K-16: a string read after the dialog opened cannot fill a row, so it supplies only what a row leaves empty.
-        Dim server As Func(Of String) = Function() flow.ServerFor(d.Get(Of String)("si-server"), current)
+        Dim server As Func(Of String) = Function() flow.ServerFor(If(d.IsChanged("si-server"), d.Get(Of String)("si-server"), initialServer), current)
         Dim login As Func(Of String) =
             Function()
-                Dim typed As String = If(d.Get(Of String)("si-login"), "").Trim()
+                Dim typed As String = If(If(d.IsChanged("si-login"), d.Get(Of String)("si-login"), initialLogin), "").Trim()
                 Return If(typed.Length > 0, typed, flow.LoginFor("", current).Trim())
             End Function
         Dim probed As Func(Of Boolean) = Function() flow.Probe IsNot Nothing

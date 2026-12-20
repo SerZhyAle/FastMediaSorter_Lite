@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-0900: the exchange client of the SZA product family as one versioned package. It compiles the
+       src/Exchange folder in place (no file move); the viewer, the Share Manager and Lite.Tests reference this
+       project instead of linking the folder. RootNamespace is empty so the types keep their global names and
+       both consumer namespaces (fmsl, FastMediaSorterCompanion) resolve them unqualified. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Library</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace></RootNamespace>
+    <AssemblyName>Sza.ExchangeKit</AssemblyName>
+    <MyType>Empty</MyType>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- SemVer over the catalog's compatibility rules: below 1.0 the kit is a draft that may still change shape. -->
+    <Version>0.7.0</Version>
+    <PackageId>Sza.ExchangeKit</PackageId>
+    <Authors>Serhii Zhyhunenko (SZA)</Authors>
+    <Description>The exchange client of the SZA product family: account, device records, sealed boxes, entries and the Drive channel of the DEVICE-EXCHANGE contract.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- the list of the two viewer projects on 2026-11-25; when it changes there, it changes here -->
+    <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Exchange\*.vb" Link="Exchange\%(Filename)%(Extension)" />
+    <!-- FMSWIN-0902: the public surface for a host that has only the package -->
+    <Compile Include="ExchangeKitClient.vb" />
+    <Compile Include="ExchangeKitCommands.vb" />
+    <!-- FMSWIN-0925: sign-in input and outcome, stored entries, sign-out, the sign-in-again signal -->
+    <Compile Include="ExchangeKitSignIn.vb" />
+    <!-- FMSWIN-0938: the receive side of targeted file delivery for any host -->
+    <Compile Include="ExchangeKitFileReceive.vb" />
+    <!-- FMSWIN-0901: the share worker as a component a host starts for its own folders -->
+    <Compile Include="ExchangeKitShareWorker.vb" />
+    <!-- FMSWIN-0957: public resource-producer surface for a host's own share worker -->
+    <Compile Include="ExchangeKitPublish.vb" />
+    <!-- FMSWIN-0924: the one bounded, verified control-pipe exchange; the Share Manager's WorkerIpc goes through it too -->
+    <Compile Include="ShareWorkerPipe.vb" />
+    <!-- FMSWIN-0962: the Drive channel's records and FILES packets, the manifest reader and the in-memory store -->
+    <Compile Include="ExchangeKitDrive.vb" />
+    <Compile Include="ExchangeKitMemoryDrive.vb" />
+    <!-- the remote-command vocabulary the exchange command channel carries (same three consumers, same in-place rule) -->
+    <Compile Include="..\RemoteControl\*.vb" Link="RemoteControl\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the same versions as the viewer project (QR pairing image read) -->
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FastMediaSorter_LITE" />
+    <InternalsVisibleTo Include="FastMediaSorterCompanion" />
+    <InternalsVisibleTo Include="Lite.Tests" />
+    <InternalsVisibleTo Include="Companion.Tests" />
+    <!-- FMSWIN-0941: the resource layer compiled by Sza.ScheduledKit attaches exchange tunnels -->
+    <InternalsVisibleTo Include="Sza.ScheduledKit" />
+    <InternalsVisibleTo Include="Ui.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\dist\nuget\LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+    <!-- FMSWIN-0957: prebuilt share worker carried in the package for hosts without FMS_Win -->
+    <None Include="..\..\payload\companion\fms-share-worker.exe" Pack="true" PackagePath="tools\fms-share-worker\" CopyToOutputDirectory="Never" Visible="false" />
+    <None Include="..\..\payload\companion\fms-share-worker.exe.sha256" Pack="true" PackagePath="tools\fms-share-worker\" CopyToOutputDirectory="Never" Visible="false" />
+    <None Include="buildTransitive\Sza.ExchangeKit.targets" Pack="true" PackagePath="buildTransitive\" />
+  </ItemGroup>
+</Project>

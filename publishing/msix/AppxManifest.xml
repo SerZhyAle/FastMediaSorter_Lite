@@ -77,6 +77,13 @@
       </uap:VisualElements>
 
       <Extensions>
+        <!-- Execution alias (FMSWIN-0952, SIBLING-INVOCATION rules 1 and 2): lets other programs start this
+             Store copy and its command line. The alias is the exe name: a finder looks for that name. -->
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="FastMediaSorter_LITE.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
         <!-- Let users set FastMediaSorter as a handler / default for common image formats.
              Mirrors the per-user associations the Inno installer registers - only formats
              the x64 mainline can DISPLAY (Main_Form.FileAssociation.vb): no .svg, which
@@ -135,6 +142,12 @@
       </uap:VisualElements>
 
       <Extensions>
+        <!-- Execution alias (FMSWIN-0952): the Share Manager's command line, as for the viewer above. -->
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="FastMediaSorterCompanion.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
         <!-- Optional logon autostart, disabled by default (opt-in). Inside an MSIX
              container an HKCU\Run write is virtualized away, so autostart must be a
              manifest StartupTask; the user enables it in Settings > Startup apps. -->

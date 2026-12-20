@@ -39,10 +39,10 @@ Public Module ConnectionDiagnosisLocalization
         InitializeUrdu()
     End Sub
 
-    ' The language the user picked in the program (Localization.CurrentCode), never the Windows culture:
+    ' The language the user picked in the program (ExchangeHost.Current.UiLanguage), never the Windows culture:
     ' the Share Manager and the viewer are one program family and both answer in the same language.
     Public Function CurrentLocale() As String
-        Dim name As String = If(Localization.CurrentCode, String.Empty).ToLowerInvariant()
+        Dim name As String = If(ExchangeHost.Current.UiLanguage, String.Empty).ToLowerInvariant()
         If StepTexts.ContainsKey(name) Then Return name
         Return "en"
     End Function
@@ -103,7 +103,7 @@ Public Module ConnectionDiagnosisLocalization
     ''' `format-unsupported`: connection string, .fmsexch file, LIVE-BROADCAST descriptor), in the language the program shows.
     ''' The one place the viewer and the Share Manager take this sentence from.</summary>
     Public Function FormatUnsupportedText() As String
-        Return GetMessageText("format-unsupported", Localization.CurrentCode)
+        Return GetMessageText("format-unsupported", ExchangeHost.Current.UiLanguage)
     End Function
 
     ' --- 1. ENGLISH (Canon item CY & CZ) ---
@@ -163,6 +163,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "This folder is locked with a PIN. Enter the PIN to open it."},
             {"clipboard-empty", "There is nothing in the clipboard on the server."},
             {"share-paused", "Android paused sharing on this phone. It will continue when the app is opened on the phone."},
+            {"session-replaced", "This device is connected from another copy of the program. Close the other copy to restore the connection here."},
             {"e2e-missing", "This device cannot receive protected content yet, so nothing is sent to it through the server."},
             {"no-other-device", "You have no other device in this account yet. Sign in to it on another device first."},
             {"e2e-missing-peer", "The device that has this content cannot send it protected yet, so nothing from it comes through the server."},
@@ -261,6 +262,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Папка закрыта PIN-кодом. Введите PIN-код, чтобы открыть её."},
             {"clipboard-empty", "Буфер на сервере пуст."},
             {"share-paused", "Android приостановил раздачу на этом телефоне. Она продолжится, когда на телефоне откроют приложение."},
+            {"session-replaced", "Это устройство подключено из другой копии программы. Закройте другую копию, чтобы восстановить связь здесь."},
             {"e2e-missing", "Это устройство пока не умеет принимать защищённое содержимое, поэтому через сервер ему ничего не отправляется."},
             {"no-other-device", "В этом аккаунте пока нет других ваших устройств. Сначала войдите в него на другом устройстве."},
             {"e2e-missing-peer", "Устройство, на котором это содержимое, пока не умеет передавать его защищённым, поэтому через сервер от него ничего не приходит."},
@@ -359,6 +361,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Папка закрита PIN-кодом. Введіть PIN-код, щоб відкрити її."},
             {"clipboard-empty", "Буфер на сервері порожній."},
             {"share-paused", "Android призупинив роздачу на цьому телефоні. Вона продовжиться, коли на телефоні відкриють застосунок."},
+            {"session-replaced", "Цей пристрій підключено з іншої копії програми. Закрийте іншу копію, щоб відновити зв'язок тут."},
             {"e2e-missing", "Цей пристрій поки не вміє приймати захищений вміст, тому через сервер йому нічого не надсилається."},
             {"no-other-device", "У цьому акаунті ще немає інших ваших пристроїв. Спочатку увійдіть у нього на іншому пристрої."},
             {"e2e-missing-peer", "Пристрій, на якому цей вміст, поки не вміє передавати його захищеним, тому через сервер від нього нічого не надходить."},
@@ -462,6 +465,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Dieser Ordner ist mit einer PIN gesperrt."},
             {"clipboard-empty", "Die Zwischenablage auf dem Server ist leer."},
             {"share-paused", "Android hat die Freigabe auf diesem Telefon pausiert. Sie wird fortgesetzt, wenn die App auf dem Telefon geöffnet wird."},
+            {"session-replaced", "Dieses Gerät ist über eine andere Kopie des Programms verbunden. Schließen Sie die andere Kopie, um die Verbindung hier wiederherzustellen."},
             {"e2e-missing", "Dieses Gerät kann noch keine geschützten Inhalte empfangen."},
             {"no-other-device", "In diesem Konto gibt es noch kein anderes Gerät von Ihnen. Melden Sie sich zuerst auf einem anderen Gerät an."},
             {"e2e-missing-peer", "Das Gerät mit diesem Inhalt kann ihn noch nicht geschützt senden."},
@@ -556,6 +560,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Esta carpeta está bloqueada con PIN."},
             {"clipboard-empty", "El portapapeles en el servidor está vacío."},
             {"share-paused", "Android pausó el uso compartido en este teléfono. Continuará cuando se abra la aplicación en el teléfono."},
+            {"session-replaced", "Este dispositivo está conectado desde otra copia del programa. Cierra la otra copia para restaurar la conexión aquí."},
             {"e2e-missing", "Este dispositivo aún no puede recibir contenido protegido."},
             {"no-other-device", "Aún no tienes otro dispositivo en esta cuenta. Inicia sesión primero en otro dispositivo."},
             {"e2e-missing-peer", "El dispositivo que tiene este contenido aún no puede enviarlo protegido."},
@@ -650,6 +655,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Ce dossier est verrouillé par un code PIN."},
             {"clipboard-empty", "Le presse-papiers sur le serveur est vide."},
             {"share-paused", "Android a mis en pause le partage sur ce téléphone. Il reprendra à l'ouverture de l'application sur le téléphone."},
+            {"session-replaced", "Cet appareil est connecté depuis une autre copie du programme. Fermez l'autre copie pour rétablir la connexion ici."},
             {"e2e-missing", "Cet appareil ne peut pas encore recevoir de contenu protégé."},
             {"no-other-device", "Vous n'avez pas encore d'autre appareil sur ce compte. Connectez-vous d'abord sur un autre appareil."},
             {"e2e-missing-peer", "L'appareil qui détient ce contenu ne peut pas encore l'envoyer protégé."},
@@ -744,6 +750,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Questa cartella è bloccata con PIN."},
             {"clipboard-empty", "Gli appunti sul server sono vuoti."},
             {"share-paused", "Android ha sospeso la condivisione su questo telefono. Riprenderà quando l'app verrà aperta sul telefono."},
+            {"session-replaced", "Questo dispositivo è connesso da un'altra copia del programma. Chiudi l'altra copia per ripristinare la connessione qui."},
             {"e2e-missing", "Questo dispositivo non può ancora ricevere contenuti protetti."},
             {"no-other-device", "Non hai ancora nessun altro dispositivo in questo account. Accedi prima su un altro dispositivo."},
             {"e2e-missing-peer", "Il dispositivo che ha questo contenuto non può ancora inviarlo protetto."},
@@ -838,6 +845,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "フォルダーはPINでロックされています。"},
             {"clipboard-empty", "サーバー上のクリップボードは空です。"},
             {"share-paused", "Androidがこのスマートフォンでの共有を一時停止しました。スマートフォンでアプリを開くと再開します。"},
+            {"session-replaced", "このデバイスはプログラムの別のコピーから接続されています。ここで接続を回復するには、もう一方のコピーを閉じてください。"},
             {"e2e-missing", "この機器は保護されたコンテンツを受信できません。"},
             {"no-other-device", "このアカウントにはまだ他のデバイスがありません。先に別のデバイスでサインインしてください。"},
             {"e2e-missing-peer", "このコンテンツを持つ機器は、まだ保護した状態で送信できません。"},
@@ -932,6 +940,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "폴더가 PIN으로 잠겨 있습니다."},
             {"clipboard-empty", "서버 클립보드가 비어 있습니다."},
             {"share-paused", "Android에서 이 휴대폰의 공유를 일시 중지했습니다. 휴대폰에서 앱을 열면 계속됩니다."},
+            {"session-replaced", "이 기기는 프로그램의 다른 복사본에서 연결되어 있습니다. 여기서 연결을 복원하려면 다른 복사본을 닫으세요."},
             {"e2e-missing", "이 기기는 아직 보호된 콘텐츠를 수신할 수 없습니다."},
             {"no-other-device", "이 계정에 아직 다른 기기가 없습니다. 먼저 다른 기기에서 로그인하세요."},
             {"e2e-missing-peer", "이 콘텐츠를 가진 기기는 아직 보호된 상태로 보낼 수 없습니다."},
@@ -1026,6 +1035,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Folder jest zablokowany kodem PIN."},
             {"clipboard-empty", "Schowek na serwerze jest pusty."},
             {"share-paused", "System Android wstrzymał udostępnianie na tym telefonie. Zostanie wznowione po otwarciu aplikacji na telefonie."},
+            {"session-replaced", "To urządzenie jest połączone z innej kopii programu. Zamknij drugą kopię, aby przywrócić połączenie tutaj."},
             {"e2e-missing", "To urządzenie nie obsługuje jeszcze chronionej zawartości."},
             {"no-other-device", "Nie masz jeszcze innego urządzenia na tym koncie. Najpierw zaloguj się na innym urządzeniu."},
             {"e2e-missing-peer", "Urządzenie z tą zawartością nie potrafi jeszcze wysyłać jej w formie chronionej."},
@@ -1120,6 +1130,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "A pasta está bloqueada por PIN."},
             {"clipboard-empty", "A área de transferência no servidor está vazia."},
             {"share-paused", "O Android pausou o compartilhamento neste telefone. Ele continuará quando o aplicativo for aberto no telefone."},
+            {"session-replaced", "Este dispositivo está conectado a partir de outra cópia do programa. Feche a outra cópia para restaurar a conexão aqui."},
             {"e2e-missing", "Este dispositivo ainda não pode receber conteúdo protegido."},
             {"no-other-device", "Você ainda não tem outro dispositivo nesta conta. Entre nele em outro dispositivo primeiro."},
             {"e2e-missing-peer", "O dispositivo que tem este conteúdo ainda não pode enviá-lo protegido."},
@@ -1214,6 +1225,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "Klasör PIN ile kilitlenmiştir."},
             {"clipboard-empty", "Sunucudaki pano boş."},
             {"share-paused", "Android bu telefonda paylaşımı duraklattı. Uygulama telefonda açıldığında devam edecek."},
+            {"session-replaced", "Bu cihaz programın başka bir kopyasından bağlı. Bağlantıyı burada geri yüklemek için diğer kopyayı kapatın."},
             {"e2e-missing", "Bu cihaz henüz korumalı içerik alamıyor."},
             {"no-other-device", "Bu hesapta henüz başka bir cihazınız yok. Önce başka bir cihazda oturum açın."},
             {"e2e-missing-peer", "Bu içeriğe sahip cihaz, onu henüz korumalı olarak gönderemiyor."},
@@ -1308,6 +1320,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "此文件夹已锁定。"},
             {"clipboard-empty", "服务器上的剪贴板为空。"},
             {"share-paused", "Android 已在此手机上暂停共享。在手机上打开应用后将继续。"},
+            {"session-replaced", "此设备已通过程序的另一个副本连接。请关闭另一个副本以在此处恢复连接。"},
             {"e2e-missing", "此设备尚无法接收受保护内容。"},
             {"no-other-device", "此账户中还没有您的其他设备。请先在另一台设备上登录。"},
             {"e2e-missing-peer", "拥有此内容的设备尚无法以受保护方式发送。"},
@@ -1405,6 +1418,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "هذا المجلد مقفل برمز PIN. أدخل الرمز لفتحه."},
             {"clipboard-empty", "الحافظة فارغة على الخادم."},
             {"share-paused", "أوقف Android المشاركة على هذا الهاتف. ستستأنف عند فتح التطبيق على الهاتف."},
+            {"session-replaced", "هذا الجهاز متصل من نسخة أخرى من البرنامج. أغلق النسخة الأخرى لاستعادة الاتصال هنا."},
             {"e2e-missing", "لا يستطيع هذا الجهاز تلقي محتوى محمي بعد، لذلك لا يُرسل إليه شيء عبر الخادم."},
             {"no-other-device", "ليس لديك أي جهاز آخر في هذا الحساب بعد. سجّل الدخول إليه على جهاز آخر أولًا."},
             {"e2e-missing-peer", "الجهاز الذي يملك هذا المحتوى لا يستطيع إرساله محميًا بعد، لذلك لا يصل منه شيء عبر الخادم."},
@@ -1499,6 +1513,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "यह फ़ोल्डर PIN से लॉक है। खोलने के लिए PIN दर्ज करें।"},
             {"clipboard-empty", "सर्वर पर क्लिपबोर्ड में कुछ नहीं है।"},
             {"share-paused", "Android ने इस फ़ोन पर शेयरिंग रोक दी है। फ़ोन पर ऐप खुलने पर यह फिर शुरू होगी।"},
+            {"session-replaced", "यह डिवाइस प्रोग्राम की किसी दूसरी कॉपी से जुड़ा हुआ है। यहाँ कनेक्शन बहाल करने के लिए दूसरी कॉपी बंद करें।"},
             {"e2e-missing", "यह डिवाइस अभी सुरक्षित सामग्री प्राप्त नहीं कर सकता, इसलिए सर्वर के ज़रिए इसे कुछ नहीं भेजा जाता।"},
             {"no-other-device", "इस खाते में अभी आपका कोई और डिवाइस नहीं है। पहले किसी दूसरे डिवाइस पर इसमें साइन इन करें।"},
             {"e2e-missing-peer", "जिस डिवाइस पर यह सामग्री है, वह इसे अभी सुरक्षित रूप से नहीं भेज सकता, इसलिए सर्वर के ज़रिए उससे कुछ नहीं आता।"},
@@ -1593,6 +1608,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "এই ফোল্ডার PIN দিয়ে লক করা। খুলতে PIN লিখুন।"},
             {"clipboard-empty", "সার্ভারে ক্লিপবোর্ডে কিছু নেই।"},
             {"share-paused", "Android এই ফোনে শেয়ারিং থামিয়ে দিয়েছে। ফোনে অ্যাপ খুললে আবার চালু হবে।"},
+            {"session-replaced", "এই ডিভাইসটি প্রোগ্রামের আরেকটি কপি থেকে সংযুক্ত আছে। এখানে সংযোগ পুনরুদ্ধার করতে অন্য কপিটি বন্ধ করুন।"},
             {"e2e-missing", "এই ডিভাইস এখনও সুরক্ষিত বিষয়বস্তু নিতে পারে না, তাই সার্ভারের মাধ্যমে এতে কিছু পাঠানো হয় না।"},
             {"no-other-device", "এই অ্যাকাউন্টে এখনও আপনার অন্য কোনো ডিভাইস নেই। আগে অন্য কোনো ডিভাইসে এটিতে সাইন ইন করুন।"},
             {"e2e-missing-peer", "যে ডিভাইসে এই বিষয়বস্তু আছে, সেটি এখনও তা সুরক্ষিতভাবে পাঠাতে পারে না, তাই সার্ভারের মাধ্যমে তার থেকে কিছু আসে না।"},
@@ -1687,6 +1703,7 @@ Public Module ConnectionDiagnosisLocalization
             {"resource-locked", "یہ فولڈر PIN سے لاک ہے۔ کھولنے کے لیے PIN درج کریں۔"},
             {"clipboard-empty", "سرور پر کلپ بورڈ میں کچھ نہیں ہے۔"},
             {"share-paused", "Android نے اس فون پر شیئرنگ روک دی ہے۔ فون پر ایپ کھلنے پر یہ دوبارہ شروع ہو جائے گی۔"},
+            {"session-replaced", "یہ آلہ پروگرام کی کسی دوسری کاپی سے جڑا ہوا ہے۔ یہاں کنکشن بحال کرنے کے لیے دوسری کاپی بند کریں۔"},
             {"e2e-missing", "یہ ڈیوائس ابھی محفوظ مواد وصول نہیں کر سکتی، اس لیے سرور کے ذریعے اسے کچھ نہیں بھیجا جاتا۔"},
             {"no-other-device", "اس اکاؤنٹ میں ابھی آپ کی کوئی دوسری ڈیوائس نہیں ہے۔ پہلے کسی دوسری ڈیوائس پر اس میں سائن ان کریں۔"},
             {"e2e-missing-peer", "جس ڈیوائس پر یہ مواد ہے وہ اسے ابھی محفوظ طریقے سے نہیں بھیج سکتی، اس لیے سرور کے ذریعے اس سے کچھ نہیں آتا۔"},

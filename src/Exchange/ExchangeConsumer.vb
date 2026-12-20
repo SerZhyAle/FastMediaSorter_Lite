@@ -182,9 +182,9 @@ Friend NotInheritable Class ExchangeConsumer
 
     ''' <summary>What this device says about itself in `enroll` and `register`: one role, and its key when it has one.</summary>
     Friend Shared Function DescriptionOf(entry As ExchangeEntry, ports As ExchangeConsumerPorts, deviceName As String, kem As String) As ExchangeDeviceDescription
-        Return New ExchangeDeviceDescription(entry.DeviceId, deviceName, ExchangeWire.ProductWindows,
+        Return New ExchangeDeviceDescription(entry.DeviceId, deviceName, ExchangeHost.Current.Product,
             ExchangeDeviceDescription.Clip(ports.ProductVersion, 64), ExchangeDeviceDescription.PlatformText(),
-            New List(Of String) From {ExchangeWire.RoleResourceConsumer}, "", kem, ExchangeCommandDeclaration.Wanted(ports.CommandSwitch, True))
+            New List(Of String)(ExchangeHost.Current.Roles), "", kem, ExchangeCommandDeclaration.Wanted(ports.CommandSwitch, True))
     End Function
 
     ''' <summary>After a successful `enroll` or `register`: what the frame declared is recorded for the device id, so a later change of the
@@ -233,7 +233,7 @@ Friend NotInheritable Class ExchangeConsumer
             Dim login As String = request.Login.Trim()
             Dim hasCode As Boolean = request.InvitationCode.Trim().Length > 0
             Dim hasShared As Boolean = request.SharedPassword.Length > 0
-            If Not ExchangeServerAddress.TryParse(request.Server, address) OrElse login.Length = 0 OrElse
+            If Not ExchangeHost.Current.CanRegister OrElse Not ExchangeServerAddress.TryParse(request.Server, address) OrElse login.Length = 0 OrElse
                request.Password.Length = 0 OrElse hasCode = hasShared Then
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", Nothing)
             End If

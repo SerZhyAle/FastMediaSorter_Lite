@@ -41,16 +41,22 @@ Namespace AppCommands
 
         Friend Function GetInt(name As String, fallback As Integer) As Integer
             Dim value As Object = Nothing
-            If TryGet(name, value) AndAlso TypeOf value Is Long Then
-                Dim n As Long = DirectCast(value, Long)
-                If n >= Integer.MinValue AndAlso n <= Integer.MaxValue Then Return CInt(n)
+            If TryGet(name, value) Then
+                If TypeOf value Is Integer Then Return DirectCast(value, Integer)
+                If TypeOf value Is Long Then
+                    Dim n As Long = DirectCast(value, Long)
+                    If n >= Integer.MinValue AndAlso n <= Integer.MaxValue Then Return CInt(n)
+                End If
             End If
             Return fallback
         End Function
 
         Friend Function GetLong(name As String, fallback As Long) As Long
             Dim value As Object = Nothing
-            If TryGet(name, value) AndAlso TypeOf value Is Long Then Return DirectCast(value, Long)
+            If TryGet(name, value) Then
+                If TypeOf value Is Long Then Return DirectCast(value, Long)
+                If TypeOf value Is Integer Then Return CLng(DirectCast(value, Integer))
+            End If
             Return fallback
         End Function
 
@@ -480,6 +486,10 @@ Namespace AppCommands
         ''' verb out of the remote catalogue, the value is still never written to a log line, an event or an answer, and
         ''' the local-only strips still apply. Written to the manifest only when true.</summary>
         Friend Property RemoteData As Boolean
+        ''' <summary>The option of a remote verb that only the local command line takes (FMSWIN-0914: <c>file send --wait</c>):
+        ''' a remote manifest does not offer it and a remote request carrying it is bad-argument. Unlike
+        ''' <c>RemoteVerbCatalogue.LocalOnlyArgs</c> it names one verb's option, not a name everywhere. Not a manifest member.</summary>
+        Friend Property LocalOnly As Boolean
         ''' <summary>REMOTE-CONTROL 0.20 rule 7: optional localized plain-word field title for remote <c>commands [--lang]</c>
         ''' answers; never set on the static table and written only when non-empty.</summary>
         Friend Property Title As String
@@ -488,7 +498,7 @@ Namespace AppCommands
             Return New CommandArg With {
                 .Name = Name, .Kind = Kind, .Required = Required, .DefaultValue = DefaultValue,
                 .Values = Values, .Description = Description, .Positional = Positional,
-                .Sensitive = Sensitive, .RemoteData = RemoteData, .Title = titleValue}
+                .Sensitive = Sensitive, .RemoteData = RemoteData, .LocalOnly = LocalOnly, .Title = titleValue}
         End Function
 
         Friend Function ToJson() As JsonObject
@@ -1628,7 +1638,8 @@ Namespace AppCommands
             sb.Append(manifest.Exe).Append(" commands --json`.").Append(lf).Append(lf)
             sb.Append("A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. ")
             sb.Append("The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. ")
-            sb.Append("Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.").Append(lf).Append(lf)
+            sb.Append("Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. ")
+            sb.Append("When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.").Append(lf).Append(lf)
             sb.Append("The running copy writes its answer file into one folder only, `%TEMP%\").Append(replyFolder)
             sb.Append("`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.").Append(lf).Append(lf)
 

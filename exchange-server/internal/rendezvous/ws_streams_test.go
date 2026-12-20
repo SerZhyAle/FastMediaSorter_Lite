@@ -789,3 +789,30 @@ func TestSilentAuthenticatedWebSocketStreamBecomesControl(t *testing.T) {
 	c.send(&wire.Bye{})
 	c.expectClosedWith(5 * time.Second)
 }
+
+func TestWebSocketReplacedControlStreamReceivesSessionReplacedAndClose1000(t *testing.T) {
+	env := testkit.StartServer(t, looseOpts("alice"))
+	d := webDevice(t, env, "alice")
+
+	c1, _ := wsHello(t, env, d, 30)
+	c1.send(&wire.List{})
+	wsExpect[*wire.Directory](t, c1)
+
+	// A second WebSocket control stream for the same device replaces c1:
+	// c1 must receive session-replaced as one binary message followed by Close 1000 (DEVICE-EXCHANGE 1.41 item IJ, WEB-BINDING "Close").
+	c2, _ := wsHello(t, env, d, 30)
+	c2.send(&wire.List{})
+	wsExpect[*wire.Directory](t, c2)
+
+	wsExpect[*wire.SessionReplaced](t, c1)
+	if code := c1.expectClosedWith(5 * time.Second); code != 1000 {
+		t.Fatalf("replaced WebSocket close code = %d, want 1000", code)
+	}
+	if !env.Dir.DeviceOnline("alice", d.ID) {
+		t.Fatal("device must remain online after WebSocket control stream replacement")
+	}
+	c2.send(&wire.Keepalive{})
+	wsExpect[*wire.Keepalive](t, c2)
+	c2.send(&wire.Bye{})
+	c2.expectClosedWith(5 * time.Second)
+}

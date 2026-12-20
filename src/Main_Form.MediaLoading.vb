@@ -1862,6 +1862,15 @@ Partial Public Class Main_Form
                     lbl_Current_File.Text = Localization.TF("Текущий: {0}", Current_File_Name)
                     Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1065: BgWorker is not run, online=" & is_BgWorker_Online.ToString & " IsBusy=" & BgWorker.IsBusy.ToString)
                 End If
+#If Not NETFRAMEWORK Then
+                ' A new file is on screen: refresh the multi-position neighbor preload for the
+                ' position and direction of travel (FMSWIN-0973). The buffer used to run once
+                ' per folder, so every flip past its initial targets decoded in front of the
+                ' user; re-arming it here (latest job wins) keeps the neighbours ahead cached.
+                ' The scheduler itself guards disabled preload, archives, resources, random
+                ' mode and the not-yet-shown window, so those paths are unchanged.
+                ScheduleBackgroundPreload()
+#End If
 
             Catch ex As Exception
                 If Not is_After_Undo_Operation Then

@@ -213,6 +213,10 @@ Friend NotInheritable Class ChromeAutoHide
         ''' the PDF, EPUB, HTML and text readers, mapped explicitly below - the unknown-name fallback
         ''' must never reach it.</summary>
         Public DocumentPinned As Boolean
+        ''' <summary>The video transport bar's own pin (FMSWIN-0984): a seventh floating surface, mapped
+        ''' explicitly below - the unknown-name fallback must never reach it. The bar is a ChromeHost
+        ''' of ordinary controls, not a ChromeSurface, so its pin button lives in its own row.</summary>
+        Public TransportPinned As Boolean
     End Structure
 
     ''' <summary>A panel's own pin - the corner button's switch - by the panel's name. The
@@ -224,6 +228,7 @@ Friend NotInheritable Class ChromeAutoHide
             Case "recipients_Overlay" : Return state.OverlayPinned
             Case "chrome_WindowControls" : Return state.WindowControlsPinned
             Case "chrome_Document" : Return state.DocumentPinned
+            Case "chrome_Transport" : Return state.TransportPinned
             Case Else : Return state.StatusPinned
         End Select
     End Function
@@ -235,6 +240,7 @@ Friend NotInheritable Class ChromeAutoHide
             Case "recipients_Overlay" : state.OverlayPinned = value
             Case "chrome_WindowControls" : state.WindowControlsPinned = value
             Case "chrome_Document" : state.DocumentPinned = value
+            Case "chrome_Transport" : state.TransportPinned = value
             Case Else : state.StatusPinned = value
         End Select
     End Sub
@@ -247,8 +253,8 @@ Friend NotInheritable Class ChromeAutoHide
     ''' <summary>A pin button's click (117, the <c>ChromeTogglePin</c> rule). While the global
     ''' switch is on, unpinning one surface converts the switch into the individual pins of all the
     ''' others minus this one - otherwise the click would do nothing visible. Pinning an unpinned
-    ''' surface sets its own pin. The window-controls panel joins the split like a panel
-    ''' (188 §4): unpinning another surface leaves its effective pinned state alone.</summary>
+    ''' surface sets its own pin. The window-controls panel and the transport bar join the split like a panel
+    ''' (188 §4, FMSWIN-0984): unpinning another surface leaves their effective pinned state alone.</summary>
     Public Shared Function TogglePin(state As ChromePinState, panelName As String) As ChromePinState
         Dim result As ChromePinState = state
         If PanelPinned(state, panelName) Then
@@ -259,6 +265,7 @@ Friend NotInheritable Class ChromeAutoHide
                 result.StatusPinned = True
                 result.WindowControlsPinned = True
                 result.DocumentPinned = True
+                result.TransportPinned = True
             End If
             SetOwnPin(result, panelName, False)
         Else

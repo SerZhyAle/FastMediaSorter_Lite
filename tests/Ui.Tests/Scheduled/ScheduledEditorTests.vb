@@ -159,7 +159,7 @@ Public Class ScheduledEditorTests
         Using SceneLanguage.Apply("ru")
             Dim action As ScheduledAction = CType(actionValue, ScheduledAction)
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(action), "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(action), "")
 
             Assert.Equal(recursive, Visible(RowOf(dialog, "source-recursive")))
             Assert.Equal(destination, Visible(RowOf(dialog, "destination")))
@@ -189,7 +189,7 @@ Public Class ScheduledEditorTests
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim startOp As ScheduledOperation = SampleOp(ScheduledAction.Copy)
             Dim startDraft As ScheduledOperationDraft = ScheduledOperationDraft.FromOperation(startOp)
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, startOp, "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, startOp, "")
 
             dialog.Draft.SetPending("destination", New ScheduledLocation With {.Path = "E:\Archive\Photos"})
             dialog.Draft.SetPending("action", ScheduledChoiceLists.IdOf(ScheduledAction.Delete))
@@ -198,7 +198,7 @@ Public Class ScheduledEditorTests
             dialog.Draft.SetPending("action", ScheduledChoiceLists.IdOf(ScheduledAction.Copy))
             Assert.True(Visible(RowOf(dialog, "destination")))
 
-            Dim after As ScheduledOperationDraft = ScheduledOperationEditor.ToDraft(ctx, dialog.Draft, startDraft)
+            Dim after As ScheduledOperationDraft = ScheduledOperationEditor.ToDraft(ctx.Scheduled, dialog.Draft, startDraft)
             Assert.Equal("E:\Archive\Photos", after.Destination.Path)
         End Using
     End Sub
@@ -209,7 +209,7 @@ Public Class ScheduledEditorTests
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim startOp As ScheduledOperation = SampleOp(ScheduledAction.Backup, retention:=BackupRetentionMode.Generations)
             Dim startDraft As ScheduledOperationDraft = ScheduledOperationDraft.FromOperation(startOp)
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, startOp, "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, startOp, "")
 
             Assert.True(Visible(RowOf(dialog, "keep-count")))
             Assert.False(Visible(RowOf(dialog, "keep-days")))
@@ -224,7 +224,7 @@ Public Class ScheduledEditorTests
             dialog.Draft.SetPending("keep-days", 90)
             dialog.Draft.SetPending("retention", ScheduledChoiceLists.IdOf(BackupRetentionMode.Generations))
 
-            Dim draft As ScheduledOperationDraft = ScheduledOperationEditor.ToDraft(ctx, dialog.Draft, startDraft)
+            Dim draft As ScheduledOperationDraft = ScheduledOperationEditor.ToDraft(ctx.Scheduled, dialog.Draft, startDraft)
             Assert.Equal(12, draft.KeepCount)
             Assert.Equal(90, draft.KeepDays)
         End Using
@@ -234,16 +234,16 @@ Public Class ScheduledEditorTests
     Public Sub Save_is_destructive_only_for_delete_and_archive_with_delete_originals()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Assert.False(ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Copy), "").SaveIsDestructive.Invoke(New DraftValues()))
-            Assert.False(ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Move), "").SaveIsDestructive.Invoke(New DraftValues()))
-            Assert.True(ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Delete), "").SaveIsDestructive.Invoke(New DraftValues()))
-            Assert.False(ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Archive, deleteOriginals:=False), "").SaveIsDestructive.Invoke(New DraftValues()))
-            Assert.True(ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Archive, deleteOriginals:=True), "").SaveIsDestructive.Invoke(New DraftValues()))
-            Assert.False(ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.FillFreeSpace), "").SaveIsDestructive.Invoke(New DraftValues()))
-            Assert.False(ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Backup), "").SaveIsDestructive.Invoke(New DraftValues()))
+            Assert.False(ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Copy), "").SaveIsDestructive.Invoke(New DraftValues()))
+            Assert.False(ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Move), "").SaveIsDestructive.Invoke(New DraftValues()))
+            Assert.True(ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Delete), "").SaveIsDestructive.Invoke(New DraftValues()))
+            Assert.False(ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Archive, deleteOriginals:=False), "").SaveIsDestructive.Invoke(New DraftValues()))
+            Assert.True(ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Archive, deleteOriginals:=True), "").SaveIsDestructive.Invoke(New DraftValues()))
+            Assert.False(ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.FillFreeSpace), "").SaveIsDestructive.Invoke(New DraftValues()))
+            Assert.False(ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Backup), "").SaveIsDestructive.Invoke(New DraftValues()))
 
             ' Toggling delete-originals live in the draft flips SaveIsDestructive immediately.
-            Dim archive As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Archive, deleteOriginals:=False), "")
+            Dim archive As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Archive, deleteOriginals:=False), "")
             Assert.False(archive.SaveIsDestructive.Invoke(archive.Draft))
             archive.Draft.SetPending("delete-originals", True)
             Assert.True(archive.SaveIsDestructive.Invoke(archive.Draft))
@@ -255,7 +255,7 @@ Public Class ScheduledEditorTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim beforeCount As Integer = ctx.Engine.Snapshot().Count
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Backup, sealed:=True), "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Backup, sealed:=True), "")
 
             dialog.Draft.SetSecret("backup-password", MakeSecret("aaaaaaaa"))
             Dim result As DraftResult = Await dialog.Save.Invoke(dialog.Draft, CancellationToken.None)
@@ -270,7 +270,7 @@ Public Class ScheduledEditorTests
     Public Sub Interval_row_refuses_14_minutes_and_accepts_15_minutes()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Copy), "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Copy), "")
             Dim interval As DurationSetting = DirectCast(RowOf(dialog, "interval"), DurationSetting)
 
             Assert.Equal(Localization.TF("Самый короткий интервал - {0} мин.", ScheduleMath.MinIntervalMinutes),
@@ -283,7 +283,7 @@ Public Class ScheduledEditorTests
     Public Sub Backup_password_secret_row_never_exposes_a_typed_secret()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Backup, sealed:=True), "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Backup, sealed:=True), "")
             Dim secretRow As SecretSetting = DirectCast(RowOf(dialog, "backup-password"), SecretSetting)
 
             Assert.True(Visible(secretRow))
@@ -311,7 +311,7 @@ Public Class ScheduledEditorTests
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim startOp As ScheduledOperation = SampleOp(ScheduledAction.Copy)
             Dim startDraft As ScheduledOperationDraft = ScheduledOperationDraft.FromOperation(startOp)
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, startOp, "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, startOp, "")
 
             Dim srcRow = DirectCast(RowOf(dialog, "source"), PickSetting(Of ScheduledLocation))
             Dim resPicker = srcRow.Pickers.Single(Function(p) p.Id = "resource")
@@ -327,7 +327,7 @@ Public Class ScheduledEditorTests
             Assert.Contains("NAS SFTP", srcRow.Display.Invoke(picked))
 
             dialog.Draft.SetPending("source-resource-folder", "/photos/2026")
-            Dim after As ScheduledOperationDraft = ScheduledOperationEditor.ToDraft(ctx, dialog.Draft, startDraft)
+            Dim after As ScheduledOperationDraft = ScheduledOperationEditor.ToDraft(ctx.Scheduled, dialog.Draft, startDraft)
             Assert.Equal(ScheduledLocationKind.Resource, after.Source.Kind)
             Assert.Equal("res-nas-sftp", after.Source.ResourceId)
             Assert.Equal("/photos/2026", after.Source.Path)
@@ -338,7 +338,7 @@ Public Class ScheduledEditorTests
     Public Sub Empty_offered_resources_show_absent_row_and_hide_pick_and_folder()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("resource-empty", "sharing")
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Copy), "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Copy), "")
 
             Dim noneRow = DirectCast(RowOf(dialog, "source-resource-none"), StateSetting)
             Assert.True(Visible(noneRow))
@@ -352,15 +352,15 @@ Public Class ScheduledEditorTests
     Public Sub Drive_group_hidden_when_signed_out_unless_side_is_already_drive()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            ctx.ReadDriveSignedIn = Function() False
+            ctx.Scheduled.ReadDriveSignedIn = Function() False
 
-            Dim plainDialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Copy), "")
+            Dim plainDialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Copy), "")
             Assert.False(Visible(GroupOf(plainDialog, "source-drive")))
             Assert.False(Visible(GroupOf(plainDialog, "destination-drive")))
 
             Dim existingDrive As ScheduledOperation = SampleOp(ScheduledAction.Copy)
             existingDrive.Destination = ScheduledLocationEditor.WithDrive(New ScheduledDriveChoice("dev-unlisted", "Old tablet", "", "Old tablet"))
-            Dim driveDialog As EditorDialog = ScheduledOperationEditor.Build(ctx, existingDrive, "")
+            Dim driveDialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, existingDrive, "")
             Assert.True(Visible(GroupOf(driveDialog, "destination-drive")))
             Assert.True(GroupOf(driveDialog, "destination-drive").OpenWhen.Invoke().GetValueOrDefault())
 
@@ -375,10 +375,10 @@ Public Class ScheduledEditorTests
             ' 1. Files outcome over 200 lines -> capped at 200, truncated mark visible, busy disabled reason while running.
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim gate As New TaskCompletionSource(Of ScheduledPreviewOutcome)()
-            ctx.RunScheduledPreview = Function(draft, basis, ct) gate.Task
+            ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct) gate.Task
 
             Dim holder As New ScheduledEditorSides.PreviewHolder()
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(ScheduledAction.Copy), "", holder)
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Copy), "", holder)
             Dim cmd As EditorCommand = dialog.Commands.Single(Function(c) c.Id = "preview")
             Dim session As New FakeEditorSession(dialog.Draft)
 
@@ -407,7 +407,7 @@ Public Class ScheduledEditorTests
             Assert.True(Visible(RowOf(dialog, "preview-truncated")))
 
             ' 2. Problem outcome -> Warning tone.
-            ctx.RunScheduledPreview = Function(draft, basis, ct)
+            ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct)
                                           Dim p As New ScheduledPreview With {.Problem = New SideProblem(SideProblemKind.Unreachable, "C:\missing")}
                                           Return Task.FromResult(New ScheduledPreviewOutcome(ScheduledPreviewKind.Problem, p, Nothing))
                                       End Function
@@ -416,14 +416,14 @@ Public Class ScheduledEditorTests
             Assert.Equal(Localization.TF("Папка недоступна: {0}", "C:\missing"), summary.Value.Invoke())
 
             ' 3. DriveSource outcome -> exact sentence.
-            ctx.RunScheduledPreview = Function(draft, basis, ct)
+            ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct)
                                           Return Task.FromResult(New ScheduledPreviewOutcome(ScheduledPreviewKind.DriveSource, New ScheduledPreview With {.DriveSource = True}, Nothing))
                                       End Function
             Await cmd.Run.Invoke(session)
             Assert.Equal(Localization.T("Что придёт через Google Drive, станет известно при запуске."), summary.Value.Invoke())
 
             ' 4. Failed outcome -> Danger tone.
-            ctx.RunScheduledPreview = Function(draft, basis, ct)
+            ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct)
                                           Return Task.FromResult(New ScheduledPreviewOutcome(ScheduledPreviewKind.Failed, Nothing, Nothing))
                                       End Function
             Await cmd.Run.Invoke(session)
@@ -431,7 +431,7 @@ Public Class ScheduledEditorTests
             Assert.Equal(Localization.T("Не удалось получить список."), summary.Value.Invoke())
 
             ' 5. Issues outcome -> Notify with first issue and preview group hidden.
-            ctx.RunScheduledPreview = Function(draft, basis, ct)
+            ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct)
                                           Dim issues As IReadOnlyList(Of ScheduledIssue) = {New ScheduledIssue(ScheduledIssueCode.SourceMissing)}
                                           Return Task.FromResult(New ScheduledPreviewOutcome(ScheduledPreviewKind.Issues, Nothing, issues))
                                       End Function
@@ -444,7 +444,7 @@ Public Class ScheduledEditorTests
             Using cts As New CancellationTokenSource()
                 cts.Cancel()
                 Dim cancelledSession As New FakeEditorSession(dialog.Draft, cts.Token)
-                ctx.RunScheduledPreview = Function(draft, basis, ct)
+                ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct)
                                               Return Task.FromResult(New ScheduledPreviewOutcome(ScheduledPreviewKind.Cancelled, Nothing, Nothing))
                                           End Function
                 Await cmd.Run.Invoke(cancelledSession)
@@ -464,7 +464,7 @@ Public Class ScheduledEditorTests
         Using SceneLanguage.Apply("ru")
             Dim action As ScheduledAction = CType(actionValue, ScheduledAction)
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx, SampleOp(action), "")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(action), "")
             Dim cmd As EditorCommand = dialog.Commands.Single(Function(c) c.Id = "preview")
             Dim reason As String = cmd.DisabledReason.Invoke(dialog.Draft)
 

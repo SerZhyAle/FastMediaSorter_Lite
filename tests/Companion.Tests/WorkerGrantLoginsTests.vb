@@ -171,7 +171,7 @@ Public Class WorkerGrantLoginsTests
         Assert.Equal("Photos", GrantLoginHelper.NormalizeVirtualRoot("  \Photos\  "))
         Assert.Equal("", GrantLoginHelper.NormalizeVirtualRoot("/"))
 
-        Dim sharedCode As New FmsSftpCode({"192.168.1.50"}, 2222, "fms", SharedWorkerPassword, Fp, "exchange.example:443", "share-0000000000000001", False)
+        Dim sharedCode As New FmsSftpCode({"192.168.1.50"}, 2222, "fms", SharedWorkerPassword, Fp, "exchange.example:443", "q3Vb7YtK0xP2mN9sLfR4wA", False)
         Dim sharedAccess As String = ""
         Assert.True(ExchangeResourceAccess.TryBuild(sharedCode, "/Photos", sharedAccess))
 
@@ -441,7 +441,8 @@ Public Class WorkerGrantLoginsTests
                     Assert.True(ExchangeResourceAccess.TryBuild(sharedCode, "/Photos", sharedAccess))
 
                     Dim ownBox As String = ""
-                    Using ownKey As ExchangeDeviceKey = rig.Ports.DeviceKeys.TryLoad(ownDeviceId)
+                    Dim keyStore As New ExchangeDeviceKeyStore(rig.Folder, Nothing)
+                    Using ownKey As ExchangeDeviceKey = keyStore.TryLoad(ownDeviceId)
                         Assert.True(ExchangeSealedAccess.SealAccess(sharedAccess, resourceId, ownDeviceId, ownKey,
                                                                     agent.GetSealedRecipients().Recipients(), ownBox))
                     End Using

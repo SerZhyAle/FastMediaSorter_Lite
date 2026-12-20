@@ -257,6 +257,34 @@ Public Class ExchangeConsumerTests
     End Function
 
     <Fact>
+    Public Async Function Close_waits_for_the_last_lease_and_ends_the_control_stream() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim ports As ExchangeConsumerPorts = MakePorts()
+            Dim joined As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), ports, CancellationToken.None)
+            Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.CountOf("bye") = 1 AndAlso acc.LiveConnections() = 0))
+            Using session As New ExchangeEntrySession(joined.Entry, ports),
+                  kitLease As IDisposable = session.Lease(),
+                  otherLease As IDisposable = session.Lease()
+                Dim directory As ExchangeAgentDirectoryResult = Await session.GetDirectoryAsync(0, 5000, CancellationToken.None)
+                Assert.True(directory.Reply.IsOk)
+                Dim live As ExchangeControlSession = session.LiveControlSession()
+                Assert.NotNull(live)
+
+                Dim closing As Task = session.CloseAsync(kitLease)
+                Assert.False(closing.IsCompleted)
+                Assert.Same(live, session.LiveControlSession())
+                Assert.Equal(1, acc.CountOf("bye"))
+
+                otherLease.Dispose()
+                Await closing.WaitAsync(TimeSpan.FromSeconds(5))
+                Assert.Equal(ExchangeAgentState.Stopped, live.State)
+                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(
+                    Function() acc.CountOf("bye") = 2 AndAlso acc.LiveConnections() = 0))
+            End Using
+        End Using
+    End Function
+
+    <Fact>
     Public Async Function Access_is_read_from_the_listed_record_with_a_lease_of_its_own() As Task
         Using acc As New ExchangeStubAccount()
             Dim ports As ExchangeConsumerPorts = MakePorts()

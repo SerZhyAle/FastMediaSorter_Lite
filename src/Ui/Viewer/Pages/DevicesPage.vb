@@ -319,8 +319,8 @@ Friend NotInheritable Class DevicesPage
                         .LtrValue = True,
                         .Value = Function() If(backend.EntryOf(entryId)?.Login, String.Empty)},
                     New StateSetting("devices_d_state", Localization.T("Связь")) With {
-                        .Text = Function() ExchangeEntryText.StateText(backend.AgentStateOf(entryId)),
-                        .Tone = Function() AccountStateTone(backend.AgentStateOf(entryId))},
+                        .Text = Function() ExchangeEntryText.StateText(backend.AgentStateOf(entryId), backend.AgentLastReasonOf(entryId)),
+                        .Tone = Function() AccountStateTone(backend.AgentStateOf(entryId), backend.AgentLastReasonOf(entryId))},
                     New StateSetting("devices_d_auto", ExchangeEntryText.AutoAttachCheckbox()) With {
                         .Description = ExchangeEntryText.AutoAttachNote(),
                         .Text = Function() If(If(backend.EntryOf(entryId)?.AutoAttach, False),
@@ -336,9 +336,12 @@ Friend NotInheritable Class DevicesPage
                                                          Localization.T("Выключить"), Localization.T("Включить"))}}}}}
     End Function
 
-    Private Shared Function AccountStateTone(state As ExchangeAgentState) As Tone
+    Private Shared Function AccountStateTone(state As ExchangeAgentState, Optional lastReason As String = "") As Tone
         Select Case state
             Case ExchangeAgentState.Online : Return Tone.Ok
+            Case ExchangeAgentState.Reconnecting
+                If String.Equals(lastReason, ConnectionDiagnosisMessages.SessionReplaced.Code, StringComparison.Ordinal) Then Return Tone.Warning
+                Return Tone.Neutral
             Case ExchangeAgentState.SignInAgain, ExchangeAgentState.PinMismatch, ExchangeAgentState.UpdateNeeded : Return Tone.Warning
             Case Else : Return Tone.Neutral
         End Select

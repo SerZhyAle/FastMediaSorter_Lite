@@ -197,10 +197,79 @@ Public Class LocalizationParityTests
         End Try
     End Sub
 
+    ' ------------------------------------------------- the scheduled kit's table ----
+    ' FMSWIN-0942: the scheduled and remote schedule tables live in Sza.ScheduledKit; the Share Manager imports them.
+
+    <Fact>
+    Public Sub The_scheduled_kit_table_is_imported_whole_into_the_Share_Manager()
+        Dim rows As IReadOnlyList(Of String()) = ScheduledKitStrings.Rows
+        Assert.True(rows.Count > 400, "Only " & rows.Count & " rows in the scheduled kit's table - its tables did not all load.")
+        Dim map As New Dictionary(Of String, String())(StringComparer.Ordinal)
+        For Each entry In Localization.All
+            map(entry.Key) = entry.Value
+        Next
+        Dim overridden As New HashSet(Of String)(Localization.DuplicateKeys, StringComparer.Ordinal)
+        Dim problems As New List(Of String)()
+        For Each row As String() In rows
+            Assert.Equal(Codes.Length, row.Length)
+            Dim values As String() = Nothing
+            If Not map.TryGetValue(row(0), values) Then
+                problems.Add("missing  " & Shorten(row(0)))
+            ElseIf Not overridden.Contains(row(0)) AndAlso Not values.SequenceEqual(row.Skip(1)) Then
+                problems.Add("differs  " & Shorten(row(0)))
+            End If
+        Next
+        Assert.True(problems.Count = 0, "Library rows the Share Manager does not carry as they are:" & vbLf & String.Join(vbLf, problems.Take(40)))
+    End Sub
+
+    <Fact>
+    Public Sub Every_T_call_site_of_the_scheduled_engine_is_in_the_library_table()
+        Dim srcDir = FindCompanionSourceDir()
+        Assert.True(srcDir IsNot Nothing, "Could not locate src\FastMediaSorterCompanion from the test binary.")
+        Dim callSite As New Regex(
+            "Localization\.(?:TF|T)\(\s*(?<key>""(?:[^""]|"""")*""(?:\s*&\s*(?:vbCrLf|vbLf|vbCr|Chr\(1[03]\)|""(?:[^""]|"""")*"")\s*)*)",
+            RegexOptions.Singleline)
+        Dim token As New Regex("""(?<lit>(?:[^""]|"""")*)""|(?<nl>vbCrLf|vbLf|vbCr|Chr\(10\)|Chr\(13\))")
+        Dim missing As New List(Of String)()
+        Dim seen As Integer = 0
+        For Each srcPath In Directory.GetFiles(EngineDir(srcDir), "*.vb").Concat(Directory.GetFiles(UiDir(srcDir), "*.vb")) ' FMSWIN-0943: the windows too
+            For Each m As Match In callSite.Matches(File.ReadAllText(srcPath))
+                Dim key = RebuildKey(m.Groups("key").Value, token)
+                If key.Length = 0 Then Continue For
+                seen += 1
+                If Not ScheduledKitStrings.Contains(key) Then missing.Add(Path.GetFileName(srcPath) & "  " & Shorten(key))
+            Next
+        Next
+        Assert.True(seen > 200, "Only " & seen & " engine call sites seen - the scanner is not looking where it should.")
+        Assert.True(missing.Count = 0, "Engine call sites another host would show in Russian:" & vbLf & String.Join(vbLf, missing.Distinct().Take(40)))
+    End Sub
+
+    <Fact>
+    Public Sub The_scheduled_kit_speaks_the_language_of_its_host()
+        Dim key As String = ScheduledKitStrings.Rows(0)(0)
+        Assert.Equal(ScheduledKitStrings.Rows(0)(1), ScheduledKitStrings.Lookup(key, "en"))
+        Assert.Equal(ScheduledKitStrings.Rows(0)(12), ScheduledKitStrings.Lookup(key, "zh"))
+        Assert.Equal(key, ScheduledKitStrings.Lookup(key, "ru"))
+        Assert.Equal(ScheduledKitStrings.Rows(0)(1), ScheduledKitStrings.Lookup(key, "xx"))
+        Assert.Equal("не ключ таблицы", ScheduledKitStrings.Lookup("не ключ таблицы", "de"))
+    End Sub
+
     ' ------------------------------------------------------------------ helpers ----
 
+    Private Shared Function EngineDir(srcDir As String) As String
+        Return Path.Combine(Path.GetDirectoryName(srcDir), "ScheduledKit", "Engine")
+    End Function
+
+    Private Shared Function UiDir(srcDir As String) As String
+        Return Path.Combine(Path.GetDirectoryName(srcDir), "ScheduledKit", "Ui")
+    End Function
+
+    ''' <summary>The Share Manager's sources and the scheduled engine it compiled until FMSWIN-0942 moved it into
+    ''' Sza.ScheduledKit (src/ScheduledKit/Engine, a sibling of the Share Manager's folder).</summary>
     Private Shared Function CompanionSources(srcDir As String) As IEnumerable(Of String)
         Return Directory.GetFiles(srcDir, "*.vb", SearchOption.AllDirectories).
+            Concat(Directory.GetFiles(EngineDir(srcDir), "*.vb", SearchOption.TopDirectoryOnly)).
+            Concat(Directory.GetFiles(UiDir(srcDir), "*.vb", SearchOption.TopDirectoryOnly)).
             Where(Function(f) f.IndexOf("\obj\", StringComparison.OrdinalIgnoreCase) < 0 AndAlso
                               f.IndexOf("\bin\", StringComparison.OrdinalIgnoreCase) < 0 AndAlso
                               f.IndexOf("\Localization\", StringComparison.OrdinalIgnoreCase) < 0)

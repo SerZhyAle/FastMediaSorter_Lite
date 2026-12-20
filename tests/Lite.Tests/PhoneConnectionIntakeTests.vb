@@ -41,10 +41,14 @@ Public Class PhoneConnectionIntakeTests
                 Assert.True(decoded.Succeeded, "QR decode failed for vector " & name & ": " & decoded.FailureMessage)
                 Assert.Equal(text, decoded.Text)
 
-                ' Ensure intake parses the decoded text into a plan
+                ' Ensure intake parses the decoded text into a plan (drive-only with no hosts has no direct/tunnel path on Windows).
                 Dim read As FmsConfigReadResult = PhoneConnectionIntake.ReadText(decoded.Text)
-                Assert.True(read.Succeeded, "Intake read failed for vector " & name)
-                Assert.NotNull(read.Plan)
+                If String.Equals(name, "v2-empty-hosts-drive-only", StringComparison.Ordinal) Then
+                    Assert.Equal(FmsConfigFailure.NoUsableAccessPath, read.Failure)
+                Else
+                    Assert.True(read.Succeeded, "Intake read failed for vector " & name)
+                    Assert.NotNull(read.Plan)
+                End If
             End Using
         Next
     End Sub

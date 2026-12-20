@@ -355,9 +355,9 @@ Public Class CustomHotkeysTests
     Public Sub Every_catalogue_entry_has_a_usable_unique_default()
         Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         For Each action As HotkeyAction In CustomHotkeys.Catalog
-            ' The media menu has the reserved OS keys; scheduled operations intentionally starts unbound (L0297).
+            ' The media menu has the reserved OS keys; scheduled operations and sorting checkpoints intentionally start unbound.
             If action.DefaultCombo.Length = 0 Then
-                Assert.Contains(action.Id, {"mediaMenu", "scheduledOperations"})
+                Assert.Contains(action.Id, {"mediaMenu", "scheduledOperations", "saveSortingCheckpoint"})
                 Continue For
             End If
             Dim combo As String = CustomHotkeys.Canonical(action.DefaultCombo)

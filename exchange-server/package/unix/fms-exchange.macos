@@ -1,0 +1,4 @@
+#!/bin/sh
+# macOS helper installed by install.sh as ~/.local/bin/fms-exchange: the installed server program
+# on its default data directory (~/.config/fms-exchange). Every argument goes through unchanged.
+exec "@BIN@" "$@"

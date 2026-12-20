@@ -486,6 +486,7 @@ Partial Public Class Main_Form
             .ReplaceExisting = item.ReplaceExisting,
             .CreateDestinationFolder = item.CreateDestinationFolder,
             .DeletedAtUtc = item.DeletedAtUtc,
+            .FileDoUndoRunId = item.FileDoUndoRunId,
             .PermanentDeleteReason = item.PermanentDeleteReason,
             .ListGeneration = If(batch_Run Is Nothing, file_List_Generation, batch_Run.ListGeneration),
             .BatchItem = item}
@@ -516,6 +517,7 @@ Partial Public Class Main_Form
         End If
         item.CreatedDestinationFolder = op.CreatedDestinationFolder
         item.DeletedAtUtc = op.DeletedAtUtc
+        item.FileDoUndoRunId = op.FileDoUndoRunId
 
         ' A resource transfer that ended with both copies valid (100 §14.2): a completed
         ' copy beside a failed move, or an uncertain last step. Reported per item with the
@@ -645,6 +647,7 @@ Partial Public Class Main_Form
             .Destination = item.Destination,
             .ListIndex = item.ListIndex,
             .DeletedAtUtc = item.DeletedAtUtc,
+            .FileDoUndoRunId = item.FileDoUndoRunId,
             .PermanentDeleteReason = item.PermanentDeleteReason})
     End Sub
 

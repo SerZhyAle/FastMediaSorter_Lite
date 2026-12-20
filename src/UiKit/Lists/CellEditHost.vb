@@ -236,7 +236,8 @@ Namespace Lists
                 .Control = (mods And ModifierKeys.Control) <> 0,
                 .Alt = (mods And ModifierKeys.Alt) <> 0,
                 .Shift = (mods And ModifierKeys.Shift) <> 0,
-                .Windows = (mods And ModifierKeys.Windows) <> 0
+                .Windows = (mods And ModifierKeys.Windows) <> 0,
+                .Extended = Rows.ShortcutBox.IsExtendedKeyMessage(KeyInterop.VirtualKeyFromKey(key))
             }
             Dim formatted As String = _editor.Format(chord)
             If String.IsNullOrEmpty(formatted) Then Return False

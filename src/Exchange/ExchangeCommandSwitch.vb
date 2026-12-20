@@ -6,8 +6,8 @@ Option Strict On
 ' `setup listen on --yes` (FMSWIN-0747, canon:CANONR-0402); never by a remote request, an imported or exported settings file, or the server.
 '
 ' What holds that here:
-'   - The switch is its own registry value per program, in the product hive the other values share (HKCU\Software\VB and VBA Program
-'     Settings\SZA\FastMediaSorter). The viewer and the Share Manager are two programs of one hive, so each has a value of its own:
+'   - The switch is its own registry value per program, in the host's registry key the other values share (IExchangeHost.RegistryKeyPath).
+'     The viewer and the Share Manager are two programs of one hive, so each has a value of its own:
 '     turning one on does not turn the other on.
 '   - It is NOT a member of ModernViewerPreferences, so no .fmscfg export carries it and no import can set it (the typed import
 '     ignores a name it does not own), and it is NOT on LogPackage.SafeSettingNames, so a log package neither shows nor counts it as

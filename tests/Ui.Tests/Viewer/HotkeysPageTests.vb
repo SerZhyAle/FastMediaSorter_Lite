@@ -38,7 +38,7 @@ Public NotInheritable Class HotkeysPageTests
 
         Dim rows As ShortcutSetting() = AllRows(page)
         Assert.Equal(CustomHotkeys.Catalog.Count, rows.Length)
-        Assert.Equal(70, rows.Length)
+        Assert.Equal(71, rows.Length)
         For Each r As ShortcutSetting In rows
             Assert.NotNull(CustomHotkeys.Find(r.Id))
         Next

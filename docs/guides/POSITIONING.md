@@ -182,7 +182,7 @@ component is `absent` in every channel.
 | Media and file manager | core | core | core | core (x64 mainline only) | optional, unticked | optional, unticked |
 | Local sharing | optional, ticked in Full; Compact leaves it out | bundled | optional, ticked (Full) | bundled (a second application, in your session) | required | required |
 | Scheduled file operations (installed with the Share Manager) | optional, ticked in Full (the "Scheduled operations" item, the same payload as local sharing); Compact leaves it out | bundled | optional, ticked (Full) | bundled (in the Share Manager, in your session) | required (in its Share Manager) | required (in its Share Manager) |
-| FileDO hosting (a capability of sharing) | optional, unticked | bundled | optional, unticked | absent | optional, ticked | optional, ticked |
+| FileDO hosting (a capability of sharing) | bundled | bundled | bundled | bundled | optional, ticked | optional, ticked |
 | Media Exchange Server | absent | absent | absent | absent | absent | absent |
 
 | Fact per channel | User installer, ZIP, winget | Microsoft Store | Server edition (setup and winget) |

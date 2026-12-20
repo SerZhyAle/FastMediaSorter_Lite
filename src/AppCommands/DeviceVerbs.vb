@@ -430,8 +430,9 @@ Namespace AppCommands
             Dim minutes As Integer = 0
             Dim minutesText As String = parsed.Value("minutes")
             If Not String.IsNullOrEmpty(minutesText) AndAlso
-               (Not Integer.TryParse(minutesText, NumberStyles.Integer, CultureInfo.InvariantCulture, minutes) OrElse
-                (enabled AndAlso (minutes < 1 OrElse minutes > 1440))) Then
+               (Not enabled OrElse
+                Not Integer.TryParse(minutesText, NumberStyles.Integer, CultureInfo.InvariantCulture, minutes) OrElse
+                minutes < 1 OrElse minutes > 1440) Then
                 Return BadValue(request, "minutes")
             End If
             SetKeepAwake(enabled, minutes * 60000)

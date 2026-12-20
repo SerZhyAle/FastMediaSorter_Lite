@@ -36,6 +36,7 @@ Public Class ShareManagerScheduleCliTests
         Friend Property FileDoSupportsGenerations As Boolean = True
         Friend Property FileDoSupportsDatedRetention As Boolean = True
         Friend Property FileDoSupportsSkipLinks As Boolean = True
+        Friend Property FileDoSupportsExcludes As Boolean = True
 
         Friend Sub New(start As DateTime)
             Clock = New ManualClock(start)
@@ -51,6 +52,7 @@ Public Class ShareManagerScheduleCliTests
                 .FileDoHasBackupGenerations = Function(exe) FileDoSupportsGenerations,
                 .FileDoHasBackupDatedRetention = Function(exe) FileDoSupportsDatedRetention,
                 .FileDoHasBackupSkipLinks = Function(exe) FileDoSupportsSkipLinks,
+                .FileDoHasBackupExcludes = Function(exe) FileDoSupportsExcludes,
                 .BackupRunFolder = Function() Tree.Dir("backup-runs")}
             Engine = New ScheduledEngine(Store, Journal, Services, Timers) With {.CatchUpDelay = TimeSpan.Zero}
         End Sub
@@ -470,6 +472,74 @@ Public Class ShareManagerScheduleCliTests
             Assert.Equal(1, row.GetInt("skippedLinks", -1))
             Assert.Contains("keepDays=7 kept=10 retired=2 monthly=3", resp.Message)
             Assert.Contains("skippedLinks=1", resp.Message)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Schedule_add_and_list_round_trip_backup_excludes_and_refuse_invalid_same_as_editor_save()
+        Using kit As New Kit(New DateTime(2026, 12, 19, 10, 0, 0))
+            Dim src As String = kit.Tree.Dir("src", "Proj")
+            Dim dst As String = kit.Tree.Dir("dst", "Backups")
+
+            ' Invalid exclude value refused with exit 10 by CLI and the same reason by editor-equivalent save.
+            Dim badParsed As ParsedCommand = ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "13:00", "--exclude-dir", "bad\path")
+            Dim badToken As String = Nothing
+            Assert.False(ShareManagerScheduleCli.ValidateClientArguments(badParsed, kit.Tree.Root, badToken))
+            Assert.Equal("--exclude-dir", badToken)
+
+            Dim badCli As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(kit.Engine, badParsed, kit.Tree.Root, "req-baddir")
+            Assert.Equal(CommandExit.Usage, badCli.ExitCode)
+            Assert.Equal(CommandReasons.BadArgument, badCli.Reason)
+
+            Dim draft As New ScheduledOperationDraft With {
+                .Action = ScheduledAction.Backup,
+                .Source = New ScheduledLocation With {.Kind = ScheduledLocationKind.Path, .Path = src, .Recursive = True},
+                .Destination = New ScheduledLocation With {.Kind = ScheduledLocationKind.Path, .Path = dst},
+                .AnchorMinutes = 13 * 60,
+                .IntervalMinutes = ScheduleMath.MinutesPerDay,
+                .ExcludeDirs = "bad\path"}
+            Dim editorSave As ScheduledSaveResult = ScheduledSaveService.Save(draft, Nothing, Nothing, kit.Engine)
+            Assert.False(editorSave.Saved)
+            Assert.Contains(editorSave.Issues, Function(i) i.Code = ScheduledIssueCode.BackupExcludeInvalid)
+            Assert.Equal(ScheduledText.IssueText(editorSave.Issues(0)), badCli.Message)
+
+            ' FileDO without backup exclude support -> exit 10 without saving.
+            kit.FileDoSupportsExcludes = False
+            Dim unsup As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
+                kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "13:00", "--exclude-dir", "obj", "--exclude-file", "*.tmp"),
+                kit.Tree.Root, "req-unsup")
+            Assert.Equal(CommandExit.Usage, unsup.ExitCode)
+            Assert.Empty(kit.Engine.Snapshot())
+            kit.FileDoSupportsExcludes = True
+
+            ' Valid repeatable excludes -> exit 0 and visible in schedule list.
+            Dim okResp As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
+                kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "13:00", "--exclude-dir", "obj", "--exclude-dir", "bin", "--exclude-file", "*.tmp"),
+                kit.Tree.Root, "req-ok")
+            Assert.Equal(CommandExit.Done, okResp.ExitCode)
+            Dim op As ScheduledOperation = kit.Engine.TryGet(okResp.Data.GetString("id"))
+            Assert.Equal("obj;bin", op.BackupExcludeDirs)
+            Assert.Equal("*.tmp", op.BackupExcludeFiles)
+
+            Dim listed As JsonObject = ShareManagerObserve.ScheduleListData(kit.Store.LoadAll(), kit.Clock.Now, FixedZone)
+            Dim rows As List(Of Object) = DirectCast(listed.First(Function(p) p.Key = "operations").Value, List(Of Object))
+            Dim row As JsonObject = DirectCast(rows(0), JsonObject)
+            Assert.Equal("obj;bin", row.GetString("excludeDirs"))
+            Assert.Equal("*.tmp", row.GetString("excludeFiles"))
+
+            ' Updating without --exclude-dir/--exclude-file keeps them; empty value clears.
+            Dim keepResp As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
+                kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "14:00"),
+                kit.Tree.Root, "req-keep")
+            Assert.Equal(CommandExit.Done, keepResp.ExitCode)
+            Assert.Equal("obj;bin", kit.Engine.TryGet(op.Id).BackupExcludeDirs)
+
+            Dim clearResp As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
+                kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "14:00", "--exclude-dir", "", "--exclude-file", ""),
+                kit.Tree.Root, "req-clear")
+            Assert.Equal(CommandExit.Done, clearResp.ExitCode)
+            Assert.Equal("", kit.Engine.TryGet(op.Id).BackupExcludeDirs)
+            Assert.Equal("", kit.Engine.TryGet(op.Id).BackupExcludeFiles)
         End Using
     End Sub
 

@@ -24,8 +24,6 @@
 {"path":"scripts/site-pages/glossary.src.html","pattern":"FastMediaSorter LITE","reason":"Source of the three glossary pages above (en, ru, ua blocks), rendered by scripts/Build-SitePages.ps1."}
 {"path":"publishing/msix/AppxManifest.xml","pattern":"FastMediaSorter LITE","reason":"The Store name is frozen (the reserved name is the update anchor); owner decision 2026-10-03: only the inscriptions change."}
 {"path":"publishing/msix/README.md","pattern":"FastMediaSorter LITE","reason":"Documents the frozen reserved Store name and the Partner Center step for it."}
-{"path":"publishing/store/listingData.csv","pattern":"FastMediaSorter LITE","reason":"The frozen Store listing title and the true 'published as' sentence in the descriptions."}
-{"path":"publishing/store/LOCALES.md","pattern":"FastMediaSorter LITE","reason":"Documents the frozen Store title and the 'published as' sentence."}
 {"path":"src/ProductNames.vb","pattern":"FastMediaSorter LITE","reason":"The comment says which channels keep the frozen name."}
 {"path":"docs/guides/PRODUCT_NAMING.md","pattern":"relay servers?|FMS servers?|the cloud|cloud accounts?|log ?in to Fast Media Sorter|upload my folders|transmissions?|(start|stop) broadcast","reason":"The vocabulary section (206 section 3, PRODUCT_NAMING section 6) quotes each forbidden form to define it; the sanctioned role description \"Fast Media Sorter exchange relay server\" is covered by the check's own lookbehind."}
 {"path":"site/index.html","pattern":"no cloud accounts?","reason":"A negative contrast claim - the sentence denies cloud accounts instead of calling the exchange one (206 section 3)."}

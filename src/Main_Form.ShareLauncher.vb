@@ -262,11 +262,15 @@ Partial Public Class Main_Form
         End If
 
         Dim running As Boolean? = ProbeCompanionMutex()
+        ' FMSWIN-0980: the mutex is per session, so a same-user manager in another session is
+        ' invisible to the probe; its window is unreachable here, so it counts as running and is
+        ' never cold-started into a second account connection.
+        Dim elsewhere As Boolean = CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)
         Dim receiver As Version = If(running = True, RunningCompanionVersion(), FileVersionOfExe(exePath))
         Dim understands As Boolean = ShareActivationPolicy.IsScheduleCapable(receiver)
         Dim payload As String = If(understands, CompanionScheduleCommandPrefix & If(folder, ""), CompanionShowWindowCommand)
 
-        If running = True Then
+        If running = True OrElse elsewhere Then
             AppFileLogger.WriteLine("ScheduleLauncher: Companion running - " & If(understands, "schedule intent", "plain wake"))
             Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(payload))
             If outcome = ForwardOutcome.Delivered Then
@@ -305,11 +309,14 @@ Partial Public Class Main_Form
         End If
 
         Dim running As Boolean? = ProbeCompanionMutex()
+        ' FMSWIN-0980: the mutex is per session - a same-user manager in another session counts
+        ' as running and is never cold-started into a second account connection.
+        Dim elsewhere As Boolean = CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)
         Dim receiver As Version = If(running = True, RunningCompanionVersion(), FileVersionOfExe(exePath))
         Dim understands As Boolean = ShareActivationPolicy.IsExchangeWindowCapable(receiver)
         Dim payload As String = If(understands, CompanionExchangeCommand, CompanionShowWindowCommand)
 
-        If running = True Then
+        If running = True OrElse elsewhere Then
             AppFileLogger.WriteLine("ExchangeServerLauncher: Companion running - " & If(understands, "exchange intent", "plain wake"))
             Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(payload))
             If outcome = ForwardOutcome.Delivered Then
@@ -351,9 +358,12 @@ Partial Public Class Main_Form
         End If
 
         Dim running As Boolean? = ProbeCompanionMutex()
+        ' FMSWIN-0980: the mutex is per session - a same-user manager in another session counts
+        ' as running and is never cold-started into a second account connection.
+        Dim elsewhere As Boolean = CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)
         Dim payload As String = CompanionBroadcastCommandPrefix & targetPath
 
-        If running = True Then
+        If running = True OrElse elsewhere Then
             AppFileLogger.WriteLine("BroadcastLauncher: Companion running - forwarding broadcast command")
             Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(payload))
             If outcome = ForwardOutcome.Delivered Then Return
@@ -376,6 +386,9 @@ Partial Public Class Main_Form
         End If
 
         Dim running As Boolean? = ProbeCompanionMutex()
+        ' FMSWIN-0980: the mutex is per session - a same-user manager in another session counts
+        ' as running and is never cold-started into a second account connection.
+        Dim elsewhere As Boolean = CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)
         ' The version that matters is the one that will RECEIVE the folder: the running process
         ' if it can be read, otherwise (not running) the exe about to be started. A running
         ' process whose version cannot be read is "unknown", and unknown is not proof.
@@ -386,7 +399,7 @@ Partial Public Class Main_Form
         sendIntent = sendIntent AndAlso ShareActivationPolicy.IsAddResourceCapable(receiver)
         Dim cameraIntent As Boolean = addResourceCamera AndAlso sendIntent
 
-        If running = True Then
+        If running = True OrElse elsewhere Then
             AppFileLogger.WriteLine("ShareLauncher: Companion running - " & plan.ToString() & If(cameraIntent, " + add-resource-camera", If(sendIntent, " + add-resource", "")))
             Dim cmd As String = If(cameraIntent, CompanionAddResourceCameraCommand, If(sendIntent, CompanionAddResourceCommand, CompanionShowWindowCommand))
             Dim payload As String = If(sentFolder.Length > 0, sentFolder, cmd)

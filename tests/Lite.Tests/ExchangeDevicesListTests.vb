@@ -177,5 +177,16 @@ Public Class ExchangeDevicesListTests
         Assert.Equal(ExchangeAgentState.Stopped, ExchangeDevicesList.AccountState(ExchangeDevicesState.Hidden))
     End Sub
 
+    <Fact>
+    Public Sub A_replaced_reconnecting_account_shows_the_canonical_session_replaced_sentence()
+        Dim state As New ExchangeDevicesState(ExchangeDevicesAvailability.Offline,
+            New ExchangeAgentStateInfo(True, ExchangeAgentState.Reconnecting, Array.Empty(Of String)(), "self", "this pc", ConnectionDiagnosisMessages.SessionReplaced.Code),
+            Nothing)
+        Dim row As DeviceListRow = Assert.Single(ExchangeDevicesList.Load(One("entry", state), AddressOf NoResources, ""))
+        Assert.Equal(DeviceRowKind.Note, row.Kind)
+        Assert.Equal(ExchangeEntryText.StateText(ExchangeAgentState.Reconnecting, ConnectionDiagnosisMessages.SessionReplaced.Code), row.Text)
+        Assert.Equal(ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.SessionReplaced.Code, Localization.CurrentCode), row.Text)
+    End Sub
+
 End Class
 #End If

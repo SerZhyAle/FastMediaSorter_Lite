@@ -466,7 +466,7 @@ Friend NotInheritable Class ExchangeStubAccount
                 If invitation.Length = 0 Then invitation = SharedPasswordOf(first)
                 Dim codeOk As Boolean
                 SyncLock _gate
-                    codeOk = (Not _usedInvitation AndAlso String.Equals(invitation, Invitation, StringComparison.Ordinal)) OrElse
+                    codeOk = (Not _usedInvitation AndAlso String.Equals(invitation, ExchangeStubAccount.Invitation, StringComparison.Ordinal)) OrElse
                              (InvitationOf(first).Length = 0 AndAlso invitation.Length > 0 AndAlso invitation = SharedInvitationPassword)
                 End SyncLock
                 If Not codeOk OrElse ExchangePasswordPolicy.Check(first.Text("password")) <> ExchangePasswordPolicy.Verdict.Accepted Then

@@ -18,6 +18,7 @@
                                        from the binary this repository builds; loopback only)
     4. Check placement             -> scripts/Test-CheckPlacement.ps1 (the registry vs its runners)
     4b. FileDO CLI helper           -> scripts/Test-FileDoCli.ps1 (scripts/lib/FileDoCli.ps1 live + native fallback)
+    4c. Release visual gate         -> tests/Integration/ReleaseVisualGate.ps1 (offline gate wiring self-test)
 
     5. Documentation registry       -> scripts/Test-DocRegistry.ps1 (coverage, links, style, facts)
     5b. Product naming              -> scripts/Test-ProductNaming.ps1 (no old name form without a written reason)
@@ -154,7 +155,7 @@ $plan = @('viewer', 'share-manager', $(if ($SkipGo) { 'worker-go (skipped)' } el
           $(if ($SkipExchangeGo) { 'exchange-go (skipped)' } else { 'exchange-go' }),
           $(if ($SkipExchangeGo) { 'exchange-conformance (skipped)' } else { 'exchange-conformance' }),
           'feature-gates-fixture', 'server-share-payload', 'installer-stage-filter',
-          'filedo-cli', 'placement', 'documentation', 'naming', 'ui-standard', 'kit-theme-keys', 'site', 'site-addresses', 'site-origins', 'site-positioning')
+          'filedo-cli', 'placement', 'release-visual-gate', 'documentation', 'naming', 'ui-standard', 'kit-theme-keys', 'site', 'site-addresses', 'site-origins', 'site-positioning')
 if ($Integration) { $plan += 'share-identity', 'share-helper-logic', 'worker-ipc' }
 if ($OcrScenes)   { $plan += 'ocr-scenes' }
 if ($HtmlScenes)  { $plan += 'html-scenes' }
@@ -380,6 +381,7 @@ Invoke-ScriptSuite 'listing-builder' 'Store listing builder fixtures: search-ter
 
 Invoke-ScriptSuite 'filedo-cli' 'FileDO CLI helper self-test (FMSWIN-0865)' (Join-Path $root 'scripts\Test-FileDoCli.ps1')
 Invoke-ScriptSuite 'placement' 'Check placement' (Join-Path $root 'scripts\Test-CheckPlacement.ps1')
+Invoke-ScriptSuite 'release-visual-gate' 'Release visual gate offline regression (FMSWIN-1019)' (Join-Path $root 'tests\Integration\ReleaseVisualGate.ps1')
 
 Invoke-ScriptSuite 'documentation' 'Documentation registry' (Join-Path $root 'scripts\Test-DocRegistry.ps1')
 Invoke-ScriptSuite 'naming' 'Product naming' (Join-Path $root 'scripts\Test-ProductNaming.ps1')

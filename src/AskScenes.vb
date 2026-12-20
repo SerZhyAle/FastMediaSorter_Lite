@@ -39,6 +39,8 @@ Friend NotInheritable Class AskScenes
             QuestionScene("ask-document-converter-missing", Function() AskSpecs.DocumentConverterMissing(False, "")),
             QuestionScene("ask-document-job-running", Function() AskSpecs.DocumentJobRunning("book.epub")),
             QuestionScene("ask-document-results-full", Function() AskSpecs.DocumentResultsFull(1100, 1024)),
+            QuestionScene("ask-document-result-empty-page", Function() AskSpecs.DocumentResultEmptyPage("book.epub")),
+            QuestionScene("ask-document-convert-show-here", Function() AskSpecs.DocumentConvertShowHere("book.epub")),
             QuestionScene("ask-close-with-unfinished-file-operations", Function() AskSpecs.CloseWithUnfinishedFileOperations(2)),
             QuestionScene("ask-text-open-binary", Function() AskSpecs.TextOpenBinary("data.bin")),
             QuestionScene("q.slow-transfer", Function() AskSpecs.SlowTransfer("120 MB")),

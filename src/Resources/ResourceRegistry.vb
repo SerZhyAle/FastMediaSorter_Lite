@@ -550,6 +550,18 @@ Friend Module ResourceRegistry
     Friend Const PreMerge_Value_Name As String = "Resources.premerge.bak"
 
     Friend Function Load() As List(Of ResourceDescriptor)
+#If SCHEDULEDKIT Then
+        ' FMSWIN-0961: a host that reads another program's registry repairs only its own view - what Load would write
+        ' back (a restored backup, a duplicate merge) stays in this overlay, so the owner's hive is never written.
+        If Not ProductSettings.OwnsResourceRegistry() Then
+            Dim overlay As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+            Return Load(Function(name As String) As String
+                            Dim kept As String = Nothing
+                            Return If(overlay.TryGetValue(name, kept), kept, HiveRead(name))
+                        End Function,
+                        Sub(name As String, value As String) overlay(name) = value)
+        End If
+#End If
         Return Load(AddressOf HiveRead, AddressOf HiveWrite)
     End Function
 
@@ -775,11 +787,20 @@ Friend Module ResourceRegistry
     ''' <summary>The real hive, as the delegate pair every persistence function of this layer takes -
     ''' so the viewer and the tests drive the same code and differ only in what they pass.</summary>
     Friend Function HiveRead(name As String) As String
+#If SCHEDULEDKIT Then
+        Return ScheduledRegistry.ReadSetting(App_name, Second_App_Name, name, "")
+#Else
         Return Microsoft.VisualBasic.Interaction.GetSetting(App_name, Second_App_Name, name, "")
+#End If
     End Function
 
     Friend Sub HiveWrite(name As String, value As String)
+#If SCHEDULEDKIT Then
+        ProductSettings.RequireResourceRegistryOwner()   ' FMSWIN-0961: never into another program's registry
+        ScheduledRegistry.WriteSetting(App_name, Second_App_Name, name, value)
+#Else
         Microsoft.VisualBasic.Interaction.SaveSetting(App_name, Second_App_Name, name, value)
+#End If
     End Sub
 
     ' Read the current value even if Load was never called. Backup must succeed before

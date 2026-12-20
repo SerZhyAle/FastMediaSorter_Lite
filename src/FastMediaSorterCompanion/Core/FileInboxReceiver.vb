@@ -6,7 +6,6 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.IO
-Imports System.Text
 
 ' Places verified received files from a sealed file transfer (DEVICE-EXCHANGE 1.36 / FMSWIN-0801) into
 ' the received-files folder without touching the system clipboard or ClipboardExchange.
@@ -16,45 +15,10 @@ Friend NotInheritable Class FileInboxReceiver
     Private Sub New()
     End Sub
 
-    Private Shared ReadOnly ReservedDeviceNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    }
-
-    Private Shared ReadOnly InvalidFileChars As New HashSet(Of Char)(Path.GetInvalidFileNameChars())
-
-    ''' <summary>Normalizes a contract-safe manifest base name into a safe Windows file name, handling
-    ''' reserved device names, trailing dots/spaces, invalid characters, and empty fallback.</summary>
+    ''' <summary>Normalizes a contract-safe manifest base name into a safe Windows file name. The rule lives
+    ''' once in the exchange kit (ExchangeKitFileReceive.SafeName, FMSWIN-0940); this forwards to it.</summary>
     Friend Shared Function SanitizeWindowsFileName(name As String) As String
-        Dim raw As String = If(name, "").Trim()
-        If raw.Length = 0 Then Return "file"
-        Dim sb As New StringBuilder(raw.Length)
-        For Each ch As Char In raw
-            Dim code As Integer = AscW(ch)
-            If code < &H20 OrElse code = &H7F OrElse ch = "/"c OrElse ch = "\"c OrElse InvalidFileChars.Contains(ch) Then
-                sb.Append("_"c)
-            Else
-                sb.Append(ch)
-            End If
-        Next
-        Dim cleaned As String = sb.ToString().TrimEnd("."c, " "c)
-        If cleaned.Length = 0 OrElse cleaned = "." OrElse cleaned = ".." Then Return "file"
-
-        Dim stem As String = Path.GetFileNameWithoutExtension(cleaned)
-        If ReservedDeviceNames.Contains(stem) Then
-            cleaned = "_" & cleaned
-        End If
-        If cleaned.Length > 200 Then
-            Dim ext As String = Path.GetExtension(cleaned)
-            If ext.Length > 32 Then ext = ext.Substring(0, 32)
-            Dim keep As Integer = Math.Max(1, 200 - ext.Length)
-            Dim cutStem As String = Path.GetFileNameWithoutExtension(cleaned)
-            If cutStem.Length > keep Then cutStem = cutStem.Substring(0, keep).TrimEnd("."c, " "c)
-            If cutStem.Length = 0 Then cutStem = "file"
-            cleaned = cutStem & ext
-        End If
-        Return cleaned
+        Return ExchangeKitFileReceive.SafeName(name)
     End Function
 
     ''' <summary>Moves verified temporary files into <paramref name="destinationFolder"/> using

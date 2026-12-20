@@ -100,10 +100,22 @@ Public Class ExchangeConnectInputTests
     ''' <summary>DEVICE-EXCHANGE 1.3 amendment of 2026-10-17: a higher FMSEXCH prefix - typed, pasted or in a .fmsexch file - is refused cleanly with
     ''' the canonical local row `format-unsupported` in the language shown, and carries no "update" demand. The internal reason id
     ''' `newer-major` is the vector vocabulary and stays.</summary>
+    Private NotInheritable Class TestLanguageHost
+        Inherits FmsWinExchangeHost
+
+        Public Overrides ReadOnly Property UiLanguage As String
+            Get
+                Return Localization.CurrentCode
+            End Get
+        End Property
+    End Class
+
     <Fact>
     Public Sub A_higher_prefix_is_refused_with_the_canonical_format_unsupported_row_in_the_language_shown()
         Dim saved As String = Localization.CurrentCode
+        Dim savedHost As IExchangeHost = ExchangeHost.Current
         Try
+            ExchangeHost.Current = New TestLanguageHost()
             For Each code As String In Localization.Codes
                 Localization.CurrentCode = code
                 Dim typed As ExchangeConnectInput = ExchangeConnectInput.Classify("FMSEXCH2:x=a.b%3A1")
@@ -121,6 +133,7 @@ Public Class ExchangeConnectInputTests
             Localization.CurrentCode = "uk"
             Assert.Equal("Цей формат новіший, ніж підтримує програма. Нічого не імпортовано. Скористайтеся сумісною програмою.", ExchangeEntryText.InputRefusal(file.Reason, file.Looks))
         Finally
+            ExchangeHost.Current = savedHost
             Localization.CurrentCode = saved
         End Try
     End Sub

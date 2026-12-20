@@ -84,9 +84,23 @@ Friend Module ExchangeTestSupport
         Return Path.Combine(RepoRoot(), "src", "FastMediaSorterCompanion")
     End Function
 
-    ''' <summary>Every Companion .vb source outside obj/bin.</summary>
+    ''' <summary>The scheduled engine, compiled by Sza.ScheduledKit since FMSWIN-0942 (its tables: src/ScheduledKit/Strings).</summary>
+    Friend Function ScheduledKitDirs() As String()
+        Return {Path.Combine(RepoRoot(), "src", "ScheduledKit", "Engine"), Path.Combine(RepoRoot(), "src", "ScheduledKit", "Ui")} ' FMSWIN-0943: and its windows
+    End Function
+
+    ''' <summary>A source of the scheduled engine (src/ScheduledKit/Engine).</summary>
+    Friend Function ReadEngineSource(fileName As String) As String
+        Dim full As String = Path.Combine(ScheduledKitDirs()(0), fileName)
+        Assert.True(File.Exists(full), "Missing engine source file: " & fileName)
+        Return File.ReadAllText(full)
+    End Function
+
+    ''' <summary>Every Companion .vb source outside obj/bin, and the scheduled engine it compiled until FMSWIN-0942
+    ''' moved them into Sza.ScheduledKit (the scans that held them keep holding them).</summary>
     Friend Function CompanionSources() As List(Of String)
         Return Directory.GetFiles(CompanionDir(), "*.vb", SearchOption.AllDirectories).
+            Concat(ScheduledKitDirs().SelectMany(Function(d) Directory.GetFiles(d, "*.vb", SearchOption.TopDirectoryOnly))).
             Where(Function(f) f.IndexOf(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) < 0 AndAlso
                               f.IndexOf(Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) < 0).ToList()
     End Function

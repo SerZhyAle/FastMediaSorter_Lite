@@ -276,16 +276,17 @@ Public Class ScheduledStoreTests
 
     <Fact>
     Public Sub Machine_switches_default_and_persist()
-        Using hive As New ScratchHive()
+        Using hive As New ScratchHive(), tree As New ScratchTree()
+            Dim store As New ScheduledStore(tree.Dir("state"))
             Assert.True(ScheduledSettings.FeatureEnabled)
-            Assert.False(ScheduledSettings.Paused)
+            Assert.False(store.ReadPaused())
             Assert.Equal(MissedRunPolicy.RunOnceAtStart, ScheduledSettings.MissedRuns)
             Assert.True(ScheduledSettings.DeleteToRecycleBin)
 
-            ScheduledSettings.Paused = True
+            Assert.True(store.WritePaused(True))
             ScheduledSettings.MissedRuns = MissedRunPolicy.Skip
             ScheduledSettings.FeatureEnabled = False
-            Assert.True(ScheduledSettings.Paused)
+            Assert.True(New ScheduledStore(store.FolderPath).ReadPaused())
             Assert.Equal(MissedRunPolicy.Skip, ScheduledSettings.MissedRuns)
             Assert.False(ScheduledSettings.FeatureEnabled)
         End Using

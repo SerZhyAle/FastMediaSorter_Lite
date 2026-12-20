@@ -182,9 +182,10 @@ Namespace Shell
             SetValue(HelpNamePropertyKey, If(host.Strings IsNot Nothing, host.Strings.Help, Nothing))
             SetValue(ToolsPropertyKey, TryCast(body, IHeaderToolsBody)?.TakeHeaderTools())
 
-            If content IsNot Nothing AndAlso content.Commands IsNot Nothing AndAlso content.Commands.Length > 0 Then
+            Dim barCommands As KitCommand() = PageResetController.CommandsOf(content, host)
+            If barCommands.Length > 0 Then
                 Dim ctxFactory As Func(Of CommandContext) = If(session IsNot Nothing, AddressOf session.NewContext, Function() New CommandContext(Nothing, Nothing, Nothing))
-                SetValue(CommandBarPropertyKey, New ShellCommandHost(content.Commands, ctxFactory))
+                SetValue(CommandBarPropertyKey, New ShellCommandHost(barCommands, ctxFactory))
             Else
                 SetValue(CommandBarPropertyKey, Nothing)
             End If

@@ -540,12 +540,11 @@ Public Class ChromeStateMarkTests
     <Fact>
     Public Sub The_viewer_hands_the_sort_item_every_caption_and_builds_them_from_one_function()
         Dim chrome As String = ReadSource("Main_Form.Chrome.vb")
-        Assert.Contains("If carrier Is cmbox_Sort Then item.ReservedTexts = SortReservedCaptions()", chrome)
-        ' One source for the words: the button's caption and the reservation can never disagree.
+        ' Sort button is now icon-only (action.filter) with the live sort order in its tooltip.
+        Assert.Contains("item.GlyphId = ""action.filter""", chrome)
+        Assert.Contains("SortDisplayText(cmbox_Sort.SelectedIndex)", chrome)
+        ' One source for the words: the menu and tooltip cannot disagree.
         Assert.Contains("ChromeMenuRules.SortCaption(index, AddressOf Localization.T)", chrome)
-        Assert.Contains("ChromeMenuRules.SortCaptions(AddressOf Localization.T)", chrome)
-        ' A language switch builds the list again.
-        Assert.Contains("chrome_Sort_Captions_Language <> Localization.CurrentCode", chrome)
     End Sub
 End Class
 #End If

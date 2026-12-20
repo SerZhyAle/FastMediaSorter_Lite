@@ -32,8 +32,8 @@ Public Class SettingsLogicHotkeyGestureTests
         Assert.Equal(7, areas.Length)
         Dim counts As Integer() = areas.Select(
             Function(area) CustomHotkeys.Catalog.Count(Function(action) HotkeyBindings.AreaOf(action.Id) = area)).ToArray()
-        Assert.Equal(New Integer() {13, 6, 8, 5, 18, 10, 10}, counts)
-        Assert.Equal(70, CustomHotkeys.Catalog.Length)
+        Assert.Equal(New Integer() {13, 6, 8, 6, 18, 10, 10}, counts)
+        Assert.Equal(71, CustomHotkeys.Catalog.Length)
     End Sub
 
     <Fact>

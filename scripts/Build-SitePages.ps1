@@ -2142,6 +2142,7 @@ if ($Check) {
         'https://serzhyale.github.io/Filler_Android/',
         'https://knc.sza.od.ua/',
         'https://serzhyale.github.io/sza-windows-suite/',
+        'https://serzhyale.github.io/internal_IP_manager/',
         'https://sza.od.ua/'
     )
     $actualFamilyUrls = @($copy._family.members | ForEach-Object { $_.url })

@@ -22,6 +22,15 @@ Partial Public NotInheritable Class Localization
         Add("Внешнее управление", "External control", "Зовнішнє керування", "Externe Steuerung",
             "Controllo esterno", "Control externo", "Contrôle externe", "Controle externo",
             "التحكم الخارجي", "बाहरी नियंत्रण", "বাহ্যিক নিয়ন্ত্রণ", "بیرونی کنٹرول", "外部控制")
+        Add("На этом устройстве", "On this device", "На цьому пристрої", "Auf diesem Gerät",
+            "Su questo dispositivo", "En este dispositivo", "Sur cet appareil", "Neste dispositivo",
+            "على هذا الجهاز", "इस डिवाइस पर", "এই ডিভাইসে", "اس آلے پر", "在此设备上")
+        Add("Доверять этому серверу?", "Trust this server?", "Довіряти цьому серверу?", "Diesem Server vertrauen?",
+            "Fidarsi di questo server?", "¿Confiar en este servidor?", "Faire confiance à ce serveur ?", "Confiar neste servidor?",
+            "هل تثق بهذا الخادم؟", "इस सर्वर पर भरोसा करें?", "এই সার্ভারকে বিশ্বাস করবেন?", "کیا اس سرور پر بھروسا کریں؟", "信任此服务器？")
+        Add("Код проверки сервера не совпал.", "The server verification code did not match.", "Код перевірки сервера не збігся.", "Der Server-Prüfcode stimmte nicht überein.",
+            "Il codice di verifica del server non corrisponde.", "El código de verificación del servidor no coincidió.", "Le code de vérification du serveur ne correspond pas.", "O código de verificação do servidor não correspondeu.",
+            "لم يتطابق رمز التحقق من الخادم.", "सर्वर सत्यापन कोड मेल नहीं खाया।", "সার্ভার যাচাই কোড মেলেনি।", "سرور کا تصدیقی کوڈ نہیں ملا۔", "服务器校验码不匹配。")
         Add("Выключено, пока вы не включите. Только устройства, которые вы разрешили, и только то, что вы разрешили.", "Off until you turn it on. Only the devices you allow, and only what you allow.", "Вимкнено, доки ви не ввімкнете. Лише пристрої, які ви дозволили, і лише те, що ви дозволили.", "Aus, bis Sie es einschalten. Nur die Geräte, die Sie erlauben, und nur das, was Sie erlauben.",
             "Disattivato finché non lo attivi. Solo i dispositivi che consenti e solo ciò che consenti.", "Desactivado hasta que lo actives. Solo los dispositivos que permitas y solo lo que permitas.", "Désactivé tant que vous ne l’activez pas. Seulement les appareils que vous autorisez, et seulement ce que vous autorisez.", "Desativado até você ativar. Somente os dispositivos que você permitir e somente o que você permitir.",
             "معطّل حتى تشغّله. فقط الأجهزة التي تسمح بها، وفقط ما تسمح به.", "जब तक आप चालू नहीं करते, यह बंद रहता है। केवल वही डिवाइस जिन्हें आप अनुमति देते हैं, और केवल वही जिसकी आप अनुमति देते हैं।", "আপনি চালু না করা পর্যন্ত বন্ধ থাকে। শুধু যে ডিভাইসগুলোকে আপনি অনুমতি দেন, এবং শুধু যা আপনি অনুমতি দেন।", "جب تک آپ فعال نہ کریں، یہ غیر فعال رہتا ہے۔ صرف وہ آلات جنہیں آپ اجازت دیں، اور صرف وہی جس کی آپ اجازت دیں۔", "在您开启之前保持关闭。仅限您允许的设备，且仅限您允许的内容。")
@@ -681,7 +690,13 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "Открыть расписание", "Open schedule", "Відкрити розклад", "Zeitplan öffnen",
              "Apri pianificazione", "Abrir programación", "Ouvrir la planification", "Abrir agendamento",
              "فتح الجدول", "अनुसूची खोलें", "সময়সূচি খুলুন", "شیڈول کھولیں", "打开计划")
+        AddC("ExternalControlPanel", "Отправить файл", "Send a file", "Надіслати файл", "Datei senden",
+             "Invia un file", "Enviar un archivo", "Envoyer un fichier", "Enviar um arquivo",
+             "إرسال ملف", "फ़ाइल भेजें", "ফাইল পাঠান", "فائل بھیجیں", "发送文件")
         ' Non-standardized argument titles.
+        AddC("ExternalControlPanel", "Файл", "File", "Файл", "Datei",
+             "File", "Archivo", "Fichier", "Arquivo",
+             "ملف", "फ़ाइल", "ফাইল", "فائل", "文件")
         AddC("ExternalControlPanel", "Файл или папка", "File or folder", "Файл або тека", "Datei oder Ordner",
              "File o cartella", "Archivo o carpeta", "Fichier ou dossier", "Arquivo ou pasta",
              "ملف أو مجلد", "फ़ाइल या फ़ोल्डर", "ফাইল বা ফোল্ডার", "فائل یا فولڈر", "文件或文件夹")
@@ -730,6 +745,12 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "Пропускать ссылки", "Skip links", "Пропускати посилання", "Links überspringen",
              "Salta collegamenti", "Omitir enlaces", "Ignorer les liens", "Ignorar links",
              "تخطي الروابط", "लिंक छोड़ें", "লিঙ্ক এড়িয়ে যান", "روابط نظرانداز کریں", "跳过链接")
+        AddC("ExternalControlPanel", "Исключить папки", "Exclude folders", "Виключити папки", "Ordner ausschließen",
+             "Escludi cartelle", "Excluir carpetas", "Exclure les dossiers", "Ignorar pastas",
+             "استبعاد المجلدات", "फ़ोल्डर बाहर रखें", "ফোল্ডার বাদ দিন", "فولڈرز شامل نہ کریں", "排除文件夹")
+        AddC("ExternalControlPanel", "Исключить файлы", "Exclude files", "Виключити файли", "Dateien ausschließen",
+             "Escludi file", "Excluir archivos", "Exclure les fichiers", "Ignorar arquivos",
+             "استبعاد الملفات", "फ़ाइलें बाहर रखें", "ফাইল বাদ দিন", "فائلیں شامل نہ کریں", "排除文件")
         AddC("ExternalControlPanel", "Название", "Name", "Назва", "Name",
              "Nome", "Nombre", "Nom", "Nome",
              "الاسم", "नाम", "নাম", "نام", "名称")
@@ -806,6 +827,41 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "{0} для часов", "{0} for Watch", "{0} для годинника", "{0} für Uhr",
              "{0} per orologio", "{0} para reloj", "{0} pour montre", "{0} para relógio",
              "{0} للساعة", "घड़ी के लिए {0}", "ঘড়ির জন্য {0}", "گھڑی کے لیے {0}", "{0} 手表版")
+        ' FMSWIN-0909: `device ask` (REMOTE-CONTROL rule 30) - the Russian, English and Ukrainian cells are WINDOW.md section 6's
+        AddC("ExternalControlPanel", "Задать вопрос", "Ask a question", "Поставити запитання", "Frage stellen",
+             "Fai una domanda", "Hacer una pregunta", "Poser une question", "Fazer uma pergunta",
+             "طرح سؤال", "सवाल पूछें", "প্রশ্ন করুন", "سوال پوچھیں", "提问")
+        AddC("ExternalControlPanel", "Снять вопрос", "Withdraw question", "Зняти запитання", "Frage zurückziehen",
+             "Ritira la domanda", "Retirar la pregunta", "Retirer la question", "Retirar a pergunta",
+             "سحب السؤال", "सवाल वापस लें", "প্রশ্ন প্রত্যাহার করুন", "سوال واپس لیں", "撤回问题")
+        AddC("ExternalControlPanel", "Вопрос", "Question", "Запитання", "Frage",
+             "Domanda", "Pregunta", "Question", "Pergunta",
+             "السؤال", "सवाल", "প্রশ্ন", "سوال", "问题")
+        AddC("ExternalControlPanel", "Варианты ответа", "Answers", "Варіанти відповіді", "Antworten",
+             "Risposte", "Respuestas", "Réponses", "Respostas",
+             "الإجابات", "जवाब", "উত্তর", "جوابات", "回答选项")
+        AddC("ExternalControlPanel", "Ждать, секунд", "Wait, seconds", "Чекати, секунд", "Warten, Sekunden",
+             "Attesa, secondi", "Espera, segundos", "Attente, secondes", "Espera, segundos",
+             "الانتظار، بالثواني", "प्रतीक्षा, सेकंड", "অপেক্ষা, সেকেন্ড", "انتظار، سیکنڈ", "等待秒数")
+        AddC("ExternalControlPanel", "нет ответа", "no reply", "немає відповіді", "keine Antwort",
+             "nessuna risposta", "sin respuesta", "pas de réponse", "sem resposta",
+             "لا رد", "कोई जवाब नहीं", "কোনো উত্তর নেই", "کوئی جواب نہیں", "无人回答")
+        AddC("ExternalControlPanel", "вопрос снят", "question withdrawn", "запитання знято", "Frage zurückgezogen",
+             "domanda ritirata", "pregunta retirada", "question retirée", "pergunta retirada",
+             "سُحب السؤال", "सवाल वापस ले लिया गया", "প্রশ্ন প্রত্যাহার করা হয়েছে", "سوال واپس لے لیا گیا", "问题已撤回")
+        Add("Напишите вопрос (до {0} знаков) и от {1} до {2} разных ответов (до {3} знаков). Ждать можно от {4} до {5} секунд.",
+            "Write a question (up to {0} characters) and {1} to {2} different answers (up to {3} characters). The wait can be {4} to {5} seconds.",
+            "Напишіть запитання (до {0} знаків) і від {1} до {2} різних відповідей (до {3} знаків). Чекати можна від {4} до {5} секунд.",
+            "Schreiben Sie eine Frage (bis {0} Zeichen) und {1} bis {2} verschiedene Antworten (bis {3} Zeichen). Die Wartezeit kann {4} bis {5} Sekunden betragen.",
+            "Scrivi una domanda (fino a {0} caratteri) e da {1} a {2} risposte diverse (fino a {3} caratteri). L’attesa può andare da {4} a {5} secondi.",
+            "Escribe una pregunta (hasta {0} caracteres) y de {1} a {2} respuestas distintas (hasta {3} caracteres). La espera puede ser de {4} a {5} segundos.",
+            "Écrivez une question (jusqu’à {0} caractères) et de {1} à {2} réponses différentes (jusqu’à {3} caractères). L’attente peut aller de {4} à {5} secondes.",
+            "Escreva uma pergunta (até {0} caracteres) e de {1} a {2} respostas diferentes (até {3} caracteres). A espera pode ser de {4} a {5} segundos.",
+            "اكتب سؤالاً (حتى {0} حرفاً) ومن {1} إلى {2} إجابات مختلفة (حتى {3} حرفاً). يمكن أن تكون مدة الانتظار من {4} إلى {5} ثانية.",
+            "एक सवाल लिखें (अधिकतम {0} अक्षर) और {1} से {2} अलग-अलग जवाब (अधिकतम {3} अक्षर)। प्रतीक्षा {4} से {5} सेकंड तक हो सकती है।",
+            "একটি প্রশ্ন লিখুন (সর্বোচ্চ {0} অক্ষর) এবং {1} থেকে {2}টি আলাদা উত্তর (সর্বোচ্চ {3} অক্ষর)। অপেক্ষা {4} থেকে {5} সেকেন্ড হতে পারে।",
+            "ایک سوال لکھیں (زیادہ سے زیادہ {0} حروف) اور {1} سے {2} مختلف جوابات (زیادہ سے زیادہ {3} حروف)۔ انتظار {4} سے {5} سیکنڈ تک ہو سکتا ہے۔",
+            "请写一个问题（最多 {0} 个字符）和 {1} 到 {2} 个不同的回答（最多 {3} 个字符）。等待时间可为 {4} 到 {5} 秒。")
     End Sub
 End Class
 #End If

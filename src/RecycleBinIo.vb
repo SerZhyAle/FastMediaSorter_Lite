@@ -3,6 +3,7 @@ Option Strict On
 
 Imports System.IO
 Imports System.Runtime.ExceptionServices
+Imports System.Runtime.InteropServices
 Imports System.Security.Principal
 Imports System.Threading
 
@@ -50,6 +51,45 @@ Partial Friend Module RecycleBinIo
         SendToBin(path)
         Return Not File.Exists(path) AndAlso Not Directory.Exists(path) AndAlso Not IsInBin(path, sentAtUtc)
     End Function
+
+#If SCHEDULEDKIT Then
+    ' Session 0 must suppress error dialogs as well as confirmation and progress (FOF_NO_UI).
+    Private Const ShellDelete As UInteger = 3UI
+    Private Const ShellAllowUndo As UShort = &H40US
+    Private Const ShellNoUi As UShort = &H614US
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure ShellFileOperation
+        Public Window As IntPtr
+        Public Operation As UInteger
+        Public Source As IntPtr
+        Public Destination As IntPtr
+        Public Flags As UShort
+        <MarshalAs(UnmanagedType.Bool)> Public Aborted As Boolean
+        Public NameMappings As IntPtr
+        Public ProgressTitle As IntPtr
+    End Structure
+
+    <DllImport("shell32.dll", EntryPoint:="SHFileOperationW", CharSet:=CharSet.Unicode, ExactSpelling:=True)>
+    Private Function SHFileOperation(ByRef operation As ShellFileOperation) As Integer
+    End Function
+
+    Friend Function SendToBinWithoutUi(path As String, sentAtUtc As DateTime) As Boolean
+        RunOnSta(Sub()
+                     Dim source As IntPtr = Marshal.StringToHGlobalUni(IO.Path.GetFullPath(path) & ChrW(0))
+                     Try
+                         Dim operation As New ShellFileOperation With {.Operation = ShellDelete, .Source = source,
+                             .Flags = ShellAllowUndo Or ShellNoUi}
+                         Dim code As Integer = SHFileOperation(operation)
+                         If code <> 0 OrElse operation.Aborted Then Throw New IOException("The silent recycle operation failed.")
+                     Finally
+                         Marshal.FreeHGlobal(source)
+                     End Try
+                 End Sub)
+        If File.Exists(path) OrElse Directory.Exists(path) Then Throw New IOException("The file was not removed.")
+        Return Not IsInBin(path, sentAtUtc)
+    End Function
+#End If
 
     ''' <summary>
     ''' Hands the file to the shell, which writes the $I/$R pair the Recycle Bin is made

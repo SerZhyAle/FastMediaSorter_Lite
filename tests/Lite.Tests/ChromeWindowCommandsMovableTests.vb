@@ -271,7 +271,7 @@ Public Class ChromeWindowCommandsMovableTests
         Assert.Contains("ChromeMetrics.WindowControlsLogicalHeight() + 2 * ChromeMetrics.ScreenMargin", minMax)
         ' The footprint names the handle's slot (two MinTarget + Gap slots: the pin's and the handle's).
         Dim metrics As String = Source("Chrome\ChromeMetrics.vb")
-        Assert.Contains("(MinTarget + Gap) + (MinTarget + Gap) + 4 * button + 3 * Gap", metrics)
+        Assert.Contains("(MinTarget + Gap) + (MinTarget + Gap) + 5 * button + 4 * Gap", metrics)
     End Sub
 
 End Class

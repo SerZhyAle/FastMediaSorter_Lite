@@ -1,0 +1,25 @@
+[Unit]
+Description=Media Exchange Server (Fast Media Sorter)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fms-exchange
+Group=fms-exchange
+Environment=FMS_EXCHANGE_DATA_DIR=/var/lib/fms-exchange
+ExecStart=/usr/local/bin/fms-exchange-server serve
+# SIGTERM is the server's stop request: it closes every session cleanly and writes its stop line.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+# Exit 2 (usage), 3 (no account) and 4 (bad config) do not heal by restarting.
+RestartPreventExitStatus=2 3 4
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

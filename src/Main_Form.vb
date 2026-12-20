@@ -855,6 +855,9 @@ Public Class Main_Form
         Return Localization.TF("Ошибка операции: {0}", diagnostic_Code & " " & FailureText.Describe(ex))
 #Else
         If Not String.IsNullOrEmpty(context_Folder) Then
+            If FailureText.CauseOf(ex) = FailureText.FailureCause.DiskFull Then
+                Return FailureText.Sentence(FailureText.FailureCause.DiskFull)
+            End If
             Select Case PathFailure.Classify(ex)
                 Case PathFailureKind.Missing
                     Return Localization.TF("! Каталог не найден: {0}", context_Folder)

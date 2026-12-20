@@ -66,6 +66,35 @@ Namespace Rows
             DependencyProperty.Register(NameOf(PromptText), GetType(String), GetType(ShortcutBox),
                                         New FrameworkPropertyMetadata(""))
 
+        ''' <summary>True = a key tester well (FMSWIN-0897): it listens while it holds the focus, every key but Tab is a
+        ''' chord (Enter, Esc, Back and Delete included) and each one goes to <see cref="ChordCommand"/>.</summary>
+        Public Shared ReadOnly TestsKeysProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(TestsKeys), GetType(Boolean), GetType(ShortcutBox),
+                                        New FrameworkPropertyMetadata(False))
+
+        Public Shared ReadOnly ChordCommandProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(ChordCommand), GetType(ICommand), GetType(ShortcutBox),
+                                        New FrameworkPropertyMetadata(Nothing))
+
+        Public Property TestsKeys As Boolean
+            Get
+                Return CBool(GetValue(TestsKeysProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(TestsKeysProperty, value)
+            End Set
+        End Property
+
+        ''' <summary>Receives each chord pressed in a key tester well, as a boxed <see cref="KeyChord"/>.</summary>
+        Public Property ChordCommand As ICommand
+            Get
+                Return TryCast(GetValue(ChordCommandProperty), ICommand)
+            End Get
+            Set(value As ICommand)
+                SetValue(ChordCommandProperty, value)
+            End Set
+        End Property
+
         Public Property Text As String
             Get
                 Return TryCast(GetValue(TextProperty), String)
@@ -125,6 +154,10 @@ Namespace Rows
 
         Protected Overrides Sub OnPreviewKeyDown(e As KeyEventArgs)
             MyBase.OnPreviewKeyDown(e)
+            If TestsKeys Then
+                TestKey(e)
+                Return
+            End If
             If Not IsCapturing Then Return
 
             Dim key As Key = If(e.Key = Key.System, e.SystemKey, e.Key)
@@ -159,18 +192,60 @@ Namespace Rows
                 Return
             End If
 
-            Dim vk As Integer = KeyInterop.VirtualKeyFromKey(key)
-            Dim chord As New KeyChord With {
-                .VirtualKey = vk,
-                .Control = (mods And ModifierKeys.Control) = ModifierKeys.Control,
-                .Alt = (mods And ModifierKeys.Alt) = ModifierKeys.Alt,
-                .Shift = (mods And ModifierKeys.Shift) = ModifierKeys.Shift,
-                .Windows = (mods And ModifierKeys.Windows) = ModifierKeys.Windows
-            }
+            Dim chord As KeyChord = ChordOf(key, mods)
 
             RaiseEvent ChordPressed(Me, New ChordEventArgs(chord, key, mods))
             If model IsNot Nothing Then model.TakeChord(chord)
             e.Handled = True
+        End Sub
+
+        ''' <summary>The chord of a key and the modifiers held with it.</summary>
+        Friend Shared Function ChordOf(key As Key, mods As ModifierKeys) As KeyChord
+            Dim vk As Integer = KeyInterop.VirtualKeyFromKey(key)
+            Return New KeyChord With {
+                .VirtualKey = vk,
+                .Control = (mods And ModifierKeys.Control) = ModifierKeys.Control,
+                .Alt = (mods And ModifierKeys.Alt) = ModifierKeys.Alt,
+                .Shift = (mods And ModifierKeys.Shift) = ModifierKeys.Shift,
+                .Windows = (mods And ModifierKeys.Windows) = ModifierKeys.Windows,
+                .Extended = IsExtendedKeyMessage(vk)
+            }
+        End Function
+
+        ''' <summary>FMSWIN-0908: WPF reports keypad Enter as Key.Return, so the extended-key flag is read from
+        ''' the raw key-down message being dispatched (lParam bit 24), when that message is for this key.</summary>
+        Friend Shared Function IsExtendedKeyMessage(vk As Integer) As Boolean
+            Const WM_KEYDOWN As Integer = &H100
+            Const WM_SYSKEYDOWN As Integer = &H104
+            Dim msg As System.Windows.Interop.MSG = System.Windows.Interop.ComponentDispatcher.CurrentKeyboardMessage
+            If msg.message <> WM_KEYDOWN AndAlso msg.message <> WM_SYSKEYDOWN Then Return False
+            If (msg.wParam.ToInt64() And &HFFL) <> (vk And &HFF) Then Return False
+            Return (msg.lParam.ToInt64() And &H1000000L) <> 0L
+        End Function
+
+        ''' <summary>A key of a tester well: Tab (alone or with Shift) leaves the well, a modifier alone waits for its
+        ''' partner, anything else is a chord for <see cref="ChordCommand"/>.</summary>
+        Private Sub TestKey(e As KeyEventArgs)
+            Dim key As Key = If(e.Key = Key.System, e.SystemKey, e.Key)
+            If key = Key.ImeProcessed Then key = e.ImeProcessedKey
+            Dim mods As ModifierKeys = Keyboard.Modifiers
+            If key = Key.Tab AndAlso (mods = ModifierKeys.None OrElse mods = ModifierKeys.Shift) Then Return
+            If key = Key.None OrElse IsModifierOnly(key) Then
+                e.Handled = True
+                Return
+            End If
+
+            Dim chord As KeyChord = ChordOf(key, mods)
+            RaiseEvent ChordPressed(Me, New ChordEventArgs(chord, key, mods))
+            Dim command As ICommand = ChordCommand
+            Dim boxed As Object = chord
+            If command IsNot Nothing AndAlso command.CanExecute(boxed) Then command.Execute(boxed)
+            e.Handled = True
+        End Sub
+
+        Protected Overrides Sub OnGotKeyboardFocus(e As KeyboardFocusChangedEventArgs)
+            MyBase.OnGotKeyboardFocus(e)
+            If TestsKeys Then IsCapturing = True
         End Sub
 
         Protected Overrides Sub OnLostKeyboardFocus(e As KeyboardFocusChangedEventArgs)

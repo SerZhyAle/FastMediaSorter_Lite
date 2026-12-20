@@ -9,7 +9,8 @@
     message line, the totals, the elapsed time and the log path. Grep the log for more; do not
     re-run to see more.
 
-    The engineering fast tier checks placement, documentation and contract pointers without compiling;
+    The engineering fast tier checks placement, documentation, contract pointers and scheduled kit neutrality;
+    the release fast tier runs the offline visual-gate regression;
     the ui fast tier checks the UI standard source scan (KIT_API 8.5 W2/W3/W8) and kit theme resource keys without compiling;
     the filedo fast tier runs the FileDO CLI helper self-test (live FileDO + native fallback).
     Other areas without a measured fast check report COULD NOT VERIFY. Full builds and suites are release or explicit-owner runs.
@@ -18,7 +19,7 @@
     Run only the measured check for -Area, without a build or test suite.
 
 .PARAMETER Area
-    The affected area. Measured fast checks exist for 'engineering', 'ui', and 'filedo'.
+    The affected area. Measured fast checks exist for 'engineering', 'ui', 'filedo', and 'release'.
 
 .PARAMETER Build
     modern    src\Modern\FastMediaSorter.Modern.vbproj  (the net10 x64 mainline, Debug)
@@ -83,8 +84,8 @@ function Stop-Run([int]$code, [string]$detail) {
 }
 
 if ($Fast) {
-    if ($Build -or $Suite -or $Filter -or $NoRestore -or $Tfm -ne 'net10' -or $Area -notin 'engineering', 'ui', 'filedo') {
-        Stop-Run 2 'fast checks require -Area engineering, -Area ui, or -Area filedo alone; other areas have no measured fast check'
+    if ($Build -or $Suite -or $Filter -or $NoRestore -or $Tfm -ne 'net10' -or $Area -notin 'engineering', 'ui', 'filedo', 'release') {
+        Stop-Run 2 'fast checks require -Area engineering, -Area ui, -Area filedo, or -Area release alone; other areas have no measured fast check'
     }
     if ($Area -eq 'ui') {
         Write-Subject 'Invoke-Tests' "fast ui standard source scan (W2/W3/W8), kit theme resource keys, kit colour literals and kit package consumption; $(Get-TreeLabel $root)"
@@ -99,12 +100,18 @@ if ($Fast) {
         $checks = @(
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-FileDoCli.ps1')
         )
+    } elseif ($Area -eq 'release') {
+        Write-Subject 'Invoke-Tests' "fast offline release visual-gate regression; $(Get-TreeLabel $root)"
+        $checks = @(
+            Invoke-ChildCheck (Join-Path $root 'tests\Integration\ReleaseVisualGate.ps1')
+        )
     } else {
-        Write-Subject 'Invoke-Tests' "fast engineering placement, documentation and contract pointers; $(Get-TreeLabel $root)"
+        Write-Subject 'Invoke-Tests' "fast engineering placement, documentation, contract pointers and scheduled kit neutrality; $(Get-TreeLabel $root)"
         $checks = @(
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-CheckPlacement.ps1')
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-DocRegistry.ps1')
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-ContractPointers.ps1')
+            Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-ScheduledKitNeutral.ps1')
         )
     }
     $code = if (@($checks | Where-Object { $_.Code -eq 1 }).Count) { 1 } elseif (@($checks | Where-Object { $_.Code -ne 0 }).Count) { 2 } else { 0 }

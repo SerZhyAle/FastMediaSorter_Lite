@@ -23,7 +23,7 @@ Public Class ScheduledRemoteUiTests
     Public Sub ScheduledPage_AddsRemoteToolbarButton_AndKeepsHeaderButtonsUnchanged()
         Using SceneLanguage.Apply("en")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
-            Dim page As ListPage = ScheduledPage.Build(ctx)
+            Dim page As ListPage = ScheduledPage.Build(ctx.Scheduled)
             Assert.Equal({"managerSchedJournal", "managerSchedOpenShare"},
                          page.Commands.Select(Function(c) c.Id).ToArray())
             Dim list = DirectCast(page.List, ListSpec(Of ScheduledListRow))
@@ -45,7 +45,7 @@ Public Class ScheduledRemoteUiTests
                 New ExchangeDeviceRecord() {phone, watch},
                 Sub(d) picked = d)
             Dim row As ChoiceSetting = DirectCast(dlg.Groups(0).Rows.Single(Function(r) r.Id = "remote-device-id"), ChoiceSetting)
-            Dim ids As String() = row.Choices.Invoke().Select(Function(c) c.Value).ToArray()
+            Dim ids As String() = row.Choices.Invoke().Select(Function(c) c.Id).ToArray()
             Assert.Equal({"dev-phone", "dev-watch"}, ids)
 
             dlg.Draft.SetValue("remote-device-id", "dev-watch")
@@ -85,14 +85,15 @@ Public Class ScheduledRemoteUiTests
             editor.Draft.SetValue("conflict", "keep-both")
             Dim keepBothResult As DraftResult = Await editor.Save.Invoke(editor.Draft, CancellationToken.None)
             Assert.False(keepBothResult.IsApplied)
-            Assert.Contains("duplicate-file rule (keep both)", keepBothResult.Message)
-            Assert.DoesNotContain("definition.conflict", keepBothResult.Message)
+            Assert.Contains("duplicate-file rule (keep both)", keepBothResult.Issues.Single().Message)
+            Assert.DoesNotContain("definition.conflict", keepBothResult.Issues.Single().Message)
 
             editor.Draft.SetValue("action", "archive")
+            editor.Draft.SetValue("conflict", "skip")
             editor.Draft.SetValue("verify-before-delete", True)
             Dim verifyResult As DraftResult = Await editor.Save.Invoke(editor.Draft, CancellationToken.None)
             Assert.False(verifyResult.IsApplied)
-            Assert.Contains("verify before deleting originals", verifyResult.Message)
+            Assert.Contains("verify before deleting originals", verifyResult.Issues.Single().Message)
 
             editor.Draft.SetValue("action", "copy")
             editor.Draft.SetValue("conflict", "skip")

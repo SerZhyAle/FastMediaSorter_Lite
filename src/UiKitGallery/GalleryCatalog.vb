@@ -84,7 +84,9 @@ Public NotInheritable Class GalleryCatalog
                     .Entries = New NavEntry() {
                         RowPages.CollapsibleGroup(),
                         RowPages.SettingRow(),
-                        RowPages.ApplyModes()
+                        RowPages.ApplyModes(),
+                        RowPages.ResetThisPage(),
+                        RowPages.SettingsTransfer()
                     }
                 },
                 New NavSection("s3", "Editors") With {

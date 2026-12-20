@@ -110,7 +110,8 @@ function Assert-InstallerStageComplete {
         [Parameter(Mandatory)][string]$Stage,
         [Parameter(Mandatory)][string]$Version,
         [Parameter(Mandatory)][ValidateSet('none', 'fast', 'best')][string]$OcrModels,
-        [Parameter(Mandatory)][bool]$Exchange
+        [Parameter(Mandatory)][bool]$Exchange,
+        [switch]$SkipFileDoVerbCheck
     )
     $remedy = "Run scripts\Build-Installer.ps1 -Version $Version with the intended payload options, then retry."
     if (-not (Test-Path -LiteralPath $Stage -PathType Container)) { throw "The User stage '$Stage' does not exist. $remedy" }
@@ -118,7 +119,8 @@ function Assert-InstallerStageComplete {
         Assert-InstallerExeVersion -Stage $Stage -Relative $exe -Version $Version -Remedy $remedy
     }
 
-    $sharing = @('companion\fms-share-worker.exe', 'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json')
+    $sharing = @('companion\fms-share-worker.exe', 'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json',
+                 'filedo\filedo.carried', 'filedo\LICENSE', 'filedo\THIRD-PARTY-NOTICES.txt')
     foreach ($rel in $sharing) {
         if (-not (Test-Path -LiteralPath (Join-Path $Stage $rel) -PathType Leaf)) { throw "Missing $rel in the User stage '$Stage'. $remedy" }
     }
@@ -126,6 +128,17 @@ function Assert-InstallerStageComplete {
     if ($record -notmatch '^([a-fA-F0-9]{64})\s+\*?filedo\.exe$' -or
         (Get-FileDoSha256 -Path (Join-Path $Stage 'filedo\filedo.exe') -Upper) -ne $Matches[1]) {
         throw "The FileDO checksum is invalid in the User stage '$Stage'. $remedy"
+    }
+
+    # FMSWIN-0975: the staged tool stays unpinned, so the build itself proves it speaks
+    # every verb the programs call before anything is packaged. Fixture stages carry a
+    # non-runnable blob and pass -SkipFileDoVerbCheck (parity test only); real packagers
+    # never skip.
+    if (-not $SkipFileDoVerbCheck) {
+        & (Join-Path $PSScriptRoot '..\Test-FileDoPayloadVerbs.ps1') -FileDoDir (Join-Path $Stage 'filedo')
+        if ($LASTEXITCODE -ne 0) {
+            throw "The staged FileDO in '$Stage' does not advertise every verb the programs call (exit $LASTEXITCODE). $remedy"
+        }
     }
 
     $map = Get-InstallerComponentMap
@@ -158,9 +171,10 @@ function New-InstallerPayloadManifest {
         [Parameter(Mandatory)][string]$Stage,
         [Parameter(Mandatory)][string]$Version,
         [Parameter(Mandatory)][ValidateSet('none', 'fast', 'best')][string]$OcrModels,
-        [Parameter(Mandatory)][bool]$Exchange
+        [Parameter(Mandatory)][bool]$Exchange,
+        [switch]$SkipFileDoVerbCheck
     )
-    Assert-InstallerStageComplete -Stage $Stage -Version $Version -OcrModels $OcrModels -Exchange $Exchange
+    Assert-InstallerStageComplete -Stage $Stage -Version $Version -OcrModels $OcrModels -Exchange $Exchange -SkipFileDoVerbCheck:$SkipFileDoVerbCheck
     $root = (Resolve-Path -LiteralPath $Stage).Path.TrimEnd('\')
     $hashMap = Get-FileDoDirSha256Map -Path $root -Upper
     $files = foreach ($rel in (Get-InstallerStageRelativePaths -Stage $root | Sort-Object)) {

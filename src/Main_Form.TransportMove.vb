@@ -21,7 +21,11 @@ Imports System.Windows.Forms
 ' held slider does.
 Partial Public Class Main_Form
 
-    ''' <summary>The bar's move handle (L0281 T-5b): the last stop of the bar's ring, after "more".</summary>
+    ''' <summary>The transport bar's name in the shared pin algebra (FMSWIN-0984): the bar answers
+    ''' <see cref="ChromeAutoHide.OwnPin"/> explicitly, never through the status fallback.</summary>
+    Private Const Transport_Panel_Name As String = "chrome_Transport"
+
+    ''' <summary>The bar's move handle (L0281 T-5b): the ring's stop after "more", before the pin.</summary>
     Private WithEvents btn_Video_Move As NonFocusButton
 
     ''' <summary>The pointer is down on the handle (it may still become a click).</summary>

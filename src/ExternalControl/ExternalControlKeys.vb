@@ -168,6 +168,11 @@ Public NotInheritable Class ExternalControlKeys
     ''' has no such line.</summary>
     Public Const OutcomeTimeout As String = "timeout"
 
+    ''' <summary>The outcome words of `device ask` (FMSWIN-0909, REMOTE-CONTROL rule 30). Controller only, as
+    ''' <see cref="OutcomeTimeout"/>: this program is no target of `device ask`, so its log never carries them.</summary>
+    Public Const OutcomeNoReply As String = "no-reply"
+    Public Const OutcomeAskWithdrawn As String = "ask-withdrawn"
+
     ''' <summary>Every key the dual-role window shows (WINDOW.md 0.11 section 6: the target rows T1 to T5, then the
     ''' controller rows C1 to C3), in the order of the catalog's table.</summary>
     Public Shared ReadOnly TargetKeys As IReadOnlyList(Of String) = New List(Of String)({

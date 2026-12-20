@@ -42,7 +42,11 @@ Friend Module ShareManagerCommandClient
         OlderCopy
         NoTarget
         NoAnswer
+        Elevation
     End Enum
+
+    Private Const ErrorAccessDenied As Integer = 5
+    Private Const AccessDeniedAnswer As Integer = -2
 
     <DllImport("user32.dll", EntryPoint:="FindWindowW", ExactSpelling:=True, CharSet:=CharSet.Unicode, SetLastError:=True)>
     Private Function FindWindowW(lpClassName As String, lpWindowName As String) As IntPtr
@@ -136,6 +140,12 @@ Friend Module ShareManagerCommandClient
             Return True
         End If
 
+        Dim askRefusal As ParseRefusal = Nothing
+        If Not ShareManagerAskCli.ValidateArguments(parsed, askRefusal) Then
+            exitCode = Emit(CommandResponse.ForReason(requestId, askRefusal.Reason, ShareManagerCommandText.ForRefusal(askRefusal)), wantsJson, resultPath, parsed.Spec.Name)
+            Return True
+        End If
+
         Dim remoteSchedRefusal As ParseRefusal = Nothing
         If Not ShareManagerRemoteScheduleCli.ValidateArguments(parsed, remoteSchedRefusal, Environment.CurrentDirectory) Then
             exitCode = Emit(CommandResponse.ForReason(requestId, remoteSchedRefusal.Reason, ShareManagerCommandText.ForRefusal(remoteSchedRefusal)), wantsJson, resultPath, parsed.Spec.Name)
@@ -171,6 +181,17 @@ Friend Module ShareManagerCommandClient
                                            Math.Max(ShareManagerFileCli.ClientWaitBoundMs(parsed),
                                                     ShareManagerRemoteScheduleCli.ClientWaitBoundMs(parsed)))
         Dim deadlineMs As Long = CommandRequest.MonotonicMs() + waitBoundMs
+        ' FMSWIN-0980: a same-user manager in another Windows session already holds the account
+        ' connection, and its window is unreachable from here (no cold start can merge it). Answer
+        ' that it runs elsewhere instead of starting a second connection for the same device.
+        ' This return sits ahead of every StartDetached: the already-running path never starts one.
+        If mayStart AndAlso CrossSessionGuard.SameUserCopyInOtherSession() AndAlso
+           ColdStartHandOff.Observe(Program.MutexName) = InstanceState.None Then
+            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Busy,
+                                                      ShareManagerCommandText.AlreadyRunningInAnotherSession()),
+                            wantsJson, resultPath, parsed.Spec.Name)
+            Return True
+        End If
         Dim startManager As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
             Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, Program.TrayFlag, ColdStartHandOff.MarkPlain))
         If mayStart AndAlso Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode, parsed.Spec.Name) Then Return True
@@ -193,6 +214,10 @@ Friend Module ShareManagerCommandClient
             Case Delivery.NoAnswer
                 exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
                                                           ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
+                Return True
+            Case Delivery.Elevation
+                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Elevation,
+                                                          ShareManagerCommandText.ForReason(CommandReasons.Elevation)), wantsJson, Nothing, parsed.Spec.Name)
                 Return True
         End Select
 
@@ -242,6 +267,10 @@ Friend Module ShareManagerCommandClient
                     Case "schedule history"
                         ' Reads the journal files and answers: no tray, no window, no scheduler, nothing runs (ticket L0345).
                         Return Emit(ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed), wantsJson,
+                                    If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing), parsed.Spec.Name)
+                    Case "file received-folder"
+                        ' Reads the one setting and answers: no tray, no window, no worker (ticket FMSWIN-0922).
+                        Return Emit(ShareManagerObserve.ReceivedFolderResponse(request.RequestId), wantsJson,
                                     If(resultPath IsNot Nothing, SafeFullPath(resultPath), Nothing), parsed.Spec.Name)
                     Case "exchange status"
                         ' No manager means no agent and no queue: whether an account is set up, read from disk, state stopped, nothing waiting.
@@ -333,6 +362,7 @@ Friend Module ShareManagerCommandClient
                 End Try
                 Dim answer As Integer = SendOnce(hwnd, payload, remaining)
                 If answer = 1 Then Return Delivery.Delivered
+                If answer = AccessDeniedAnswer Then Return Delivery.Elevation
                 If answer = CommandBounds.LateAnswer Then Return Delivery.NoAnswer
                 If answer = 0 Then Return Delivery.OlderCopy
             End If
@@ -353,7 +383,10 @@ Friend Module ShareManagerCommandClient
             Dim result As IntPtr = IntPtr.Zero
             Dim sent As Boolean = SendMessageTimeoutW(hwnd, Program.WM_COPYDATA, IntPtr.Zero, cds, SMTO_ABORTIFHUNG,
                                                       CUInt(Math.Max(1, timeoutMs)), result) <> IntPtr.Zero
-            If Not sent Then Return -1
+            If Not sent Then
+                If Marshal.GetLastWin32Error() = ErrorAccessDenied Then Return AccessDeniedAnswer
+                Return -1
+            End If
             If result.ToInt64() = CommandBounds.LateAnswer Then Return CommandBounds.LateAnswer
             Return If(result.ToInt64() = 1L, 1, 0)
         Catch ex As Exception

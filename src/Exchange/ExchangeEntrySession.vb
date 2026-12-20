@@ -38,7 +38,9 @@ Friend NotInheritable Class ExchangeEntrySession
     Private _session As ExchangeControlSession
     Private _cts As CancellationTokenSource
     Private _run As Task
+    Private _adoptedReady As Task
     Private _leases As Integer
+    Private _closeCompletion As TaskCompletionSource
     Private _idleState As ExchangeAgentState = ExchangeAgentState.Stopped
     Private _idleReason As String = ""
     Private _disposed As Boolean
@@ -48,6 +50,7 @@ Friend NotInheritable Class ExchangeEntrySession
     Private ReadOnly _declarationGate As New ExchangeKeyUpgradeGate()
     ''' <summary>The old stream is gone and the new one is being enrolled: nobody may start another session meanwhile.</summary>
     Private _swapping As Boolean
+    Private _swapCompletion As TaskCompletionSource
     Private _trust As IExchangeSealedTrustStore
 
     ''' <summary>Longest an access request waits for the session and for a producer to seal to this device. A test shortens it.</summary>
@@ -81,7 +84,7 @@ Friend NotInheritable Class ExchangeEntrySession
     ''' <summary>A hold on the session: it opens with the first lease and closes (with `bye`) when the last one is disposed.</summary>
     Friend Function Lease() As IDisposable
         SyncLock _gate
-            If _disposed Then Return New LeaseToken(Nothing)
+            If _disposed OrElse _closeCompletion IsNot Nothing Then Return New LeaseToken(Nothing)
             _leases += 1
             If _session Is Nothing AndAlso Not _swapping Then StartLocked()
         End SyncLock
@@ -107,7 +110,7 @@ Friend NotInheritable Class ExchangeEntrySession
         Dim stopIt As Boolean
         SyncLock _gate
             If _leases > 0 Then _leases -= 1
-            stopIt = _leases = 0 AndAlso _session IsNot Nothing
+            stopIt = _leases = 0 AndAlso (_session IsNot Nothing OrElse _closeCompletion IsNot Nothing)
         End SyncLock
         If stopIt Then
             Dim t As Task = StopAsync()
@@ -145,7 +148,26 @@ Friend NotInheritable Class ExchangeEntrySession
         _session = session
         _cts = New CancellationTokenSource()
         Dim cts As CancellationTokenSource = _cts
-        _run = Task.Run(Function() session.RunAsync(cts.Token, adopted))
+        If adopted Is Nothing Then
+            _run = Task.Run(Function() session.RunAsync(cts.Token))
+            Return
+        End If
+
+        ' The adopted stream is already authenticated. Close can arrive before its writer is installed.
+        Dim ready As New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+        Dim markReady As EventHandler = Sub(sender, args)
+                                            If session.State = ExchangeAgentState.Online Then ready.TrySetResult()
+                                        End Sub
+        AddHandler session.StateChanged, markReady
+        _adoptedReady = ready.Task
+        _run = Task.Run(Async Function()
+                            Try
+                                Await session.RunAsync(cts.Token, adopted).ConfigureAwait(False)
+                            Finally
+                                RemoveHandler session.StateChanged, markReady
+                                ready.TrySetResult()
+                            End Try
+                        End Function)
     End Sub
 
     ''' <summary>The hooks the program's factory (<see cref="ExchangeConsumerPorts.SessionHooks"/>) makes for a session of this entry, or Nothing
@@ -179,24 +201,46 @@ Friend NotInheritable Class ExchangeEntrySession
         Dim session As ExchangeControlSession
         Dim cts As CancellationTokenSource
         Dim run As Task
+        Dim adoptedReady As Task
+        Dim swap As Task
+        Dim completion As TaskCompletionSource
         SyncLock _gate
             If _leases > 0 Then Return
+            completion = _closeCompletion
+            If completion IsNot Nothing Then
+                If _disposed Then Return
+                _disposed = True
+            End If
+            swap = _swapCompletion?.Task
             session = _session
             cts = _cts
             run = _run
+            adoptedReady = _adoptedReady
+            _adoptedReady = Nothing
             _session = Nothing
             _cts = Nothing
             _run = Nothing
             _idleState = ExchangeAgentState.Stopped
             _idleReason = ""
         End SyncLock
-        If session Is Nothing Then Return
         Try
-            Await session.SayByeAsync().ConfigureAwait(False)
-        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is ObjectDisposedException
+            If session IsNot Nothing Then
+                If completion IsNot Nothing AndAlso adoptedReady IsNot Nothing Then Await adoptedReady.ConfigureAwait(False)
+                Try
+                    Await session.SayByeAsync().ConfigureAwait(False)
+                Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is ObjectDisposedException
+                End Try
+                Await EndLoopAsync(session, cts, run).ConfigureAwait(False)
+            End If
+            If completion IsNot Nothing Then
+                If swap IsNot Nothing Then Await swap.ConfigureAwait(False)
+                If _ports.CommandSwitch IsNot Nothing Then RemoveHandler _ports.CommandSwitch.Changed, AddressOf OnCommandSwitchChanged
+            End If
+            WakeWaiters()
+            completion?.TrySetResult()
+        Catch ex As Exception When completion IsNot Nothing
+            completion.TrySetException(ex)
         End Try
-        Await EndLoopAsync(session, cts, run).ConfigureAwait(False)
-        WakeWaiters()
     End Function
 
     ''' <summary>The session's loop ends, bounded, and the session is let go of.</summary>
@@ -351,24 +395,29 @@ Friend NotInheritable Class ExchangeEntrySession
         ' the old stream goes first and without `bye`: to the server this device stays what it was until `enrolled`
         Dim oldCts As CancellationTokenSource
         Dim oldRun As Task
+        Dim swap As New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
         SyncLock _gate
             If Not Object.ReferenceEquals(session, _session) Then Return False
             oldCts = _cts
             oldRun = _run
+            _adoptedReady = Nothing
             _session = Nothing
             _cts = Nothing
             _run = Nothing
             _swapping = True
+            _swapCompletion = swap
             _idleState = ExchangeAgentState.Online      ' a moment of the same connection, not an outage the view should show
             _idleReason = ""
         End SyncLock
         Dim adopted As ExchangeOpenResult = Nothing
+        Dim resumeTask As Task
         Try
             Await EndLoopAsync(session, oldCts, oldRun).ConfigureAwait(False)
             adopted = Await EnrollWithKeyAsync(options, pairing.Code, description).ConfigureAwait(False)
         Finally
-            ResumeAfterSwap(adopted)
+            resumeTask = ResumeAfterSwapAsync(adopted, swap)
         End Try
+        Await resumeTask.ConfigureAwait(False)
         Return adopted IsNot Nothing
     End Function
 
@@ -396,23 +445,28 @@ Friend NotInheritable Class ExchangeEntrySession
 
     ''' <summary>The swap is over. With somebody still interested the session starts again - on the stream `enroll` opened, or on the kept token;
     ''' with nobody the new stream says `bye` and goes (rule 8).</summary>
-    Private Sub ResumeAfterSwap(adopted As ExchangeOpenResult)
-        Dim toClose As ExchangeOpenResult = Nothing
-        SyncLock _gate
-            _swapping = False
-            If _disposed OrElse _leases = 0 Then
-                _idleState = ExchangeAgentState.Stopped
-                _idleReason = ""
-                toClose = adopted
-            Else
-                StartLocked(adopted)
-            End If
-        End SyncLock
-        If toClose IsNot Nothing Then
-            Dim t As Task = SayByeAndCloseAsync(toClose)
-        End If
-        WakeWaiters()
-    End Sub
+    Private Async Function ResumeAfterSwapAsync(adopted As ExchangeOpenResult, swap As TaskCompletionSource) As Task
+        Try
+            Dim toClose As ExchangeOpenResult = Nothing
+            SyncLock _gate
+                _swapping = False
+                If _disposed OrElse _leases = 0 Then
+                    _idleState = ExchangeAgentState.Stopped
+                    _idleReason = ""
+                    toClose = adopted
+                Else
+                    StartLocked(adopted)
+                End If
+            End SyncLock
+            If toClose IsNot Nothing Then Await SayByeAndCloseAsync(toClose).ConfigureAwait(False)
+            WakeWaiters()
+        Finally
+            SyncLock _gate
+                If Object.ReferenceEquals(_swapCompletion, swap) Then _swapCompletion = Nothing
+            End SyncLock
+            swap.TrySetResult()
+        End Try
+    End Function
 
     Private Shared Async Function SayByeAndCloseAsync(opened As ExchangeOpenResult) As Task
         Using opened
@@ -476,6 +530,24 @@ Friend NotInheritable Class ExchangeEntrySession
             If _waiter Is Nothing Then _waiter = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
             Return _waiter
         End SyncLock
+    End Function
+
+    ''' <summary>FMSWIN-0902: the current directory with this device's own records, Nothing before the first one.</summary>
+    Friend Function FullSnapshot() As ExchangeDirectorySnapshot
+        Dim session As ExchangeControlSession = Current()
+        If session Is Nothing OrElse Not session.Model.HasSnapshot Then Return Nothing
+        Return session.Model.Snapshot()
+    End Function
+
+    ''' <summary>Releases the kit's lease and waits for goodbye and shutdown after the remaining leases end.</summary>
+    Friend Function CloseAsync(lease As IDisposable) As Task
+        Dim completion As TaskCompletionSource
+        SyncLock _gate
+            If _closeCompletion Is Nothing Then _closeCompletion = New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+            completion = _closeCompletion
+        End SyncLock
+        lease.Dispose()
+        Return completion.Task
     End Function
 
     Private Function Current() As ExchangeControlSession

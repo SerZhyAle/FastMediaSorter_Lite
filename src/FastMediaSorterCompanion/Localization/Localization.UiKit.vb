@@ -89,11 +89,6 @@ Partial Public NotInheritable Class Localization
             "Altro", "Más", "Plus",
             "Mais", "المزيد", "और",
             "আরও", "مزید", "更多")
-        Add("Обзор..",
-            "Browse..", "Огляд..", "Durchsuchen..",
-            "Sfoglia..", "Examinar..", "Parcourir..",
-            "Procurar..", "استعراض..", "ब्राउज़ करें..",
-            "ব্রাউজ করুন..", "براؤز کریں..", "浏览..")
         Add("Копировать",
             "Copy", "Копіювати", "Kopieren",
             "Copia", "Copiar", "Copier",
@@ -196,16 +191,6 @@ Partial Public NotInheritable Class Localization
             "impostato", "definido", "défini",
             "definido", "معيَّن", "सेट है",
             "সেট করা আছে", "مقرر ہے", "已设置")
-        Add("Открыть в Проводнике",
-            "Open in Explorer", "Відкрити в Провіднику", "Im Explorer öffnen",
-            "Apri in Esplora file", "Abrir en el Explorador", "Ouvrir dans l'Explorateur",
-            "Abrir no Explorador", "فتح في المستكشف", "एक्सप्लोरर में खोलें",
-            "এক্সপ্লোরারে খুলুন", "ایکسپلورر میں کھولیں", "在资源管理器中打开")
-        Add("Путь не найден",
-            "Path not found", "Шлях не знайдено", "Pfad nicht gefunden",
-            "Percorso non trovato", "Ruta no encontrada", "Chemin introuvable",
-            "Caminho não encontrado", "المسار غير موجود", "पथ नहीं मिला",
-            "পথ পাওয়া যায়নি", "راستہ نہیں ملا", "未找到路径")
         Add("Значение не распознано",
             "Value not recognized", "Значення не розпізнано", "Wert nicht erkannt",
             "Valore non riconosciuto", "Valor no reconocido", "Valeur non reconnue",

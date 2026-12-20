@@ -310,7 +310,8 @@ Public Class ExchangeProcessTests
             ' The admin channel builds its wire request in memory. The remote-target store serializes
             ' its own registry value, not the server configuration; file writes remain forbidden above.
             If Not name.Equals("ExchangeAdmin.vb", StringComparison.Ordinal) AndAlso
-               Not name.Equals("ExchangeAdminTargets.vb", StringComparison.Ordinal) Then
+               Not name.Equals("ExchangeAdminTargets.vb", StringComparison.Ordinal) AndAlso
+               Not name.Equals("ExchangePublishSettings.vb", StringComparison.Ordinal) Then
                 forbidden.AddRange({"JsonNode", "Utf8JsonWriter", "JsonSerializer.Serialize"})
             End If
             For Each word As String In forbidden

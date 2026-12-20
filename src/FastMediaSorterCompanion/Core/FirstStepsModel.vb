@@ -50,6 +50,15 @@ Friend Module FirstStepsModel
     Friend Const StepExchangeAccountId As String = "step.exchange-account"
     Friend Const StepExchangeServerId As String = "step.exchange-server"
 
+    Friend Function AutostartIsDone(facts As StepFacts) As Boolean
+        Dim f As StepFacts = If(facts, New StepFacts())
+        Return f.AutostartOn OrElse f.AutostartPackaged
+    End Function
+
+    Friend Function AutostartCommandIsVisible(facts As StepFacts) As Boolean
+        Return Not AutostartIsDone(facts)
+    End Function
+
     ''' <summary>The steps drawn for <paramref name="parts"/> and <paramref name="facts"/> in declaration order
     ''' (structure/sm-shell.md 6.2 and 6.3b).</summary>
     Friend Function StepsFor(parts As Func(Of String, Boolean), facts As StepFacts) As IReadOnlyList(Of FirstStep)

@@ -352,12 +352,12 @@ Public Class ExchangePublishPlanTests
     End Sub
 
     Private Shared Sub InEnglish(act As Action)
-        Dim previous As String = Localization.CurrentLanguage
+        Dim previous As String = Localization.CurrentCode
         Try
-            Localization.SetLanguage("en")
+            Localization.CurrentCode = "en"
             act()
         Finally
-            Localization.SetLanguage(previous)
+            Localization.CurrentCode = previous
         End Try
     End Sub
 

@@ -415,7 +415,7 @@ Public Class ExternalControlWordsTests
             Cells("device restart", "Restart", "Перезагрузить", "Перезавантажити"),
             Cells("device shutdown", "Shut down", "Выключить", "Вимкнути"),
             Cells("device ring", "Ring", "Подать звонок", "Подзвонити"),
-            Cells("device message", "Show a message", "Показать сообщение", "Показати повідомлення"),
+            Cells("device notify", "Show a message", "Показать сообщение", "Показати повідомлення"),
             Cells("device screenshot", "Screenshot", "Снимок экрана", "Знімок екрана"),
             Cells("device dnd-set", "Do not disturb", "Не беспокоить", "Не турбувати"),
             Cells("show", "Show the window", "Показать окно", "Показати вікно"),

@@ -84,7 +84,14 @@ Friend NotInheritable Class ExchangeConnectFlow
     Public Shared Async Function RunAsync(inputText As String, login As String, password As String, pinOfEntry As String,
                                           deviceName As String, ports As ExchangeConsumerPorts,
                                           confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeConnectResult)
-        Dim input As ExchangeConnectInput = ExchangeConnectInput.Classify(inputText)
+        Return Await RunClassifiedAsync(ExchangeConnectInput.Classify(inputText), login, password, pinOfEntry, deviceName,
+                                        ports, confirmTrust, ct).ConfigureAwait(False)
+    End Function
+
+    ''' <summary><see cref="RunAsync"/> over an input that is already classified (a file's or a picture's content).</summary>
+    Public Shared Async Function RunClassifiedAsync(input As ExchangeConnectInput, login As String, password As String, pinOfEntry As String,
+                                                    deviceName As String, ports As ExchangeConsumerPorts,
+                                                    confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeConnectResult)
         If Not input.IsUsable Then
             Return New ExchangeConnectResult(ExchangeConnectResultKind.InputRefused, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If

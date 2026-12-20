@@ -182,7 +182,7 @@ Public Class ScheduledEngineTests
             File.WriteAllText(Path.Combine(op.Source.Path, "a.txt"), "A")
             op.Record.NextRunAt = At(13, 3, 0)
             kit.Seed(op)
-            ScheduledSettings.Paused = True
+            Assert.True(kit.Store.WritePaused(True))
             kit.Engine.Start()
             Idle(kit)
 
@@ -195,7 +195,7 @@ Public Class ScheduledEngineTests
             Assert.Single(kit.Timers.Live)
             Assert.Equal(At(14, 3, 0), kit.Engine.TryGet("aaa").Record.NextRunAt)
             Assert.Null(kit.Engine.TryGet("aaa").Record.LastRunAt)
-            Assert.Empty(kit.Journal.ReadRecent())
+            Assert.Equal("resumed", Assert.Single(kit.Journal.ReadRecent()).Code)
         End Using
     End Sub
 
@@ -247,6 +247,56 @@ Public Class ScheduledEngineTests
             Assert.True(File.Exists(Path.Combine(b.Destination.Path, "b.txt")))
             Assert.False(File.Exists(Path.Combine(c.Destination.Path, "c.txt")))
             Assert.Equal(ScheduledTrigger.RunAll, kit.Engine.TryGet("aaa").Record.LastTrigger)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Run_all_skips_an_operation_removed_elsewhere_before_the_next_poll()
+        Using kit As New Kit(At(13, 10, 0))
+            Dim a As ScheduledOperation = kit.CopyOp("aaa")
+            Dim b As ScheduledOperation = kit.CopyOp("bbb")
+            File.WriteAllText(Path.Combine(a.Source.Path, "a.txt"), "A")
+            File.WriteAllText(Path.Combine(b.Source.Path, "b.txt"), "B")
+            kit.Seed(a)
+            kit.Seed(b)
+            kit.Engine.Start()
+            ' A non-host removes bbb straight in the store; no poll runs before the run-all below.
+            Dim other As New ScheduledStore(kit.Store.FolderPath)
+            other.Delete("bbb")
+            Assert.NotNull(kit.Engine.TryGet("bbb"))
+            Dim batch As System.Threading.Tasks.Task(Of System.Collections.Generic.List(Of ScheduledRunResult)) = Nothing
+            Dim queued As Integer = 0
+            Assert.Equal(TriggerOutcome.Started, kit.Engine.RunAllNowTracked(batch, queued))
+            Assert.Equal(1, queued)
+            batch.GetAwaiter().GetResult()
+            Idle(kit)
+            Assert.True(File.Exists(Path.Combine(a.Destination.Path, "a.txt")))
+            Assert.False(File.Exists(Path.Combine(b.Destination.Path, "b.txt")))
+            Assert.Null(kit.Engine.TryGet("bbb"))
+            Dim ignored As System.Threading.Tasks.Task(Of ScheduledRunResult) = Nothing
+            Assert.Equal(TriggerOutcome.NotFound, kit.Engine.RunNowTracked("bbb", ignored))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub RunNow_rearms_an_edited_schedule_before_the_next_poll()
+        Using kit As New Kit(At(13, 10, 0))
+            Dim op As ScheduledOperation = kit.CopyOp("aaa")
+            op.IntervalMinutes = 7 * 24 * 60
+            kit.Seed(op)
+            kit.Engine.Start()
+            Assert.Equal(At(20, 3, 0), kit.Engine.TryGet("aaa").Record.NextRunAt)
+            ' Another window edits the schedule through its own store handle; no poll runs before the manual run.
+            Dim other As New ScheduledStore(kit.Store.FolderPath)
+            Dim edited As ScheduledOperation = other.TryLoad("aaa")
+            edited.IntervalMinutes = 15
+            Assert.Equal(ScheduledSaveOutcome.Saved, other.SaveDefinition(edited))
+            Assert.Equal(TriggerOutcome.Started, kit.Engine.RunNow("aaa"))
+            Idle(kit)
+            Dim after As ScheduledOperation = kit.Engine.TryGet("aaa")
+            Assert.Equal(At(13, 10, 15), after.Record.NextRunAt)
+            Assert.Single(kit.Timers.Live)
+            Assert.Equal(TimeSpan.FromMinutes(15), kit.Timers.Live(0).Due)
         End Using
     End Sub
 

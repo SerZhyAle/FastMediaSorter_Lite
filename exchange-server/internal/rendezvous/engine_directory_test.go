@@ -190,11 +190,14 @@ func TestPresenceKeepaliveWindowByeAndAReplacedControlStream(t *testing.T) {
 	if env.Dir.Counts().Online != 2 {
 		t.Fatal("a keepalive must extend the window")
 	}
-	// replaced control stream: carries everything over, and the old one is closed with no message
+	// replaced control stream: carries everything over, and the old one receives session-replaced before closing (DEVICE-EXCHANGE 1.41 item IJ)
 	old := prod.Control()
 	repl, err := prod.Online()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := old.Await(3*time.Second, wire.TypeSessionReplaced); err != nil {
+		t.Fatalf("the replaced control stream must receive session-replaced: %v", err)
 	}
 	select {
 	case <-old.Closed():
@@ -488,6 +491,11 @@ func TestSilentControlStreamReplacementAndOlderAbandonedStream(t *testing.T) {
 		t.Fatalf("hello 2: %v", err)
 	}
 	defer c2.Close()
+	if r, err := c1.Recv(3 * time.Second); err != nil {
+		t.Fatalf("replaced silent stream must receive session-replaced: %v", err)
+	} else if _, ok := r.(*wire.SessionReplaced); !ok {
+		t.Fatalf("want session-replaced on c1, got %T %+v", r, r)
+	}
 	if !readsEOF(c1.Conn, 3*time.Second) {
 		t.Fatal("a newer silent control stream must replace and close the older one")
 	}
@@ -516,6 +524,11 @@ func TestSilentControlStreamReplacementAndOlderAbandonedStream(t *testing.T) {
 		t.Fatalf("active control stream: %v", err)
 	}
 	defer active.Close()
+	if r, err := stale.Recv(3 * time.Second); err != nil {
+		t.Fatalf("superseded silent stream must receive session-replaced: %v", err)
+	} else if _, ok := r.(*wire.SessionReplaced); !ok {
+		t.Fatalf("want session-replaced on stale, got %T %+v", r, r)
+	}
 	if !readsEOF(stale.Conn, 3*time.Second) {
 		t.Fatal("an older silent stream superseded by a newer control stream must close")
 	}

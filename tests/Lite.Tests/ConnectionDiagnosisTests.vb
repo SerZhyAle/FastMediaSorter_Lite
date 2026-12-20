@@ -22,6 +22,16 @@ Public Class ConnectionDiagnosisTests
         "en", "ru", "uk", "de", "es", "fr", "it", "pt", "ar", "hi", "bn", "ur", "zh"
     }
 
+    Private NotInheritable Class TestLanguageHost
+        Inherits FmsWinExchangeHost
+
+        Public Overrides ReadOnly Property UiLanguage As String
+            Get
+                Return Localization.CurrentCode
+            End Get
+        End Property
+    End Class
+
     <Fact>
     Public Sub All15StepsHaveNonEmptyTextsInAll13Languages()
         Dim allSteps As ConnectionDiagnosisStep() = CType([Enum].GetValues(GetType(ConnectionDiagnosisStep)), ConnectionDiagnosisStep())
@@ -112,14 +122,15 @@ Public Class ConnectionDiagnosisTests
         New String() {"unanswered", "local", "operator", "The server did not answer.", "Сервер не ответил.", "Сервер не відповів."},
         New String() {"tls-failed", "local", "device-clock", "A protected connection could not be set up.", "Не удалось установить защищённое соединение.", "Не вдалося встановити захищене з'єднання."},
         New String() {"certificate-changed", "local", "certificate", "This server does not look like the one you connected to before.", "Этот сервер не похож на тот, к которому вы подключались раньше.", "Цей сервер не схожий на той, до якого ви підключалися раніше."},
-        New String() {"certificate-not-named", "local", "invitation", "This server did not match the certificate named in your invitation.", "Этот сервер не совпал с сертификатом, названным в вашем приглашении.", "Цей сервер не збігся з сертифікатом, названим у вашому запрошенні."},
+        New String() {"certificate-not-named", "local", "invitation", "This is not the server the connection was made for.", "Это не тот сервер, для которого сделано это подключение.", "Це не той сервер, для якого створено це підключення."},
         New String() {"empty-credential", "local", "-", "Enter the login and the password first.", "Сначала введите логин и пароль.", "Спочатку введіть логін і пароль."},
         New String() {"server-offline", "state", "pc-asleep", "The server is offline. What you added stays in the list.", "Сервер не в сети. Всё, что вы добавили, остаётся в списке.", "Сервер не в мережі. Усе, що ви додали, залишається в списку."},
         New String() {"resource-locked", "state", "-", "This folder is locked with a PIN. Enter the PIN to open it.", "Папка закрыта PIN-кодом. Введите PIN-код, чтобы открыть её.", "Папка закрита PIN-кодом. Введіть PIN-код, щоб відкрити її."},
         New String() {"clipboard-empty", "result", "-", "There is nothing in the clipboard on the server.", "Буфер на сервере пуст.", "Буфер на сервері порожній."},
         New String() {"share-paused", "state", "-", "Android paused sharing on this phone. It will continue when the app is opened on the phone.", "Android приостановил раздачу на этом телефоне. Она продолжится, когда на телефоне откроют приложение.", "Android призупинив роздачу на цьому телефоні. Вона продовжиться, коли на телефоні відкриють застосунок."},
+        New String() {"session-replaced", "state", "-", "This device is connected from another copy of the program. Close the other copy to restore the connection here.", "Это устройство подключено из другой копии программы. Закройте другую копию, чтобы восстановить связь здесь.", "Цей пристрій підключено з іншої копії програми. Закрийте іншу копію, щоб відновити зв'язок тут."},
         New String() {"e2e-missing", "state", "-", "This device cannot receive protected content yet, so nothing is sent to it through the server.", "Это устройство пока не умеет принимать защищённое содержимое, поэтому через сервер ему ничего не отправляется.", "Цей пристрій поки не вміє приймати захищений вміст, тому через сервер йому нічого не надсилається."},
-        New String() {"no-other-device", "state", "-", "No other device on your account can receive protected content.", "На вашей учётной записи пока нет другого устройства, которое могло бы принимать защищённое содержимое.", "На вашому обліковому записі поки немає іншого пристрою, який міг би приймати захищений вміст."},
+        New String() {"no-other-device", "state", "-", "You have no other device in this account yet. Sign in to it on another device first.", "В этом аккаунте пока нет других ваших устройств. Сначала войдите в него на другом устройстве.", "У цьому акаунті ще немає інших ваших пристроїв. Спочатку увійдіть у нього на іншому пристрої."},
         New String() {"e2e-missing-peer", "state", "-", "The device that has this content cannot send it protected yet, so nothing from it comes through the server.", "Устройство, на котором это содержимое, пока не умеет передавать его защищённым, поэтому через сервер от него ничего не приходит.", "Пристрій, на якому цей вміст, поки не вміє передавати його захищеним, тому через сервер від нього нічого не надходить."},
         New String() {"key-changed", "state", "-", "The protection key of this device has changed, so nothing is sent to it. Remove the device from the account and add it again.", "Ключ защиты этого устройства изменился, поэтому ему ничего не отправляется. Удалите устройство из аккаунта и добавьте его снова.", "Ключ захисту цього пристрою змінився, тому йому нічого не надсилається. Видаліть пристрій з акаунта й додайте його знову."},
         New String() {"server-no-e2e", "state", "operator", "This server cannot carry protected content, so folders, broadcasts and the clipboard do not go through it.", "Этот сервер не умеет передавать защищённое содержимое, поэтому папки, трансляции и буфер через него не идут.", "Цей сервер не вміє передавати захищений вміст, тому папки, трансляції й буфер через нього не йдуть."},
@@ -138,7 +149,7 @@ Public Class ConnectionDiagnosisTests
 
     <Fact>
     Public Sub EveryRowOfTheMessageTablesIsPinnedVerbatimWithItsKindAndStep()
-        Assert.Equal(49, MessageRows.Length)
+        Assert.Equal(50, MessageRows.Length)
         Dim seen As New HashSet(Of String)()
         For Each row As String() In MessageRows
             Dim code As String = row(0)
@@ -196,7 +207,7 @@ Public Class ConnectionDiagnosisTests
             "limit-reached-clipboard", "not-permitted", "declined", "timeout", "unsupported",
             "unreachable-server", "unreachable-device", "unanswered", "tls-failed", "certificate-changed", "certificate-not-named",
             "empty-credential", "server-offline", "resource-locked", "clipboard-empty",
-            "share-paused", "e2e-missing", "no-other-device", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "settings-not-addressed", "admin-disabled", "refused"
+            "share-paused", "session-replaced", "e2e-missing", "no-other-device", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "settings-not-addressed", "admin-disabled", "refused"
         }
 
         For Each code In codes
@@ -273,6 +284,31 @@ Public Class ConnectionDiagnosisTests
         Assert.Same(ConnectionDiagnosisMessages.Refused, ConnectionDiagnosisMessages.OfWire("settings-not-addressed"))
     End Sub
 
+    ''' <summary>DEVICE-EXCHANGE 1.41 section 65 item IL (FMSWIN-0981): `session-replaced` is a canonical Kind: state row
+    ''' (not a wire refusal reason) with verbatim EN/RU/UK text, distinct translations across all 13 shipped UI languages,
+    ''' no update prompt (item CK), and no smart quotes or placeholders.</summary>
+    <Fact>
+    Public Sub SessionReplacedHasItsOwnSentenceInEveryInterfaceLanguageAndIsNotAWireReason()
+        Dim english As String = ConnectionDiagnosisLocalization.GetMessageText("session-replaced", "en")
+        Assert.Equal("This device is connected from another copy of the program. Close the other copy to restore the connection here.", english)
+        For Each code As String In Localization.Codes.Concat(Locales13).Distinct()
+            Dim text As String = ConnectionDiagnosisLocalization.GetMessageText("session-replaced", code)
+            Assert.False(String.IsNullOrWhiteSpace(text), "session-replaced missing for " & code)
+            Assert.NotEqual("session-replaced", text)
+            If code <> "en" Then Assert.NotEqual(english, text)
+            Assert.DoesNotContain("{0}", text)
+            Assert.DoesNotContain(ChrW(&H201C).ToString(), text)
+            Assert.DoesNotContain(ChrW(&H201D).ToString(), text)
+            Assert.DoesNotContain("...", text)
+        Next
+        Assert.Equal(ConnectionDiagnosisKind.State, ConnectionDiagnosisMessages.SessionReplaced.Kind)
+        Assert.False(ConnectionDiagnosisMessages.SessionReplaced.StepValue.HasValue)
+        Assert.False(ConnectionDiagnosisMessages.SessionReplaced.IsWalked)
+        Assert.Same(ConnectionDiagnosisMessages.SessionReplaced, ConnectionDiagnosisMessages.OfCode("session-replaced"))
+        Assert.Same(ConnectionDiagnosisMessages.Refused, ConnectionDiagnosisMessages.OfWire("session-replaced"))
+        Assert.DoesNotContain("update", english, StringComparison.OrdinalIgnoreCase)
+    End Sub
+
     ''' <summary>DEVICE-EXCHANGE 1.3 amendment of 2026-10-17 (named by LIVE-BROADCAST 1.1): the one `format-unsupported` sentence, in the
     ''' language the program shows. English, Russian and Ukrainian are the catalog's words (pinned above); every other table language and
     ''' the four interface languages the table does not carry (ar, hi, bn, ur) have a sentence of their own, none a copy of the English one,
@@ -282,7 +318,9 @@ Public Class ConnectionDiagnosisTests
         Dim english As String = ConnectionDiagnosisLocalization.GetMessageText("format-unsupported", "en")
         Assert.Equal("This format is newer than this program supports. Nothing was imported. Use a compatible program.", english)
         Dim saved As String = Localization.CurrentCode
+        Dim savedHost As IExchangeHost = ExchangeHost.Current
         Try
+            ExchangeHost.Current = New TestLanguageHost()
             For Each code As String In Localization.Codes
                 Localization.CurrentCode = code
                 Dim text As String = ConnectionDiagnosisLocalization.FormatUnsupportedText()
@@ -292,6 +330,7 @@ Public Class ConnectionDiagnosisTests
                 If code <> "en" Then Assert.NotEqual(english, text)
             Next
         Finally
+            ExchangeHost.Current = savedHost
             Localization.CurrentCode = saved
         End Try
         For Each code As String In Locales13
@@ -342,14 +381,17 @@ Public Class ConnectionDiagnosisTests
     Public Sub CurrentLocaleFollowsTheProgramLanguageNotTheWindowsCulture()
         Dim savedCode As String = Localization.CurrentCode
         Dim savedCulture As CultureInfo = CultureInfo.CurrentUICulture
+        Dim savedHost As IExchangeHost = ExchangeHost.Current
         Try
             CultureInfo.CurrentUICulture = New CultureInfo("ru-RU")
+            ExchangeHost.Current = New TestLanguageHost()
             Localization.CurrentCode = "de"
             Assert.Equal("de", ConnectionDiagnosisLocalization.CurrentLocale())
             Localization.CurrentCode = "ar"
             Assert.Equal("ar", ConnectionDiagnosisLocalization.CurrentLocale())
             Assert.Equal(ConnectionDiagnosisLocalization.GetStepText(ConnectionDiagnosisStep.PcAsleep, "ar"), ConnectionDiagnosisLocalization.GetStepText(ConnectionDiagnosisStep.PcAsleep))
         Finally
+            ExchangeHost.Current = savedHost
             Localization.CurrentCode = savedCode
             CultureInfo.CurrentUICulture = savedCulture
         End Try

@@ -162,7 +162,7 @@ Friend NotInheritable Class HotkeyBindings
                              "back10", "forward10", "back100", "forward100", "chooseFile", "jumpToNumber"})
         add(AreaFiles, {"openContent", "renameFile", "deleteFile", "deletePermanent", "undo", "mediaMenu"})
         add(AreaView, {"rotateCw", "rotateCcw", "fullScreen", "imagePanel", "zoomIn", "zoomOut", "zoomFit", "zoomActual"})
-        add(AreaTools, {"ocrTranslate", "ocrAuto", "settings", "scheduledOperations", "help"})
+        add(AreaTools, {"ocrTranslate", "ocrAuto", "settings", "scheduledOperations", "saveSortingCheckpoint", "help"})
         add(AreaVideo, {"speedSlower", "speedFaster", "speedReset", "seekBackShort", "seekFwdShort", "seekBackMedium",
                         "seekFwdMedium", "seekBackLong", "seekFwdLong", "frameStep", "frameBack", "abLoop", "playPause",
                         "mute", "volumeUp", "volumeDown", "audioTrack", "subtitleTrack"})

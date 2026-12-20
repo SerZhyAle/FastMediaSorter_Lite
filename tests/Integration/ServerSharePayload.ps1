@@ -13,17 +13,26 @@ try {
     Set-Content -LiteralPath (Join-Path $source 'companion\fms-share-worker.exe') -Value 'worker'
     Set-Content -LiteralPath (Join-Path $source 'filedo\filedo.exe') -Value 'filedo'
     Set-Content -LiteralPath (Join-Path $source 'filedo\release.json') -Value '{}'
+    Set-Content -LiteralPath (Join-Path $source 'filedo\filedo.carried') -Value $null
+    Set-Content -LiteralPath (Join-Path $source 'filedo\LICENSE') -Value 'filedo licence'
+    Set-Content -LiteralPath (Join-Path $source 'filedo\THIRD-PARTY-NOTICES.txt') -Value 'filedo module notices'
+    New-Item -ItemType Directory -Path $target -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $target 'THIRD-PARTY-NOTICES.txt') -Value 'product notices'
     $hash = Get-FileDoSha256 -Path (Join-Path $source 'filedo\filedo.exe') -Upper
     Set-Content -LiteralPath (Join-Path $source 'filedo\filedo.sha256') -Value "$hash  filedo.exe"
 
     & $helper -UserStage $source -Destination $target
     foreach ($relative in @('FastMediaSorterCompanion.exe', 'companion\fms-share-worker.exe',
-                            'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json')) {
+                            'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json',
+                            'filedo\filedo.carried', 'filedo\LICENSE', 'filedo\THIRD-PARTY-NOTICES.txt')) {
         if ((Get-FileDoSha256 -Path (Join-Path $source $relative)) -ne
             (Get-FileDoSha256 -Path (Join-Path $target $relative))) {
             throw "Staged file differs: $relative"
         }
     }
+
+    $folded = Get-Content -LiteralPath (Join-Path $target 'THIRD-PARTY-NOTICES.txt') -Raw
+    if ($folded -notmatch '(?s)product notices.*filedo module notices') { throw 'The FileDO notices are not in the product notices.' }
 
     Set-Content -LiteralPath (Join-Path $source 'filedo\filedo.exe') -Value 'corrupt'
     $rejected = $false

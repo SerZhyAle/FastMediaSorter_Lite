@@ -387,7 +387,7 @@
         "label": "A scheduled operation that overwrites the free space of a local drive or folder with FileDO's fill and deletes what it wrote: chunk sizes 500/1000/2000/5000 MB, FileDO's reserve kept on the system volume, a stop that lets FileDO clean up, and a run-owned work folder that is removed after every run",
         "evidence": [
           "specification L0299",
-          "src/FastMediaSorterCompanion/Core/Scheduled/ScheduledFillFreeSpace.vb"
+          "src/ScheduledKit/Engine/ScheduledFillFreeSpace.vb"
         ],
         "surfaces": [
           "A",
@@ -404,7 +404,7 @@
         "evidence": [
           "specification L0298",
           "specification L0346",
-          "src/FastMediaSorterCompanion/Core/Scheduled/ScheduledBackup.vb"
+          "src/ScheduledKit/Engine/ScheduledBackup.vb"
         ],
         "surfaces": [
           "A",
@@ -450,8 +450,8 @@
         "label": "Scheduled file operations (copy, move, delete, archive on a timetable) in their own scheduling window and the Share Manager settings page; a viewer command with an assignable shortcut and the folder action with source prefill; installed together with the Share Manager",
         "evidence": [
           "CHANGELOG.md",
-          "src/FastMediaSorterCompanion/Ui/ScheduledWindow.vb",
-          "src/FastMediaSorterCompanion/Ui/Pages/ScheduledPage.vb"
+          "src/ScheduledKit/Ui/ScheduledWindow.vb",
+          "src/ScheduledKit/Ui/ScheduledPage.vb"
         ],
         "surfaces": [
           "A",
@@ -1071,10 +1071,10 @@
         "pattern": "Components: share scheduled",
         "what": "the scheduling component lays down the same Share Manager payload: one payload for both components, no separate package and no service (L0297)"
       },
-      "inno-filedo-unticked": {
+      "inno-filedo-fixed": {
         "file": "publishing/installer/FastMediaSorter.iss",
-        "pattern": "(?m)^Name: \"share\\\\filedo\";(?![^\\r\\n]*Types:)",
-        "what": "the FileDO child component has no Types, so it starts unticked"
+        "pattern": "(?m)^Name: \"share\\\\filedo\";[^\\r\\n]*Flags: fixed",
+        "what": "the FileDO child component is fixed in every type, so it installs with no choice"
       },
       "inno-full-first-type": {
         "file": "publishing/installer/FastMediaSorter.iss",
@@ -1111,10 +1111,10 @@
         "pattern": "Application Id=\"FastMediaSorterShareManager\"",
         "what": "the Store package carries the Share Manager as a second application"
       },
-      "msix-no-filedo": {
+      "msix-filedo": {
         "file": "publishing/msix/build-msix.ps1",
-        "pattern": "\\$notInThisPackageTrees = @\\([^)]*'filedo\\\\'",
-        "what": "the MSIX packager leaves the FileDO tree out"
+        "pattern": "\\$notInThisPackageTrees = @\\('exchange",
+        "what": "the MSIX packager excludes only the exchange tree, so the FileDO tree stages with the rest"
       },
       "msix-no-exchange": {
         "file": "publishing/msix/build-msix.ps1",
@@ -1227,16 +1227,16 @@
       },
       "filedo": {
         "full-installer": [
-          "optional-off",
-          "inno-filedo-unticked"
+          "bundled",
+          "inno-filedo-fixed"
         ],
         "zip": [
           "bundled",
           "zip-filedo"
         ],
         "store": [
-          "absent",
-          "msix-no-filedo"
+          "bundled",
+          "msix-filedo"
         ],
         "server-edition": [
           "optional-on",

@@ -187,16 +187,16 @@ Public Class ScheduledBackupTests
             op.BackupSealed = True
             from.SaveDefinition(op)
             Assert.True(from.BackupCredentials.Write(op.Id, "correct horse battery"))
-            Dim exported As String = ShareSettingsTransfer.ExportToJson(from)
+            Dim exported As String = ScheduledExportPackage.ExportToJson(from)
             Assert.DoesNotContain("correct horse", exported)
             Assert.DoesNotContain("password", exported, StringComparison.OrdinalIgnoreCase)
 
             Dim [to] As New ScheduledStore(target)
-            Dim result As ShareSettingsImportResult = ShareSettingsTransfer.ImportFromJson(exported, [to], Function(id) Nothing)
+            Dim result As ScheduledExportImportResult = ScheduledExportPackage.ImportFromJson(exported, [to], Function(id) Nothing)
             Assert.Equal(1, result.Imported)
             Dim parked As ScheduledOperation = [to].TryLoad(op.Id)
             Assert.Equal(ScheduledHalt.Wall, parked.Halt)
-            Assert.Equal(ShareSettingsTransfer.BackupNoPasswordCode, parked.HaltDetail)
+            Assert.Equal(ScheduledExportPackage.BackupNoPasswordCode, parked.HaltDetail)
             Assert.True(parked.BackupSealed)
         Finally
             Directory.Delete(source, recursive:=True)
@@ -260,7 +260,7 @@ Public Class ScheduledBackupTests
         op.BackupSealed = True
         Dim result As ScheduledRunResult = New ScheduledExecutor(Services(True, "")).Run(op, CancellationToken.None)
         Assert.Equal(ScheduledRunOutcome.Wall, result.Outcome)
-        Assert.Equal(ShareSettingsTransfer.BackupNoPasswordCode, result.Detail)
+        Assert.Equal(ScheduledExportPackage.BackupNoPasswordCode, result.Detail)
     End Sub
 
     ' --- the FileDO run (P4.1, FileDO SP-0208 spelling) --------------------------------------------------------
@@ -314,6 +314,62 @@ Public Class ScheduledBackupTests
         Assert.Equal("backup-destination-refused|E:\Bak", BackupCommandLine.WallDetail(BackupEnding.DefinitionRefused, refused, 10, "D:\P", "E:\Bak", True))
         Assert.Equal("disk-full|E:\Bak", BackupCommandLine.WallDetail(BackupEnding.Obstacle, Ended("Not proven"), 13, "D:\P", "E:\Bak", True))
         Assert.Equal("source-unreachable|D:\P", BackupCommandLine.WallDetail(BackupEnding.Obstacle, Ended("Not proven"), 11, "D:\P", "E:\Bak", False))
+    End Sub
+
+    Private Shared Function Named(verdict As String, reason As String, fileJson As String) As FillEvents
+        Dim text As String =
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""error"",""message"":""producer sentence"",""details"":{""reason"":""" &
+            reason & """" & If(fileJson.Length > 0, ",""file"":" & fileJson, "") & "}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""" & verdict & """}}" & vbLf
+        Return FillEvents.Parse(text)
+    End Function
+
+    <Fact>
+    Public Sub Offending_file_is_read_from_details_file_of_item_T()
+        Dim inUse As FillEvents = Named("Not proven", "file-in-use", """P:\\A\\temp\\33604""")
+        Assert.Equal("file-in-use", inUse.OffendingReason)
+        Assert.Equal("P:\A\temp\33604", inUse.OffendingFile)
+        Dim changed As FillEvents = Named("Not proven", "file-changed", """P:\\W\\PLAN\\RELEASE_QUEUE.md""")
+        Assert.Equal("file-changed", changed.OffendingReason)
+        Assert.Equal("P:\W\PLAN\RELEASE_QUEUE.md", changed.OffendingFile)
+        ' T4: absent, null, empty, not a string is not reported.
+        Assert.Equal("", Named("Not proven", "file-in-use", "").OffendingFile)
+        Assert.Equal("", Named("Not proven", "file-in-use", "null").OffendingFile)
+        Assert.Equal("", Named("Not proven", "file-in-use", """  """).OffendingFile)
+        Assert.Equal("", Named("Not proven", "file-in-use", "7").OffendingFile)
+        ' Only the two tokens carry a path.
+        Assert.Equal("", Named("Not proven", "volume-full", """E:\\x""").OffendingFile)
+        Assert.Equal("", Named("Not proven", "file-in-use", """" & New String("a"c, FillEvents.OffendingFileMaxLength + 1) & """").OffendingFile)
+    End Sub
+
+    <Fact>
+    Public Sub Wall_and_failure_name_the_file_and_never_the_folder_as_a_file()
+        Dim inUse As FillEvents = Named("Not proven", "file-in-use", """P:\\A\\temp\\33604""")
+        Assert.Equal(BackupEnding.Obstacle, BackupCommandLine.Classify(inUse, 2, False))
+        Assert.Equal("locked|P:\A\temp\33604", BackupCommandLine.WallDetail(BackupEnding.Obstacle, inUse, 2, "P:\A", "E:\Bak", True))
+        Assert.Equal("locked-in-folder|P:\A", BackupCommandLine.WallDetail(BackupEnding.Obstacle, Ended("Not proven", "file-in-use"), 2, "P:\A", "E:\Bak", True))
+        Assert.Equal("locked|E:\Bak", BackupCommandLine.WallDetail(BackupEnding.Obstacle, Ended("Not proven"), 24, "D:\P", "E:\Bak", True))
+
+        Dim changed As FillEvents = Named("Not proven", "file-changed", """P:\\W\\PLAN\\RELEASE_QUEUE.md""")
+        Assert.Equal(BackupEnding.NotProven, BackupCommandLine.Classify(changed, 2, False))
+        Assert.Equal("changed|P:\W\PLAN\RELEASE_QUEUE.md", BackupCommandLine.FailureDetail(BackupEnding.NotProven, changed, "P:\W"))
+        Assert.Equal("backup-not-proven|P:\W", BackupCommandLine.FailureDetail(BackupEnding.NotProven, Ended("Not proven", "file-changed"), "P:\W"))
+        Assert.Equal("backup-failed|P:\W", BackupCommandLine.FailureDetail(BackupEnding.Failed, Ended("Failed"), "P:\W"))
+        Assert.DoesNotContain("producer sentence", BackupCommandLine.FailureDetail(BackupEnding.NotProven, changed, "P:\W"))
+    End Sub
+
+    <Fact>
+    Public Sub Last_result_names_the_file_of_a_coded_failure()
+        Dim record As New ScheduledRunRecord With {.LastOutcome = ScheduledRunOutcome.Failed, .LastError = "changed|P:\W\q.md"}
+        Assert.Equal(ScheduledText.DescribeDetail("changed|P:\W\q.md"), ScheduledText.NamedFileFailure(record))
+        Assert.Contains("P:\W\q.md", ScheduledText.NamedFileFailure(record))
+        record.LastError = "backup-not-proven|P:\W"
+        Assert.Equal("", ScheduledText.NamedFileFailure(record))
+        record.LastError = "locked|"
+        Assert.Equal("", ScheduledText.NamedFileFailure(record))
+        Dim ok As New ScheduledRunRecord With {.LastOutcome = ScheduledRunOutcome.Ok, .LastError = "locked|P:\x"}
+        Assert.Equal("", ScheduledText.NamedFileFailure(ok))
+        Assert.NotEqual(ScheduledText.DescribeDetail("locked|P:\A"), ScheduledText.DescribeDetail("locked-in-folder|P:\A"))
     End Sub
 
     Private Shared Function Launching(runFolder As String, password As String, events As String, exitCode As Integer,
@@ -397,7 +453,7 @@ Public Class ScheduledBackupTests
         Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail("backup-source-refused|y"))
         Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail("backup-not-proven|y"))
         Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail("backup-filedo-unsupported"))
-        Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail(ShareSettingsTransfer.BackupNoPasswordCode))
+        Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail(ScheduledExportPackage.BackupNoPasswordCode))
         Assert.NotEqual(ScheduledText.ActionName(ScheduledAction.Copy), ScheduledText.ActionName(ScheduledAction.Backup))
     End Sub
 
@@ -618,6 +674,137 @@ Public Class ScheduledBackupTests
                 Assert.Equal(spec.Item3 & "|" & source, result.FirstError)
                 Assert.Contains(items, Function(i) i.Verb = "backup" AndAlso i.Verdict = spec.Item4)
             Next
+        Finally
+            Directory.Delete(source, recursive:=True)
+            Directory.Delete(destination, recursive:=True)
+            Directory.Delete(runs, recursive:=True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Backup_excludes_round_trip_through_json_store_and_omit_when_empty_or_non_backup()
+        Dim op As ScheduledOperation = BackupOp()
+        op.BackupExcludeDirs = " obj ; bin ; "
+        op.BackupExcludeFiles = " *.tmp ; *.bak "
+
+        Dim cloned As ScheduledOperation = op.Clone()
+        Assert.Equal(op.BackupExcludeDirs, cloned.BackupExcludeDirs)
+        Assert.Equal(op.BackupExcludeFiles, cloned.BackupExcludeFiles)
+
+        Dim json As String = ScheduledJson.Serialize(op)
+        Assert.Contains("""backupExcludeDirs"": ""obj;bin""", json)
+        Assert.Contains("""backupExcludeFiles"": ""*.tmp;*.bak""", json)
+
+        Dim read As ScheduledOperation = ScheduledJson.Deserialize(json)
+        Assert.Equal("obj;bin", read.BackupExcludeDirs)
+        Assert.Equal("*.tmp;*.bak", read.BackupExcludeFiles)
+
+        ' Absent fields read as empty and are omitted when empty or non-backup (SCHEDULED-OPERATIONS 0.4).
+        Dim emptyOp As ScheduledOperation = BackupOp()
+        Dim emptyJson As String = ScheduledJson.Serialize(emptyOp)
+        Assert.DoesNotContain("backupExcludeDirs", emptyJson)
+        Assert.DoesNotContain("backupExcludeFiles", emptyJson)
+        Dim readEmpty As ScheduledOperation = ScheduledJson.Deserialize(emptyJson)
+        Assert.Equal("", readEmpty.BackupExcludeDirs)
+        Assert.Equal("", readEmpty.BackupExcludeFiles)
+
+        Dim copyOp As ScheduledOperation = BackupOp()
+        copyOp.Action = ScheduledAction.Copy
+        copyOp.BackupExcludeDirs = "obj"
+        copyOp.BackupExcludeFiles = "*.tmp"
+        Dim copyJson As String = ScheduledJson.Serialize(copyOp)
+        Assert.DoesNotContain("backupExcludeDirs", copyJson)
+        Assert.DoesNotContain("backupExcludeFiles", copyJson)
+
+        ' Store patch removes owned optional exclude members when cleared on a later save.
+        Dim folder As String = TempFolder()
+        Try
+            Dim store As New ScheduledStore(folder)
+            Assert.Equal(ScheduledSaveOutcome.Saved, store.SaveDefinition(read))
+            Dim storedPath As String = Path.Combine(folder, read.Id & ".json")
+            Assert.Contains("backupExcludeDirs", File.ReadAllText(storedPath))
+
+            read.BackupExcludeDirs = ""
+            read.BackupExcludeFiles = ""
+            Assert.Equal(ScheduledSaveOutcome.Saved, store.SaveDefinition(read))
+            Dim updatedText As String = File.ReadAllText(storedPath)
+            Assert.DoesNotContain("backupExcludeDirs", updatedText)
+            Assert.DoesNotContain("backupExcludeFiles", updatedText)
+        Finally
+            Directory.Delete(folder, recursive:=True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Backup_command_line_emits_repeatable_exclude_flags_and_stays_identical_when_empty()
+        Dim baseline As List(Of String) = BackupCommandLine.Arguments(
+            "D:\Work", "E:\Backups", BackupRetentionMode.Generations, 7, 7, False, False,
+            "work-01", False, "C:\t\e.jsonl", "C:\t\s.stop")
+        Dim emptyExcludes As List(Of String) = BackupCommandLine.Arguments(
+            "D:\Work", "E:\Backups", BackupRetentionMode.Generations, 7, 7, False, False,
+            "work-01", False, "C:\t\e.jsonl", "C:\t\s.stop", "", "")
+        Assert.Equal(baseline, emptyExcludes)
+
+        Dim withExcludes As List(Of String) = BackupCommandLine.Arguments(
+            "D:\Work", "E:\Backups", BackupRetentionMode.Generations, 7, 7, False, True,
+            "work-01", False, "C:\t\e.jsonl", "C:\t\s.stop", "obj;bin", "*.tmp;*.bak")
+        Assert.Equal(New String() {
+            "backup", "D:\Work", "to", "E:\Backups", "gen", "7", "stem", "work-01", "skip-links",
+            "--exclude-dir", "obj", "--exclude-dir", "bin",
+            "--exclude-file", "*.tmp", "--exclude-file", "*.bak",
+            "y", "--no-ui", "--events", "C:\t\e.jsonl", "--stop-file", "C:\t\s.stop"
+        }, withExcludes.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub Backup_exclude_probe_matches_backup_usage_only_not_copy()
+        Dim copyOnlyHelp As String =
+            "  copy" & vbLf &
+            "    Usage: filedo copy <src> <dst> [--exclude-dir <name>] [--exclude-file <glob>]" & vbLf &
+            "  backup" & vbLf &
+            "    Usage: filedo backup <src> [to <dst>] [gen <N>] [stem <stem>]"
+        Assert.False(FileDoBackupProbe.HelpNamesBackupExcludes(copyOnlyHelp))
+
+        Dim backupWithExcludes As String =
+            "  backup (aliases: -backup)" & vbLf &
+            "    Usage: filedo backup <src> [to <dst>] [skip-links] [gen <N>] [--exclude-dir <name>] [--exclude-file <glob>] [y]"
+        Assert.True(FileDoBackupProbe.HelpNamesBackupExcludes(backupWithExcludes))
+    End Sub
+
+    <Fact>
+    Public Sub Backup_executor_passes_exclude_flags_and_walls_when_filedo_lacks_support()
+        Dim source As String = TempFolder()
+        Dim destination As String = TempFolder()
+        Dim runs As String = TempFolder()
+        Try
+            Dim op As ScheduledOperation = BackupOp()
+            op.Source.Path = source
+            op.Destination.Path = destination
+            op.BackupExcludeDirs = "obj;node_modules"
+            op.BackupExcludeFiles = "*.tmp"
+
+            Dim unsupportedServices As ScheduledServices = Launching(runs, "", "", 0, New List(Of FillLaunch)())
+            unsupportedServices.FileDoHasBackupExcludes = Function(exe As String) False
+            Dim walled As ScheduledRunResult = New ScheduledExecutor(unsupportedServices).Run(op, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Wall, walled.Outcome)
+            Assert.Equal("backup-filedo-unsupported", walled.Detail)
+
+            Dim seen As New List(Of FillLaunch)()
+            Dim events As String = "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""generation"":1,""keepCount"":7,""files"":2,""bytes"":64}}}" & vbLf
+            Dim services As ScheduledServices = Launching(runs, "", events, 0, seen)
+            services.FileDoHasBackupExcludes = Function(exe As String) True
+            Dim result As ScheduledRunResult = New ScheduledExecutor(services).Run(op, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Ok, result.Outcome)
+            Assert.Single(seen)
+            Dim args As List(Of String) = seen(0).Arguments
+            Dim dirIndex As Integer = args.IndexOf("--exclude-dir")
+            Assert.True(dirIndex > 0)
+            Assert.Equal("obj", args(dirIndex + 1))
+            Assert.Equal("--exclude-dir", args(dirIndex + 2))
+            Assert.Equal("node_modules", args(dirIndex + 3))
+            Dim fileIndex As Integer = args.IndexOf("--exclude-file")
+            Assert.True(fileIndex > 0)
+            Assert.Equal("*.tmp", args(fileIndex + 1))
         Finally
             Directory.Delete(source, recursive:=True)
             Directory.Delete(destination, recursive:=True)

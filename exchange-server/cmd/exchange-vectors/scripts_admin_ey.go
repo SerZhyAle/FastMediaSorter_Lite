@@ -120,7 +120,7 @@ func scenarioAdminEY() *transcript {
 	if len(oversizeBody) != wire.MaxFrame+1 {
 		failf("oversize body len %d, want %d", len(oversizeBody), wire.MaxFrame+1)
 	}
-	sOver.sendFrame(testkit.RawFrame(oversizeBody))
+	sOver.sendFrameBeforeClose(testkit.RawFrame(oversizeBody))
 	tr.note("pre-authentication frame is 16385 bytes (one byte over MaxFrame 16384)")
 	sOver.expectClosed()
 	tr.note("server closes the stream with no refusal on an oversize first frame")

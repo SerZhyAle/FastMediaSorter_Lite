@@ -3,6 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.Collections.Generic
 Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
@@ -36,9 +37,36 @@ Friend NotInheritable Class ExchangeAccountPage
             Function() ctx.ExternalControlPorts(),
             Sub(fromSwitch) ctx.OpenExternalControl(fromSwitch),
             part:="exchange-account")
+        Dim ecRows As New List(Of SettingBase)(ecGroup.Rows)
+        ecRows.Add(NoGrantsNote(ctx))
+        ecGroup.Rows = ecRows.ToArray()
         Return New SettingsPage With {
             .Subscribe = Function(changed) SubscribeWithSwitch(ctx, changed),
-            .Groups = New SettingGroup() {AccountGroup(ctx), DetailsGroup(ctx), DevicesGroup(ctx), ecGroup}}
+            .Groups = New SettingGroup() {AccountGroup(ctx), DevicesGroup(ctx), ecGroup}}
+    End Function
+
+    ''' <summary>FMSWIN-0982: the nobody-allowed note beside the receive-commands switch: shown while the switch is on
+    ''' and no controller holds a grant above no-access, in the existing empty-state words of the External control
+    ''' window (no new translations).</summary>
+    Private Shared Function NoGrantsNote(ctx As ManagerPageContext) As InfoSetting
+        Return New InfoSetting("acc-no-grants-note", "") With {
+            .Value = Function() ExternalControlWords.Text(ExternalControlKeys.T3Empty),
+            .VisibleWhen = Function() SwitchOnAndNobodyAllowed(ctx)}
+    End Function
+
+    ''' <summary>FMSWIN-0982: True while the receive-commands switch is on and the access table counts no allowed
+    ''' controller (the same <see cref="ExternalControlAccessTable.AllowedCount"/> predicate the window uses).</summary>
+    Private Shared Function SwitchOnAndNobodyAllowed(ctx As ManagerPageContext) As Boolean
+        Dim ports As ExternalControlPorts = ctx.ExternalControlPorts()
+        If ports Is Nothing OrElse ports.Switch Is Nothing OrElse Not ports.Switch.IsOn Then Return False
+        Dim snap As ExternalControlAccessSnapshot
+        Try
+            snap = ExternalControlAccessTable.Capture(ports)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            AppFileLogger.WriteLine("Exchange account page: the no-grants note could not read the access snapshot (" & ex.GetType().Name & ").")
+            Return False
+        End Try
+        Return ExternalControlAccessTable.AllowedCount(snap) = 0
     End Function
 
     Private Shared Function SubscribeWithSwitch(ctx As ManagerPageContext, changed As Action) As IDisposable
@@ -150,6 +178,11 @@ Friend NotInheritable Class ExchangeAccountPage
                     .Description = Localization.T("Так это устройство называется в списке устройств учётной записи."),
                     .Value = StatusText(ctx, Function(s) s.DeviceName),
                     .VisibleWhen = Function() Configured(ctx)},
+                New InfoSetting("acc-fingerprint", Localization.T("Код проверки сервера")) With {
+                    .Description = Localization.T("Код для сверки с владельцем сервера, если вы подключаетесь вручную."),
+                    .Value = StatusText(ctx, Function(s) Localization.LtrValue(s.Fingerprint)), .IsData = True,
+                    .VisibleWhen = Function() Configured(ctx) AndAlso Status(ctx).Fingerprint.Length > 0,
+                    .Command = CopyFingerprintCommand(ctx)},
                 Sentence("acc-join-note", Localization.T("Как подключиться"),
                          Localization.T("Строку подключения, адрес сервера, логин и пароль даёт оператор сервера обмена. Строку можно вставить, открыть из файла .fmsexch или считать камерой."), ctx),
                 Sentence("acc-gives-publish", Localization.T("Публикация"),
@@ -159,9 +192,7 @@ Friend NotInheritable Class ExchangeAccountPage
                 Sentence("acc-gives-control", ExternalControlWords.Text(ExternalControlKeys.Name),
                          Localization.T("Ваши устройства присылают этой программе команды; выполняется только то, что вы разрешили."), ctx),
                 New InfoSetting("acc-commands-note", "") With {
-                    .Value = Function() If(Configured(ctx),
-                        Localization.T("Пароль меняется на сервере; этот компьютер остаётся в учётной записи. «Выйти на этом устройстве» убирает его из списка устройств. В меню «Ещё» - удаление учётной записи."),
-                        Localization.T("«Войти..» открывает окно с адресом сервера, логином и паролем или кодом другого устройства. «Опубликовать через сервер обмена..» делает то же и сразу включает публикацию общих папок."))}},
+                    .Value = Function() CommandsNote(ctx, m)}},
             .Commands = New KitCommand() {
                 signIn,
                 New KitCommand("acc-publish", ExchangeJoinText.PublishButton(),
@@ -200,6 +231,10 @@ Friend NotInheritable Class ExchangeAccountPage
                     Guarded(ctx, Function(c) AcceptCertificateAsync(c, ctx))) With {
                     .Glyph = "action.confirm", .DisabledReason = Busy(ctx),
                     .Availability = Shown(Function() m().ShowAcceptCertificate)},
+                New KitCommand("acc-connstring", ExchangeConnectionStringText.GetButton(),
+                    Function(c) OpenConnectionString(c, ctx)) With {
+                    .Glyph = "action.export", .DisabledReason = Busy(ctx),
+                    .Availability = Shown(Function() Configured(ctx))},
                 New KitCommand("acc-change-password", Localization.T("Сменить пароль.."),
                     Async Function(c)
                         Dim answer = Await c.Session.ShowAsync(AccountDialogs.PasswordChange(ctx, Status(ctx)))
@@ -241,6 +276,18 @@ Friend NotInheritable Class ExchangeAccountPage
                     .Availability = Shown(Function() ExchangeRemoteAdminFeatures.IsEnabled())}}}
     End Function
 
+    ''' <summary>FMSWIN-0982: the commands note names the delete and portal actions as drawn, and only while they
+    ''' exist: the «Удалить учётную запись..» command is drawn only on line (ShowChangePassword).</summary>
+    Private Shared Function CommandsNote(ctx As ManagerPageContext, m As Func(Of ExchangeAccountGroupModel)) As String
+        If Not Configured(ctx) Then
+            Return Localization.T("«Войти..» открывает окно с адресом сервера, логином и паролем или кодом другого устройства. «Опубликовать через сервер обмена..» делает то же и сразу включает публикацию общих папок.")
+        End If
+        If m().ShowChangePassword Then
+            Return Localization.T("Пароль меняется на сервере; этот компьютер остаётся в учётной записи. «Выйти на этом устройстве» убирает его из списка устройств. Учётная запись удаляется командой «Удалить учётную запись..»; справка о портале - «Как удалить учётную запись (портал)».")
+        End If
+        Return Localization.T("Пароль меняется на сервере; этот компьютер остаётся в учётной записи. «Выйти на этом устройстве» убирает его из списка устройств. Удаление учётной записи доступно на связи; справка о портале - «Как удалить учётную запись (портал)».")
+    End Function
+
     Private Shared Function SignInCommand(ctx As ManagerPageContext, m As Func(Of ExchangeAccountGroupModel)) As KitCommand
         Return New KitCommand("acc-signin", Localization.T("Войти.."),
             Function(c)
@@ -260,6 +307,47 @@ Friend NotInheritable Class ExchangeAccountPage
                                  If(ok, Tone.Ok, Tone.Warning))
                 Return Task.CompletedTask
             End Function) With {.Glyph = "action.copy"}
+    End Function
+
+    ''' <summary>FMSWIN-1000: opens the existing connection-string and QR dialog from the signed-in account's announced
+    ''' public endpoint. With no usable announced endpoint, makes no string and notifies why.</summary>
+    Private Shared Function OpenConnectionString(c As CommandContext, ctx As ManagerPageContext) As Task
+        Dim s As ExchangeDeviceStatus = Status(ctx)
+        If s Is Nothing OrElse Not s.Configured Then Return Task.CompletedTask
+        If Not HasAnnouncedEndpoint(s.PublicEndpoint) Then
+            c.Session.Notify(ExchangeConnectionStringText.NoEndpoint(), Tone.Warning)
+            Return Task.CompletedTask
+        End If
+        ServerSetupDialogs.Current.ShowConnectionString(
+            c.Session.OwnerHandle,
+            Function(name, login) BuildConnectionString(Status(ctx), name, login),
+            Nothing)
+        Return Task.CompletedTask
+    End Function
+
+    Friend Shared Function HasAnnouncedEndpoint(publicEndpoint As String) As Boolean
+        Return ExchangeEndpointRules.CheckClientEndpoint(publicEndpoint) = ExchangeEndpointVerdict.Valid
+    End Function
+
+    ''' <summary>FMSWIN-1000: builds the DEVICE-EXCHANGE section 5.5 connection string from the signed-in account's
+    ''' announced public endpoint and pin (when pinned). Never guesses loopback or LAN, adds no login unless supplied,
+    ''' and carries no password, code or invitation.</summary>
+    Friend Shared Function BuildConnectionString(status As ExchangeDeviceStatus, name As String, login As String) As ExchangeProcess.ConnectionStringResult
+        Dim result As New ExchangeProcess.ConnectionStringResult() With {
+            .Outcome = ExchangeProcess.ConnectionStringOutcome.Refused}
+        If status Is Nothing OrElse Not status.Configured Then Return result
+        If Not HasAnnouncedEndpoint(status.PublicEndpoint) Then Return result
+        Dim pin As String = If(status.Certificate = ExchangeCertificateKind.Pinned AndAlso
+                               ExchangeTrust.IsFingerprint(status.Fingerprint), status.Fingerprint, "")
+        Dim built As ExchangeConnectionStringResult = ExchangeConnectionString.Build(
+            status.PublicEndpoint.Trim(), pin, If(name, "").Trim(), If(login, "").Trim())
+        If Not built.Succeeded Then Return result
+        Dim refusal As ExchangeConnectionStringResult = Nothing
+        Dim text As String = ExchangeConnectionString.Format(built.Value, refusal)
+        If refusal IsNot Nothing OrElse String.IsNullOrEmpty(text) Then Return result
+        result.Outcome = ExchangeProcess.ConnectionStringOutcome.Made
+        result.Text = text
+        Return result
     End Function
 
     Private Shared Function StateOf(s As ExchangeDeviceStatus, signIn As KitCommand) As Availability
@@ -366,20 +454,6 @@ Friend NotInheritable Class ExchangeAccountPage
         c.Session.Notify(ExchangeJoinText.LeftLocally(), Tone.Ok)
     End Function
 
-    ' ---- group «Подробности» -----------------------------------------------------------------------------
-
-    Private Shared Function DetailsGroup(ctx As ManagerPageContext) As SettingGroup
-        Return New SettingGroup("acc-details", Localization.T("Подробности")) With {
-            .InitiallyOpen = False,
-            .Collapsible = True,
-            .VisibleWhen = Function() Configured(ctx) AndAlso Status(ctx).Fingerprint.Length > 0,
-            .Rows = New SettingBase() {
-                New InfoSetting("acc-fingerprint", Localization.T("Код проверки сервера")) With {
-                    .Description = Localization.T("Код для сверки с владельцем сервера, если вы подключаетесь вручную."),
-                    .Value = StatusText(ctx, Function(s) Localization.LtrValue(s.Fingerprint)), .IsData = True,
-                    .Command = CopyFingerprintCommand(ctx)}}}
-    End Function
-
     ' ---- group «Мои устройства» ---------------------------------------------------------------------------
 
     Private Shared Function DevicesGroup(ctx As ManagerPageContext) As SettingGroup
@@ -396,7 +470,7 @@ Friend NotInheritable Class ExchangeAccountPage
                     Function(r) ExchangeDeviceText.PresenceText(r)) With {
                     .Tone = Function(r) If(r.IsOnline, Tone.Ok, Tone.Neutral), .Sortable = False},
                 New ListColumn(Of ExchangeDeviceRecord)("last-seen", Localization.T("Последний раз в сети"),
-                    Function(r) ExchangeDeviceText.LastSeen(r.LastSeen)) With {
+                    Function(r) ExchangeDeviceText.DeviceLastSeen(r)) With {
                     .Align = ColumnAlign.End, .Priority = 1, .LtrValue = True, .Sortable = False}},
             .Empty = Function() New EmptyState(Localization.T("В учётной записи нет устройств.")) With {
                 .Detail = Localization.T("Добавьте устройство кнопкой «Добавить устройство» ниже.")},
@@ -414,13 +488,18 @@ Friend NotInheritable Class ExchangeAccountPage
 
         Return New SettingGroup("devices", Localization.T("Мои устройства")) With {
             .InitiallyOpen = True,
+            .ShowRowCount = False,
             .VisibleWhen = Function() Configured(ctx),
             .Availability = Function() If(m().ShowDevices, Availability.Ready,
                 Availability.Broken(Localization.T("Нет связи с сервером. Список устройств появится, когда связь восстановится."), Nothing)),
             .Rows = New SettingBase() {
                 New ListSetting("acc-devices", Localization.T("Устройства")) With {
                     .Description = Localization.T("Устройства, на которых вы вошли в эту учётную запись. Этот компьютер отмечен. Отозванное устройство теряет доступ к учётной записи."),
-                    .List = spec, .MaxRows = 8},
+                    .List = spec, .MaxRows = 8,
+                    .VisibleWhen = Function() m().ShowDevices},
+                New InfoSetting("acc-devices-offline", "") With {
+                    .Value = Function() Localization.T("Нет связи с сервером. Список устройств появится, когда связь восстановится."),
+                    .VisibleWhen = Function() Not m().ShowDevices},
                 New InfoSetting("acc-add-device-note", "") With {
                     .Value = Function() Localization.T("Показывает одноразовый код: введите его на другом устройстве при входе по коду. Код действует недолго."),
                     .VisibleWhen = Function() m().ShowAddDevice}},

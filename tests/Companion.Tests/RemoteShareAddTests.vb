@@ -77,7 +77,6 @@ Public Class RemoteShareAddTests
 
     Private Shared Function WithLanguage(code As String, run As Action) As Boolean
         Dim previous As String = Localization.CurrentCode
-        Localization.RegisterStrings()
         Localization.CurrentCode = code
         Try
             run.Invoke()
@@ -105,7 +104,8 @@ Public Class RemoteShareAddTests
                 Dim ticked As RemoteControlSettings = s.TickController(
                     ExchangeDeviceAgent.CommandEntryId, RemoteCommandBindingTests.Kit.ControllerId, kit.ControllerKey.Kem, "SM-S731B")
                 Dim grant As RemoteControlGrant = ticked.Controller(ExchangeDeviceAgent.CommandEntryId, RemoteCommandBindingTests.Kit.ControllerId)
-                grant = grant.WithVerbLevel("share add", RemoteControlGrantLevel.Ask, ShareManagerRemoteTable.Catalogue.Verbs())
+                Dim verbs As List(Of RemoteControlVerbInfo) = ShareManagerRemoteTable.Catalogue.Verbs().ToList()
+                grant = grant.WithVerb(verbs.First(Function(v) v.Name = "share add"), RemoteControlGrantLevel.Ask, verbs)
                 Return ticked.WithController(ExchangeDeviceAgent.CommandEntryId, grant)
             End Function))
     End Sub

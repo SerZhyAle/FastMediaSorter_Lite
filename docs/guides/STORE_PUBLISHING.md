@@ -1050,50 +1050,49 @@ Del 键优先删除至回收站；U 键支持撤销包括重命名在内的最�
 开源软件，无需注册账户，无任何内置广告，无遥测追踪
 ```
 
-### What's new in this version (Store "release notes" field) - 26.11.19.1500 -> 26.12.4.1332
+### What's new in this version (Store "release notes" field) - 26.12.4.1332 -> 26.12.20.1850
 
 > This is the text for the submission's **"What's new in this version"** box - **capped at 1500
 > characters** counted after the line breaks become CRLF, as Partner Center counts them. EN is the primary;
 > RU and UK are those listings' copies. Keep it short: the Store shows only the first lines on the product
 > page, so the biggest, most visible changes come first. The next release replaces this block and starts from
-> 26.12.4.1332: that submission is published (package 26.1204.1332.0, `msstore submission get` read on
-> 2026-12-05).
+> 26.12.20.1850.
 > `Build-ListingData.ps1` enforces the cap and refuses to regenerate the CSV over it.
 
 **EN**
 ```
-- A new look for settings, dialogs, the image editor and the file panel (F3, now with an optional second pane), in light, dark and high-contrast themes; Settings has a navigation tree and search.
-- Share Manager and scheduled file operations move to the same new interface.
-- New: mouse gestures on pictures and video - hold the right button and drag for the next or previous file, full screen or the Recycle Bin.
-- Floating panels are more compact, and you can resize them from 30 to 300 %.
-- External control: choose for each device of your exchange account whether its commands are refused, asked about each time or always allowed.
-- A live link opened early now waits for the broadcast to start.
-- Fixed: hidden viewer panels no longer pop up over other windows.
-- Fixed: a sharing port blocked by Windows Firewall is no longer shown as working.
+- Photos and videos opened from Explorer appear sooner in the 64-bit viewer; a new switch on the Video settings page controls graphics-card preparation.
+- New: sorting checkpoints for local folders - save your place from the folder menu and return to it after sorting another folder or restarting.
+- The perspective background is drawn the same way on both sides of a photo, and the full-screen button now sits beside the window controls in the upper-right corner.
+- Scheduled file operations are kept in a shared profile folder and stay when settings are reset or a program is removed; existing entries copy over once on first start.
+- The Store package now registers FastMediaSorter_LITE.exe and FastMediaSorterCompanion.exe so other programs can start them and use their commands.
+- New command-line options for connecting to an exchange account and configuring external control without opening a window.
+- Fixed: translated text on a picture now matches the original text size, alignment and word spacing.
+- Fixed: attaching a phone's folder on mobile data, moving this PC between exchange accounts on the same server, remote device commands (volume, keep-awake, 15-second countdown), and Share Manager closing when publishing folders.
 ```
 
 **RU**
 ```
-- Новый вид настроек, диалогов, редактора изображений и файловой панели (F3, теперь с необязательной второй панелью) в светлой, тёмной и контрастной темах; в настройках - дерево разделов и поиск.
-- Share Manager и операции по расписанию получили тот же новый интерфейс.
-- Новое: жесты мышью на картинках и видео - зажмите правую кнопку и проведите: следующий или предыдущий файл, полный экран или Корзина.
-- Плавающие панели стали компактнее, их размер меняется от 30 до 300 %.
-- Внешнее управление: для каждого устройства вашей учётной записи обмена выберите, отклонять его команды, спрашивать каждый раз или разрешать всегда.
-- Ссылка на трансляцию, открытая раньше времени, теперь ждёт начала эфира.
-- Исправлено: скрытые панели просмотрщика больше не всплывают поверх других окон.
-- Исправлено: порт раздачи, закрытый брандмауэром Windows, больше не показывается рабочим.
+- Фото и видео, открытые из Проводника, появляются в 64-битном просмотрщике быстрее; новый переключатель на странице настроек «Видео» управляет подготовкой видеокарты.
+- Новое: контрольные точки сортировки для локальных папок - сохраните место из меню папки и вернитесь к нему после сортировки другой папки или перезапуска.
+- Перспективный фон теперь рисуется одинаково с обеих сторон фото, а кнопка полного экрана перенесена к кнопкам окна в правом верхнем углу.
+- Задачи по расписанию хранятся в общей папке профиля и сохраняются при сбросе настроек или удалении программы; существующие записи копируются один раз при первом запуске.
+- Пакет Store регистрирует имена FastMediaSorter_LITE.exe и FastMediaSorterCompanion.exe, чтобы другие программы могли их запускать и вызывать команды.
+- Новые команды для входа в учётную запись обмена и настройки внешнего управления без открытия окна.
+- Исправлено: переведённый текст на изображении теперь совпадает с оригиналом по размеру, выравниванию и интервалам между словами.
+- Исправлено: подключение папки телефона через мобильную сеть, смена учётной записи обмена на том же сервере, удалённые команды (громкость, не засыпать, отсчёт 15 секунд) и закрытие Share Manager при публикации папок.
 ```
 
 **UK**
 ```
-- Новий вигляд налаштувань, діалогів, редактора зображень і файлової панелі (F3, тепер з необов'язковою другою панеллю) у світлій, темній та контрастній темах; у налаштуваннях - дерево розділів і пошук.
-- Share Manager і операції за розкладом отримали той самий новий інтерфейс.
-- Нове: жести мишею на зображеннях і відео - затисніть праву кнопку й проведіть: наступний або попередній файл, повний екран чи Кошик.
-- Плаваючі панелі стали компактнішими, їхній розмір змінюється від 30 до 300 %.
-- Зовнішнє керування: для кожного пристрою вашого облікового запису обміну оберіть, відхиляти його команди, запитувати щоразу чи дозволяти завжди.
-- Посилання на трансляцію, відкрите завчасно, тепер чекає початку ефіру.
-- Виправлено: приховані панелі переглядача більше не спливають поверх інших вікон.
-- Виправлено: порт спільного доступу, закритий брандмауером Windows, більше не показується робочим.
+- Фото й відео, відкриті з Провідника, з'являються у 64-бітному переглядачі швидше; новий перемикач на сторінці налаштувань «Відео» керує підготовкою відеокарти.
+- Нове: контрольні точки сортування для локальних папок - збережіть місце з меню папки й поверніться до нього після сортування іншої папки чи перезапуску.
+- Перспективний фон тепер малюється однаково з обох боків фото, а кнопку повного екрана перенесено до кнопок вікна у правому верхньому куті.
+- Операції за розкладом зберігаються у спільній папці профілю й залишаються після скидання налаштувань або видалення програми; наявні записи копіюються один раз під час першого запуску.
+- Пакет Store реєструє імена FastMediaSorter_LITE.exe та FastMediaSorterCompanion.exe, щоб інші програми могли їх запускати й викликати команди.
+- Нові команди для входу в обліковий запис обміну й налаштування зовнішнього керування без відкриття вікна.
+- Виправлено: перекладений текст на зображенні тепер збігається з оригіналом за розміром, вирівнюванням і проміжками між словами.
+- Виправлено: підключення папки телефона через мобільну мережу, зміна облікового запису обміну на тому самому сервері, віддалені команди (гучність, не засинати, відлік 15 секунд) і закриття Share Manager під час публікації папок.
 ```
 
 > **The other ten languages** (DE, IT, ES, FR, PT-BR, AR, HI, BN, UR, ZH-HANS) carry the English

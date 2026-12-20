@@ -110,7 +110,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
     Friend Function ChromeLayoutKey() As String
         Return JsonSerializer.Serialize(New Object() {InterfaceScalePercent, InterfaceScaleRelativePercent, ChromeSize, ChromeScalePercent,
             ChromePinned, ChromeOpacityPercent, ChromeCornerRadius, ChromeRow1Pinned, ChromeRow2Pinned, ChromeStatusPinned,
-            ChromeWindowControlsPinned, ChromeDocumentPinned, ChromeRow1Place, ChromeRow2Place, ChromeStatusPlace,
+            ChromeWindowControlsPinned, ChromeDocumentPinned, ChromeTransportPinned, ChromeRow1Place, ChromeRow2Place, ChromeStatusPlace,
             ChromeWindowControlsPlace, ChromeTransportPlace})
     End Function
 
@@ -178,6 +178,11 @@ Partial Public NotInheritable Class ModernViewerPreferences
     ''' <summary>The document panel's own pin (280 section 3.2), set by the small button in its corner: the panel that
     ''' carries a PDF, EPUB, HTML or text reader's commands. Unpinned by default, like the two rows and the status strip.</summary>
     Public Property ChromeDocumentPinned As Boolean
+
+    ''' <summary>The video transport bar's own pin (FMSWIN-0984), set by the corner pin button at the bar's end:
+    ''' a pinned bar never auto-hides. Unpinned by default, like the two rows and the status strip -
+    ''' the bar's auto-hide is its long-standing behaviour.</summary>
+    Public Property ChromeTransportPinned As Boolean
 
     ''' <summary>The place of a chrome panel the user has moved (L0281 §5), one per movable panel: <c>corner:dx,dy</c>,
     ''' the nearest corner of the media area and two distances in logical px (<c>FloatingPanelPlacement</c>).
@@ -512,6 +517,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.RecipientsOverlayPinned = ReadBool("RecipientsOverlayPinned", p.RecipientsOverlayPinned)
         p.ChromeWindowControlsPinned = ReadBool("ChromeWindowControlsPinned", p.ChromeWindowControlsPinned)
         p.ChromeDocumentPinned = ReadBool("ChromeDocumentPinned", p.ChromeDocumentPinned)
+        p.ChromeTransportPinned = ReadBool("ChromeTransportPinned", p.ChromeTransportPinned)
         p.ChromeRow1Place = NormalizePlace(ReadString("ChromeRow1Place", p.ChromeRow1Place))
         p.ChromeRow2Place = NormalizePlace(ReadString("ChromeRow2Place", p.ChromeRow2Place))
         p.ChromeStatusPlace = NormalizePlace(ReadString("ChromeStatusPlace", p.ChromeStatusPlace))
@@ -636,6 +642,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         WriteBool("RecipientsOverlayPinned", RecipientsOverlayPinned)
         WriteBool("ChromeWindowControlsPinned", ChromeWindowControlsPinned)
         WriteBool("ChromeDocumentPinned", ChromeDocumentPinned)
+        WriteBool("ChromeTransportPinned", ChromeTransportPinned)
         WriteString("ChromeRow1Place", NormalizePlace(ChromeRow1Place))
         WriteString("ChromeRow2Place", NormalizePlace(ChromeRow2Place))
         WriteString("ChromeStatusPlace", NormalizePlace(ChromeStatusPlace))

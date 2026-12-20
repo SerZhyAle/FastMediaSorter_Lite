@@ -8,7 +8,7 @@ Imports System.Text
 ' Specification 203 acceptance criterion 1: "stores refresh token encrypted under DPAPI". The refresh token is the one
 ' long-lived secret of the Drive channel (it can mint access tokens for the person's appDataFolder until revoked), so it is
 ' kept the way the exchange device token is (ExchangeCredentialStore): DPAPI, current-user scope, a file under
-' %LOCALAPPDATA%\SZA\FastMediaSorter\exchange\, replaced atomically, never in the registry, never in a log, never in a
+' the host secrets folder (IExchangeHost.SecretsDirectory)\, replaced atomically, never in the registry, never in a log, never in a
 ' tracked file. Access tokens are never stored at all - they live in memory for under an hour.
 '
 ' The file is bound to the OAuth client it was issued to: a token copied beside another client id is no token (Google

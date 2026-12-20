@@ -255,10 +255,15 @@ Friend NotInheritable Class ExchangeEntryText
         Return Localization.TF("{0} ({1}) - {2}", displayName, login, state)
     End Function
 
-    Friend Shared Function StateText(state As ExchangeAgentState) As String
+    Friend Shared Function StateText(state As ExchangeAgentState, Optional lastReason As String = "") As String
         Select Case state
             Case ExchangeAgentState.Online : Return Localization.T("на связи")
-            Case ExchangeAgentState.Connecting, ExchangeAgentState.Reconnecting : Return Localization.T("соединяюсь..")
+            Case ExchangeAgentState.Reconnecting
+                If String.Equals(lastReason, ConnectionDiagnosisMessages.SessionReplaced.Code, StringComparison.Ordinal) Then
+                    Return TableText(ConnectionDiagnosisMessages.SessionReplaced)
+                End If
+                Return Localization.T("соединяюсь..")
+            Case ExchangeAgentState.Connecting : Return Localization.T("соединяюсь..")
             Case ExchangeAgentState.SignInAgain : Return Localization.T("нужно войти заново")
             Case ExchangeAgentState.PinMismatch : Return Localization.T("сервер изменился, нужно подтвердить")
             Case ExchangeAgentState.UpdateNeeded : Return TableText(ConnectionDiagnosisMessages.VersionUnsupported)   ' item CZ: different versions, no "update" demand

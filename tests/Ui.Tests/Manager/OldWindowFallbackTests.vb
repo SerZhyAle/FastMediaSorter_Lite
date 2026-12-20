@@ -128,15 +128,15 @@ Public Class OldWindowFallbackTests
     <Fact>
     Public Async Function The_scheduled_window_opens_the_share_manager_the_trays_way() As Task
         Using SceneLanguage.Apply("ru")
-            Dim command As KitCommand = ScheduledPage.Build(ManagerFixture.Context("default")).Commands.
+            Dim command As KitCommand = ScheduledPage.Build(ManagerFixture.Context("default").Scheduled).Commands.
                 Single(Function(item) item.Id = "managerSchedOpenShare")
             Dim session As New FixtureSession()
             Dim calls As Integer = 0
-            ScheduledPage.OpenShareManager = Sub() calls += 1
+            ManagerPageContext.OpenShareManager = Sub() calls += 1
             Try
                 Await command.Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), session))
             Finally
-                ScheduledPage.OpenShareManager = Nothing
+                ManagerPageContext.OpenShareManager = Nothing
             End Try
             Assert.Equal(1, calls)
             Assert.Empty(session.Windows)

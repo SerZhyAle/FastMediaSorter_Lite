@@ -45,7 +45,7 @@ Friend NotInheritable Class Catalogs
 
     Friend Shared Function ProgramOf(windowId As String) As String
         Select Case windowId
-            Case "settings", "files", "editor", "ask", "hotkeys"
+            Case "settings", "files", "editor", "ask", "hotkeys", "photo-compare"
                 Return Viewer
             Case "share-main", "scheduled-manager", "scheduled-history", "exchange-server"
                 Return Manager
@@ -58,7 +58,10 @@ Friend NotInheritable Class Catalogs
 
     ''' <summary>Every program whose catalog is walked for a window id.</summary>
     Friend Shared Function ProgramsOf(windowId As String) As String()
-        If String.Equals(windowId, AskWindow, StringComparison.Ordinal) Then Return New String() {Viewer, Manager}
+        If String.Equals(windowId, AskWindow, StringComparison.Ordinal) OrElse
+           String.Equals(windowId, "external-control", StringComparison.Ordinal) Then
+            Return New String() {Viewer, Manager}
+        End If
         Return New String() {ProgramOf(windowId)}
     End Function
 

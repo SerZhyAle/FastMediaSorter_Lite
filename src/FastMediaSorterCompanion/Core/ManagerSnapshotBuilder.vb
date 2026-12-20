@@ -157,8 +157,12 @@ Friend Module ManagerSnapshotBuilder
             action = ShellAction.WorkerDetails
             actionText = DiagnosticsModel.ActionCaption(DiagnosticAction.WorkerDetails)
         ElseIf HasFailedCheck(lines, DiagnosticCheck.Listener) Then
-            action = ShellAction.ShowNetworkSettings
-            actionText = DiagnosticsModel.ActionCaption(DiagnosticAction.RevealNetworkPort)
+            ' The state card offers what the "server on its port" line offers: a stopped server with published
+            ' folders is started from here, a port problem goes to the network settings (FMSWIN-0932).
+            Dim listenerAction As DiagnosticAction = FailedAction(lines, DiagnosticCheck.Listener)
+            If listenerAction <> DiagnosticAction.StartServer Then listenerAction = DiagnosticAction.RevealNetworkPort
+            action = ShellActions.From(listenerAction)
+            actionText = DiagnosticsModel.ActionCaption(listenerAction)
         ElseIf HasFailedCheck(lines, DiagnosticCheck.Firewall) Then
             action = ShellAction.RepairPort
             actionText = DiagnosticsModel.ActionCaption(DiagnosticAction.PortRepair)
@@ -213,11 +217,11 @@ Friend Module ManagerSnapshotBuilder
         If Not ov.AccountConfigured Then
             action = ShellAction.SignIn
             actionText = Localization.T("Войти..")
-        ElseIf ov.AccountState = ExchangeAgentState.Connecting OrElse ov.AccountState = ExchangeAgentState.Reconnecting Then
-            busy = True
         ElseIf card.Mark = OverviewMark.Problem Then
             action = ShellAction.ShowAccount
             actionText = DiagnosticsModel.ActionCaption(DiagnosticAction.RevealAccount)
+        ElseIf ov.AccountState = ExchangeAgentState.Connecting OrElse ov.AccountState = ExchangeAgentState.Reconnecting Then
+            busy = True
         End If
         Return New SnapshotPart With {
             .Id = "exchange-account",
@@ -300,6 +304,13 @@ Friend Module ManagerSnapshotBuilder
             .WorkerAnswered = inputs.WorkerAnswered,
             .OperationsRead = inputs.OperationsRead,
             .Dismissed = inputs.FirstStepsDismissed}
+    End Function
+
+    Private Function FailedAction(lines As List(Of DiagnosticLine), check As DiagnosticCheck) As DiagnosticAction
+        For Each line As DiagnosticLine In lines
+            If line IsNot Nothing AndAlso line.Check = check AndAlso line.Verdict = DiagnosticVerdict.Fails Then Return line.Action
+        Next
+        Return DiagnosticAction.None
     End Function
 
     Private Function HasFailedCheck(lines As List(Of DiagnosticLine), check As DiagnosticCheck) As Boolean

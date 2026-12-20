@@ -172,6 +172,28 @@ Public Class SftpProviderTests
         End Function
     End Class
 
+    ''' <summary>A clock whose delays wait for cancellation instead of completing synchronously and spinning the resolver budget loop.</summary>
+    Private NotInheritable Class WaitingClock
+        Implements IResolutionClock
+
+        Public ReadOnly Property NowMs As Long Implements IResolutionClock.NowMs
+            Get
+                Return 0L
+            End Get
+        End Property
+
+        Public Function Delay(ms As Integer, ct As CancellationToken) As Task Implements IResolutionClock.Delay
+            Dim tcs As New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+            If ct.IsCancellationRequested Then
+                tcs.TrySetCanceled(ct)
+            Else
+                Dim reg As CancellationTokenRegistration = ct.Register(Sub() tcs.TrySetCanceled(ct))
+                tcs.Task.ContinueWith(Sub(t) reg.Dispose(), TaskScheduler.Default)
+            End If
+            Return tcs.Task
+        End Function
+    End Class
+
     Private Shared Function NewReconnectingProvider(round As Func(Of CancellationToken, Task(Of ResourceResult(Of SftpProvider)))) As SftpProvider
         Dim gate As New HostKeyGate("", Function(fingerprint, token) False, Function(fingerprint) True, Function() 0L)
         Dim provider As New SftpProvider(New ResourceDescriptor With {.Host = "unreachable.invalid", .UserName = "user", .Port = 22}, "pass", gate)
@@ -542,7 +564,7 @@ Public Class SftpProviderTests
             Dim candidates As IReadOnlyList(Of FmsEndpoint) = New FmsEndpoint() {
                 New FmsEndpoint With {.Host = "127.0.0.1", .Port = 2222}
             }
-            Dim outcome As ResolutionOutcome = Await EndpointResolver.ResolveAsync(candidates, dialer, New InstantClock(), CancellationToken.None)
+            Dim outcome As ResolutionOutcome = Await EndpointResolver.ResolveAsync(candidates, dialer, New WaitingClock(), CancellationToken.None)
             Assert.True(outcome.Succeeded)
             Assert.True(dialer.CapturedDialToken.IsCancellationRequested)
 

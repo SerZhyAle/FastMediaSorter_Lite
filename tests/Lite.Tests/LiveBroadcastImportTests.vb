@@ -441,10 +441,22 @@ Public Class LiveBroadcastImportTests
 
     ''' <summary>LIVE-BROADCAST 1.1: the refusal of a later schema is the catalog's words in English, Russian and Ukrainian - the one row of
     ''' DEVICE-EXCHANGE `format-unsupported` - and the old "update the app" sentence is gone from the live code and its table.</summary>
+    Private NotInheritable Class TestLanguageHost
+        Inherits FmsWinExchangeHost
+
+        Public Overrides ReadOnly Property UiLanguage As String
+            Get
+                Return Localization.CurrentCode
+            End Get
+        End Property
+    End Class
+
     <Fact>
     Public Sub The_Later_Schema_Refusal_Is_The_Canonical_Text_And_No_Update_Demand_Remains()
         Dim saved As String = Localization.CurrentCode
+        Dim savedHost As IExchangeHost = ExchangeHost.Current
         Try
+            ExchangeHost.Current = New TestLanguageHost()
             Localization.CurrentCode = "en"
             Assert.Equal("This format is newer than this program supports. Nothing was imported. Use a compatible program.", LiveBroadcastMessages.ForReadStatus(LiveReadStatus.UnsupportedVersion))
             Localization.CurrentCode = "ru"
@@ -452,6 +464,7 @@ Public Class LiveBroadcastImportTests
             Localization.CurrentCode = "uk"
             Assert.Equal("Цей формат новіший, ніж підтримує програма. Нічого не імпортовано. Скористайтеся сумісною програмою.", LiveBroadcastMessages.ForReadStatus(LiveReadStatus.UnsupportedVersion))
         Finally
+            ExchangeHost.Current = savedHost
             Localization.CurrentCode = saved
         End Try
         Dim src As String = FindSourceDirectory()

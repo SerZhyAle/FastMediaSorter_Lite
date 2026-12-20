@@ -59,6 +59,8 @@ Friend Enum DiagnosticAction
     RevealScheduled
     RevealAccount
     RevealExchangeService
+    ''' <summary>Starts a stopped server that has published folders (FMSWIN-0932).</summary>
+    StartServer
 End Enum
 
 ''' <summary>One enum member per row of table 3.1: a task the user can start from the overview.</summary>
@@ -108,6 +110,8 @@ Friend NotInheritable Class DiagnosticReadings
     Friend Property WorkerAnswered As Boolean
     Friend Property SftpRunning As Boolean
     Friend Property Port As Integer
+    ''' <summary>Folders the worker holds (served or not), from the last status read.</summary>
+    Friend Property FolderCount As Integer
     ''' <summary><c>ShareController.PortWarning</c> of the last status ("" none). For the window only.</summary>
     Friend Property PortWarning As String = ""
     Friend Property PortVerdict As PortVerdict = PortVerdict.NotChecked
@@ -127,6 +131,7 @@ Friend NotInheritable Class DiagnosticReadings
     Friend Property AccountConfigured As Boolean
     ''' <summary>Nothing = not read.</summary>
     Friend Property AccountState As ExchangeAgentState?
+    Friend Property AccountLastReason As String = ""
     Friend Property ExchangeSharingLive As Boolean
 
     ' Local exchange server
@@ -249,6 +254,7 @@ Friend Module DiagnosticsModel
             Case DiagnosticAction.RevealScheduled : Return Localization.T("Открыть..")
             Case DiagnosticAction.RevealAccount : Return Localization.T("Учётная запись..")
             Case DiagnosticAction.RevealExchangeService : Return Localization.T("Настройки сервера..")
+            Case DiagnosticAction.StartServer : Return Localization.T("Запустить сервер")
             Case Else : Return ""
         End Select
     End Function
@@ -356,7 +362,7 @@ Friend Module DiagnosticsModel
                                 DiagnosticAction.None))
         ElseIf armed > 0 Then
             lines.Add(PlainLine(part, DiagnosticCheck.Autostart, DiagnosticVerdict.Fails, title,
-                                Localization.TF("Запуск при входе выключен, а операций по расписанию: {0}. Они выполняются, только пока менеджер запущен.", armed),
+                                Localization.TF("Запуск при входе выключен, а операций по расписанию: {0}. Они выполняются, только пока менеджер запущен.", armed) & " " & Localization.T("Если включить службу расписания, операции выполняются и без запущенной программы."),
                                 DiagnosticAction.EnableAutostart))
         Else
             lines.Add(PlainLine(part, DiagnosticCheck.Autostart, DiagnosticVerdict.Works, title,
@@ -434,7 +440,7 @@ Friend Module DiagnosticsModel
                                 If(r.Port > 0,
                                    Localization.TF("Сервер остановлен (порт {0}): телефон не сможет подключиться.", r.Port),
                                    Localization.T("Сервер остановлен: телефон не сможет подключиться.")),
-                                DiagnosticAction.RevealNetworkPort))
+                                If(r.FolderCount > 0, DiagnosticAction.StartServer, DiagnosticAction.RevealNetworkPort)))
         End If
 
         ' 4. the firewall, only while the server runs.
@@ -563,8 +569,14 @@ Friend Module DiagnosticsModel
                 lines.Add(PlainLine(part, DiagnosticCheck.Account, DiagnosticVerdict.Fails, title,
                                     Localization.T("Подключение к серверу обмена остановлено из-за ошибки."), DiagnosticAction.RevealAccount))
             Case ExchangeAgentState.Connecting, ExchangeAgentState.Reconnecting
-                lines.Add(PlainLine(part, DiagnosticCheck.Account, DiagnosticVerdict.NotChecked, title,
-                                    Localization.T("Подключение к серверу обмена ещё идёт, ответа пока нет."), DiagnosticAction.None))
+                If r.AccountState.Value = ExchangeAgentState.Reconnecting AndAlso
+                   String.Equals(r.AccountLastReason, ConnectionDiagnosisMessages.SessionReplaced.Code, StringComparison.Ordinal) Then
+                    lines.Add(PlainLine(part, DiagnosticCheck.Account, DiagnosticVerdict.Fails, title,
+                                        ExchangeDeviceText.TableText(ConnectionDiagnosisMessages.SessionReplaced), DiagnosticAction.RevealAccount))
+                Else
+                    lines.Add(PlainLine(part, DiagnosticCheck.Account, DiagnosticVerdict.NotChecked, title,
+                                        Localization.T("Подключение к серверу обмена ещё идёт, ответа пока нет."), DiagnosticAction.None))
+                End If
             Case Else
                 lines.Add(PlainLine(part, DiagnosticCheck.Account, DiagnosticVerdict.NotChecked, title,
                                     Localization.T("Подключение к серверу обмена остановлено."), DiagnosticAction.None))

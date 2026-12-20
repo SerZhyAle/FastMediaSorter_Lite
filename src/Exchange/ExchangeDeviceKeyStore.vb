@@ -107,7 +107,7 @@ Friend NotInheritable Class ExchangeDeviceKeyStore
         _cipher = If(cipher, ExchangeDeviceKeyCipher.Instance)
     End Sub
 
-    ''' <summary>The folder of the device token (%LOCALAPPDATA%\SZA\FastMediaSorter\exchange); the key files sit beside it.</summary>
+    ''' <summary>The folder of the device token (the host secrets folder (IExchangeHost.SecretsDirectory)); the key files sit beside it.</summary>
     Public Shared Function CreateDefault() As ExchangeDeviceKeyStore
         Return New ExchangeDeviceKeyStore(ExchangeCredentialStore.DefaultDirectory(), ExchangeDeviceKeyCipher.Instance)
     End Function

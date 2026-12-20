@@ -71,7 +71,7 @@ Public Class ExchangeConnectFlowTests
             Assert.False(result.HasHeldServerEntry)
             Assert.Equal(wrong, result.Expected)
             Assert.Equal(acc.Fingerprint, result.Seen)
-            Dim message As String = ExchangeEntryText.PinMismatch(acc.Address, result.Expected, result.Seen, isNotNamed:=True)
+            Dim message As String = ExchangeJoinText.PinMismatch(result.Expected, result.Seen, isNotNamed:=True)
             Assert.StartsWith(ConnectionDiagnosisLocalization.GetMessageText("certificate-not-named", "en"), message)
             Assert.Contains(wrong, message)
             Assert.Contains(acc.Fingerprint, message)
@@ -130,7 +130,7 @@ Public Class ExchangeConnectFlowTests
                                                                                      noQuestion, CancellationToken.None)
             Assert.Equal(ExchangeConnectResultKind.PinMismatch, changed.Kind)
             Assert.True(changed.HasHeldServerEntry)
-            Dim changedMessage As String = ExchangeEntryText.PinMismatch(acc.Address, changed.Expected, changed.Seen, isNotNamed:=False)
+            Dim changedMessage As String = ExchangeJoinText.PinMismatch(changed.Expected, changed.Seen, isNotNamed:=False)
             Assert.StartsWith(ConnectionDiagnosisLocalization.GetMessageText("certificate-changed", "en"), changedMessage)
             Assert.Equal(acc.Fingerprint, ports.Entries.Find(first.Entry.Id).Pin)
         End Using

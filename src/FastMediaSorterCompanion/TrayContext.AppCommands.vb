@@ -164,6 +164,9 @@ Partial Friend NotInheritable Class TrayContext
             Case "schedule list"
                 Return ShareManagerObserve.ScheduleListResponse(request.RequestId)
 
+            Case "file received-folder"
+                Return ShareManagerObserve.ReceivedFolderResponse(request.RequestId)
+
             Case "schedule add"
                 Return ShareManagerScheduleCli.ScheduleAdd(ScheduledHost.Engine, parsed, request.WorkingDir, request.RequestId)
 
@@ -225,6 +228,8 @@ Partial Friend NotInheritable Class TrayContext
             Case ShareManagerFileCli.SendVerb, ShareManagerFileCli.QueueVerb, ShareManagerFileCli.CancelVerb
                 Return Await ShareManagerFileCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
                                                               ExchangeDeviceHost.Current, Threading.CancellationToken.None)
+            Case ShareManagerAskCli.AskVerb, ShareManagerAskCli.CancelVerb
+                Return Await ShareManagerAskCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId)
 
             Case ShareManagerSetupCli.AllowVerb, ShareManagerSetupCli.ListenVerb, ShareManagerSetupCli.GrantVerb,
                  ShareManagerSetupCli.RevokeVerb, ShareManagerSetupCli.TicketReceiveVerb, ShareManagerSetupCli.StatusVerb

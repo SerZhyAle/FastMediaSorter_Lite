@@ -101,20 +101,28 @@ Namespace FilePanel
                     Dim paneB As PaneModel = ctx.Panel.PaneB
                     Dim provider As New ManagerFakeProvider()
                     provider.PutFile("/root/a.jpg")
-                    ctx.Panel.PlaceOpener = Function(p, cancel) ManagerOpenResult.Ok(provider)
+                    Dim localPlace As ManagerPlace = ManagerPlace.ForDrive(folder, "Local")
+                    ctx.Panel.PlaceOpener = Function(p, cancel)
+                                                If Not p.NeedsConnection Then Return ManagerOpenResult.Ok(New LocalProvider(Function() False))
+                                                Return ManagerOpenResult.Ok(provider)
+                                            End Function
                     ListTestHost.WaitFor(paneA.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(place)), win.Dispatcher)
-                    ListTestHost.WaitFor(paneB.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(ManagerPlace.ForDrive(folder, "Local"))), win.Dispatcher)
+                    ListTestHost.WaitFor(paneB.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(localPlace)), win.Dispatcher)
                     Assert.Equal(1, paneA.ListModel.Rows.Count)
 
                     Dim firstRow As PanelFileRow = paneA.ListModel.Rows(0)
                     ctx.Panel.OnSelectionChanged(paneA, {firstRow.Identity}, {CObj(firstRow)})
                     Assert.Null(ctx.Panel.ToOtherRefusal(paneA, ManagerCommandKind.Copy))
 
-                    ' Device drops offline: pane records offline state and "To other pane" is disabled.
+                    ' Device drops offline/vanishes: pane records unavailable state and "To other pane" is disabled.
                     agent.Vanish()
-                    Dim offlineText As String = FilePanelController.ExchangeStateText(ManagerExchangeAvailability.Offline)
-                    WaitUntil(win, Function() ctx.Panel.ExchangeAdapter.StateOf(place) = ManagerExchangeAvailability.Offline AndAlso
-                                              paneA.PlaceFailureText = offlineText)
+                    Dim offlineText As String = String.Empty
+                    WaitUntil(win, Function()
+                                       Dim st As ManagerExchangeAvailability = ctx.Panel.ExchangeAdapter.StateOf(place)
+                                       If st = ManagerExchangeAvailability.Available Then Return False
+                                       offlineText = FilePanelController.ExchangeStateText(st)
+                                       Return paneA.PlaceFailureText = offlineText
+                                   End Function)
                     Assert.NotNull(ctx.Panel.ToOtherRefusal(paneA, ManagerCommandKind.Copy))
 
                     ' Device returns online with a new file; pane heals automatically without pressing Refresh.
