@@ -33,7 +33,7 @@
 # /MIGRATEFROMUSER is passed, so an unattended migration is never implicit.
 
 PackageIdentifier: SerZhyAle.FastMediaSorter.Server
-PackageVersion: "26.12.4.1332"
+PackageVersion: "26.12.20.1850"
 InstallerType: inno
 Scope: machine
 MinimumOSVersion: 10.0.14393
@@ -43,8 +43,8 @@ InstallerSwitches:
   SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MIGRATEFROMUSER=yes
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.4.1332/FastMediaSorter-26.12.4.1332-windows-x64-server-setup.exe
-  InstallerSha256: 3C19ABCD67ADA90FB0E2C86934E19425A04BB12503587ED62239D4345F688AD9
+  InstallerUrl: https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/download/v26.12.20.1850/FastMediaSorter-26.12.20.1850-windows-x64-server-setup.exe
+  InstallerSha256: 9149336854FA11A78504D2A5C0E3A666E05F8ED359F1CA49E01DA74F6799AEB5
 ManifestType: installer
 ManifestVersion: 1.12.0
-ReleaseDate: 2026-12-04
+ReleaseDate: 2026-12-21
