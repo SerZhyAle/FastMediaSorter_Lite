@@ -105,7 +105,10 @@ jobs:
         run: pwsh -NoProfile -File scripts/Pack-UiKit.ps1
 
       - name: Restore NuGet packages
-        run: nuget restore FastMediaSorter.sln
+        run: |
+          nuget restore FastMediaSorter.sln
+          dotnet restore src/FastMediaSorterCompanion/FastMediaSorterCompanion.vbproj
+          dotnet restore src/Modern/FastMediaSorter.Modern.vbproj
 
       # Build the whole solution (viewer net48 + Companion net10). The bare
       # FastMediaSorter.vbproj is old-style and only resolves its Release|AnyCPU
