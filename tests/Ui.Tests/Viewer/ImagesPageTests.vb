@@ -12,7 +12,7 @@ Imports Xunit
 ' The rows write Common_Module flags (process-wide), so the class is in the collection that serialises the viewer's
 ' process state, and each fact that writes a flag restores it.
 <Trait("Kind", "UiKit")>
-<Collection("ViewerProcessState")>
+<Collection("UiSerial")>
 Public NotInheritable Class ImagesPageTests
 
     ''' <summary>The module flags the page writes, put back after a fact.</summary>
